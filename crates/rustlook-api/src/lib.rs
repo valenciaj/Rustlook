@@ -20,6 +20,8 @@ use rustlook_store::Store;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
+mod pim;
+
 pub const OPENAPI_YAML: &str = include_str!("../openapi/rustlook.yaml");
 
 #[derive(Clone)]
@@ -54,6 +56,7 @@ pub fn router(state: AppState) -> Router {
         .route("/messages/{id}/attachments", get(list_attachments))
         .route("/attachments/{id}", get(download_attachment))
         .route("/search", get(search))
+        .merge(pim::routes())
         .route_layer(middleware::from_fn_with_state(state.clone(), auth));
 
     Router::new()

@@ -354,3 +354,55 @@ async fn autoreply_api() {
     let (s, _) = get(app, "/v1/accounts/9/autoreply", None).await;
     assert_eq!(s, StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn calendar_and_contacts() {
+    let app = router(state(false));
+    let (s, cals) = get(app.clone(), "/v1/calendars", None).await;
+    assert_eq!(s, StatusCode::OK);
+    let cal = cals[0]["id"].as_i64().unwrap();
+
+    let ev = serde_json::json!({
+        "calendar_id": cal, "summary": "Yoga",
+        "start": "2026-12-01T18:00:00Z", "end": "2026-12-01T19:00:00Z",
+        "rrule": "FREQ=WEEKLY"
+    });
+    let (s, created) = send(app.clone(), "POST", "/v1/events", None, Some(ev)).await;
+    assert_eq!(s, StatusCode::CREATED, "{created}");
+    let id = created["id"].as_i64().unwrap();
+    assert!(created["uid"].as_str().unwrap().ends_with("@rustlook"));
+
+    // Diciembre: 5 martes (1, 8, 15, 22, 29).
+    let (s, ag) =
+        get(app.clone(), "/v1/agenda?from=2026-12-01T00:00:00Z&to=2027-01-01T00:00:00Z", None)
+            .await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(ag.as_array().unwrap().len(), 5);
+    assert_eq!(ag[0]["event"]["summary"], "Yoga");
+    let (s, _) =
+        get(app.clone(), "/v1/agenda?from=2027-01-01T00:00:00Z&to=2026-01-01T00:00:00Z", None)
+            .await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+    let (s, _) = get(app.clone(), "/v1/agenda?from=ayer", None).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+
+    let bad = serde_json::json!({"calendar_id": cal, "summary": "",
+        "start": "2026-12-01T18:00:00Z", "end": "2026-12-01T19:00:00Z"});
+    let (s, _) = send(app.clone(), "PUT", &format!("/v1/events/{id}"), None, Some(bad)).await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+    let (s, _) = send(app.clone(), "DELETE", &format!("/v1/events/{id}"), None, None).await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    let (s, _) = get(app.clone(), &format!("/v1/events/{id}"), None).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+
+    let (_, books) = get(app.clone(), "/v1/address-books", None).await;
+    let book = books[0]["id"].as_i64().unwrap();
+    let c = serde_json::json!({"address_book_id": book, "full_name": "Pepe Pérez",
+        "emails": ["pepe@example.org"]});
+    let (s, contact) = send(app.clone(), "POST", "/v1/contacts", None, Some(c)).await;
+    assert_eq!(s, StatusCode::CREATED);
+    let (_, found) = get(app.clone(), "/v1/contacts?q=pepe", None).await;
+    assert_eq!(found[0]["id"], contact["id"]);
+    let (_, none) = get(app.clone(), "/v1/contacts?q=zzz", None).await;
+    assert!(none.as_array().unwrap().is_empty());
+}

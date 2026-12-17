@@ -1,0 +1,159 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Rutas de calendario y contactos.
+
+use crate::{ApiError, ApiResult, AppState, with_store};
+use axum::{
+    Json, Router,
+    extract::rejection::JsonRejection,
+    extract::{Path, Query, State},
+    http::StatusCode,
+    routing::get,
+};
+use chrono::{DateTime, Utc};
+use rustlook_core::{
+    AddressBook, Calendar, Contact, Event, NewCalendar, NewContact, NewEvent, Occurrence,
+};
+use serde::Deserialize;
+
+/// Como mucho 366 días por consulta de agenda.
+const MAX_RANGE_DAYS: i64 = 366;
+
+pub(crate) fn routes() -> Router<AppState> {
+    Router::new()
+        .route("/calendars", get(list_calendars).post(add_calendar))
+        .route("/calendars/{id}", axum::routing::delete(delete_calendar))
+        .route("/agenda", get(agenda))
+        .route("/events", axum::routing::post(add_event))
+        .route("/events/{id}", get(get_event).put(update_event).delete(delete_event))
+        .route("/address-books", get(list_address_books))
+        .route("/contacts", get(search_contacts).post(add_contact))
+        .route("/contacts/{id}", get(get_contact).put(update_contact).delete(delete_contact))
+}
+
+fn body<T>(b: Result<Json<T>, JsonRejection>) -> Result<T, ApiError> {
+    b.map(|Json(v)| v).map_err(|e| ApiError(StatusCode::BAD_REQUEST, e.body_text()))
+}
+
+async fn list_calendars(State(st): State<AppState>) -> ApiResult<Vec<Calendar>> {
+    with_store(&st, |s| s.calendars())
+}
+
+async fn add_calendar(
+    State(st): State<AppState>,
+    b: Result<Json<NewCalendar>, JsonRejection>,
+) -> Result<(StatusCode, Json<Calendar>), ApiError> {
+    let c = body(b)?;
+    let cal = st.service.store().add_calendar(&c)?;
+    Ok((StatusCode::CREATED, Json(cal)))
+}
+
+async fn delete_calendar(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+) -> Result<StatusCode, ApiError> {
+    st.service.store().delete_calendar(id)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+struct AgendaParams {
+    from: DateTime<Utc>,
+    to: DateTime<Utc>,
+    calendar_id: Option<i64>,
+}
+
+async fn agenda(
+    State(st): State<AppState>,
+    Query(p): Query<AgendaParams>,
+) -> ApiResult<Vec<Occurrence>> {
+    if p.to <= p.from || p.to - p.from > chrono::Duration::days(MAX_RANGE_DAYS) {
+        return Err(ApiError(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            format!("`to` debe ser posterior a `from`, como mucho {MAX_RANGE_DAYS} días"),
+        ));
+    }
+    Ok(Json(st.service.agenda(p.from, p.to, p.calendar_id)?))
+}
+
+async fn add_event(
+    State(st): State<AppState>,
+    b: Result<Json<NewEvent>, JsonRejection>,
+) -> Result<(StatusCode, Json<Event>), ApiError> {
+    let e = body(b)?;
+    let ev = st.service.store().add_event(&e)?;
+    Ok((StatusCode::CREATED, Json(ev)))
+}
+
+async fn get_event(State(st): State<AppState>, Path(id): Path<i64>) -> ApiResult<Event> {
+    with_store(&st, |s| s.event(id))
+}
+
+async fn update_event(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+    b: Result<Json<NewEvent>, JsonRejection>,
+) -> ApiResult<Event> {
+    let e = body(b)?;
+    with_store(&st, |s| s.update_event(id, &e))
+}
+
+async fn delete_event(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+) -> Result<StatusCode, ApiError> {
+    st.service.store().delete_event(id)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn list_address_books(State(st): State<AppState>) -> ApiResult<Vec<AddressBook>> {
+    with_store(&st, |s| s.address_books())
+}
+
+#[derive(Deserialize)]
+struct ContactSearch {
+    #[serde(default)]
+    q: String,
+    #[serde(default = "default_limit")]
+    limit: usize,
+}
+
+fn default_limit() -> usize {
+    50
+}
+
+async fn search_contacts(
+    State(st): State<AppState>,
+    Query(p): Query<ContactSearch>,
+) -> ApiResult<Vec<Contact>> {
+    with_store(&st, |s| s.search_contacts(&p.q, p.limit.clamp(1, 500)))
+}
+
+async fn add_contact(
+    State(st): State<AppState>,
+    b: Result<Json<NewContact>, JsonRejection>,
+) -> Result<(StatusCode, Json<Contact>), ApiError> {
+    let c = body(b)?;
+    let contact = st.service.store().add_contact(&c)?;
+    Ok((StatusCode::CREATED, Json(contact)))
+}
+
+async fn get_contact(State(st): State<AppState>, Path(id): Path<i64>) -> ApiResult<Contact> {
+    with_store(&st, |s| s.contact(id))
+}
+
+async fn update_contact(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+    b: Result<Json<NewContact>, JsonRejection>,
+) -> ApiResult<Contact> {
+    let c = body(b)?;
+    with_store(&st, |s| s.update_contact(id, &c))
+}
+
+async fn delete_contact(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+) -> Result<StatusCode, ApiError> {
+    st.service.store().delete_contact(id)?;
+    Ok(StatusCode::NO_CONTENT)
+}
