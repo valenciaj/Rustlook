@@ -233,6 +233,24 @@ impl ImapClient {
         Ok(())
     }
 
+    /// ¿El servidor anuncia IDLE (RFC 2177)?
+    pub async fn supports_idle(&mut self) -> Result<bool> {
+        Ok(self.session.capabilities().await?.has_str("IDLE"))
+    }
+
+    /// Espera en IDLE sobre la carpeta seleccionada hasta que haya cambios o
+    /// pase `timeout`. Devuelve el cliente (listo para otros comandos) y si hubo
+    /// cambios. Los servidores cortan IDLE a los 30 min: usa menos de eso.
+    pub async fn idle_wait(self, timeout: std::time::Duration) -> Result<(Self, bool)> {
+        use async_imap::extensions::idle::IdleResponse;
+        let mut handle = self.session.idle();
+        handle.init().await?;
+        let (wait, _stop) = handle.wait_with_timeout(timeout);
+        let changed = matches!(wait.await?, IdleResponse::NewData(_));
+        let session = handle.done().await?;
+        Ok((Self { session }, changed))
+    }
+
     pub async fn logout(mut self) -> Result<()> {
         self.session.logout().await?;
         Ok(())

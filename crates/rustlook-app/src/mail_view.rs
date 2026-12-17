@@ -265,6 +265,22 @@ pub fn build(service: &Arc<Service>, account: Account) -> gtk::Widget {
         });
     }
 
+    // Correo nuevo al instante (IMAP IDLE); la sincronización periódica sigue de respaldo.
+    {
+        let (tx, mut rx) = tokio::sync::mpsc::channel::<()>(1);
+        let (svc, id) = (view.service.clone(), view.account.id);
+        crate::RUNTIME.spawn(async move { svc.watch_inbox(id, tx).await });
+        let weak = Rc::downgrade(&view);
+        glib::spawn_future_local(async move {
+            while rx.recv().await.is_some() {
+                let Some(v) = weak.upgrade() else { break };
+                if v.sync_button.is_sensitive() {
+                    v.sync();
+                }
+            }
+        });
+    }
+
     view.load_folders();
     view.clone().sync();
     toasts.upcast()
@@ -320,10 +336,11 @@ impl MailView {
             match res {
                 Ok(r) => {
                     if r.new_messages > 0 {
-                        self.toasts.add_toast(adw::Toast::new(&format!(
-                            "{} mensajes nuevos",
-                            r.new_messages
-                        )));
+                        let msg = match r.new_messages {
+                            1 => "1 mensaje nuevo".to_string(),
+                            n => format!("{n} mensajes nuevos"),
+                        };
+                        self.toasts.add_toast(adw::Toast::new(&msg));
                     }
                     self.load_folders();
                 }

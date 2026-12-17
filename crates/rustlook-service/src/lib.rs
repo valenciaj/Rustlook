@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 pub mod actions;
 pub mod config;
 pub mod drafts;
+pub mod idle;
 pub mod send;
 pub mod sync;
 
