@@ -23,6 +23,9 @@ toml = "1"
 serde.workspace = true
 tokio.workspace = true
 chrono.workspace = true
+rrule = "0.14"
+iana-time-zone = "0.1"
+chrono-tz = "0.10"
 
 [dev-dependencies]
 tempfile.workspace = true

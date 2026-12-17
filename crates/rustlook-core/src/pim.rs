@@ -74,6 +74,14 @@ impl NewEvent {
     }
 }
 
+/// Una aparición de un evento en la agenda (los que se repiten aparecen varias veces).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Occurrence {
+    pub event: Event,
+    pub start: DateTime<Utc>,
+    pub end: DateTime<Utc>,
+}
+
 /// Libreta de direcciones. Sin `account_id` es local.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AddressBook {
