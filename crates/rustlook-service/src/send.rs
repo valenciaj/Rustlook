@@ -21,13 +21,13 @@ impl Service {
             Address { name: Some(account.display_name.clone()), email: account.email.clone() };
         let message = smtp::build(&from, out)?;
         let raw = message.formatted();
-        let password = self.account_password(account_id).await?;
+        let credential = self.account_credential(&account).await?;
         let tls = if self.insecure_tls {
             Some(smtp::insecure_tls_for_tests(&account.smtp.host)?)
         } else {
             None
         };
-        smtp::send(&account.smtp, &password, &message, tls).await?;
+        smtp::send(&account.smtp, &credential, &message, tls).await?;
         let message_id = message.headers().get_raw("Message-ID").map(str::to_string);
 
         // Marcar como respondido el original, si lo tenemos.

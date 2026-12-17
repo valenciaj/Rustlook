@@ -37,7 +37,13 @@ async fn send_reply_and_save_to_sent() {
         .with_insecure_tls_for_tests();
     let acc = svc
         .add_account(
-            &NewAccount { display_name: "Ana".into(), email: USER.into(), imap, smtp },
+            &NewAccount {
+                display_name: "Ana".into(),
+                email: USER.into(),
+                imap,
+                smtp,
+                auth: Default::default(),
+            },
             PASS,
         )
         .await
@@ -99,6 +105,7 @@ async fn send_reply_and_save_to_sent() {
     let a2 = bad
         .add_account(
             &NewAccount {
+                auth: Default::default(),
                 display_name: "Ana".into(),
                 email: USER.into(),
                 imap: server("RUSTLOOK_TEST_IMAP", Security::Tls).unwrap(),

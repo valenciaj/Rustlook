@@ -146,6 +146,10 @@ impl From<rustlook_service::Error> for ApiError {
             E::Store(e) => e.into(),
             E::Invalid(e) => ApiError(StatusCode::UNPROCESSABLE_ENTITY, e.to_string()),
             E::Mail(e) => ApiError(StatusCode::BAD_GATEWAY, e.to_string()),
+            // El proveedor OAuth falló o hay que volver a autorizar desde la app.
+            e @ (E::OAuth(_) | E::ReauthRequired(_)) => {
+                ApiError(StatusCode::BAD_GATEWAY, e.to_string())
+            }
             other => {
                 tracing::error!(error = %other, "error de servicio");
                 ApiError(StatusCode::INTERNAL_SERVER_ERROR, "error interno".into())

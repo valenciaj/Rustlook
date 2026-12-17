@@ -2,12 +2,13 @@
 """Servidor SMTP de pruebas para Rustlook.
 
 - 127.0.0.1:1587 con STARTTLS obligatorio y 127.0.0.1:1465 con TLS implícito.
-- Usuario ana@example.com / secreto (AUTH PLAIN/LOGIN).
+- Usuario ana@example.com / secreto (AUTH PLAIN/LOGIN), o AUTH XOAUTH2 con el token
+  "token-valido".
 - Guarda cada mensaje recibido como .eml en $RUSTLOOK_SMTP_DIR (por defecto /tmp/rustlook-smtp).
 
 Requiere: pip install aiosmtpd. Certificado: el "snakeoil" de Ubuntu (paquete ssl-cert).
 """
-import asyncio, os, ssl, time, uuid
+import asyncio, base64, os, ssl, time, uuid
 from aiosmtpd.controller import Controller
 from aiosmtpd.smtp import AuthResult, LoginPassword
 
@@ -25,6 +26,18 @@ class Sink:
             f.write(f"X-Envelope-From: {envelope.mail_from}\r\nX-Envelope-To: {rcpts}\r\n".encode())
             f.write(envelope.original_content)
         return "250 OK"
+
+    async def auth_XOAUTH2(self, server, args):
+        if len(args) > 1:
+            blob = args[1]
+        else:
+            blob = (await server.challenge_auth("", encode_to_b64=False)).decode()
+        try:
+            data = base64.b64decode(blob)
+        except ValueError:
+            data = b""
+        ok = data == b"user=ana@example.com\x01auth=Bearer token-valido\x01\x01"
+        return AuthResult(success=ok, handled=False)
 
 
 def auth(server, session, envelope, mechanism, data):

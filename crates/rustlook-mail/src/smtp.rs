@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Envío por SMTP (TLS implícito o STARTTLS, nunca en claro).
 
-use crate::{Error, Result};
+use crate::{Credential, Error, Result};
 use lettre::message::{Attachment, Mailbox, MultiPart, SinglePart, header::ContentType};
-use lettre::transport::smtp::authentication::Credentials;
+use lettre::transport::smtp::authentication::{Credentials, Mechanism};
 use lettre::transport::smtp::client::{Tls, TlsParameters};
 use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
 use rustlook_core::{Address, OutgoingMessage, Security, ServerConfig};
@@ -103,7 +103,7 @@ fn build_with(
 /// Envía el mensaje. `tls` permite cambiar la verificación (solo para tests).
 pub async fn send(
     server: &ServerConfig,
-    password: &str,
+    credential: &Credential,
     message: &Message,
     tls: Option<TlsParameters>,
 ) -> Result<()> {
@@ -115,10 +115,15 @@ pub async fn send(
         Security::Tls => Tls::Wrapper(params),
         Security::Starttls => Tls::Required(params),
     };
+    let (secret, mechanisms) = match credential {
+        Credential::Password(pw) => (pw, vec![Mechanism::Plain, Mechanism::Login]),
+        Credential::OAuth2(token) => (token, vec![Mechanism::Xoauth2]),
+    };
     let transport = AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(&server.host)
         .port(server.port)
         .tls(tls)
-        .credentials(Credentials::new(server.username.clone(), password.to_string()))
+        .credentials(Credentials::new(server.username.clone(), secret.to_string()))
+        .authentication(mechanisms)
         .timeout(Some(std::time::Duration::from_secs(60)))
         .build();
     transport.send(message.clone()).await.map_err(|e| {

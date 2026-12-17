@@ -24,6 +24,7 @@ async fn rules_apply_only_to_new_inbox_mail() {
     let acc = svc
         .add_account(
             &NewAccount {
+                auth: Default::default(),
                 display_name: "Ana".into(),
                 email: "ana@example.com".into(),
                 imap: srv.clone(),

@@ -11,6 +11,7 @@ fn new_account() -> NewAccount {
         username: "ana".into(),
     };
     NewAccount {
+        auth: Default::default(),
         display_name: "Ana".into(),
         email: "ana@example.com".into(),
         imap: s.clone(),
@@ -89,4 +90,36 @@ async fn keyring_failure_rolls_back_account() {
     let svc = Service::in_memory(Arc::new(BrokenSecrets)).unwrap();
     assert!(svc.add_account(&new_account(), "pw").await.is_err());
     assert!(svc.store().accounts().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn oauth_accounts_keep_their_auth() {
+    use rustlook_core::{AuthMethod, OAuthProvider};
+    let secrets = Arc::new(MemorySecrets::default());
+    let svc = Service::in_memory(secrets.clone()).unwrap();
+    let google = AuthMethod::OAuth { provider: OAuthProvider::Google };
+    let new = NewAccount { auth: google, ..new_account() };
+    // Por contraseña no se puede dar de alta una cuenta OAuth.
+    assert!(matches!(svc.add_account(&new, "pw").await, Err(Error::Invalid(_))));
+
+    let tokens = rustlook_oauth::Tokens {
+        access_token: "a".into(),
+        refresh_token: Some("r".into()),
+        expires_at: chrono::Utc::now() + chrono::Duration::hours(1),
+    };
+    let a = svc.add_oauth_account(&new, &tokens).await.unwrap();
+    assert_eq!(
+        svc.account_credential(&a).await.unwrap(),
+        rustlook_core::Credential::OAuth2("a".into())
+    );
+    // Editar sin `auth` (p. ej. desde la API) no la convierte en cuenta con contraseña.
+    let edited = NewAccount { display_name: "Ana G.".into(), ..new_account() };
+    let b = svc.update_account(a.id, &edited, Some("pw")).await.unwrap();
+    assert_eq!((b.auth, b.display_name.as_str()), (google, "Ana G."));
+    assert!(matches!(svc.account_password(a.id).await, Err(Error::MissingPassword(_))));
+    // Sin client ID no se puede empezar a autorizar.
+    assert!(matches!(
+        svc.start_oauth(OAuthProvider::Microsoft, None).await,
+        Err(Error::OAuth(rustlook_oauth::Error::MissingClientId("Microsoft")))
+    ));
 }

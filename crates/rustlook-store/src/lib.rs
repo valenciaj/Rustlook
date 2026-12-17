@@ -4,7 +4,7 @@
 use chrono::{DateTime, Utc};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use rustlook_core::{
-    Account, Address, Attachment, AutoReply, Flags, Folder, FolderRole, MessageBody,
+    Account, Address, Attachment, AuthMethod, AutoReply, Flags, Folder, FolderRole, MessageBody,
     MessageSummary, NewAccount, NewMessage, NewRule, Rule, RuleAction, RuleField, Security,
     ServerConfig, Template,
 };
@@ -15,6 +15,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0002_signatures_templates.sql"),
     include_str!("../migrations/0003_rules.sql"),
     include_str!("../migrations/0004_autoreply.sql"),
+    include_str!("../migrations/0005_oauth.sql"),
 ];
 
 #[derive(Debug, thiserror::Error)]
@@ -102,8 +103,8 @@ impl Store {
             .execute(
                 "INSERT INTO accounts (display_name, email,
                 imap_host, imap_port, imap_security, imap_username,
-                smtp_host, smtp_port, smtp_security, smtp_username)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                smtp_host, smtp_port, smtp_security, smtp_username, auth)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
                 params![
                     a.display_name,
                     a.email,
@@ -115,6 +116,7 @@ impl Store {
                     a.smtp.port,
                     a.smtp.security.as_str(),
                     a.smtp.username,
+                    a.auth.to_db(),
                 ],
             )
             .map_err(|e| match e.sqlite_error_code() {
@@ -146,7 +148,8 @@ impl Store {
             .execute(
                 "UPDATE accounts SET display_name = ?2, email = ?3,
                 imap_host = ?4, imap_port = ?5, imap_security = ?6, imap_username = ?7,
-                smtp_host = ?8, smtp_port = ?9, smtp_security = ?10, smtp_username = ?11
+                smtp_host = ?8, smtp_port = ?9, smtp_security = ?10, smtp_username = ?11,
+                auth = ?12
              WHERE id = ?1",
                 params![
                     id,
@@ -160,6 +163,7 @@ impl Store {
                     a.smtp.port,
                     a.smtp.security.as_str(),
                     a.smtp.username,
+                    a.auth.to_db(),
                 ],
             )
             .map_err(|e| match e.sqlite_error_code() {
@@ -737,7 +741,7 @@ impl Store {
 
 const ACCOUNT_SELECT: &str = "SELECT id, display_name, email,
     imap_host, imap_port, imap_security, imap_username,
-    smtp_host, smtp_port, smtp_security, smtp_username, signature FROM accounts";
+    smtp_host, smtp_port, smtp_security, smtp_username, signature, auth FROM accounts";
 
 const FOLDER_SELECT: &str = "SELECT f.id, f.account_id, f.path, f.name, f.role,
     COALESCE(SUM(m.seen = 0), 0), COUNT(m.id)
@@ -754,6 +758,8 @@ fn row_to_account(r: &Row) -> rusqlite::Result<Result<Account>> {
         (Ok(a), Ok(b)) => (a, b),
         (Err(e), _) | (_, Err(e)) => return Ok(Err(e)),
     };
+    let auth_s: String = r.get(12)?;
+    let Some(auth) = AuthMethod::from_db(&auth_s) else { return Ok(Err(Error::Corrupt(auth_s))) };
     Ok(Ok(Account {
         id: r.get(0)?,
         display_name: r.get(1)?,
@@ -771,6 +777,7 @@ fn row_to_account(r: &Row) -> rusqlite::Result<Result<Account>> {
             username: r.get(10)?,
         },
         signature: r.get(11)?,
+        auth,
     }))
 }
 

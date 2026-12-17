@@ -32,7 +32,13 @@ async fn replies_once_and_skips_lists() {
         .with_insecure_tls_for_tests();
     let acc = svc
         .add_account(
-            &NewAccount { display_name: "Ana".into(), email: "ana@example.com".into(), imap, smtp },
+            &NewAccount {
+                display_name: "Ana".into(),
+                email: "ana@example.com".into(),
+                imap,
+                smtp,
+                auth: Default::default(),
+            },
             "secreto",
         )
         .await

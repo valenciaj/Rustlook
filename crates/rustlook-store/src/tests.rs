@@ -10,6 +10,7 @@ fn new_account() -> NewAccount {
         username: "ana@example.com".into(),
     };
     NewAccount {
+        auth: Default::default(),
         display_name: "Ana".into(),
         email: "ana@example.com".into(),
         imap: server("imap.example.com", 993, Security::Tls),
@@ -58,6 +59,11 @@ fn accounts_roundtrip() {
     let a = s.create_account(&new_account()).unwrap();
     assert_eq!(s.accounts().unwrap(), vec![a.clone()]);
     assert_eq!(a.smtp.security, Security::Starttls);
+    assert_eq!(a.auth, AuthMethod::Password);
+    let oauth = AuthMethod::OAuth { provider: rustlook_core::OAuthProvider::Google };
+    let b = s.update_account(a.id, &NewAccount { auth: oauth, ..new_account() }).unwrap();
+    assert_eq!(s.account(a.id).unwrap().auth, oauth);
+    assert_eq!(b.auth, oauth);
     assert!(matches!(s.create_account(&new_account()), Err(Error::Conflict(_))));
     s.delete_account(a.id).unwrap();
     assert!(s.accounts().unwrap().is_empty());

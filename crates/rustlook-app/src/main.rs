@@ -11,11 +11,12 @@ mod cli;
 mod compose;
 mod html_view;
 mod mail_view;
+mod oauth_login;
 mod preferences;
 mod rules;
 
 use adw::prelude::*;
-use rustlook_core::config::ApiConfig;
+use rustlook_core::config::Config;
 use rustlook_service::Service;
 use std::future::Future;
 use std::sync::{Arc, LazyLock};
@@ -81,15 +82,17 @@ async fn start(window: adw::ApplicationWindow) {
         }
     };
 
-    let config = match rustlook_service::config::default_config_path()
+    let full = match rustlook_service::config::default_config_path()
         .and_then(|p| rustlook_service::config::load(&p))
     {
-        Ok(c) => c.api,
+        Ok(c) => c,
         Err(e) => {
             tracing::error!(error = %e, "configuración no válida; se usan los valores por defecto");
-            ApiConfig::default()
+            Config::default()
         }
     };
+    service.set_oauth_config(&full.oauth);
+    let config = full.api;
     if config.network && service.store().api_tokens().map(|t| t.is_empty()).unwrap_or(true) {
         tracing::warn!("API en modo red sin tokens: crea uno con `rustlook token nuevo <nombre>`");
     }
@@ -159,7 +162,7 @@ pub fn show_main(window: &adw::ApplicationWindow, service: &Arc<Service>) {
         let page = adw::StatusPage::builder()
             .icon_name("mail-unread-symbolic")
             .title("Bienvenido a Rustlook")
-            .description("Añade una cuenta IMAP/SMTP para empezar.")
+            .description("Añade una cuenta de Google, Microsoft o IMAP/SMTP para empezar.")
             .child(&button)
             .build();
         let (w, s) = (window.clone(), service.clone());

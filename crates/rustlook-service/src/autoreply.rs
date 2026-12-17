@@ -76,13 +76,13 @@ impl Service {
         let from =
             Address { name: Some(account.display_name.clone()), email: account.email.clone() };
         let message = smtp::build_auto_reply(&from, out)?;
-        let password = self.account_password(account.id).await?;
+        let credential = self.account_credential(account).await?;
         let tls = if self.insecure_tls {
             Some(smtp::insecure_tls_for_tests(&account.smtp.host)?)
         } else {
             None
         };
-        smtp::send(&account.smtp, &password, &message, tls).await?;
+        smtp::send(&account.smtp, &credential, &message, tls).await?;
         Ok(())
     }
 }

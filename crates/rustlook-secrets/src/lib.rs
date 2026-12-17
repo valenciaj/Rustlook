@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Secretos de Rustlook: clave de la base de datos y contraseñas de cuentas.
+//! Secretos de Rustlook: clave de la base de datos y contraseñas y tokens OAuth de cuentas.
 //!
 //! En producción se guardan en el llavero del sistema (GNOME Keyring / KWallet vía
 //! Secret Service, o el portal en Flatpak) con [`Keyring`]. Para tests, [`MemorySecrets`].
@@ -31,6 +31,8 @@ pub enum SecretKind {
     DatabaseKey,
     /// Contraseña IMAP/SMTP de una cuenta.
     AccountPassword { account_id: i64 },
+    /// Tokens OAuth 2.0 de una cuenta (JSON con acceso, refresco y caducidad).
+    OAuthTokens { account_id: i64 },
 }
 
 impl SecretKind {
@@ -41,6 +43,10 @@ impl SecretKind {
             SecretKind::DatabaseKey => a.push(("kind", "database-key".into())),
             SecretKind::AccountPassword { account_id } => {
                 a.push(("kind", "account-password".into()));
+                a.push(("account-id", account_id.to_string()));
+            }
+            SecretKind::OAuthTokens { account_id } => {
+                a.push(("kind", "oauth-tokens".into()));
                 a.push(("account-id", account_id.to_string()));
             }
         }

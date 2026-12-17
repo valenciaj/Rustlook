@@ -22,6 +22,7 @@ async fn save_update_open_and_discard_draft() {
     let acc = svc
         .add_account(
             &NewAccount {
+                auth: Default::default(),
                 display_name: "Ana".into(),
                 email: "ana@example.com".into(),
                 imap: srv.clone(),

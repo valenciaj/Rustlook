@@ -17,6 +17,7 @@ fn state(require_token: bool) -> AppState {
     };
     let acc = s
         .create_account(&NewAccount {
+            auth: Default::default(),
             display_name: "Ana".into(),
             email: "ana@example.com".into(),
             imap: server("imap.example.com"),
@@ -233,6 +234,7 @@ async fn update_account_keeps_password_when_omitted() {
     st.service
         .add_account(
             &NewAccount {
+                auth: Default::default(),
                 display_name: "Luis".into(),
                 email: "luis@example.com".into(),
                 imap: ServerConfig {

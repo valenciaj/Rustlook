@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Arranca un Dovecot de pruebas en 127.0.0.1 (IMAPS 1993, IMAP+STARTTLS 1143)
-# con el usuario ana@example.com / secreto. Requiere: sudo apt install dovecot-imapd ssl-cert
+# con el usuario ana@example.com / secreto, y XOAUTH2 con el token "token-valido"
+# (introspección falsa en 127.0.0.1:1980, scripts/test-oauth-introspect.py).
+# Requiere: sudo apt install dovecot-imapd ssl-cert
 # Uso:
 #   scripts/test-imap-server.sh
 #   RUSTLOOK_TEST_IMAP=127.0.0.1:1993 RUSTLOOK_TEST_IMAP_STARTTLS=127.0.0.1:1143 cargo test --workspace
@@ -16,11 +18,16 @@ ssl = yes
 ssl_cert = </etc/ssl/certs/ssl-cert-snakeoil.pem
 ssl_key = </etc/ssl/private/ssl-cert-snakeoil.key
 disable_plaintext_auth = yes
-auth_mechanisms = plain login
+auth_mechanisms = plain login xoauth2
 first_valid_uid = 1
 passdb {
   driver = passwd-file
   args = scheme=PLAIN username_format=%u $DIR/users
+}
+passdb {
+  driver = oauth2
+  mechanisms = xoauth2
+  args = $DIR/oauth2.conf
 }
 userdb {
   driver = static
@@ -56,7 +63,15 @@ service imap-login {
   }
 }
 CONF
+cat > "$DIR/oauth2.conf" <<CONF
+introspection_mode = post
+introspection_url = http://127.0.0.1:1980/introspect
+username_attribute = email
+active_attribute = active
+active_value = true
+CONF
 echo 'ana@example.com:{PLAIN}secreto' > "$DIR/users"
+nohup python3 "$(dirname "$0")/test-oauth-introspect.py" >/dev/null 2>&1 &
 chmod 755 "$DIR"
 sudo chown -R dovenull:dovenull "$DIR/mail"
 sudo dovecot -c "$DIR/dovecot.conf"

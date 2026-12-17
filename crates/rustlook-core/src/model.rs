@@ -37,6 +37,100 @@ pub struct ServerConfig {
     pub username: String,
 }
 
+/// Proveedor con inicio de sesión OAuth 2.0.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum OAuthProvider {
+    Google,
+    Microsoft,
+}
+
+impl OAuthProvider {
+    pub const ALL: [OAuthProvider; 2] = [OAuthProvider::Google, OAuthProvider::Microsoft];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            OAuthProvider::Google => "google",
+            OAuthProvider::Microsoft => "microsoft",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|p| p.as_str() == s)
+    }
+
+    /// Nombre para mostrar.
+    pub fn label(self) -> &'static str {
+        match self {
+            OAuthProvider::Google => "Google",
+            OAuthProvider::Microsoft => "Microsoft",
+        }
+    }
+
+    /// Servidores IMAP y SMTP del proveedor para `email`.
+    pub fn servers(self, email: &str) -> (ServerConfig, ServerConfig) {
+        let (imap, smtp) = match self {
+            OAuthProvider::Google => ("imap.gmail.com", "smtp.gmail.com"),
+            OAuthProvider::Microsoft => ("outlook.office365.com", "smtp.office365.com"),
+        };
+        let server = |host: &str, port, security| ServerConfig {
+            host: host.into(),
+            port,
+            security,
+            username: email.into(),
+        };
+        (server(imap, 993, Security::Tls), server(smtp, 587, Security::Starttls))
+    }
+}
+
+/// Cómo se autentica una cuenta.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "lowercase")]
+pub enum AuthMethod {
+    /// Usuario y contraseña (en el llavero).
+    #[default]
+    Password,
+    /// OAuth 2.0 con XOAUTH2; el token de refresco vive en el llavero.
+    OAuth { provider: OAuthProvider },
+}
+
+impl AuthMethod {
+    /// Representación en la base de datos: `password`, `oauth:google`...
+    pub fn to_db(self) -> String {
+        match self {
+            AuthMethod::Password => "password".into(),
+            AuthMethod::OAuth { provider } => format!("oauth:{}", provider.as_str()),
+        }
+    }
+
+    pub fn from_db(s: &str) -> Option<Self> {
+        match s.split_once(':') {
+            None if s == "password" => Some(AuthMethod::Password),
+            Some(("oauth", p)) => {
+                OAuthProvider::parse(p).map(|provider| AuthMethod::OAuth { provider })
+            }
+            _ => None,
+        }
+    }
+}
+
+/// Credencial lista para usar en IMAP/SMTP.
+#[derive(Clone, PartialEq, Eq)]
+pub enum Credential {
+    Password(String),
+    /// Token de acceso OAuth 2.0 (mecanismo SASL XOAUTH2).
+    OAuth2(String),
+}
+
+impl std::fmt::Debug for Credential {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Credential::Password(_) => "Password(***)",
+            Credential::OAuth2(_) => "OAuth2(***)",
+        })
+    }
+}
+
 /// Cuenta de correo. La contraseña nunca se guarda aquí: vive en el llavero.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Account {
@@ -48,6 +142,8 @@ pub struct Account {
     /// Firma que se añade al redactar (texto plano).
     #[serde(default)]
     pub signature: Option<String>,
+    #[serde(default)]
+    pub auth: AuthMethod,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -56,6 +152,8 @@ pub struct NewAccount {
     pub email: String,
     pub imap: ServerConfig,
     pub smtp: ServerConfig,
+    #[serde(default)]
+    pub auth: AuthMethod,
 }
 
 /// Rol especial de una carpeta (RFC 6154).
@@ -289,6 +387,7 @@ mod tests {
             username: "ana".into(),
         };
         NewAccount {
+            auth: Default::default(),
             display_name: "Ana".into(),
             email: "ana@example.com".into(),
             imap: s.clone(),
@@ -452,4 +551,34 @@ pub struct AutoReply {
     /// Último día en que se responde (incluido). `None`: sin fin.
     #[serde(default)]
     pub until: Option<chrono::NaiveDate>,
+}
+
+#[cfg(test)]
+mod auth_tests {
+    use super::*;
+
+    #[test]
+    fn auth_db_roundtrip() {
+        for a in [
+            AuthMethod::Password,
+            AuthMethod::OAuth { provider: OAuthProvider::Google },
+            AuthMethod::OAuth { provider: OAuthProvider::Microsoft },
+        ] {
+            assert_eq!(AuthMethod::from_db(&a.to_db()), Some(a));
+        }
+        assert_eq!(AuthMethod::from_db("oauth:yahoo"), None);
+        assert_eq!(AuthMethod::from_db("x"), None);
+        let json =
+            serde_json::to_value(AuthMethod::OAuth { provider: OAuthProvider::Google }).unwrap();
+        assert_eq!(json, serde_json::json!({"type": "oauth", "provider": "google"}));
+    }
+
+    #[test]
+    fn provider_servers_and_secret_debug() {
+        let (imap, smtp) = OAuthProvider::Microsoft.servers("ana@empresa.es");
+        assert_eq!((imap.host.as_str(), imap.port), ("outlook.office365.com", 993));
+        assert_eq!((smtp.port, smtp.security), (587, Security::Starttls));
+        assert_eq!(smtp.username, "ana@empresa.es");
+        assert_eq!(format!("{:?}", Credential::OAuth2("t".into())), "OAuth2(***)");
+    }
 }
