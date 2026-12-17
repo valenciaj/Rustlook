@@ -45,6 +45,9 @@ pub struct Account {
     pub email: String,
     pub imap: ServerConfig,
     pub smtp: ServerConfig,
+    /// Firma que se añade al redactar (texto plano).
+    #[serde(default)]
+    pub signature: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -314,4 +317,139 @@ mod tests {
         a.imap.host = " ".into();
         assert!(a.validate().is_err());
     }
+}
+
+/// Plantilla de mensaje reutilizable.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Template {
+    pub id: i64,
+    pub name: String,
+    pub subject: String,
+    pub body: String,
+}
+
+/// Campo del mensaje que mira una regla.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RuleField {
+    From,
+    To,
+    Subject,
+}
+
+/// Qué hace una regla con el mensaje.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RuleAction {
+    /// Mover a `target_folder_id` (de la misma cuenta).
+    Move,
+    MarkRead,
+    Flag,
+    /// A la Papelera.
+    Delete,
+}
+
+impl RuleField {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            RuleField::From => "from",
+            RuleField::To => "to",
+            RuleField::Subject => "subject",
+        }
+    }
+    pub fn parse(s: &str) -> Option<Self> {
+        Some(match s {
+            "from" => RuleField::From,
+            "to" => RuleField::To,
+            "subject" => RuleField::Subject,
+            _ => return None,
+        })
+    }
+}
+
+impl RuleAction {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            RuleAction::Move => "move",
+            RuleAction::MarkRead => "mark_read",
+            RuleAction::Flag => "flag",
+            RuleAction::Delete => "delete",
+        }
+    }
+    pub fn parse(s: &str) -> Option<Self> {
+        Some(match s {
+            "move" => RuleAction::Move,
+            "mark_read" => RuleAction::MarkRead,
+            "flag" => RuleAction::Flag,
+            "delete" => RuleAction::Delete,
+            _ => return None,
+        })
+    }
+}
+
+/// Regla para el correo nuevo de la bandeja de entrada.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NewRule {
+    pub name: String,
+    /// `None`: todas las cuentas (no vale para mover).
+    #[serde(default)]
+    pub account_id: Option<i64>,
+    pub field: RuleField,
+    /// Texto que debe contener el campo (sin distinguir mayúsculas).
+    pub contains: String,
+    pub action: RuleAction,
+    #[serde(default)]
+    pub target_folder_id: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Rule {
+    pub id: i64,
+    #[serde(flatten)]
+    pub rule: NewRule,
+    pub enabled: bool,
+}
+
+impl NewRule {
+    pub fn validate(&self) -> Result<(), crate::Error> {
+        let invalid = |m: &str| Err(crate::Error::Invalid(m.into()));
+        if self.name.trim().is_empty() {
+            return invalid("la regla necesita un nombre");
+        }
+        if self.contains.trim().is_empty() {
+            return invalid("indica el texto que debe contener");
+        }
+        if self.action == RuleAction::Move
+            && (self.target_folder_id.is_none() || self.account_id.is_none())
+        {
+            return invalid("para mover, elige una cuenta y una carpeta");
+        }
+        Ok(())
+    }
+
+    /// ¿Se cumple para este mensaje?
+    pub fn matches(&self, m: &NewMessage) -> bool {
+        let needle = self.contains.trim().to_lowercase();
+        let addr = |a: &Address| {
+            format!("{} {}", a.name.as_deref().unwrap_or_default(), a.email).to_lowercase()
+        };
+        match self.field {
+            RuleField::Subject => m.subject.to_lowercase().contains(&needle),
+            RuleField::From => m.from.as_ref().is_some_and(|a| addr(a).contains(&needle)),
+            RuleField::To => m.to.iter().chain(&m.cc).any(|a| addr(a).contains(&needle)),
+        }
+    }
+}
+
+/// Respuesta automática de una cuenta (p. ej. vacaciones).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AutoReply {
+    pub enabled: bool,
+    /// Vacío: «Re: <asunto original>».
+    #[serde(default)]
+    pub subject: String,
+    pub body: String,
+    /// Último día en que se responde (incluido). `None`: sin fin.
+    #[serde(default)]
+    pub until: Option<chrono::NaiveDate>,
 }

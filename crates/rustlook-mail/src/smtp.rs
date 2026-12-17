@@ -15,13 +15,33 @@ fn mailbox(a: &Address) -> Result<Mailbox> {
 
 /// Construye el mensaje RFC 5322. Devuelve el mensaje listo para enviar.
 pub fn build(from: &Address, m: &OutgoingMessage) -> Result<Message> {
-    build_with(from, m, None, false)
+    build_with(from, m, None, false, false)
 }
 
+/// Respuesta automática: lleva `Auto-Submitted: auto-replied` (RFC 3834) para
+/// que otros sistemas no contesten a su vez.
+pub fn build_auto_reply(from: &Address, m: &OutgoingMessage) -> Result<Message> {
+    build_with(from, m, None, false, true)
+}
+
+#[derive(Clone)]
+struct AutoSubmitted;
+
+impl lettre::message::header::Header for AutoSubmitted {
+    fn name() -> lettre::message::header::HeaderName {
+        lettre::message::header::HeaderName::new_from_ascii_str("Auto-Submitted")
+    }
+    fn parse(_: &str) -> std::result::Result<Self, Box<dyn std::error::Error + Send + Sync>> {
+        Ok(AutoSubmitted)
+    }
+    fn display(&self) -> lettre::message::header::HeaderValue {
+        lettre::message::header::HeaderValue::new(Self::name(), "auto-replied".into())
+    }
+}
 /// Construye un borrador: conserva el CCO, admite no tener destinatarios y
 /// usa `message_id` para poder localizarlo y sustituirlo al volver a guardarlo.
 pub fn build_draft(from: &Address, m: &OutgoingMessage, message_id: &str) -> Result<Message> {
-    build_with(from, m, Some(message_id.to_string()), true)
+    build_with(from, m, Some(message_id.to_string()), true, false)
 }
 
 /// Genera un Message-ID nuevo para el dominio del remitente.
@@ -35,8 +55,12 @@ fn build_with(
     m: &OutgoingMessage,
     message_id: Option<String>,
     draft: bool,
+    auto_reply: bool,
 ) -> Result<Message> {
     let mut b = Message::builder().from(mailbox(from)?).subject(m.subject.clone());
+    if auto_reply {
+        b = b.header(AutoSubmitted);
+    }
     if draft {
         let addr: lettre::Address =
             from.email.parse().map_err(|e| Error::Build(format!("{}: {e}", from.email)))?;
@@ -126,6 +150,22 @@ fn unique_id() -> String {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn auto_reply_has_auto_submitted_header() {
+        let from = Address { name: None, email: "ana@example.com".into() };
+        let m = OutgoingMessage {
+            to: vec![Address { name: None, email: "luis@example.com".into() }],
+            subject: "Fuera de la oficina".into(),
+            body_text: "Vuelvo el lunes.".into(),
+            ..Default::default()
+        };
+        let raw = String::from_utf8(build_auto_reply(&from, &m).unwrap().formatted()).unwrap();
+        assert!(raw.contains("Auto-Submitted: auto-replied"), "{raw}");
+        let normal = String::from_utf8(build(&from, &m).unwrap().formatted()).unwrap();
+        assert!(!normal.contains("Auto-Submitted"));
+    }
+
     use super::*;
 
     #[test]

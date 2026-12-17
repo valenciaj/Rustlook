@@ -12,6 +12,7 @@ mod compose;
 mod html_view;
 mod mail_view;
 mod preferences;
+mod rules;
 
 use adw::prelude::*;
 use rustlook_core::config::ApiConfig;
@@ -19,7 +20,7 @@ use rustlook_service::Service;
 use std::future::Future;
 use std::sync::{Arc, LazyLock};
 
-const APP_ID: &str = "io.github.valenciaj.Rustlook";
+pub const APP_ID: &str = "io.github.valenciaj.Rustlook";
 
 /// Runtime de tokio para red, llavero y API. La UI vive en el hilo de GTK.
 pub static RUNTIME: LazyLock<tokio::runtime::Runtime> =
@@ -45,7 +46,8 @@ fn main() -> gtk::glib::ExitCode {
         return gtk::glib::ExitCode::from(code as u8);
     }
     let app = adw::Application::builder().application_id(APP_ID).build();
-    gtk::Window::set_default_icon_name(APP_ID);
+    // Necesita GTK ya iniciado: hacerlo antes de `startup` hace que la app se cierre.
+    app.connect_startup(|_| gtk::Window::set_default_icon_name(APP_ID));
     app.connect_activate(|app| {
         let window = adw::ApplicationWindow::builder()
             .application(app)
@@ -118,6 +120,11 @@ fn install_actions(window: &adw::ApplicationWindow, service: &Arc<Service>) {
     accounts.connect_activate(move |_, _| accounts::present(&w, &s));
     app.add_action(&accounts);
 
+    let rules = gtk::gio::SimpleAction::new("rules", None);
+    let (w, s) = (window.clone(), service.clone());
+    rules.connect_activate(move |_, _| rules::present(&w, &s));
+    app.add_action(&rules);
+
     let about = gtk::gio::SimpleAction::new("about", None);
     let w = window.clone();
     about.connect_activate(move |_, _| {
@@ -132,12 +139,18 @@ fn install_actions(window: &adw::ApplicationWindow, service: &Arc<Service>) {
             .present(Some(&w));
     });
     app.add_action(&about);
+
+    // Pulsar una notificación trae la ventana al frente.
+    let activate = gtk::gio::SimpleAction::new("activate", None);
+    let w = window.clone();
+    activate.connect_activate(move |_, _| w.present());
+    app.add_action(&activate);
 }
 
 /// Muestra la ventana principal, o el alta de cuenta si aún no hay ninguna.
 pub fn show_main(window: &adw::ApplicationWindow, service: &Arc<Service>) {
     let accounts = service.store().accounts().unwrap_or_default();
-    let Some(account) = accounts.first() else {
+    if accounts.is_empty() {
         let button = gtk::Button::builder()
             .label("Añadir cuenta")
             .halign(gtk::Align::Center)
@@ -153,9 +166,9 @@ pub fn show_main(window: &adw::ApplicationWindow, service: &Arc<Service>) {
         button.connect_clicked(move |_| account_dialog::present(&w, &s, None));
         window.set_content(Some(&with_header(&page)));
         return;
-    };
+    }
 
-    window.set_content(Some(&mail_view::build(service, account.clone())));
+    window.set_content(Some(&mail_view::build(service)));
 }
 
 fn status_page(title: &str, description: &str) -> gtk::Widget {

@@ -20,6 +20,8 @@ tags:
   - name: cuentas
   - name: carpetas
   - name: mensajes
+  - name: plantillas
+  - name: reglas
 security:
   - {}
   - bearerAuth: []
@@ -294,6 +296,196 @@ paths:
                 items: { $ref: '#/components/schemas/MessageSummary' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /v1/accounts/{id}/signature:
+    put:
+      tags: [cuentas]
+      operationId: setSignature
+      summary: Cambia la firma de la cuenta (null o vacía la quita)
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                signature: { type: [string, 'null'] }
+      responses:
+        '200':
+          description: Cuenta actualizada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Account' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/accounts/{id}/autoreply:
+    get:
+      tags: [cuentas]
+      operationId: getAutoReply
+      summary: Respuesta automática de la cuenta
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Configuración
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AutoReply' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [cuentas]
+      operationId: setAutoReply
+      summary: Activa o cambia la respuesta automática
+      description: >
+        Se envía al sincronizar, solo a mensajes dirigidos a la cuenta (Para/CC),
+        nunca a listas ni a mensajes automáticos, y como mucho una vez cada 4 días
+        por remitente (RFC 3834).
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AutoReply' }
+      responses:
+        '200':
+          description: Guardada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AutoReply' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /v1/rules:
+    get:
+      tags: [reglas]
+      operationId: listRules
+      responses:
+        '200':
+          description: Reglas
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Rule' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [reglas]
+      operationId: addRule
+      summary: Crea una regla para el correo nuevo de la bandeja de entrada
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewRule' }
+      responses:
+        '201':
+          description: Regla creada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Rule' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /v1/rules/{id}:
+    patch:
+      tags: [reglas]
+      operationId: setRuleEnabled
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [enabled]
+              properties:
+                enabled: { type: boolean }
+      responses:
+        '204': { description: Actualizada }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [reglas]
+      operationId: deleteRule
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '204': { description: Borrada }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/templates:
+    get:
+      tags: [plantillas]
+      operationId: listTemplates
+      responses:
+        '200':
+          description: Plantillas por nombre
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Template' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [plantillas]
+      operationId: saveTemplate
+      summary: Crea una plantilla o sustituye la que tenga el mismo nombre
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string }
+                subject: { type: string, default: '' }
+                body: { type: string, default: '' }
+      responses:
+        '200':
+          description: Plantilla guardada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Template' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /v1/templates/{id}:
+    delete:
+      tags: [plantillas]
+      operationId: deleteTemplate
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '204': { description: Borrada }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/unified/{role}/messages:
+    get:
+      tags: [mensajes]
+      operationId: listUnifiedMessages
+      summary: Bandeja unificada (todas las cuentas, más recientes primero)
+      parameters:
+        - name: role
+          in: path
+          required: true
+          schema: { type: string, enum: [inbox, sent, drafts, trash, junk, archive] }
+        - $ref: '#/components/parameters/Limit'
+        - name: offset
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+      responses:
+        '200':
+          description: Mensajes
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/MessageSummary' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /v1/messages/{id}:
     get:
       tags: [mensajes]
@@ -521,6 +713,9 @@ components:
         email: { type: string, format: email }
         imap: { $ref: '#/components/schemas/ServerConfig' }
         smtp: { $ref: '#/components/schemas/ServerConfig' }
+        signature:
+          type: [string, 'null']
+          description: Firma en texto plano
     NewAccount:
       type: object
       required: [display_name, email, imap, smtp, password]
@@ -532,6 +727,49 @@ components:
         password:
           type: string
           writeOnly: true
+    AutoReply:
+      type: object
+      required: [enabled, body]
+      properties:
+        enabled: { type: boolean }
+        subject: { type: string, default: '', description: Vacío = «Re asunto original» }
+        body: { type: string }
+        until:
+          type: [string, 'null']
+          format: date
+          description: Último día en que se responde (incluido)
+    NewRule:
+      type: object
+      required: [name, field, contains, action]
+      properties:
+        name: { type: string }
+        account_id:
+          type: [integer, 'null']
+          format: int64
+          description: null = todas las cuentas (no vale para mover)
+        field: { type: string, enum: [from, to, subject] }
+        contains: { type: string, description: Texto que debe contener (sin distinguir mayúsculas) }
+        action: { type: string, enum: [move, mark_read, flag, delete] }
+        target_folder_id:
+          type: [integer, 'null']
+          format: int64
+          description: Carpeta destino, obligatoria para move
+    Rule:
+      allOf:
+        - $ref: '#/components/schemas/NewRule'
+        - type: object
+          required: [id, enabled]
+          properties:
+            id: { type: integer, format: int64 }
+            enabled: { type: boolean }
+    Template:
+      type: object
+      required: [id, name, subject, body]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        subject: { type: string }
+        body: { type: string }
     AccountUpdate:
       type: object
       required: [display_name, email, imap, smtp]

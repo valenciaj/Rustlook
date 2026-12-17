@@ -222,3 +222,47 @@ fn update_account_changes_fields_and_detects_conflicts() {
     assert!(matches!(s.update_account(a.id, &other), Err(Error::Conflict(_))));
     assert!(matches!(s.update_account(999, &changed), Err(Error::NotFound)));
 }
+
+#[test]
+fn unified_inbox_spans_accounts_by_role() {
+    let (mut s, _inbox) = setup();
+    let mut other = new_account();
+    other.email = "luis@example.com".into();
+    let b = s.create_account(&other).unwrap();
+    let b_inbox = s.upsert_folder(b.id, "INBOX", "Entrada", Some(FolderRole::Inbox)).unwrap();
+    let b_sent = s.upsert_folder(b.id, "Sent", "Enviados", Some(FolderRole::Sent)).unwrap();
+    s.upsert_message(b_inbox, &msg(1, "Hola Luis", "Qué tal", 3)).unwrap();
+    s.upsert_message(b_sent, &msg(2, "Enviado", "x", 4)).unwrap();
+
+    let list = s.messages_by_role(FolderRole::Inbox, 50, 0).unwrap();
+    let subjects: Vec<_> = list.iter().map(|m| m.subject.as_str()).collect();
+    assert_eq!(subjects, ["Hola Luis", "Reunión del lunes", "Factura de diciembre"]);
+    assert_eq!(s.unread_by_role(FolderRole::Inbox).unwrap(), 3);
+    assert_eq!(s.messages_by_role(FolderRole::Sent, 50, 0).unwrap().len(), 1);
+    assert_eq!(
+        s.messages_by_role(FolderRole::Inbox, 1, 1).unwrap()[0].subject,
+        "Reunión del lunes"
+    );
+}
+
+#[test]
+fn signature_and_templates() {
+    let (s, _) = setup();
+    let id = s.accounts().unwrap()[0].id;
+    assert_eq!(s.account(id).unwrap().signature, None);
+    s.set_signature(id, Some("Ana\nTel. 600 000 000\n\n")).unwrap();
+    assert_eq!(s.account(id).unwrap().signature.as_deref(), Some("Ana\nTel. 600 000 000"));
+    s.set_signature(id, Some("   ")).unwrap();
+    assert_eq!(s.account(id).unwrap().signature, None);
+    assert!(matches!(s.set_signature(999, None), Err(Error::NotFound)));
+
+    let t = s.save_template("Factura", "Factura {mes}", "Adjunto la factura.").unwrap();
+    s.save_template("Agradecimiento", "", "Gracias.").unwrap();
+    let again = s.save_template("Factura", "Factura nueva", "Otra.").unwrap();
+    assert_eq!(again.id, t.id);
+    let names: Vec<_> = s.templates().unwrap().into_iter().map(|t| t.name).collect();
+    assert_eq!(names, ["Agradecimiento", "Factura"]);
+    assert!(matches!(s.save_template(" ", "", ""), Err(Error::Invalid(_))));
+    s.delete_template(t.id).unwrap();
+    assert_eq!(s.templates().unwrap().len(), 1);
+}

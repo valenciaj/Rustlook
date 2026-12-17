@@ -214,3 +214,141 @@ async fn message_actions_validate() {
     assert_eq!(s, StatusCode::OK);
     assert_eq!(v["flags"]["seen"], false);
 }
+
+#[tokio::test]
+async fn unified_inbox_and_unknown_role() {
+    let app = router(state(false));
+    let (s, v) = get(app.clone(), "/v1/unified/inbox/messages?limit=5", None).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(v[0]["subject"], "Hola mundo");
+    let (s, v) = get(app.clone(), "/v1/unified/sent/messages", None).await;
+    assert_eq!((s, v.as_array().unwrap().len()), (StatusCode::OK, 0));
+    let (s, _) = get(app, "/v1/unified/otra/messages", None).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn update_account_keeps_password_when_omitted() {
+    let st = state(false);
+    st.service
+        .add_account(
+            &NewAccount {
+                display_name: "Luis".into(),
+                email: "luis@example.com".into(),
+                imap: ServerConfig {
+                    host: "imap.example.com".into(),
+                    port: 993,
+                    security: Security::Tls,
+                    username: "luis".into(),
+                },
+                smtp: ServerConfig {
+                    host: "smtp.example.com".into(),
+                    port: 587,
+                    security: Security::Starttls,
+                    username: "luis".into(),
+                },
+            },
+            "clave1",
+        )
+        .await
+        .unwrap();
+    let svc = st.service.clone();
+    let app = router(st);
+    let body = serde_json::json!({
+        "display_name": "Luis G.",
+        "email": "luis@example.com",
+        "imap": {"host": "imap.example.com", "port": 143, "security": "starttls", "username": "luis"},
+        "smtp": {"host": "smtp.example.com", "port": 587, "security": "starttls", "username": "luis"}
+    });
+    let (s, v) = send(app.clone(), "PUT", "/v1/accounts/2", None, Some(body.clone())).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    assert_eq!(
+        (v["display_name"].as_str(), v["imap"]["port"].as_i64()),
+        (Some("Luis G."), Some(143))
+    );
+    assert_eq!(svc.account_password(2).await.unwrap(), "clave1");
+
+    let mut with_pw = body.clone();
+    with_pw["password"] = "clave2".into();
+    send(app.clone(), "PUT", "/v1/accounts/2", None, Some(with_pw)).await;
+    assert_eq!(svc.account_password(2).await.unwrap(), "clave2");
+
+    let mut dup = body;
+    dup["email"] = "ana@example.com".into();
+    let (s, _) = send(app, "PUT", "/v1/accounts/2", None, Some(dup)).await;
+    assert_eq!(s, StatusCode::CONFLICT);
+}
+
+#[tokio::test]
+async fn signature_and_templates_api() {
+    let app = router(state(false));
+    let (s, v) = send(
+        app.clone(),
+        "PUT",
+        "/v1/accounts/1/signature",
+        None,
+        Some(serde_json::json!({"signature": "Ana"})),
+    )
+    .await;
+    assert_eq!((s, v["signature"].as_str()), (StatusCode::OK, Some("Ana")));
+
+    let body = serde_json::json!({"name": "Gracias", "body": "Muchas gracias."});
+    let (s, v) = send(app.clone(), "POST", "/v1/templates", None, Some(body)).await;
+    assert_eq!(s, StatusCode::OK);
+    let id = v["id"].as_i64().unwrap();
+    let (_, v) = get(app.clone(), "/v1/templates", None).await;
+    assert_eq!(v[0]["name"], "Gracias");
+    let (s, _) =
+        send(app.clone(), "POST", "/v1/templates", None, Some(serde_json::json!({"name": ""})))
+            .await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+    let (s, _) = send(app.clone(), "DELETE", &format!("/v1/templates/{id}"), None, None).await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    let (s, _) = send(app, "DELETE", &format!("/v1/templates/{id}"), None, None).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn rules_api() {
+    let app = router(state(false));
+    let body = serde_json::json!({
+        "name": "Facturas", "account_id": 1, "field": "subject", "contains": "factura",
+        "action": "move", "target_folder_id": 1
+    });
+    let (s, v) = send(app.clone(), "POST", "/v1/rules", None, Some(body)).await;
+    assert_eq!(s, StatusCode::CREATED, "{v}");
+    assert_eq!((v["enabled"].as_bool(), v["action"].as_str()), (Some(true), Some("move")));
+    let id = v["id"].as_i64().unwrap();
+    let bad =
+        serde_json::json!({"name": "x", "field": "subject", "contains": "y", "action": "move"});
+    let (s, _) = send(app.clone(), "POST", "/v1/rules", None, Some(bad)).await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+    let (s, _) = send(
+        app.clone(),
+        "PATCH",
+        &format!("/v1/rules/{id}"),
+        None,
+        Some(serde_json::json!({"enabled": false})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    let (_, v) = get(app.clone(), "/v1/rules", None).await;
+    assert_eq!(v[0]["enabled"], false);
+    let (s, _) = send(app, "DELETE", &format!("/v1/rules/{id}"), None, None).await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+}
+
+#[tokio::test]
+async fn autoreply_api() {
+    let app = router(state(false));
+    let (s, v) = get(app.clone(), "/v1/accounts/1/autoreply", None).await;
+    assert_eq!((s, v["enabled"].as_bool()), (StatusCode::OK, Some(false)));
+    let body = serde_json::json!({"enabled": true, "body": "De vacaciones", "until": "2027-01-07"});
+    let (s, v) = send(app.clone(), "PUT", "/v1/accounts/1/autoreply", None, Some(body)).await;
+    assert_eq!((s, v["until"].as_str()), (StatusCode::OK, Some("2027-01-07")));
+    let empty = serde_json::json!({"enabled": true, "body": " "});
+    let (s, _) = send(app.clone(), "PUT", "/v1/accounts/1/autoreply", None, Some(empty)).await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+    let (s, _) = get(app, "/v1/accounts/9/autoreply", None).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+}

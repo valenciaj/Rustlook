@@ -4,12 +4,18 @@
 use chrono::{DateTime, Utc};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use rustlook_core::{
-    Account, Address, Attachment, Flags, Folder, FolderRole, MessageBody, MessageSummary,
-    NewAccount, NewMessage, Security, ServerConfig,
+    Account, Address, Attachment, AutoReply, Flags, Folder, FolderRole, MessageBody,
+    MessageSummary, NewAccount, NewMessage, NewRule, Rule, RuleAction, RuleField, Security,
+    ServerConfig, Template,
 };
 use std::path::Path;
 
-const MIGRATIONS: &[&str] = &[include_str!("../migrations/0001_init.sql")];
+const MIGRATIONS: &[&str] = &[
+    include_str!("../migrations/0001_init.sql"),
+    include_str!("../migrations/0002_signatures_templates.sql"),
+    include_str!("../migrations/0003_rules.sql"),
+    include_str!("../migrations/0004_autoreply.sql"),
+];
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -23,6 +29,8 @@ pub enum Error {
     Conflict(String),
     #[error("dato corrupto en la base de datos: {0}")]
     Corrupt(String),
+    #[error("{0}")]
+    Invalid(String),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -164,6 +172,189 @@ impl Store {
             return Err(Error::NotFound);
         }
         self.account(id)
+    }
+
+    /// Firma de la cuenta; vacía o `None` la quita.
+    pub fn set_signature(&self, account_id: i64, signature: Option<&str>) -> Result<()> {
+        let sig = signature.map(str::trim_end).filter(|s| !s.trim().is_empty());
+        match self
+            .conn
+            .execute("UPDATE accounts SET signature = ?2 WHERE id = ?1", params![account_id, sig])?
+        {
+            0 => Err(Error::NotFound),
+            _ => Ok(()),
+        }
+    }
+
+    // ---------- Respuesta automática ----------
+
+    pub fn autoreply(&self, account_id: i64) -> Result<AutoReply> {
+        self.account(account_id)?;
+        let row = self
+            .conn
+            .query_row(
+                "SELECT enabled, subject, body, until FROM autoreplies WHERE account_id = ?1",
+                [account_id],
+                |r| {
+                    let until: Option<String> = r.get(3)?;
+                    Ok(AutoReply {
+                        enabled: r.get(0)?,
+                        subject: r.get(1)?,
+                        body: r.get(2)?,
+                        until: until.and_then(|u| u.parse().ok()),
+                    })
+                },
+            )
+            .optional()?;
+        Ok(row.unwrap_or_default())
+    }
+
+    pub fn set_autoreply(&self, account_id: i64, a: &AutoReply) -> Result<()> {
+        self.account(account_id)?;
+        if a.enabled && a.body.trim().is_empty() {
+            return Err(Error::Invalid("escribe el texto de la respuesta automática".into()));
+        }
+        self.conn.execute(
+            "INSERT INTO autoreplies (account_id, enabled, subject, body, until)
+             VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT (account_id) DO UPDATE SET enabled = excluded.enabled,
+                subject = excluded.subject, body = excluded.body, until = excluded.until",
+            params![account_id, a.enabled, a.subject, a.body, a.until.map(|d| d.to_string())],
+        )?;
+        // Al reactivarla se vuelve a contestar a todos.
+        if a.enabled {
+            self.conn.execute("DELETE FROM autoreply_log WHERE account_id = ?1", [account_id])?;
+        }
+        Ok(())
+    }
+
+    /// Fecha (RFC 3339) de la última respuesta automática a ese remitente.
+    pub fn autoreply_last_sent(&self, account_id: i64, email: &str) -> Result<Option<String>> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT sent_at FROM autoreply_log WHERE account_id = ?1 AND email = ?2",
+                params![account_id, email.to_lowercase()],
+                |r| r.get(0),
+            )
+            .optional()?)
+    }
+
+    pub fn log_autoreply(&self, account_id: i64, email: &str, sent_at: &str) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO autoreply_log (account_id, email, sent_at) VALUES (?1, ?2, ?3)
+             ON CONFLICT (account_id, email) DO UPDATE SET sent_at = excluded.sent_at",
+            params![account_id, email.to_lowercase(), sent_at],
+        )?;
+        Ok(())
+    }
+
+    // ---------- Reglas ----------
+
+    pub fn rules(&self) -> Result<Vec<Rule>> {
+        let mut st = self.conn.prepare(
+            "SELECT id, name, account_id, field, contains, action, target_folder_id, enabled
+             FROM rules ORDER BY id",
+        )?;
+        let rows = st.query_map([], |r| {
+            let field: String = r.get(3)?;
+            let action: String = r.get(5)?;
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, field, r.get(4)?, action, r.get(6)?, r.get(7)?))
+        })?;
+        rows.map(|r| {
+            let (id, name, account_id, field, contains, action, target_folder_id, enabled) = r?;
+            Ok(Rule {
+                id,
+                rule: NewRule {
+                    name,
+                    account_id,
+                    field: RuleField::parse(&field).ok_or(Error::Corrupt(field))?,
+                    contains,
+                    action: RuleAction::parse(&action).ok_or(Error::Corrupt(action))?,
+                    target_folder_id,
+                },
+                enabled,
+            })
+        })
+        .collect()
+    }
+
+    pub fn add_rule(&self, r: &NewRule) -> Result<Rule> {
+        r.validate().map_err(|e| match e {
+            rustlook_core::Error::Invalid(m) | rustlook_core::Error::NotFound(m) => {
+                Error::Invalid(m)
+            }
+        })?;
+        if let (Some(acc), Some(f)) = (r.account_id, r.target_folder_id)
+            && self.folder(f)?.account_id != acc
+        {
+            return Err(Error::Invalid("la carpeta no es de esa cuenta".into()));
+        }
+        self.conn.execute(
+            "INSERT INTO rules (name, account_id, field, contains, action, target_folder_id)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                r.name.trim(),
+                r.account_id,
+                r.field.as_str(),
+                r.contains.trim(),
+                r.action.as_str(),
+                r.target_folder_id
+            ],
+        )?;
+        let id = self.conn.last_insert_rowid();
+        self.rules()?.into_iter().find(|x| x.id == id).ok_or(Error::NotFound)
+    }
+
+    pub fn set_rule_enabled(&self, id: i64, enabled: bool) -> Result<()> {
+        match self
+            .conn
+            .execute("UPDATE rules SET enabled = ?2 WHERE id = ?1", params![id, enabled])?
+        {
+            0 => Err(Error::NotFound),
+            _ => Ok(()),
+        }
+    }
+
+    pub fn delete_rule(&self, id: i64) -> Result<()> {
+        match self.conn.execute("DELETE FROM rules WHERE id = ?1", [id])? {
+            0 => Err(Error::NotFound),
+            _ => Ok(()),
+        }
+    }
+
+    // ---------- Plantillas ----------
+
+    pub fn templates(&self) -> Result<Vec<Template>> {
+        let mut st =
+            self.conn.prepare("SELECT id, name, subject, body FROM templates ORDER BY name")?;
+        let rows = st.query_map([], |r| {
+            Ok(Template { id: r.get(0)?, name: r.get(1)?, subject: r.get(2)?, body: r.get(3)? })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Crea la plantilla o, si ya hay una con ese nombre, la sustituye.
+    pub fn save_template(&self, name: &str, subject: &str, body: &str) -> Result<Template> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err(Error::Invalid("la plantilla necesita un nombre".into()));
+        }
+        let id = self.conn.query_row(
+            "INSERT INTO templates (name, subject, body) VALUES (?1, ?2, ?3)
+             ON CONFLICT (name) DO UPDATE SET subject = excluded.subject, body = excluded.body
+             RETURNING id",
+            params![name, subject, body],
+            |r| r.get(0),
+        )?;
+        Ok(Template { id, name: name.into(), subject: subject.into(), body: body.into() })
+    }
+
+    pub fn delete_template(&self, id: i64) -> Result<()> {
+        match self.conn.execute("DELETE FROM templates WHERE id = ?1", [id])? {
+            0 => Err(Error::NotFound),
+            _ => Ok(()),
+        }
     }
 
     pub fn delete_account(&self, id: i64) -> Result<()> {
@@ -345,6 +536,33 @@ impl Store {
         rows.into_iter().map(|s| self.with_addresses(s?)).collect()
     }
 
+    /// Bandeja unificada: mensajes de las carpetas con ese rol en todas las cuentas.
+    pub fn messages_by_role(
+        &self,
+        role: FolderRole,
+        limit: i64,
+        offset: i64,
+    ) -> Result<Vec<MessageSummary>> {
+        let mut st = self.conn.prepare(&format!(
+            "{MESSAGE_SELECT} JOIN folders f ON f.id = m.folder_id WHERE f.role = ?1
+             ORDER BY m.date DESC, m.id DESC LIMIT ?2 OFFSET ?3"
+        ))?;
+        let rows: Vec<_> = st
+            .query_map(params![role.as_str(), limit, offset], row_to_summary)?
+            .collect::<rusqlite::Result<_>>()?;
+        rows.into_iter().map(|s| self.with_addresses(s?)).collect()
+    }
+
+    /// No leídos de las carpetas con ese rol en todas las cuentas.
+    pub fn unread_by_role(&self, role: FolderRole) -> Result<i64> {
+        Ok(self.conn.query_row(
+            "SELECT COUNT(*) FROM messages m JOIN folders f ON f.id = m.folder_id
+             WHERE f.role = ?1 AND m.seen = 0",
+            [role.as_str()],
+            |r| r.get(0),
+        )?)
+    }
+
     pub fn message(&self, id: i64) -> Result<MessageSummary> {
         let s = self
             .conn
@@ -519,7 +737,7 @@ impl Store {
 
 const ACCOUNT_SELECT: &str = "SELECT id, display_name, email,
     imap_host, imap_port, imap_security, imap_username,
-    smtp_host, smtp_port, smtp_security, smtp_username FROM accounts";
+    smtp_host, smtp_port, smtp_security, smtp_username, signature FROM accounts";
 
 const FOLDER_SELECT: &str = "SELECT f.id, f.account_id, f.path, f.name, f.role,
     COALESCE(SUM(m.seen = 0), 0), COUNT(m.id)
@@ -552,6 +770,7 @@ fn row_to_account(r: &Row) -> rusqlite::Result<Result<Account>> {
             security: smtp_sec,
             username: r.get(10)?,
         },
+        signature: r.get(11)?,
     }))
 }
 

@@ -95,7 +95,16 @@ pub fn present(
     }
 
     let buffer = gtk::TextBuffer::new(None);
-    buffer.set_text(&draft.body_text);
+    // Firma de la cuenta: en mensajes nuevos y respuestas, no al reabrir un borrador.
+    let signature = service.store().account(account_id).ok().and_then(|a| a.signature);
+    match (&draft_id, &signature) {
+        (None, Some(sig)) => {
+            buffer.set_text(&format!("{}{}", signature_block(sig), draft.body_text))
+        }
+        _ => buffer.set_text(&draft.body_text),
+    }
+    // Lo que se escriba o inserte (plantillas) va encima de la firma y de la cita.
+    buffer.place_cursor(&buffer.start_iter());
     let body = gtk::TextView::builder()
         .buffer(&buffer)
         .wrap_mode(gtk::WrapMode::WordChar)
@@ -144,6 +153,20 @@ pub fn present(
         .tooltip_text("Adjuntar archivos")
         .build();
     header.pack_start(&attach);
+    let templates = gtk::MenuButton::builder()
+        .icon_name("insert-text-symbolic")
+        .tooltip_text("Plantillas")
+        .build();
+    header.pack_start(&templates);
+    {
+        let popover = gtk::Popover::new();
+        templates.set_popover(Some(&popover));
+        let (svc, subject, buffer) = (service.clone(), subject.clone(), buffer.clone());
+        let sig = signature.clone();
+        popover.connect_show(move |p| {
+            p.set_child(Some(&templates_menu(p, &svc, &subject, &buffer, sig.as_deref())));
+        });
+    }
     {
         let (att_box, attached) = (att_box.clone(), attached.clone());
         attach.connect_clicked(move |b| {
@@ -206,10 +229,36 @@ pub fn present(
     // Estado del borrador: cambios sin guardar, guardado en curso y enviado.
     let state = Rc::new(DraftState {
         id: RefCell::new(draft_id),
+        account: Cell::new(account_id),
         dirty: Cell::new(false),
         saving: Cell::new(false),
         sent: Cell::new(false),
     });
+    // «De»: solo si hay varias cuentas.
+    let accounts = service.store().accounts().unwrap_or_default();
+    if accounts.len() > 1 {
+        let names: Vec<String> =
+            accounts.iter().map(|a| format!("{} <{}>", a.display_name, a.email)).collect();
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        let from = adw::ComboRow::builder()
+            .title("De")
+            .model(&gtk::StringList::new(&names))
+            .selected(accounts.iter().position(|a| a.id == account_id).unwrap_or(0) as u32)
+            .build();
+        fields.prepend(&from);
+        let (st, svc) = (state.clone(), service.clone());
+        let buffer = buffer.clone();
+        from.connect_selected_notify(move |row| {
+            let Some(a) = accounts.get(row.selected() as usize) else { return };
+            let old = st.account.replace(a.id);
+            swap_signature(&buffer, &accounts, old, a);
+            // El borrador vive en la carpeta Borradores de la cuenta: se mueve a la nueva.
+            if let Some(id) = st.id.borrow_mut().take() {
+                discard(&svc, old, id);
+            }
+            st.dirty.set(true);
+        });
+    }
     {
         let st = state.clone();
         buffer.connect_changed(move |_| st.dirty.set(true));
@@ -238,6 +287,7 @@ pub fn present(
             let (svc, st, wt) = (svc.clone(), st.clone(), wt.clone());
             let id = st.id.borrow().clone();
             let svc2 = svc.clone();
+            let account_id = st.account.get();
             glib::spawn_future_local(async move {
                 let res = run_bg(async move {
                     svc.save_draft(account_id, &out, id.as_deref()).await.map_err(|e| e.to_string())
@@ -249,7 +299,8 @@ pub fn present(
                         let time = chrono::Local::now().format("%H:%M");
                         wt.set_subtitle(&format!("Borrador guardado a las {time}"));
                         // Si se envió mientras se guardaba, el borrador sobra.
-                        if st.sent.get() {
+                        // Igual si se cambió de remitente: se guardará en la otra cuenta.
+                        if st.sent.get() || st.account.get() != account_id {
                             discard(&svc2, account_id, new_id);
                         } else {
                             *st.id.borrow_mut() = Some(new_id);
@@ -296,6 +347,7 @@ pub fn present(
         let (svc, d, btn, error, on_sent, st) =
             (svc.clone(), d.clone(), btn.clone(), error.clone(), on_sent.clone(), st.clone());
         let svc2 = svc.clone();
+        let account_id = st.account.get();
         glib::spawn_future_local(async move {
             let res = run_bg(async move {
                 svc.send_message(account_id, &out).await.map_err(|e| e.to_string())
@@ -329,6 +381,8 @@ pub fn present(
 
 struct DraftState {
     id: RefCell<Option<String>>,
+    /// Cuenta remitente (se puede cambiar en «De» si hay varias).
+    account: Cell<i64>,
     dirty: Cell<bool>,
     saving: Cell<bool>,
     sent: Cell<bool>,
@@ -344,4 +398,108 @@ fn discard(svc: &Arc<Service>, account_id: i64, id: String) {
             )
             .await;
     });
+}
+
+/// Bloque de firma con el separador estándar «-- ».
+fn signature_block(sig: &str) -> String {
+    format!("\n\n-- \n{sig}")
+}
+
+/// Al cambiar de remitente, cambia la firma de la cuenta anterior por la nueva.
+fn swap_signature(
+    buffer: &gtk::TextBuffer,
+    accounts: &[rustlook_core::Account],
+    old: i64,
+    new: &rustlook_core::Account,
+) {
+    let old_sig = accounts.iter().find(|a| a.id == old).and_then(|a| a.signature.as_deref());
+    let Some(old_sig) = old_sig else { return };
+    let text = buffer.text(&buffer.start_iter(), &buffer.end_iter(), false).to_string();
+    let new_block = new.signature.as_deref().map(signature_block).unwrap_or_default();
+    let replaced = text.replacen(&signature_block(old_sig), &new_block, 1);
+    if replaced != text {
+        buffer.set_text(&replaced);
+    }
+}
+
+/// Lista de plantillas: pulsar una la inserta; también guardar la actual.
+fn templates_menu(
+    popover: &gtk::Popover,
+    service: &Arc<Service>,
+    subject: &adw::EntryRow,
+    buffer: &gtk::TextBuffer,
+    signature: Option<&str>,
+) -> gtk::Box {
+    let content = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(6)
+        .width_request(280)
+        .build();
+    let list = gtk::ListBox::builder().css_classes(["navigation-sidebar"]).build();
+    let templates = service.store().templates().unwrap_or_default();
+    if templates.is_empty() {
+        content.append(
+            &gtk::Label::builder()
+                .label("Aún no hay plantillas")
+                .css_classes(["dim-label"])
+                .margin_top(6)
+                .build(),
+        );
+    }
+    for t in &templates {
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        row.append(
+            &gtk::Label::builder()
+                .label(&t.name)
+                .xalign(0.0)
+                .hexpand(true)
+                .ellipsize(gtk::pango::EllipsizeMode::End)
+                .build(),
+        );
+        let delete = gtk::Button::builder()
+            .icon_name("user-trash-symbolic")
+            .tooltip_text("Borrar plantilla")
+            .css_classes(["flat", "circular"])
+            .build();
+        let (svc, p, id) = (service.clone(), popover.clone(), t.id);
+        delete.connect_clicked(move |_| {
+            let _ = svc.store().delete_template(id);
+            p.popdown();
+        });
+        row.append(&delete);
+        list.append(&row);
+    }
+    {
+        let (p, subject, buffer) = (popover.clone(), subject.clone(), buffer.clone());
+        list.connect_row_activated(move |_, row| {
+            let Some(t) = templates.get(row.index() as usize) else { return };
+            if subject.text().is_empty() {
+                subject.set_text(&t.subject);
+            }
+            buffer.insert_at_cursor(&t.body);
+            p.popdown();
+        });
+    }
+    content.append(&list);
+    content.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+    let name = gtk::Entry::builder().placeholder_text("Nombre de la plantilla").build();
+    let save = gtk::Button::builder().label("Guardar este mensaje como plantilla").build();
+    {
+        let (svc, p, subject, buffer, name) =
+            (service.clone(), popover.clone(), subject.clone(), buffer.clone(), name.clone());
+        let sig = signature.map(signature_block);
+        save.connect_clicked(move |_| {
+            let mut body = buffer.text(&buffer.start_iter(), &buffer.end_iter(), false).to_string();
+            if let Some(sig) = &sig {
+                body = body.replacen(sig, "", 1);
+            }
+            match svc.store().save_template(&name.text(), &subject.text(), body.trim_end()) {
+                Ok(_) => p.popdown(),
+                Err(e) => name.set_placeholder_text(Some(&e.to_string())),
+            }
+        });
+    }
+    content.append(&name);
+    content.append(&save);
+    content
 }

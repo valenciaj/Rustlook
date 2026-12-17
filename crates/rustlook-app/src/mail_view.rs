@@ -5,6 +5,14 @@ use crate::run_bg;
 use adw::prelude::*;
 use gtk::glib;
 use rustlook_core::{Account, Folder, FolderRole, MessageSummary};
+
+/// Entrada seleccionable de la barra lateral.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Entry {
+    /// Bandejas de entrada de todas las cuentas.
+    Unified,
+    Folder(i64),
+}
 use rustlook_service::Service;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -16,18 +24,19 @@ const AUTO_SYNC_SECS: u32 = 300;
 
 struct MailView {
     service: Arc<Service>,
-    account: Account,
+    accounts: RefCell<Vec<Account>>,
     toasts: adw::ToastOverlay,
     folders: gtk::ListBox,
-    folder_ids: RefCell<Vec<i64>>,
+    /// Una por fila de la barra lateral; `None` en las cabeceras de cuenta.
+    entries: RefCell<Vec<Option<Entry>>>,
     messages: gtk::ListBox,
     message_rows: RefCell<Vec<MessageSummary>>,
     list_page: adw::NavigationPage,
     reader_page: adw::NavigationPage,
     reader: gtk::Box,
-    current_folder: Cell<Option<i64>>,
+    current: Cell<Option<Entry>>,
     /// Conexión IDLE; se corta al cerrar la vista (p. ej. al editar la cuenta).
-    idle_task: RefCell<Option<tokio::task::AbortHandle>>,
+    idle_tasks: RefCell<Vec<tokio::task::AbortHandle>>,
     sync_button: gtk::Button,
     spinner: gtk::Spinner,
     reply_button: gtk::Button,
@@ -39,7 +48,8 @@ struct MailView {
     current_message: RefCell<Option<(MessageSummary, String)>>,
 }
 
-pub fn build(service: &Arc<Service>, account: Account) -> gtk::Widget {
+pub fn build(service: &Arc<Service>) -> gtk::Widget {
+    let accounts = service.store().accounts().unwrap_or_default();
     let folders = gtk::ListBox::builder().css_classes(["navigation-sidebar"]).build();
     let messages = gtk::ListBox::builder().css_classes(["navigation-sidebar"]).build();
     let reader = gtk::Box::new(gtk::Orientation::Vertical, 12);
@@ -86,6 +96,7 @@ pub fn build(service: &Arc<Service>, account: Account) -> gtk::Widget {
     }
     let menu = gtk::gio::Menu::new();
     menu.append(Some("Cuentas"), Some("app.accounts"));
+    menu.append(Some("Reglas"), Some("app.rules"));
     menu.append(Some("Preferencias"), Some("app.preferences"));
     menu.append(Some("Acerca de Rustlook"), Some("app.about"));
     let menu_button = gtk::MenuButton::builder()
@@ -100,7 +111,10 @@ pub fn build(service: &Arc<Service>, account: Account) -> gtk::Widget {
     folders_header.pack_start(&sync_button);
     folders_header.pack_start(&spinner);
     let folders_page = adw::NavigationPage::builder()
-        .title(account.email.as_str())
+        .title(match accounts.as_slice() {
+            [one] => one.email.clone(),
+            _ => "Rustlook".into(),
+        })
         .child(&toolbar(&folders_header, &scrolled(&folders)))
         .build();
     let search = gtk::SearchEntry::builder()
@@ -166,16 +180,16 @@ pub fn build(service: &Arc<Service>, account: Account) -> gtk::Widget {
 
     let view = Rc::new(MailView {
         service: service.clone(),
-        account,
+        accounts: RefCell::new(accounts),
         toasts: toasts.clone(),
         folders,
-        folder_ids: RefCell::default(),
+        entries: RefCell::default(),
         messages,
         message_rows: RefCell::default(),
         list_page,
         reader_page,
         reader,
-        current_folder: Cell::new(None),
+        current: Cell::new(None),
         sync_button,
         spinner,
         reply_button,
@@ -185,16 +199,16 @@ pub fn build(service: &Arc<Service>, account: Account) -> gtk::Widget {
         move_menu,
         search,
         current_message: RefCell::default(),
-        idle_task: RefCell::default(),
+        idle_tasks: RefCell::default(),
     });
 
     {
         let v = view.clone();
         view.folders.connect_row_selected(move |_, row| {
             if let Some(row) = row {
-                let id = v.folder_ids.borrow().get(row.index() as usize).copied();
-                if let Some(id) = id {
-                    v.current_folder.set(Some(id));
+                let entry = v.entries.borrow().get(row.index() as usize).copied().flatten();
+                if let Some(entry) = entry {
+                    v.current.set(Some(entry));
                     v.search.set_text("");
                     v.load_messages();
                 }
@@ -228,7 +242,8 @@ pub fn build(service: &Arc<Service>, account: Account) -> gtk::Widget {
         view.reply_button.connect_clicked(move |_| {
             let current = v.current_message.borrow().clone();
             if let Some((m, body)) = current {
-                v.clone().compose(crate::compose::reply_to(&m, &body));
+                let account = v.account_of_folder(m.folder_id);
+                v.clone().compose_with_id(crate::compose::reply_to(&m, &body), None, account);
             }
         });
     }
@@ -282,9 +297,13 @@ pub fn build(service: &Arc<Service>, account: Account) -> gtk::Widget {
     // Correo nuevo al instante (IMAP IDLE); la sincronización periódica sigue de respaldo.
     {
         let (tx, mut rx) = tokio::sync::mpsc::channel::<()>(1);
-        let (svc, id) = (view.service.clone(), view.account.id);
-        let task = crate::RUNTIME.spawn(async move { svc.watch_inbox(id, tx).await });
-        *view.idle_task.borrow_mut() = Some(task.abort_handle());
+        let ids: Vec<i64> = view.accounts.borrow().iter().map(|a| a.id).collect();
+        for id in ids {
+            let (svc, tx) = (view.service.clone(), tx.clone());
+            let task = crate::RUNTIME.spawn(async move { svc.watch_inbox(id, tx).await });
+            view.idle_tasks.borrow_mut().push(task.abort_handle());
+        }
+        drop(tx);
         let weak = Rc::downgrade(&view);
         glib::spawn_future_local(async move {
             while rx.recv().await.is_some() {
@@ -303,7 +322,7 @@ pub fn build(service: &Arc<Service>, account: Account) -> gtk::Widget {
 
 impl Drop for MailView {
     fn drop(&mut self) {
-        if let Some(t) = self.idle_task.take() {
+        for t in self.idle_tasks.take() {
             t.abort();
         }
     }
@@ -311,27 +330,67 @@ impl Drop for MailView {
 
 impl MailView {
     fn compose(self: Rc<Self>, draft: rustlook_core::OutgoingMessage) {
-        self.compose_with_id(draft, None);
+        let account = self.default_account();
+        self.compose_with_id(draft, None, account);
     }
 
-    fn compose_with_id(self: Rc<Self>, draft: rustlook_core::OutgoingMessage, id: Option<String>) {
+    /// Notificación de escritorio si la ventana no está en primer plano.
+    fn notify_new_mail(&self, title: &str) {
+        let window = self.toasts.root().and_downcast::<gtk::Window>();
+        if window.as_ref().is_some_and(|w| w.is_active()) {
+            return;
+        }
+        let Some(app) = gtk::gio::Application::default() else { return };
+        let latest = self.service.store().messages_by_role(FolderRole::Inbox, 1, 0);
+        let body = latest.ok().and_then(|l| l.into_iter().next()).map(|m| {
+            let from = m.from.map(|a| a.name.unwrap_or(a.email)).unwrap_or_default();
+            format!("{from}: {}", m.subject)
+        });
+        let n = gtk::gio::Notification::new(title);
+        if let Some(body) = body {
+            n.set_body(Some(&body));
+        }
+        n.set_icon(&gtk::gio::ThemedIcon::new(crate::APP_ID));
+        n.set_default_action("app.activate");
+        app.send_notification(Some("correo-nuevo"), &n);
+    }
+
+    /// Cuenta de una carpeta (para responder o mover desde la cuenta correcta).
+    fn account_of_folder(&self, folder_id: i64) -> i64 {
+        let folder = self.service.store().folder(folder_id);
+        folder.map(|f| f.account_id).unwrap_or_else(|_| self.default_account())
+    }
+
+    /// Cuenta de la carpeta abierta, o la primera.
+    fn default_account(&self) -> i64 {
+        match self.current.get() {
+            Some(Entry::Folder(id)) => {
+                let folder = self.service.store().folder(id);
+                if let Ok(f) = folder {
+                    return f.account_id;
+                }
+            }
+            Some(Entry::Unified) | None => {}
+        }
+        self.accounts.borrow().first().map(|a| a.id).unwrap_or_default()
+    }
+
+    fn compose_with_id(
+        self: Rc<Self>,
+        draft: rustlook_core::OutgoingMessage,
+        id: Option<String>,
+        account_id: i64,
+    ) {
         let v = self.clone();
-        crate::compose::present(
-            &self.toasts,
-            &self.service,
-            self.account.id,
-            draft,
-            id,
-            move |msg| {
-                v.toasts.add_toast(adw::Toast::new(&msg));
-                v.clone().sync();
-            },
-        );
+        crate::compose::present(&self.toasts, &self.service, account_id, draft, id, move |msg| {
+            v.toasts.add_toast(adw::Toast::new(&msg));
+            v.clone().sync();
+        });
     }
 
     /// ¿La carpeta abierta es la de borradores?
     fn in_drafts(&self) -> bool {
-        let Some(id) = self.current_folder.get() else { return false };
+        let Some(Entry::Folder(id)) = self.current.get() else { return false };
         let folder = self.service.store().folder(id);
         folder.map(|f| f.role == Some(FolderRole::Drafts)).unwrap_or(false)
     }
@@ -340,7 +399,12 @@ impl MailView {
     fn edit_draft(self: Rc<Self>, message_id: i64) {
         let opened = self.service.open_draft(message_id);
         match opened {
-            Ok((draft, id)) => self.compose_with_id(draft, id),
+            Ok((draft, id)) => {
+                let folder = self.service.store().message(message_id).map(|m| m.folder_id);
+                let account = folder.map(|f| self.account_of_folder(f));
+                let account = account.unwrap_or_else(|_| self.default_account());
+                self.compose_with_id(draft, id, account)
+            }
             Err(e) => self
                 .toasts
                 .add_toast(adw::Toast::new(&format!("No se pudo abrir el borrador: {e}"))),
@@ -350,47 +414,71 @@ impl MailView {
     fn sync(self: Rc<Self>) {
         self.sync_button.set_sensitive(false);
         self.spinner.set_visible(true);
-        let (svc, id) = (self.service.clone(), self.account.id);
+        let accounts: Vec<(i64, String)> =
+            self.accounts.borrow().iter().map(|a| (a.id, a.email.clone())).collect();
+        let svc = self.service.clone();
         glib::spawn_future_local(async move {
-            let res =
-                run_bg(async move { svc.sync_account(id).await.map_err(|e| e.to_string()) }).await;
+            // Una cuenta que falla no impide sincronizar las demás.
+            let res = run_bg(async move {
+                let (mut new_messages, mut errors) = (0, Vec::new());
+                for (id, email) in accounts {
+                    match svc.sync_account(id).await {
+                        Ok(r) => new_messages += r.new_messages,
+                        Err(e) => errors.push(format!("{email}: {e}")),
+                    }
+                }
+                (new_messages, errors)
+            })
+            .await;
             self.sync_button.set_sensitive(true);
             self.spinner.set_visible(false);
-            match res {
-                Ok(r) => {
-                    if r.new_messages > 0 {
-                        let msg = match r.new_messages {
-                            1 => "1 mensaje nuevo".to_string(),
-                            n => format!("{n} mensajes nuevos"),
-                        };
-                        self.toasts.add_toast(adw::Toast::new(&msg));
-                    }
-                    self.load_folders();
-                }
-                Err(e) => {
-                    self.toasts.add_toast(
-                        adw::Toast::builder()
-                            .title(format!("Error al sincronizar: {e}"))
-                            .timeout(8)
-                            .build(),
-                    );
-                }
+            let (new_messages, errors) = res;
+            self.load_folders();
+            if new_messages > 0 {
+                let msg = match new_messages {
+                    1 => "1 mensaje nuevo".to_string(),
+                    n => format!("{n} mensajes nuevos"),
+                };
+                self.toasts.add_toast(adw::Toast::new(&msg));
+                self.notify_new_mail(&msg);
+            }
+            for e in errors {
+                self.toasts.add_toast(
+                    adw::Toast::builder()
+                        .title(format!("Error al sincronizar {e}"))
+                        .timeout(8)
+                        .build(),
+                );
             }
         });
     }
 
     fn load_folders(&self) {
-        let folders = self.service.store().folders(self.account.id).unwrap_or_default();
-        let selected = self.current_folder.get().or_else(|| folders.first().map(|f| f.id));
+        let accounts = self.service.store().accounts().unwrap_or_default();
+        let multi = accounts.len() > 1;
         self.folders.remove_all();
-        let mut ids = Vec::new();
-        for f in &folders {
-            self.folders.append(&folder_row(f));
-            ids.push(f.id);
+        let mut entries = Vec::new();
+        if multi {
+            self.folders.append(&unified_row(&self.service));
+            entries.push(Some(Entry::Unified));
         }
-        *self.folder_ids.borrow_mut() = ids.clone();
-        match selected.and_then(|s| ids.iter().position(|&i| i == s)) {
+        for a in &accounts {
+            if multi {
+                self.folders.append(&account_header(a));
+                entries.push(None);
+            }
+            for f in self.service.store().folders(a.id).unwrap_or_default() {
+                self.folders.append(&folder_row(&f));
+                entries.push(Some(Entry::Folder(f.id)));
+            }
+        }
+        *self.accounts.borrow_mut() = accounts;
+        let selected = self.current.get().or_else(|| entries.iter().flatten().next().copied());
+        let pos = selected.and_then(|s| entries.iter().position(|e| *e == Some(s)));
+        *self.entries.borrow_mut() = entries;
+        match pos {
             Some(pos) => {
+                self.current.set(selected);
                 self.folders.select_row(self.folders.row_at_index(pos as i32).as_ref());
                 // select_row no emite la señal si ya estaba seleccionada.
                 self.load_messages();
@@ -405,9 +493,12 @@ impl MailView {
         let store = self.service.store();
         let (list, empty) = if !query.is_empty() {
             self.list_page.set_title("Resultados");
-            let r = store.search(query, Some(self.account.id), PAGE).unwrap_or_default();
+            let r = store.search(query, None, PAGE).unwrap_or_default();
             (r, "Sin resultados")
-        } else if let Some(folder_id) = self.current_folder.get() {
+        } else if let Some(Entry::Unified) = self.current.get() {
+            self.list_page.set_title(UNIFIED_TITLE);
+            (store.messages_by_role(FolderRole::Inbox, PAGE, 0).unwrap_or_default(), "Sin mensajes")
+        } else if let Some(Entry::Folder(folder_id)) = self.current.get() {
             if let Ok(f) = store.folder(folder_id) {
                 self.list_page.set_title(&display_name(&f));
             }
@@ -547,10 +638,11 @@ impl MailView {
 
     fn move_popover(self: &Rc<Self>, current: i64) -> gtk::Popover {
         let list = gtk::ListBox::builder().css_classes(["navigation-sidebar"]).build();
+        let account = self.account_of_folder(current);
         let folders: Vec<_> = self
             .service
             .store()
-            .folders(self.account.id)
+            .folders(account)
             .unwrap_or_default()
             .into_iter()
             .filter(|f| f.id != current)
@@ -653,10 +745,17 @@ impl MailView {
 
     /// Actualiza los contadores de no leídos sin perder la selección.
     fn refresh_folder_counts(&self) {
-        let folders = self.service.store().folders(self.account.id).unwrap_or_default();
-        for (i, f) in folders.iter().enumerate() {
-            if let Some(row) = self.folders.row_at_index(i as i32) {
-                row.set_child(Some(&folder_content(f)));
+        for (i, e) in self.entries.borrow().iter().enumerate() {
+            let Some(row) = self.folders.row_at_index(i as i32) else { continue };
+            match e {
+                Some(Entry::Unified) => row.set_child(Some(&unified_content(&self.service))),
+                Some(Entry::Folder(id)) => {
+                    let folder = self.service.store().folder(*id);
+                    if let Ok(f) = folder {
+                        row.set_child(Some(&folder_content(&f)));
+                    }
+                }
+                None => {}
             }
         }
     }
@@ -669,6 +768,29 @@ enum Action {
     Move(i64),
     ToggleSeen,
     ToggleFlag,
+}
+
+const UNIFIED_TITLE: &str = "Todas las bandejas";
+
+fn unified_row(service: &Service) -> gtk::ListBoxRow {
+    gtk::ListBoxRow::builder().child(&unified_content(service)).build()
+}
+
+fn unified_content(service: &Service) -> gtk::Box {
+    let unread = service.store().unread_by_role(FolderRole::Inbox).unwrap_or(0);
+    sidebar_content("mail-send-receive-symbolic", UNIFIED_TITLE, unread)
+}
+
+/// Cabecera no seleccionable con el email de la cuenta.
+fn account_header(a: &Account) -> gtk::ListBoxRow {
+    let label = gtk::Label::builder()
+        .label(&a.email)
+        .xalign(0.0)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .margin_top(12)
+        .css_classes(["heading", "dim-label"])
+        .build();
+    gtk::ListBoxRow::builder().child(&label).selectable(false).activatable(false).build()
 }
 
 fn folder_row(f: &Folder) -> gtk::ListBoxRow {
@@ -685,7 +807,10 @@ fn folder_content(f: &Folder) -> gtk::Box {
         Some(FolderRole::Archive) => "folder-download-symbolic",
         None => "folder-symbolic",
     };
-    let name = display_name(f);
+    sidebar_content(icon, &display_name(f), f.unread_count)
+}
+
+fn sidebar_content(icon: &str, name: &str, unread: i64) -> gtk::Box {
     let b = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     b.append(&gtk::Image::from_icon_name(icon));
     b.append(
@@ -696,10 +821,10 @@ fn folder_content(f: &Folder) -> gtk::Box {
             .ellipsize(gtk::pango::EllipsizeMode::End)
             .build(),
     );
-    if f.unread_count > 0 {
+    if unread > 0 {
         b.append(
             &gtk::Label::builder()
-                .label(f.unread_count.to_string())
+                .label(unread.to_string())
                 .css_classes(["dim-label", "numeric"])
                 .build(),
         );

@@ -21,11 +21,12 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>) {
     for a in &accounts {
         group.add(&account_row(window, service, &dialog, a));
     }
-    if accounts.is_empty() {
+    {
         let add = gtk::Button::builder()
             .label("Añadir cuenta")
             .halign(gtk::Align::Center)
             .css_classes(["pill", "suggested-action"])
+            .margin_top(12)
             .build();
         let (w, s, d) = (window.clone(), service.clone(), dialog.clone());
         add.connect_clicked(move |_| {

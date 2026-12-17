@@ -37,6 +37,13 @@ pub fn router(state: AppState) -> Router {
         .route("/accounts/{id}/sync", axum::routing::post(sync_account))
         .route("/accounts/{id}/send", axum::routing::post(send_message))
         .route("/accounts/{id}/drafts", axum::routing::post(save_draft).delete(discard_draft))
+        .route("/accounts/{id}/signature", axum::routing::put(put_signature))
+        .route("/accounts/{id}/autoreply", get(get_autoreply).put(put_autoreply))
+        .route("/rules", get(list_rules).post(add_rule))
+        .route("/rules/{id}", axum::routing::patch(patch_rule).delete(delete_rule))
+        .route("/templates", get(list_templates).post(save_template))
+        .route("/templates/{id}", axum::routing::delete(delete_template))
+        .route("/unified/{role}/messages", get(unified_messages))
         .route("/folders/{id}", get(get_folder))
         .route("/folders/{id}/messages", get(list_messages))
         .route("/messages/{id}", get(get_message).delete(delete_message))
@@ -113,6 +120,7 @@ impl From<rustlook_store::Error> for ApiError {
                 ApiError(StatusCode::NOT_FOUND, "no encontrado".into())
             }
             rustlook_store::Error::Conflict(m) => ApiError(StatusCode::CONFLICT, m),
+            rustlook_store::Error::Invalid(m) => ApiError(StatusCode::UNPROCESSABLE_ENTITY, m),
             other => {
                 tracing::error!(error = %other, "error de almacenamiento");
                 ApiError(StatusCode::INTERNAL_SERVER_ERROR, "error interno".into())
@@ -301,6 +309,120 @@ async fn list_messages(
         s.folder(id)?;
         s.messages(id, limit, offset)
     })
+}
+
+#[derive(Deserialize)]
+struct SignatureBody {
+    signature: Option<String>,
+}
+
+async fn put_signature(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+    body: Result<Json<SignatureBody>, JsonRejection>,
+) -> ApiResult<rustlook_core::Account> {
+    let Json(b) = body.map_err(|e| ApiError(StatusCode::BAD_REQUEST, e.body_text()))?;
+    with_store(&st, |s| {
+        s.set_signature(id, b.signature.as_deref())?;
+        s.account(id)
+    })
+}
+
+async fn get_autoreply(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+) -> ApiResult<rustlook_core::AutoReply> {
+    with_store(&st, |s| s.autoreply(id))
+}
+
+async fn put_autoreply(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+    body: Result<Json<rustlook_core::AutoReply>, JsonRejection>,
+) -> ApiResult<rustlook_core::AutoReply> {
+    let Json(a) = body.map_err(|e| ApiError(StatusCode::BAD_REQUEST, e.body_text()))?;
+    with_store(&st, |s| {
+        s.set_autoreply(id, &a)?;
+        s.autoreply(id)
+    })
+}
+
+async fn list_rules(State(st): State<AppState>) -> ApiResult<Vec<rustlook_core::Rule>> {
+    with_store(&st, |s| s.rules())
+}
+
+async fn add_rule(
+    State(st): State<AppState>,
+    body: Result<Json<rustlook_core::NewRule>, JsonRejection>,
+) -> Result<(StatusCode, Json<rustlook_core::Rule>), ApiError> {
+    let Json(r) = body.map_err(|e| ApiError(StatusCode::BAD_REQUEST, e.body_text()))?;
+    let rule = st.service.store().add_rule(&r)?;
+    Ok((StatusCode::CREATED, Json(rule)))
+}
+
+#[derive(Deserialize)]
+struct RulePatch {
+    enabled: bool,
+}
+
+async fn patch_rule(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+    body: Result<Json<RulePatch>, JsonRejection>,
+) -> Result<StatusCode, ApiError> {
+    let Json(p) = body.map_err(|e| ApiError(StatusCode::BAD_REQUEST, e.body_text()))?;
+    st.service.store().set_rule_enabled(id, p.enabled)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn delete_rule(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+) -> Result<StatusCode, ApiError> {
+    st.service.store().delete_rule(id)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn list_templates(State(st): State<AppState>) -> ApiResult<Vec<rustlook_core::Template>> {
+    with_store(&st, |s| s.templates())
+}
+
+#[derive(Deserialize)]
+struct NewTemplate {
+    name: String,
+    #[serde(default)]
+    subject: String,
+    #[serde(default)]
+    body: String,
+}
+
+async fn save_template(
+    State(st): State<AppState>,
+    body: Result<Json<NewTemplate>, JsonRejection>,
+) -> ApiResult<rustlook_core::Template> {
+    let Json(t) = body.map_err(|e| ApiError(StatusCode::BAD_REQUEST, e.body_text()))?;
+    with_store(&st, |s| s.save_template(&t.name, &t.subject, &t.body))
+}
+
+async fn delete_template(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+) -> Result<StatusCode, ApiError> {
+    st.service.store().delete_template(id)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Bandeja unificada: mensajes de las carpetas con ese rol en todas las cuentas.
+async fn unified_messages(
+    State(st): State<AppState>,
+    Path(role): Path<String>,
+    Query(p): Query<Page>,
+) -> Result<Json<Vec<rustlook_core::MessageSummary>>, ApiError> {
+    let role = rustlook_core::FolderRole::parse(&role)
+        .ok_or_else(|| ApiError(StatusCode::NOT_FOUND, format!("rol desconocido: {role}")))?;
+    let limit = p.limit.unwrap_or(50).clamp(1, MAX_LIMIT);
+    let offset = p.offset.unwrap_or(0).max(0);
+    with_store(&st, |s| s.messages_by_role(role, limit, offset))
 }
 
 async fn get_message(

@@ -19,6 +19,7 @@ native-tls = "0.2"
 toml = "1"
 serde.workspace = true
 tokio.workspace = true
+chrono.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

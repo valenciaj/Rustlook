@@ -86,7 +86,7 @@ Orden de PRs:
 8. Empaquetado `.deb` y CI (Releases al etiquetar `vX.Y.Z`). *(hecho)*
 
 ### Fase 2: multicuenta y extras
-Multicuenta, bandeja unificada, firmas, plantillas, notificaciones de escritorio, reglas.
+Multicuenta, bandeja unificada, firmas, plantillas, notificaciones de escritorio, reglas. *(hecho, más respuesta automática)*
 
 ### Fase 3: proveedores
 Gmail API y Microsoft 365/Exchange (Graph, OAuth2), respuestas automáticas.

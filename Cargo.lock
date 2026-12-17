@@ -2106,6 +2106,7 @@ dependencies = [
 name = "rustlook-service"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "directories",
  "native-tls",
  "rustlook-core",
