@@ -345,10 +345,9 @@ async fn put_autoreply(
     body: Result<Json<rustlook_core::AutoReply>, JsonRejection>,
 ) -> ApiResult<rustlook_core::AutoReply> {
     let Json(a) = body.map_err(|e| ApiError(StatusCode::BAD_REQUEST, e.body_text()))?;
-    with_store(&st, |s| {
-        s.set_autoreply(id, &a)?;
-        s.autoreply(id)
-    })
+    // En cuentas de Google y Microsoft también se aplica en el servidor.
+    st.service.set_autoreply(id, &a).await?;
+    with_store(&st, |s| s.autoreply(id))
 }
 
 async fn list_rules(State(st): State<AppState>) -> ApiResult<Vec<rustlook_core::Rule>> {

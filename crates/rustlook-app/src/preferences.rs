@@ -144,7 +144,7 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>) {
         .description(
             "Client ID (Application ID) de una app de Microsoft Entra registrada como cliente \
              público, con redirección http://localhost y permisos IMAP.AccessAsUser.All, \
-             SMTP.Send y offline_access.",
+             SMTP.Send, offline_access y MailboxSettings.ReadWrite (Graph).",
         )
         .build();
     let m_id = adw::EntryRow::builder()

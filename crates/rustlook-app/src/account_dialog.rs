@@ -146,10 +146,17 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>, existing
     // ---------- Respuesta automática ----------
     let ar_group = adw::PreferencesGroup::builder()
         .title("Respuesta automática")
-        .description(
-            "Contesta al correo nuevo mientras Rustlook está abierto. No responde a listas \
-             ni a mensajes automáticos, y como mucho una vez cada 4 días por remitente.",
-        )
+        .description(match oauth {
+            Some(p) => format!(
+                "Se guarda en {}: contesta aunque Rustlook esté cerrado.{}",
+                p.label(),
+                if p == OAuthProvider::Microsoft { " Microsoft no usa el asunto." } else { "" }
+            ),
+            None => "Contesta al correo nuevo mientras Rustlook está abierto. No responde a \
+                     listas ni a mensajes automáticos, y como mucho una vez cada 4 días por \
+                     remitente."
+                .to_string(),
+        })
         .build();
     let ar_enabled = adw::SwitchRow::builder().title("Activada").build();
     let ar_subject = adw::EntryRow::builder().title("Asunto (vacío: «Re: …» del original)").build();
@@ -316,11 +323,10 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>, existing
                     run_bg(async move {
                         let account =
                             s.add_oauth_account(&new, &tokens).await.map_err(|e| e.to_string())?;
-                        let store = s.store();
-                        store
+                        s.store()
                             .set_signature(account.id, Some(&signature))
                             .map_err(|e| e.to_string())?;
-                        store.set_autoreply(account.id, &autoreply).map_err(|e| e.to_string())
+                        s.set_autoreply(account.id, &autoreply).await.map_err(|e| e.to_string())
                     })
                     .await
                 }
@@ -406,9 +412,8 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>, existing
                     None => s.add_account(&new, &pw).await,
                 }
                 .map_err(|e| e.to_string())?;
-                let store = s.store();
-                store.set_signature(account.id, Some(&signature)).map_err(|e| e.to_string())?;
-                store.set_autoreply(account.id, &autoreply).map_err(|e| e.to_string())
+                s.store().set_signature(account.id, Some(&signature)).map_err(|e| e.to_string())?;
+                s.set_autoreply(account.id, &autoreply).await.map_err(|e| e.to_string())
             })
             .await;
             match res {

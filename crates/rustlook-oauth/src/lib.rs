@@ -38,6 +38,13 @@ pub enum Error {
 
 pub type Result<T> = std::result::Result<T, Error>;
 
+/// Gmail API: leer y cambiar la respuesta automática (vacaciones).
+pub const GOOGLE_SETTINGS_SCOPE: &str = "https://www.googleapis.com/auth/gmail.settings.basic";
+const MS_IMAP_SCOPE: &str = "https://outlook.office.com/IMAP.AccessAsUser.All";
+const MS_SMTP_SCOPE: &str = "https://outlook.office.com/SMTP.Send";
+/// Microsoft Graph: ajustes del buzón (respuestas automáticas).
+pub const MS_SETTINGS_SCOPE: &str = "https://graph.microsoft.com/MailboxSettings.ReadWrite";
+
 /// Datos de la aplicación registrada en el proveedor y sus extremos.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Client {
@@ -52,6 +59,9 @@ pub struct Client {
     /// Host de la URL de retorno: `127.0.0.1` (Google) o `localhost` (Microsoft,
     /// que solo acepta registrar `http://localhost`). Siempre se escucha en local.
     pub redirect_host: String,
+    /// Ámbitos que se piden al renovar el token de correo. Microsoft emite un token por
+    /// recurso (Outlook o Graph), así que hay que decir cuál; Google no lo necesita.
+    pub mail_scope: Option<String>,
 }
 
 impl Client {
@@ -70,7 +80,7 @@ impl Client {
             OAuthProvider::Google => (
                 "https://accounts.google.com/o/oauth2/v2/auth",
                 "https://oauth2.googleapis.com/token",
-                s(&["https://mail.google.com/"]),
+                s(&["https://mail.google.com/", GOOGLE_SETTINGS_SCOPE]),
                 // Sin esto Google no devuelve token de refresco.
                 vec![("access_type".into(), "offline".into()), ("prompt".into(), "consent".into())],
                 "127.0.0.1",
@@ -78,11 +88,9 @@ impl Client {
             OAuthProvider::Microsoft => (
                 "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
                 "https://login.microsoftonline.com/common/oauth2/v2.0/token",
-                s(&[
-                    "https://outlook.office.com/IMAP.AccessAsUser.All",
-                    "https://outlook.office.com/SMTP.Send",
-                    "offline_access",
-                ]),
+                // El primer recurso (Outlook) es el del token que se recibe al autorizar;
+                // los demás quedan consentidos para pedirlos luego con el refresco.
+                s(&[MS_IMAP_SCOPE, MS_SMTP_SCOPE, "offline_access", MS_SETTINGS_SCOPE]),
                 vec![],
                 "localhost",
             ),
@@ -95,6 +103,8 @@ impl Client {
             scopes,
             extra,
             redirect_host: redirect_host.into(),
+            mail_scope: (provider == OAuthProvider::Microsoft)
+                .then(|| format!("{MS_IMAP_SCOPE} {MS_SMTP_SCOPE} offline_access")),
         })
     }
 }
@@ -269,13 +279,26 @@ async fn reply(sock: &mut tokio::net::TcpStream, status: u16, text: &str) {
     let _ = sock.shutdown().await;
 }
 
-/// Renueva el token de acceso. Si el proveedor no manda otro de refresco, se conserva el anterior.
+/// Renueva el token de acceso al correo. Si el proveedor no manda otro de refresco,
+/// se conserva el anterior.
 pub async fn refresh(client: &Client, refresh_token: &str) -> Result<Tokens> {
+    refresh_scoped(client, refresh_token, client.mail_scope.as_deref()).await
+}
+
+/// Renueva pidiendo unos ámbitos concretos (p. ej. un token de Graph en Microsoft).
+pub async fn refresh_scoped(
+    client: &Client,
+    refresh_token: &str,
+    scope: Option<&str>,
+) -> Result<Tokens> {
     let mut form = vec![
         ("grant_type", "refresh_token"),
         ("refresh_token", refresh_token),
         ("client_id", client.client_id.as_str()),
     ];
+    if let Some(s) = scope {
+        form.push(("scope", s));
+    }
     if let Some(s) = &client.client_secret {
         form.push(("client_secret", s));
     }

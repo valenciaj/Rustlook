@@ -21,6 +21,10 @@ impl Service {
             let store = self.store();
             (store.autoreply(account_id)?, store.account(account_id)?)
         };
+        // En Google y Microsoft la respuesta la da el servidor (ver `cloud`).
+        if matches!(account.auth, rustlook_core::AuthMethod::OAuth { .. }) {
+            return Ok(0);
+        }
         if !cfg.enabled || cfg.until.is_some_and(|u| chrono::Local::now().date_naive() > u) {
             return Ok(0);
         }

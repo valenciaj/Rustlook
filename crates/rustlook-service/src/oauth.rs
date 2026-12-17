@@ -32,7 +32,7 @@ impl Service {
         self.oauth_clients.read().unwrap_or_else(|e| e.into_inner()).contains_key(&provider)
     }
 
-    fn oauth_client(&self, provider: OAuthProvider) -> Result<Client> {
+    pub(crate) fn oauth_client(&self, provider: OAuthProvider) -> Result<Client> {
         self.oauth_clients
             .read()
             .unwrap_or_else(|e| e.into_inner())
