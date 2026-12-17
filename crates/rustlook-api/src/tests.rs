@@ -39,6 +39,7 @@ fn state(require_token: bool) -> AppState {
             size: 10,
             body_text: Some("cuerpo".into()),
             body_html: None,
+            raw: None,
         },
     )
     .unwrap();

@@ -31,6 +31,7 @@ fn msg(uid: u32, subject: &str, body: &str, day: u32) -> NewMessage {
         size: body.len() as i64,
         body_text: Some(body.into()),
         body_html: None,
+        raw: None,
     }
 }
 
@@ -142,4 +143,25 @@ fn encrypted_file_rejects_wrong_key() {
         let raw = std::fs::read(entry.unwrap().path()).unwrap();
         assert!(!raw.windows(15).any(|w| w == b"ana@example.com"));
     }
+}
+
+#[test]
+fn sync_helpers() {
+    let (s, inbox) = setup();
+    assert_eq!(s.folder_sync_state(inbox).unwrap(), FolderSync::default());
+    let st = FolderSync { uidvalidity: Some(42), uidnext: Some(3) };
+    s.set_folder_sync_state(inbox, st).unwrap();
+    assert_eq!(s.folder_sync_state(inbox).unwrap(), st);
+
+    let mut uids: Vec<u32> = s.local_uids(inbox).unwrap().iter().map(|x| x.1).collect();
+    uids.sort();
+    assert_eq!(uids, [1, 2]);
+
+    assert_eq!(s.clear_folder(inbox).unwrap(), 2);
+    assert!(s.search("factura", None, 10).unwrap().is_empty());
+
+    let acc = s.folder(inbox).unwrap().account_id;
+    let other = s.upsert_folder(acc, "Viejo", "Viejo", None).unwrap();
+    assert_eq!(s.delete_folders_except(acc, &[inbox]).unwrap(), 1);
+    assert!(matches!(s.folder(other), Err(Error::NotFound)));
 }

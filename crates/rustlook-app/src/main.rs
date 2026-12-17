@@ -5,6 +5,7 @@
 //! local en segundo plano y, si no hay cuentas, muestra el alta de cuenta.
 
 mod account_dialog;
+mod mail_view;
 
 use adw::prelude::*;
 use rustlook_core::config::ApiConfig;
@@ -100,29 +101,7 @@ pub fn show_main(window: &adw::ApplicationWindow, service: &Arc<Service>) {
         return;
     };
 
-    let folders = adw::NavigationPage::builder()
-        .title(account.email.as_str())
-        .child(&with_header(
-            &adw::StatusPage::builder()
-                .title("Sin carpetas")
-                .description("La sincronización IMAP llegará en el próximo paso.")
-                .build(),
-        ))
-        .build();
-    let list = adw::NavigationPage::builder()
-        .title("Bandeja de entrada")
-        .child(&status_page("Sin mensajes", ""))
-        .build();
-    let reader = adw::NavigationPage::builder()
-        .title("Mensaje")
-        .child(&status_page("Ningún mensaje seleccionado", ""))
-        .build();
-    let inner = adw::NavigationSplitView::builder().sidebar(&list).content(&reader).build();
-    let outer = adw::NavigationSplitView::builder()
-        .sidebar(&folders)
-        .content(&adw::NavigationPage::builder().title("Rustlook").child(&inner).build())
-        .build();
-    window.set_content(Some(&outer));
+    window.set_content(Some(&mail_view::build(service, account.clone())));
 }
 
 fn status_page(title: &str, description: &str) -> gtk::Widget {

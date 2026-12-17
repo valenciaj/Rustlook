@@ -8,11 +8,15 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libadwaita-1-dev libssl-dev pkg-config
+      - run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libadwaita-1-dev libssl-dev pkg-config dovecot-imapd ssl-cert
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: scripts/test-imap-server.sh
       - run: cargo test --workspace
+        env:
+          RUSTLOOK_TEST_IMAP: 127.0.0.1:1993
+          RUSTLOOK_TEST_IMAP_STARTTLS: 127.0.0.1:1143

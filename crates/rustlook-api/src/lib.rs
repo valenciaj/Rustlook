@@ -34,6 +34,7 @@ pub fn router(state: AppState) -> Router {
         .route("/accounts", get(list_accounts).post(create_account))
         .route("/accounts/{id}", get(get_account).delete(delete_account))
         .route("/accounts/{id}/folders", get(list_folders))
+        .route("/accounts/{id}/sync", axum::routing::post(sync_account))
         .route("/folders/{id}", get(get_folder))
         .route("/folders/{id}/messages", get(list_messages))
         .route("/messages/{id}", get(get_message))
@@ -129,6 +130,7 @@ impl From<rustlook_service::Error> for ApiError {
         match e {
             E::Store(e) => e.into(),
             E::Invalid(e) => ApiError(StatusCode::UNPROCESSABLE_ENTITY, e.to_string()),
+            E::Mail(e) => ApiError(StatusCode::BAD_GATEWAY, e.to_string()),
             other => {
                 tracing::error!(error = %other, "error de servicio");
                 ApiError(StatusCode::INTERNAL_SERVER_ERROR, "error interno".into())
@@ -151,6 +153,27 @@ async fn create_account(
     let Json(req) = body.map_err(|e| ApiError(StatusCode::BAD_REQUEST, e.body_text()))?;
     let account = st.service.add_account(&req.account, &req.password).await?;
     Ok((StatusCode::CREATED, Json(account)))
+}
+
+#[derive(Serialize)]
+struct SyncResult {
+    folders: usize,
+    new_messages: usize,
+    updated_flags: usize,
+    deleted: usize,
+}
+
+async fn sync_account(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+) -> Result<Json<SyncResult>, ApiError> {
+    let r = st.service.sync_account(id).await?;
+    Ok(Json(SyncResult {
+        folders: r.folders,
+        new_messages: r.new_messages,
+        updated_flags: r.updated_flags,
+        deleted: r.deleted,
+    }))
 }
 
 async fn delete_account(

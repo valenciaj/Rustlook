@@ -7,6 +7,8 @@ use rustlook_store::Store;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
+pub mod sync;
+
 const DB_FILE: &str = "rustlook.db";
 
 #[derive(Debug, thiserror::Error)]
@@ -24,6 +26,8 @@ pub enum Error {
     MissingDatabaseKey(PathBuf),
     #[error("falta la contraseña de la cuenta {0} en el llavero")]
     MissingPassword(i64),
+    #[error(transparent)]
+    Mail(#[from] rustlook_mail::Error),
     #[error("no se pudo preparar el directorio de datos: {0}")]
     Io(#[from] std::io::Error),
     #[error("no se encontró el directorio de datos del usuario")]
@@ -97,6 +101,30 @@ impl Service {
         if let Err(e) = self.secrets.delete(&kind).await {
             tracing::warn!(error = %e, id, "no se pudo borrar la contraseña del llavero");
         }
+        Ok(())
+    }
+
+    /// Cambia las flags de un mensaje en local y en el servidor.
+    pub async fn set_message_flags(
+        &self,
+        message_id: i64,
+        flags: rustlook_core::Flags,
+    ) -> Result<()> {
+        let (account, path, uid) = {
+            let store = self.store();
+            let m = store.message(message_id)?;
+            if m.flags == flags {
+                return Ok(());
+            }
+            store.set_flags(message_id, flags)?;
+            let f = store.folder(m.folder_id)?;
+            (store.account(f.account_id)?, f.path, m.uid)
+        };
+        let password = self.account_password(account.id).await?;
+        let mut client = rustlook_mail::imap::ImapClient::connect(&account.imap, &password).await?;
+        client.select(&path).await?;
+        client.store_flags(uid, flags).await?;
+        let _ = client.logout().await;
         Ok(())
     }
 

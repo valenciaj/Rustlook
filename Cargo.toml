@@ -14,6 +14,7 @@ rustlook-core = { path = "crates/rustlook-core" }
 rustlook-store = { path = "crates/rustlook-store" }
 rustlook-api = { path = "crates/rustlook-api" }
 rustlook-secrets = { path = "crates/rustlook-secrets" }
+rustlook-mail = { path = "crates/rustlook-mail" }
 rustlook-service = { path = "crates/rustlook-service" }
 anyhow = "1"
 thiserror = "2"

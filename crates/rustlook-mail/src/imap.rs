@@ -1,0 +1,270 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Cliente IMAP: conexión (TLS o STARTTLS), carpetas y descarga de mensajes.
+
+use crate::{Error, Result, parse};
+use async_imap::types::{Fetch, Flag, NameAttribute};
+use futures_util::TryStreamExt;
+use rustlook_core::{Flags, FolderRole, NewMessage, Security, ServerConfig};
+use tokio::net::TcpStream;
+use tokio_native_tls::TlsStream;
+
+type Session = async_imap::Session<TlsStream<TcpStream>>;
+
+/// Carpeta tal como la anuncia el servidor.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RemoteFolder {
+    /// Nombre en el servidor (UTF-7 modificado), el que se usa en los comandos.
+    pub path: String,
+    /// Nombre legible (último segmento, decodificado).
+    pub name: String,
+    pub role: Option<FolderRole>,
+    pub selectable: bool,
+}
+
+/// Estado de una carpeta tras seleccionarla.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FolderStatus {
+    pub uidvalidity: u32,
+    pub uidnext: Option<u32>,
+    pub exists: u32,
+}
+
+pub struct ImapClient {
+    session: Session,
+}
+
+impl ImapClient {
+    /// Conecta y se autentica con la verificación TLS normal del sistema.
+    pub async fn connect(server: &ServerConfig, password: &str) -> Result<Self> {
+        Self::connect_with(server, password, native_tls::TlsConnector::new()?).await
+    }
+
+    /// Igual que [`connect`](Self::connect) con un conector TLS propio
+    /// (por ejemplo, para aceptar el certificado de un servidor de pruebas).
+    pub async fn connect_with(
+        server: &ServerConfig,
+        password: &str,
+        tls: native_tls::TlsConnector,
+    ) -> Result<Self> {
+        let tls = tokio_native_tls::TlsConnector::from(tls);
+        let tcp = TcpStream::connect((server.host.as_str(), server.port)).await.map_err(|e| {
+            Error::Connect { host: server.host.clone(), port: server.port, source: e }
+        })?;
+
+        let client = match server.security {
+            Security::Tls => {
+                let stream = tls.connect(&server.host, tcp).await?;
+                let mut client = async_imap::Client::new(stream);
+                client.read_response().await?.ok_or(Error::Closed)?;
+                client
+            }
+            Security::Starttls => {
+                let mut plain = async_imap::Client::new(tcp);
+                plain.read_response().await?.ok_or(Error::Closed)?;
+                plain.run_command_and_check_ok("STARTTLS", None).await?;
+                let stream = tls.connect(&server.host, plain.into_inner()).await?;
+                // Tras STARTTLS no hay saludo nuevo.
+                async_imap::Client::new(stream)
+            }
+        };
+
+        let session = client.login(&server.username, password).await.map_err(|(e, _)| match e {
+            async_imap::error::Error::No(_) | async_imap::error::Error::Bad(_) => Error::Auth,
+            other => other.into(),
+        })?;
+        Ok(Self { session })
+    }
+
+    /// Lista todas las carpetas, con su rol especial (RFC 6154) o deducido del nombre.
+    pub async fn list_folders(&mut self) -> Result<Vec<RemoteFolder>> {
+        let names: Vec<_> = self.session.list(Some(""), Some("*")).await?.try_collect().await?;
+        let mut out: Vec<RemoteFolder> = names
+            .iter()
+            .map(|n| {
+                let path = n.name().to_string();
+                let decoded = utf7_imap::decode_utf7_imap(path.clone());
+                let name = match n.delimiter() {
+                    Some(d) if !d.is_empty() => decoded.rsplit(d).next().unwrap_or(&decoded).into(),
+                    _ => decoded.clone(),
+                };
+                let role = n.attributes().iter().find_map(role_from_attr).or_else(|| {
+                    if path.eq_ignore_ascii_case("INBOX") {
+                        Some(FolderRole::Inbox)
+                    } else {
+                        role_from_name(&name)
+                    }
+                });
+                let selectable = !n.attributes().iter().any(|a| match a {
+                    NameAttribute::NoSelect => true,
+                    NameAttribute::Extension(e) => e.eq_ignore_ascii_case("\\NonExistent"),
+                    _ => false,
+                });
+                RemoteFolder { path, name, role, selectable }
+            })
+            .collect();
+        // Un rol solo puede tenerlo una carpeta: la primera que lo declare.
+        let mut seen = Vec::new();
+        for f in &mut out {
+            if let Some(r) = f.role {
+                if seen.contains(&r) {
+                    f.role = None;
+                } else {
+                    seen.push(r);
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    /// Selecciona una carpeta en modo lectura/escritura.
+    pub async fn select(&mut self, path: &str) -> Result<FolderStatus> {
+        let mb = self.session.select(path).await?;
+        Ok(FolderStatus {
+            uidvalidity: mb
+                .uid_validity
+                .ok_or_else(|| Error::Protocol("el servidor no envía UIDVALIDITY".into()))?,
+            uidnext: mb.uid_next,
+            exists: mb.exists,
+        })
+    }
+
+    /// UID y flags de todos los mensajes de la carpeta seleccionada.
+    pub async fn uids_and_flags(&mut self, status: &FolderStatus) -> Result<Vec<(u32, Flags)>> {
+        if status.exists == 0 {
+            return Ok(Vec::new());
+        }
+        let fetches: Vec<Fetch> =
+            self.session.uid_fetch("1:*", "(UID FLAGS)").await?.try_collect().await?;
+        Ok(fetches.iter().filter_map(|f| Some((f.uid?, flags_of(f)))).collect())
+    }
+
+    /// Descarga mensajes completos por UID sin marcarlos como leídos.
+    pub async fn fetch_messages(&mut self, uids: &[u32]) -> Result<Vec<NewMessage>> {
+        if uids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let set = uids.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
+        let fetches: Vec<Fetch> = self
+            .session
+            .uid_fetch(&set, "(UID FLAGS RFC822.SIZE INTERNALDATE BODY.PEEK[])")
+            .await?
+            .try_collect()
+            .await?;
+        let mut out = Vec::with_capacity(fetches.len());
+        for f in &fetches {
+            let (Some(uid), Some(raw)) = (f.uid, f.body()) else { continue };
+            let internal = f.internal_date().map(|d| d.with_timezone(&chrono::Utc));
+            let size = f.size.map(i64::from).unwrap_or(raw.len() as i64);
+            out.push(parse::parse_message(uid, flags_of(f), size, internal, raw));
+        }
+        Ok(out)
+    }
+
+    /// Añade un mensaje a una carpeta (Enviados, borradores, tests).
+    pub async fn append(&mut self, path: &str, flags: Option<&str>, raw: &[u8]) -> Result<()> {
+        self.session.append(path, flags, None, raw).await?;
+        Ok(())
+    }
+
+    /// Cambia las flags \Seen y \Flagged de un mensaje en la carpeta seleccionada.
+    pub async fn store_flags(&mut self, uid: u32, flags: Flags) -> Result<()> {
+        let mut list = Vec::new();
+        if flags.seen {
+            list.push("\\Seen");
+        }
+        if flags.flagged {
+            list.push("\\Flagged");
+        }
+        if flags.answered {
+            list.push("\\Answered");
+        }
+        if flags.draft {
+            list.push("\\Draft");
+        }
+        let cmd = format!("FLAGS.SILENT ({})", list.join(" "));
+        let _: Vec<Fetch> =
+            self.session.uid_store(uid.to_string(), cmd).await?.try_collect().await?;
+        Ok(())
+    }
+
+    /// Borra mensajes de la carpeta seleccionada (marca \Deleted y hace EXPUNGE).
+    pub async fn delete_messages(&mut self, uids: &[u32]) -> Result<()> {
+        if uids.is_empty() {
+            return Ok(());
+        }
+        let set = uids.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
+        let _: Vec<Fetch> =
+            self.session.uid_store(&set, "+FLAGS.SILENT (\\Deleted)").await?.try_collect().await?;
+        let _: Vec<_> = self.session.expunge().await?.try_collect().await?;
+        Ok(())
+    }
+
+    pub async fn create_folder(&mut self, path: &str) -> Result<()> {
+        self.session.create(path).await?;
+        Ok(())
+    }
+
+    pub async fn delete_folder(&mut self, path: &str) -> Result<()> {
+        self.session.delete(path).await?;
+        Ok(())
+    }
+
+    pub async fn logout(mut self) -> Result<()> {
+        self.session.logout().await?;
+        Ok(())
+    }
+}
+
+fn flags_of(f: &Fetch) -> Flags {
+    let mut out = Flags::default();
+    for flag in f.flags() {
+        match flag {
+            Flag::Seen => out.seen = true,
+            Flag::Flagged => out.flagged = true,
+            Flag::Answered => out.answered = true,
+            Flag::Draft => out.draft = true,
+            _ => {}
+        }
+    }
+    out
+}
+
+fn role_from_attr(a: &NameAttribute) -> Option<FolderRole> {
+    Some(match a {
+        NameAttribute::Sent => FolderRole::Sent,
+        NameAttribute::Drafts => FolderRole::Drafts,
+        NameAttribute::Trash => FolderRole::Trash,
+        NameAttribute::Junk => FolderRole::Junk,
+        NameAttribute::Archive => FolderRole::Archive,
+        _ => return None,
+    })
+}
+
+/// Nombres habituales cuando el servidor no anuncia SPECIAL-USE.
+pub fn role_from_name(name: &str) -> Option<FolderRole> {
+    let n = name.to_lowercase();
+    Some(match n.as_str() {
+        "sent" | "sent items" | "sent messages" | "enviados" | "elementos enviados" => {
+            FolderRole::Sent
+        }
+        "drafts" | "borradores" => FolderRole::Drafts,
+        "trash" | "deleted items" | "deleted messages" | "papelera" | "elementos eliminados" => {
+            FolderRole::Trash
+        }
+        "junk" | "spam" | "junk e-mail" | "correo no deseado" => FolderRole::Junk,
+        "archive" | "archivo" => FolderRole::Archive,
+        _ => return None,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn roles_by_name() {
+        assert_eq!(role_from_name("Enviados"), Some(FolderRole::Sent));
+        assert_eq!(role_from_name("Deleted Items"), Some(FolderRole::Trash));
+        assert_eq!(role_from_name("Facturas"), None);
+    }
+}

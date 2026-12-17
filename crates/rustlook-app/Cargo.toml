@@ -19,5 +19,6 @@ rustlook-api.workspace = true
 gtk.workspace = true
 adw.workspace = true
 tokio.workspace = true
+chrono.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
