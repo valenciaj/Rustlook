@@ -7,6 +7,7 @@ use rustlook_store::Store;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
+pub mod send;
 pub mod sync;
 
 const DB_FILE: &str = "rustlook.db";
@@ -47,6 +48,7 @@ pub fn default_data_dir() -> Result<PathBuf> {
 pub struct Service {
     store: Arc<Mutex<Store>>,
     secrets: Arc<dyn SecretStore>,
+    insecure_tls: bool,
 }
 
 impl Service {
@@ -68,12 +70,40 @@ impl Service {
             }
         };
         let store = Store::open(&db, &key)?;
-        Ok(Self { store: Arc::new(Mutex::new(store)), secrets })
+        Ok(Self { store: Arc::new(Mutex::new(store)), secrets, insecure_tls: false })
     }
 
     /// Servicio en memoria (tests y demos).
     pub fn in_memory(secrets: Arc<dyn SecretStore>) -> Result<Self> {
-        Ok(Self { store: Arc::new(Mutex::new(Store::open_in_memory()?)), secrets })
+        Ok(Self {
+            store: Arc::new(Mutex::new(Store::open_in_memory()?)),
+            secrets,
+            insecure_tls: false,
+        })
+    }
+
+    /// Acepta cualquier certificado TLS. **Solo para tests** con servidores locales.
+    #[doc(hidden)]
+    pub fn with_insecure_tls_for_tests(mut self) -> Self {
+        self.insecure_tls = true;
+        self
+    }
+
+    /// Conecta por IMAP con la cuenta (contraseña del llavero).
+    pub async fn imap_connect(&self, account: &Account) -> Result<rustlook_mail::imap::ImapClient> {
+        use rustlook_mail::imap::ImapClient;
+        let password = self.account_password(account.id).await?;
+        let client = if self.insecure_tls {
+            let tls = native_tls::TlsConnector::builder()
+                .danger_accept_invalid_certs(true)
+                .danger_accept_invalid_hostnames(true)
+                .build()
+                .map_err(rustlook_mail::Error::from)?;
+            ImapClient::connect_with(&account.imap, &password, tls).await?
+        } else {
+            ImapClient::connect(&account.imap, &password).await?
+        };
+        Ok(client)
     }
 
     pub fn store(&self) -> MutexGuard<'_, Store> {
@@ -120,8 +150,7 @@ impl Service {
             let f = store.folder(m.folder_id)?;
             (store.account(f.account_id)?, f.path, m.uid)
         };
-        let password = self.account_password(account.id).await?;
-        let mut client = rustlook_mail::imap::ImapClient::connect(&account.imap, &password).await?;
+        let mut client = self.imap_connect(&account).await?;
         client.select(&path).await?;
         client.store_flags(uid, flags).await?;
         let _ = client.logout().await;

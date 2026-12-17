@@ -5,6 +5,7 @@
 //! local en segundo plano y, si no hay cuentas, muestra el alta de cuenta.
 
 mod account_dialog;
+mod compose;
 mod mail_view;
 
 use adw::prelude::*;

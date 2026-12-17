@@ -3,6 +3,7 @@
 
 pub mod imap;
 pub mod parse;
+pub mod smtp;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -18,6 +19,10 @@ pub enum Error {
     Io(#[from] std::io::Error),
     #[error("el servidor cerró la conexión")]
     Closed,
+    #[error("error SMTP: {0}")]
+    Smtp(String),
+    #[error("no se pudo construir el mensaje: {0}")]
+    Build(String),
     #[error("respuesta inesperada del servidor: {0}")]
     Protocol(String),
 }

@@ -154,6 +154,56 @@ pub struct NewMessage {
     pub raw: Option<Vec<u8>>,
 }
 
+/// Mensaje que se va a enviar.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OutgoingMessage {
+    pub to: Vec<Address>,
+    #[serde(default)]
+    pub cc: Vec<Address>,
+    #[serde(default)]
+    pub bcc: Vec<Address>,
+    pub subject: String,
+    pub body_text: String,
+    /// Message-ID del mensaje al que se responde, con `<>`.
+    #[serde(default)]
+    pub in_reply_to: Option<String>,
+    #[serde(default)]
+    pub references: Vec<String>,
+}
+
+impl OutgoingMessage {
+    pub fn validate(&self) -> crate::Result<()> {
+        if self.to.is_empty() && self.cc.is_empty() && self.bcc.is_empty() {
+            return Err(crate::Error::Invalid("falta al menos un destinatario".into()));
+        }
+        Ok(())
+    }
+}
+
+/// Convierte "Nombre <a@b.c>, otro@d.e" en direcciones. Ignora entradas vacías.
+pub fn parse_address_list(input: &str) -> crate::Result<Vec<Address>> {
+    let mut out = Vec::new();
+    for part in input.split([',', ';']).map(str::trim).filter(|s| !s.is_empty()) {
+        let (name, email) = match (part.rfind('<'), part.ends_with('>')) {
+            (Some(i), true) => {
+                let name = part[..i].trim().trim_matches('"').trim();
+                (
+                    Some(name.to_string()).filter(|n| !n.is_empty()),
+                    part[i + 1..part.len() - 1].trim(),
+                )
+            }
+            _ => (None, part),
+        };
+        let valid = email.split_once('@').is_some_and(|(u, d)| !u.is_empty() && d.contains('.'))
+            && !email.contains(char::is_whitespace);
+        if !valid {
+            return Err(crate::Error::Invalid(format!("dirección no válida: {part}")));
+        }
+        out.push(Address { name, email: email.to_string() });
+    }
+    Ok(out)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MessageBody {
     pub text: Option<String>,
@@ -201,6 +251,16 @@ mod tests {
             imap: s.clone(),
             smtp: s,
         }
+    }
+
+    #[test]
+    fn address_lists() {
+        let l = parse_address_list("Ana Pérez <ana@example.com>; bea@example.org, ").unwrap();
+        assert_eq!(l.len(), 2);
+        assert_eq!(l[0].name.as_deref(), Some("Ana Pérez"));
+        assert_eq!(l[1].email, "bea@example.org");
+        assert!(parse_address_list("no es correo").is_err());
+        assert!(parse_address_list("").unwrap().is_empty());
     }
 
     #[test]

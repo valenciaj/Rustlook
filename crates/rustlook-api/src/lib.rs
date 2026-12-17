@@ -35,6 +35,7 @@ pub fn router(state: AppState) -> Router {
         .route("/accounts/{id}", get(get_account).delete(delete_account))
         .route("/accounts/{id}/folders", get(list_folders))
         .route("/accounts/{id}/sync", axum::routing::post(sync_account))
+        .route("/accounts/{id}/send", axum::routing::post(send_message))
         .route("/folders/{id}", get(get_folder))
         .route("/folders/{id}/messages", get(list_messages))
         .route("/messages/{id}", get(get_message))
@@ -174,6 +175,22 @@ async fn sync_account(
         updated_flags: r.updated_flags,
         deleted: r.deleted,
     }))
+}
+
+#[derive(Serialize)]
+struct SendResult {
+    message_id: Option<String>,
+    saved_to_sent: bool,
+}
+
+async fn send_message(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+    body: Result<Json<rustlook_core::OutgoingMessage>, JsonRejection>,
+) -> Result<Json<SendResult>, ApiError> {
+    let Json(out) = body.map_err(|e| ApiError(StatusCode::BAD_REQUEST, e.body_text()))?;
+    let r = st.service.send_message(id, &out).await?;
+    Ok(Json(SendResult { message_id: r.message_id, saved_to_sent: r.saved_to_sent }))
 }
 
 async fn delete_account(

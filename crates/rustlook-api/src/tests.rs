@@ -139,3 +139,23 @@ async fn create_and_delete_account() {
     assert_eq!(send(app.clone(), "DELETE", &path, None, None).await.0, StatusCode::NO_CONTENT);
     assert_eq!(send(app, "DELETE", &path, None, None).await.0, StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn send_validates_input() {
+    let app = router(state(false));
+    let (s, _) = send(
+        app.clone(),
+        "POST",
+        "/v1/accounts/1/send",
+        None,
+        Some(serde_json::json!({"subject": "x"})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let no_rcpt = serde_json::json!({"to": [], "subject": "x", "body_text": "y"});
+    let (s, _) = send(app.clone(), "POST", "/v1/accounts/1/send", None, Some(no_rcpt)).await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+    let ok = serde_json::json!({"to": [{"name": null, "email": "a@b.es"}], "subject": "x", "body_text": "y"});
+    let (s, _) = send(app, "POST", "/v1/accounts/99/send", None, Some(ok)).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+}

@@ -26,6 +26,8 @@ struct MailView {
     current_folder: Cell<Option<i64>>,
     sync_button: gtk::Button,
     spinner: gtk::Spinner,
+    reply_button: gtk::Button,
+    current_message: RefCell<Option<(MessageSummary, String)>>,
 }
 
 pub fn build(service: &Arc<Service>, account: Account) -> gtk::Widget {
@@ -38,7 +40,17 @@ pub fn build(service: &Arc<Service>, account: Account) -> gtk::Widget {
         .build();
     let spinner = gtk::Spinner::builder().spinning(true).visible(false).build();
 
+    let compose_button = gtk::Button::builder()
+        .icon_name("document-edit-symbolic")
+        .tooltip_text("Mensaje nuevo")
+        .build();
+    let reply_button = gtk::Button::builder()
+        .icon_name("mail-reply-sender-symbolic")
+        .tooltip_text("Responder")
+        .sensitive(false)
+        .build();
     let folders_header = adw::HeaderBar::new();
+    folders_header.pack_end(&compose_button);
     folders_header.pack_start(&sync_button);
     folders_header.pack_start(&spinner);
     let folders_page = adw::NavigationPage::builder()
@@ -51,7 +63,14 @@ pub fn build(service: &Arc<Service>, account: Account) -> gtk::Widget {
         .build();
     let reader_page = adw::NavigationPage::builder()
         .title("Mensaje")
-        .child(&toolbar(&adw::HeaderBar::new(), &scrolled(&reader)))
+        .child(&toolbar(
+            &{
+                let h = adw::HeaderBar::new();
+                h.pack_start(&reply_button);
+                h
+            },
+            &scrolled(&reader),
+        ))
         .build();
 
     let inner = adw::NavigationSplitView::builder()
@@ -81,6 +100,8 @@ pub fn build(service: &Arc<Service>, account: Account) -> gtk::Widget {
         current_folder: Cell::new(None),
         sync_button,
         spinner,
+        reply_button,
+        current_message: RefCell::default(),
     });
 
     {
@@ -109,12 +130,34 @@ pub fn build(service: &Arc<Service>, account: Account) -> gtk::Widget {
         view.sync_button.connect_clicked(move |_| v.clone().sync());
     }
 
+    {
+        let v = view.clone();
+        compose_button.connect_clicked(move |_| v.clone().compose(Default::default()));
+    }
+    {
+        let v = view.clone();
+        view.reply_button.connect_clicked(move |_| {
+            let current = v.current_message.borrow().clone();
+            if let Some((m, body)) = current {
+                v.clone().compose(crate::compose::reply_to(&m, &body));
+            }
+        });
+    }
+
     view.load_folders();
     view.clone().sync();
     toasts.upcast()
 }
 
 impl MailView {
+    fn compose(self: Rc<Self>, draft: rustlook_core::OutgoingMessage) {
+        let v = self.clone();
+        crate::compose::present(&self.toasts, &self.service, self.account.id, draft, move |msg| {
+            v.toasts.add_toast(adw::Toast::new(&msg));
+            v.clone().sync();
+        });
+    }
+
     fn sync(self: Rc<Self>) {
         self.sync_button.set_sensitive(false);
         self.spinner.set_visible(true);
@@ -234,6 +277,8 @@ impl MailView {
             .unwrap_or_else(|| "(el cuerpo aún no se ha descargado)".into());
         let buffer = gtk::TextBuffer::new(None);
         buffer.set_text(&text);
+        *self.current_message.borrow_mut() = Some((m.clone(), text.clone()));
+        self.reply_button.set_sensitive(true);
         let body_view = gtk::TextView::builder()
             .buffer(&buffer)
             .editable(false)
