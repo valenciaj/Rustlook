@@ -19,6 +19,7 @@ rustlook-api.workspace = true
 gtk.workspace = true
 adw.workspace = true
 webkit.workspace = true
+base64 = "0.22"
 tokio.workspace = true
 chrono.workspace = true
 tracing.workspace = true

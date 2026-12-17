@@ -334,6 +334,7 @@ impl MailView {
             .css_classes(["dim-label"])
             .build();
         let body = self.service.store().message_body(m.id).ok().flatten();
+        let atts = self.service.store().attachments(m.id).unwrap_or_default();
         let (text, html) = match body {
             Some(b) => (b.text.unwrap_or_default(), b.html),
             None => ("(el cuerpo aún no se ha descargado)".into(), None),
@@ -341,7 +342,10 @@ impl MailView {
         *self.current_message.borrow_mut() = Some((m.clone(), text.clone()));
         self.reply_button.set_sensitive(true);
         let body_view: gtk::Widget = match html {
-            Some(html) => crate::html_view::new(&html).upcast(),
+            Some(html) => {
+                let html = crate::attachments::inline_images(&html, &self.service, &atts);
+                crate::html_view::new(&html).upcast()
+            }
             None => {
                 let buffer = gtk::TextBuffer::new(None);
                 buffer.set_text(&text);
@@ -357,6 +361,9 @@ impl MailView {
         self.reader.append(&subject);
         self.reader.append(&meta);
         self.reader.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+        if let Some(bar) = crate::attachments::bar(&self.service, &atts) {
+            self.reader.append(&bar);
+        }
         self.reader.append(&body_view);
 
         if !m.flags.seen {
@@ -456,6 +463,9 @@ fn message_row(m: &MessageSummary) -> gtk::ListBoxRow {
 
     let top = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     top.append(&label(&sender, true, &["heading"]));
+    if m.has_attachments {
+        top.append(&gtk::Image::from_icon_name("mail-attachment-symbolic"));
+    }
     top.append(&gtk::Label::builder().label(date).css_classes(["dim-label", "caption"]).build());
     let subject = if m.subject.is_empty() { "(sin asunto)" } else { &m.subject };
     let b = gtk::Box::builder()

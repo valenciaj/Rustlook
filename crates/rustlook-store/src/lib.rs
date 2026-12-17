@@ -4,8 +4,8 @@
 use chrono::{DateTime, Utc};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use rustlook_core::{
-    Account, Address, Flags, Folder, FolderRole, MessageBody, MessageSummary, NewAccount,
-    NewMessage, Security, ServerConfig,
+    Account, Address, Attachment, Flags, Folder, FolderRole, MessageBody, MessageSummary,
+    NewAccount, NewMessage, Security, ServerConfig,
 };
 use std::path::Path;
 
@@ -280,6 +280,13 @@ impl Store {
                 params![id, m.body_text, m.body_html, m.raw],
             )?;
         }
+        for a in &m.attachments {
+            tx.execute(
+                "INSERT INTO attachments (message_id, filename, content_type, size, content_id, data)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![id, a.filename, a.content_type, a.data.len() as i64, a.content_id, a.data],
+            )?;
+        }
         let sender = m.from.as_ref().map(fmt_address).unwrap_or_default();
         let recipients = m.to.iter().chain(&m.cc).map(fmt_address).collect::<Vec<_>>().join(", ");
         tx.execute(
@@ -335,6 +342,31 @@ impl Store {
             ))
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Adjuntos de un mensaje (sin contenido), incluidas las imágenes incrustadas.
+    pub fn attachments(&self, message_id: i64) -> Result<Vec<Attachment>> {
+        let mut st = self.conn.prepare(
+            "SELECT id, message_id, filename, content_type, size, content_id
+             FROM attachments WHERE message_id = ?1 ORDER BY id",
+        )?;
+        let rows = st.query_map([message_id], row_to_attachment)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Un adjunto con su contenido.
+    pub fn attachment_data(&self, id: i64) -> Result<(Attachment, Vec<u8>)> {
+        self.conn
+            .query_row(
+                "SELECT id, message_id, filename, content_type, size, content_id, data
+                 FROM attachments WHERE id = ?1",
+                [id],
+                |r| {
+                    Ok((row_to_attachment(r)?, r.get::<_, Option<Vec<u8>>>(6)?.unwrap_or_default()))
+                },
+            )
+            .optional()?
+            .ok_or(Error::NotFound)
     }
 
     pub fn message_body(&self, id: i64) -> Result<Option<MessageBody>> {
@@ -459,7 +491,8 @@ const FOLDER_SELECT: &str = "SELECT f.id, f.account_id, f.path, f.name, f.role,
     FROM folders f LEFT JOIN messages m ON m.folder_id = f.id";
 
 const MESSAGE_SELECT: &str = "SELECT m.id, m.folder_id, m.uid, m.message_id, m.subject,
-    m.from_name, m.from_email, m.date, m.seen, m.flagged, m.answered, m.draft, m.size, m.snippet
+    m.from_name, m.from_email, m.date, m.seen, m.flagged, m.answered, m.draft, m.size, m.snippet,
+    EXISTS (SELECT 1 FROM attachments a WHERE a.message_id = m.id AND a.content_id IS NULL)
     FROM messages m";
 
 fn row_to_account(r: &Row) -> rusqlite::Result<Result<Account>> {
@@ -532,7 +565,19 @@ fn row_to_summary(r: &Row) -> rusqlite::Result<Result<MessageSummary>> {
         },
         size: r.get(12)?,
         snippet: r.get(13)?,
+        has_attachments: r.get(14)?,
     }))
+}
+
+fn row_to_attachment(r: &Row) -> rusqlite::Result<Attachment> {
+    Ok(Attachment {
+        id: r.get(0)?,
+        message_id: r.get(1)?,
+        filename: r.get(2)?,
+        content_type: r.get(3)?,
+        size: r.get(4)?,
+        content_id: r.get(5)?,
+    })
 }
 
 fn fmt_address(a: &Address) -> String {

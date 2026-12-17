@@ -4,9 +4,36 @@
 use crate::run_bg;
 use adw::prelude::*;
 use gtk::glib;
+use rustlook_core::AttachmentData;
 use rustlook_core::{Address, MessageSummary, OutgoingMessage, parse_address_list};
 use rustlook_service::Service;
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::sync::Arc;
+
+/// Pinta la lista de adjuntos del redactor, cada uno con su botón de quitar.
+fn refresh_attachments(flow: &gtk::FlowBox, list: &Rc<RefCell<Vec<AttachmentData>>>) {
+    flow.remove_all();
+    for (i, a) in list.borrow().iter().enumerate() {
+        let name = a.filename.clone().unwrap_or_else(|| "adjunto".into());
+        let label = format!("{name} ({})", crate::attachments::human_size(a.data.len() as i64));
+        let b = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+        b.append(&gtk::Image::from_icon_name("mail-attachment-symbolic"));
+        b.append(&gtk::Label::new(Some(&label)));
+        let remove = gtk::Button::builder()
+            .icon_name("window-close-symbolic")
+            .tooltip_text("Quitar")
+            .css_classes(["flat", "circular"])
+            .build();
+        let (flow2, list2) = (flow.clone(), list.clone());
+        remove.connect_clicked(move |_| {
+            list2.borrow_mut().remove(i);
+            refresh_attachments(&flow2, &list2);
+        });
+        b.append(&remove);
+        flow.insert(&b, -1);
+    }
+}
 
 /// Rellena una respuesta a `m` con el texto citado.
 pub fn reply_to(m: &MessageSummary, body: &str) -> OutgoingMessage {
@@ -87,11 +114,35 @@ pub fn present(
         .build();
     content.append(&fields);
     content.append(&gtk::ScrolledWindow::builder().child(&body).vexpand(true).build());
+    let attached: Rc<RefCell<Vec<AttachmentData>>> =
+        Rc::new(RefCell::new(draft.attachments.clone()));
+    let att_box = gtk::FlowBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .column_spacing(6)
+        .row_spacing(6)
+        .build();
+    content.append(&att_box);
+    refresh_attachments(&att_box, &attached);
     content.append(&error);
 
     let send = gtk::Button::builder().label("Enviar").css_classes(["suggested-action"]).build();
     let header = adw::HeaderBar::new();
     header.pack_end(&send);
+    let attach = gtk::Button::builder()
+        .icon_name("mail-attachment-symbolic")
+        .tooltip_text("Adjuntar archivos")
+        .build();
+    header.pack_start(&attach);
+    {
+        let (att_box, attached) = (att_box.clone(), attached.clone());
+        attach.connect_clicked(move |b| {
+            let (att_box, attached) = (att_box.clone(), attached.clone());
+            crate::attachments::pick_files(b, move |files| {
+                attached.borrow_mut().extend(files);
+                refresh_attachments(&att_box, &attached);
+            });
+        });
+    }
     let view = adw::ToolbarView::new();
     view.add_top_bar(&header);
     view.set_content(Some(&content));
@@ -124,6 +175,7 @@ pub fn present(
                 body_text: buffer.text(&buffer.start_iter(), &buffer.end_iter(), false).to_string(),
                 in_reply_to: draft.in_reply_to.clone(),
                 references: draft.references.clone(),
+                attachments: attached.borrow().clone(),
             })
         })();
         let out = match parsed.and_then(|o| o.validate().map(|_| o)) {

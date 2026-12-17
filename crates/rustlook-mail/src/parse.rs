@@ -2,8 +2,8 @@
 //! Conversión de un mensaje RFC 5322 en bruto a [`NewMessage`].
 
 use chrono::{DateTime, TimeZone, Utc};
-use mail_parser::MessageParser;
-use rustlook_core::{Address, Flags, NewMessage};
+use mail_parser::{MessageParser, MimeHeaders};
+use rustlook_core::{Address, AttachmentData, Flags, NewMessage};
 
 pub fn parse_message(
     uid: u32,
@@ -27,6 +27,7 @@ pub fn parse_message(
             body_text: Some(String::from_utf8_lossy(raw).into_owned()),
             body_html: None,
             raw: Some(raw.to_vec()),
+            attachments: vec![],
         };
     };
 
@@ -55,6 +56,34 @@ pub fn parse_message(
     // body_text convierte HTML a texto si no hay parte de texto: así la búsqueda funciona igual.
     let body_text = msg.body_text(0).map(|s| s.into_owned());
 
+    // Adjuntos. El Content-ID solo se conserva si el HTML lo usa (imagen incrustada);
+    // así los adjuntos normales que traen Content-ID siguen contando como adjuntos.
+    let attachments =
+        msg.attachments()
+            .map(|part| {
+                let content_type = part
+                    .content_type()
+                    .map(|ct| match ct.subtype() {
+                        Some(sub) => format!("{}/{}", ct.ctype(), sub),
+                        None => ct.ctype().to_string(),
+                    })
+                    .unwrap_or_else(|| "application/octet-stream".into())
+                    .to_lowercase();
+                let cid =
+                    part.content_id().map(|c| c.trim_matches(['<', '>']).to_string()).filter(|c| {
+                        body_html.as_deref().is_some_and(|h| h.contains(&format!("cid:{c}")))
+                    });
+                let filename = part.attachment_name().map(str::to_string).or_else(|| {
+                    part.message().and_then(|m| m.subject()).map(|s| format!("{s}.eml"))
+                });
+                let data = match part.message() {
+                    Some(m) => m.raw_message().to_vec(),
+                    None => part.contents().to_vec(),
+                };
+                AttachmentData { filename, content_type, content_id: cid, data }
+            })
+            .collect();
+
     NewMessage {
         uid,
         message_id: msg.message_id().map(|s| format!("<{s}>")),
@@ -69,6 +98,7 @@ pub fn parse_message(
         body_text,
         body_html,
         raw: Some(raw.to_vec()),
+        attachments,
     }
 }
 
@@ -102,6 +132,28 @@ Hola, nos vemos ma\xc3\xb1ana.\r\n";
         assert_eq!(m.date.to_rfc3339(), "2026-12-15T09:30:00+00:00");
         assert!(m.body_text.unwrap().contains("mañana"));
         assert!(m.body_html.is_none());
+    }
+
+    #[test]
+    fn attachments_and_inline_images() {
+        let raw = b"From: a@example.org\r\nSubject: Con adjuntos\r\nMIME-Version: 1.0\r\n\
+Content-Type: multipart/mixed; boundary=M\r\n\r\n\
+--M\r\nContent-Type: multipart/related; boundary=R\r\n\r\n\
+--R\r\nContent-Type: text/html\r\n\r\n<p>Logo: <img src=\"cid:logo1\"></p>\r\n\
+--R\r\nContent-Type: image/png\r\nContent-ID: <logo1>\r\nContent-Transfer-Encoding: base64\r\n\r\niVBORw0KGgo=\r\n\
+--R--\r\n\
+--M\r\nContent-Type: application/pdf; name=\"factura.pdf\"\r\nContent-Disposition: attachment; filename=\"factura.pdf\"\r\n\
+Content-ID: <otro>\r\nContent-Transfer-Encoding: base64\r\n\r\nJVBERi0xLjQ=\r\n\
+--M--\r\n";
+        let m = parse_message(1, Flags::default(), 0, None, raw);
+        assert_eq!(m.attachments.len(), 2, "{:?}", m.attachments);
+        let logo = m.attachments.iter().find(|a| a.content_type == "image/png").unwrap();
+        assert_eq!(logo.content_id.as_deref(), Some("logo1"));
+        assert_eq!(&logo.data[..4], b"\x89PNG");
+        let pdf = m.attachments.iter().find(|a| a.content_type == "application/pdf").unwrap();
+        assert_eq!(pdf.filename.as_deref(), Some("factura.pdf"));
+        assert_eq!(pdf.content_id, None, "no se usa en el HTML");
+        assert_eq!(&pdf.data, b"%PDF-1.4");
     }
 
     #[test]

@@ -2,7 +2,7 @@
 //! Envío por SMTP (TLS implícito o STARTTLS, nunca en claro).
 
 use crate::{Error, Result};
-use lettre::message::{Mailbox, header::ContentType};
+use lettre::message::{Attachment, Mailbox, MultiPart, SinglePart, header::ContentType};
 use lettre::transport::smtp::authentication::Credentials;
 use lettre::transport::smtp::client::{Tls, TlsParameters};
 use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
@@ -33,9 +33,20 @@ pub fn build(from: &Address, m: &OutgoingMessage) -> Result<Message> {
     }
     let domain = from.email.rsplit_once('@').map(|x| x.1).unwrap_or("rustlook.invalid");
     b = b.message_id(Some(format!("<{}@{domain}>", unique_id())));
-    b.header(ContentType::TEXT_PLAIN)
-        .body(m.body_text.clone())
-        .map_err(|e| Error::Build(e.to_string()))
+    if m.attachments.is_empty() {
+        return b
+            .header(ContentType::TEXT_PLAIN)
+            .body(m.body_text.clone())
+            .map_err(|e| Error::Build(e.to_string()));
+    }
+    let mut mixed = MultiPart::mixed().singlepart(SinglePart::plain(m.body_text.clone()));
+    for a in &m.attachments {
+        let ct = ContentType::parse(&a.content_type)
+            .unwrap_or_else(|_| ContentType::parse("application/octet-stream").unwrap());
+        let name = a.filename.clone().unwrap_or_else(|| "adjunto".into());
+        mixed = mixed.singlepart(Attachment::new(name).body(a.data.clone(), ct));
+    }
+    b.multipart(mixed).map_err(|e| Error::Build(e.to_string()))
 }
 
 /// Envía el mensaje. `tls` permite cambiar la verificación (solo para tests).
@@ -89,6 +100,30 @@ fn unique_id() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn builds_with_attachments_roundtrip() {
+        let from = Address { name: None, email: "ana@example.com".into() };
+        let m = OutgoingMessage {
+            to: vec![Address { name: None, email: "b@example.org".into() }],
+            subject: "Factura".into(),
+            body_text: "Adjunto la factura.".into(),
+            attachments: vec![rustlook_core::AttachmentData {
+                filename: Some("factura ñ.pdf".into()),
+                content_type: "application/pdf".into(),
+                content_id: None,
+                data: b"%PDF-1.4 datos".to_vec(),
+            }],
+            ..Default::default()
+        };
+        let raw = build(&from, &m).unwrap().formatted();
+        let p = crate::parse::parse_message(1, Default::default(), 0, None, &raw);
+        assert!(p.body_text.unwrap().contains("Adjunto la factura."));
+        assert_eq!(p.attachments.len(), 1);
+        assert_eq!(p.attachments[0].filename.as_deref(), Some("factura ñ.pdf"));
+        assert_eq!(p.attachments[0].content_type, "application/pdf");
+        assert_eq!(p.attachments[0].data, b"%PDF-1.4 datos");
+    }
 
     #[test]
     fn builds_reply_with_headers() {

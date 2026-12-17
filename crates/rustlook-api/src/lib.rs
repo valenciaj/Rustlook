@@ -40,6 +40,8 @@ pub fn router(state: AppState) -> Router {
         .route("/folders/{id}/messages", get(list_messages))
         .route("/messages/{id}", get(get_message))
         .route("/messages/{id}/body", get(get_body))
+        .route("/messages/{id}/attachments", get(list_attachments))
+        .route("/attachments/{id}", get(download_attachment))
         .route("/search", get(search))
         .route_layer(middleware::from_fn_with_state(state.clone(), auth));
 
@@ -265,6 +267,43 @@ async fn get_body(
         s.message(id)?;
         s.message_body(id)?.ok_or(rustlook_store::Error::NotFound)
     })
+}
+
+async fn list_attachments(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+) -> ApiResult<Vec<rustlook_core::Attachment>> {
+    with_store(&st, |s| {
+        s.message(id)?;
+        s.attachments(id)
+    })
+}
+
+async fn download_attachment(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+) -> Result<Response, ApiError> {
+    let (a, data) = st.service.store().attachment_data(id)?;
+    let name = a.filename.unwrap_or_else(|| format!("adjunto-{id}"));
+    // Nombre seguro para la cabecera: sin comillas ni saltos de línea.
+    let safe: String =
+        name.chars().filter(|c| !c.is_control() && *c != '"' && *c != '\\').collect();
+    let ascii: String = safe.chars().map(|c| if c.is_ascii() { c } else { '_' }).collect();
+    let encoded: String = safe
+        .bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'.' | b'-' | b'_' => (b as char).to_string(),
+            _ => format!("%{b:02X}"),
+        })
+        .collect();
+    let disposition = format!("attachment; filename=\"{ascii}\"; filename*=UTF-8''{encoded}");
+    let ct = if a.content_type.contains(['\r', '\n']) {
+        "application/octet-stream".to_string()
+    } else {
+        a.content_type
+    };
+    Ok(([(header::CONTENT_TYPE, ct), (header::CONTENT_DISPOSITION, disposition)], data)
+        .into_response())
 }
 
 #[derive(Deserialize)]

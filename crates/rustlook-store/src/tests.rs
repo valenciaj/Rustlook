@@ -32,6 +32,7 @@ fn msg(uid: u32, subject: &str, body: &str, day: u32) -> NewMessage {
         body_text: Some(body.into()),
         body_html: None,
         raw: None,
+        attachments: vec![],
     }
 }
 
@@ -150,6 +151,35 @@ fn encrypted_file_rejects_wrong_key() {
         let raw = std::fs::read(entry.unwrap().path()).unwrap();
         assert!(!raw.windows(15).any(|w| w == b"ana@example.com"));
     }
+}
+
+#[test]
+fn attachments_stored_and_flagged() {
+    let (mut s, inbox) = setup();
+    let mut m = msg(9, "Con adjunto", "Mira el PDF", 3);
+    m.attachments = vec![
+        rustlook_core::AttachmentData {
+            filename: Some("a.pdf".into()),
+            content_type: "application/pdf".into(),
+            content_id: None,
+            data: b"PDF".to_vec(),
+        },
+        rustlook_core::AttachmentData {
+            filename: None,
+            content_type: "image/png".into(),
+            content_id: Some("logo".into()),
+            data: b"PNG".to_vec(),
+        },
+    ];
+    let id = s.upsert_message(inbox, &m).unwrap();
+    let list = s.messages(inbox, 10, 0).unwrap();
+    assert!(list.iter().find(|x| x.id == id).unwrap().has_attachments);
+    assert!(!list.iter().find(|x| x.subject == "Factura de diciembre").unwrap().has_attachments);
+    let atts = s.attachments(id).unwrap();
+    assert_eq!(atts.len(), 2);
+    let (a, data) = s.attachment_data(atts[0].id).unwrap();
+    assert_eq!((a.filename.as_deref(), a.size, data.as_slice()), (Some("a.pdf"), 3, &b"PDF"[..]));
+    assert!(matches!(s.attachment_data(999), Err(Error::NotFound)));
 }
 
 #[test]

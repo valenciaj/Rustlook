@@ -40,6 +40,12 @@ fn state(require_token: bool) -> AppState {
             body_text: Some("cuerpo".into()),
             body_html: None,
             raw: None,
+            attachments: vec![AttachmentData {
+                filename: Some("informe año.pdf".into()),
+                content_type: "application/pdf".into(),
+                content_id: None,
+                data: b"%PDF".to_vec(),
+            }],
         },
     )
     .unwrap();
@@ -158,4 +164,25 @@ async fn send_validates_input() {
     let ok = serde_json::json!({"to": [{"name": null, "email": "a@b.es"}], "subject": "x", "body_text": "y"});
     let (s, _) = send(app, "POST", "/v1/accounts/99/send", None, Some(ok)).await;
     assert_eq!(s, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn attachments_endpoints() {
+    let app = router(state(false));
+    let (s, v) = get(app.clone(), "/v1/messages/1/attachments", None).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(v[0]["filename"], "informe año.pdf");
+    let (_, m) = get(app.clone(), "/v1/messages/1", None).await;
+    assert_eq!(m["has_attachments"], true);
+
+    let id = v[0]["id"].as_i64().unwrap();
+    let req = Request::get(format!("/v1/attachments/{id}")).body(Body::empty()).unwrap();
+    let res = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    assert_eq!(res.headers()["content-type"], "application/pdf");
+    let cd = res.headers()["content-disposition"].to_str().unwrap().to_string();
+    assert!(cd.contains("filename=\"informe a_o.pdf\""), "{cd}");
+    assert!(cd.contains("filename*=UTF-8''informe%20a%C3%B1o.pdf"), "{cd}");
+    assert_eq!(&to_bytes(res.into_body(), usize::MAX).await.unwrap()[..], b"%PDF");
+    assert_eq!(get(app, "/v1/attachments/999", None).await.0, StatusCode::NOT_FOUND);
 }
