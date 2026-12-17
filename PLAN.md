@@ -78,7 +78,7 @@ Fases posteriores añaden `rules`, `signatures`, `templates`, `calendars`, `even
 Orden de PRs:
 1. Plan, licencia, CLA, workspace, esquema SQLite + FTS5, esqueleto de API y app. *(hecho)*
 2. Llavero + clave SQLCipher + configuración de cuenta. *(hecho)*
-3. IMAP: carpetas y sincronización de cabeceras; descarga de cuerpos bajo demanda.
+3. IMAP: carpetas y sincronización incremental (mensajes completos). *(hecho, con UI de lectura)*
 4. SMTP: envío y copia en Enviados.
 5. UI: lista de carpetas, lista de mensajes, lector, redactor, búsqueda.
 6. API completa + tokens + modo red.

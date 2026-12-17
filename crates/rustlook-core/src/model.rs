@@ -150,6 +150,8 @@ pub struct NewMessage {
     pub size: i64,
     pub body_text: Option<String>,
     pub body_html: Option<String>,
+    /// Mensaje completo en bruto (RFC 5322), si se ha descargado.
+    pub raw: Option<Vec<u8>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

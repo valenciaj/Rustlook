@@ -1,0 +1,397 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Vista principal de correo: carpetas | lista de mensajes | lector.
+
+use crate::run_bg;
+use adw::prelude::*;
+use gtk::glib;
+use rustlook_core::{Account, Folder, FolderRole, MessageSummary};
+use rustlook_service::Service;
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use std::sync::Arc;
+
+const PAGE: i64 = 200;
+
+struct MailView {
+    service: Arc<Service>,
+    account: Account,
+    toasts: adw::ToastOverlay,
+    folders: gtk::ListBox,
+    folder_ids: RefCell<Vec<i64>>,
+    messages: gtk::ListBox,
+    message_rows: RefCell<Vec<MessageSummary>>,
+    list_page: adw::NavigationPage,
+    reader_page: adw::NavigationPage,
+    reader: gtk::Box,
+    current_folder: Cell<Option<i64>>,
+    sync_button: gtk::Button,
+    spinner: gtk::Spinner,
+}
+
+pub fn build(service: &Arc<Service>, account: Account) -> gtk::Widget {
+    let folders = gtk::ListBox::builder().css_classes(["navigation-sidebar"]).build();
+    let messages = gtk::ListBox::builder().css_classes(["navigation-sidebar"]).build();
+    let reader = gtk::Box::new(gtk::Orientation::Vertical, 12);
+    let sync_button = gtk::Button::builder()
+        .icon_name("view-refresh-symbolic")
+        .tooltip_text("Sincronizar")
+        .build();
+    let spinner = gtk::Spinner::builder().spinning(true).visible(false).build();
+
+    let folders_header = adw::HeaderBar::new();
+    folders_header.pack_start(&sync_button);
+    folders_header.pack_start(&spinner);
+    let folders_page = adw::NavigationPage::builder()
+        .title(account.email.as_str())
+        .child(&toolbar(&folders_header, &scrolled(&folders)))
+        .build();
+    let list_page = adw::NavigationPage::builder()
+        .title("Correo")
+        .child(&toolbar(&adw::HeaderBar::new(), &scrolled(&messages)))
+        .build();
+    let reader_page = adw::NavigationPage::builder()
+        .title("Mensaje")
+        .child(&toolbar(&adw::HeaderBar::new(), &scrolled(&reader)))
+        .build();
+
+    let inner = adw::NavigationSplitView::builder()
+        .sidebar(&list_page)
+        .content(&reader_page)
+        .sidebar_width_fraction(0.4)
+        .max_sidebar_width(480.0)
+        .build();
+    let outer = adw::NavigationSplitView::builder()
+        .sidebar(&folders_page)
+        .content(&adw::NavigationPage::builder().title("Rustlook").child(&inner).build())
+        .build();
+    let toasts = adw::ToastOverlay::new();
+    toasts.set_child(Some(&outer));
+
+    let view = Rc::new(MailView {
+        service: service.clone(),
+        account,
+        toasts: toasts.clone(),
+        folders,
+        folder_ids: RefCell::default(),
+        messages,
+        message_rows: RefCell::default(),
+        list_page,
+        reader_page,
+        reader,
+        current_folder: Cell::new(None),
+        sync_button,
+        spinner,
+    });
+
+    {
+        let v = view.clone();
+        view.folders.connect_row_selected(move |_, row| {
+            if let Some(row) = row {
+                let id = v.folder_ids.borrow().get(row.index() as usize).copied();
+                if let Some(id) = id {
+                    v.current_folder.set(Some(id));
+                    v.load_messages();
+                }
+            }
+        });
+    }
+    {
+        let v = view.clone();
+        view.messages.connect_row_activated(move |_, row| {
+            let m = v.message_rows.borrow().get(row.index() as usize).cloned();
+            if let Some(m) = m {
+                v.open_message(m, row);
+            }
+        });
+    }
+    {
+        let v = view.clone();
+        view.sync_button.connect_clicked(move |_| v.clone().sync());
+    }
+
+    view.load_folders();
+    view.clone().sync();
+    toasts.upcast()
+}
+
+impl MailView {
+    fn sync(self: Rc<Self>) {
+        self.sync_button.set_sensitive(false);
+        self.spinner.set_visible(true);
+        let (svc, id) = (self.service.clone(), self.account.id);
+        glib::spawn_future_local(async move {
+            let res =
+                run_bg(async move { svc.sync_account(id).await.map_err(|e| e.to_string()) }).await;
+            self.sync_button.set_sensitive(true);
+            self.spinner.set_visible(false);
+            match res {
+                Ok(r) => {
+                    if r.new_messages > 0 {
+                        self.toasts.add_toast(adw::Toast::new(&format!(
+                            "{} mensajes nuevos",
+                            r.new_messages
+                        )));
+                    }
+                    self.load_folders();
+                }
+                Err(e) => {
+                    self.toasts.add_toast(
+                        adw::Toast::builder()
+                            .title(format!("Error al sincronizar: {e}"))
+                            .timeout(8)
+                            .build(),
+                    );
+                }
+            }
+        });
+    }
+
+    fn load_folders(&self) {
+        let folders = self.service.store().folders(self.account.id).unwrap_or_default();
+        let selected = self.current_folder.get().or_else(|| folders.first().map(|f| f.id));
+        self.folders.remove_all();
+        let mut ids = Vec::new();
+        for f in &folders {
+            self.folders.append(&folder_row(f));
+            ids.push(f.id);
+        }
+        *self.folder_ids.borrow_mut() = ids.clone();
+        match selected.and_then(|s| ids.iter().position(|&i| i == s)) {
+            Some(pos) => {
+                self.folders.select_row(self.folders.row_at_index(pos as i32).as_ref());
+                // select_row no emite la señal si ya estaba seleccionada.
+                self.load_messages();
+            }
+            None => self.load_messages(),
+        }
+    }
+
+    fn load_messages(&self) {
+        let Some(folder_id) = self.current_folder.get() else {
+            self.messages.remove_all();
+            return;
+        };
+        let store = self.service.store();
+        if let Ok(f) = store.folder(folder_id) {
+            self.list_page.set_title(&display_name(&f));
+        }
+        let list = store.messages(folder_id, PAGE, 0).unwrap_or_default();
+        drop(store);
+        self.messages.remove_all();
+        for m in &list {
+            self.messages.append(&message_row(m));
+        }
+        if list.is_empty() {
+            self.messages.set_placeholder(Some(
+                &adw::StatusPage::builder()
+                    .title("Carpeta vacía")
+                    .icon_name("folder-symbolic")
+                    .build(),
+            ));
+        }
+        *self.message_rows.borrow_mut() = list;
+    }
+
+    fn open_message(self: &Rc<Self>, m: MessageSummary, row: &gtk::ListBoxRow) {
+        self.reader_page.set_title(&m.subject);
+        while let Some(child) = self.reader.first_child() {
+            self.reader.remove(&child);
+        }
+        self.reader.set_margin_top(18);
+        self.reader.set_margin_bottom(18);
+        self.reader.set_margin_start(18);
+        self.reader.set_margin_end(18);
+
+        let subject = gtk::Label::builder()
+            .label(if m.subject.is_empty() { "(sin asunto)" } else { &m.subject })
+            .wrap(true)
+            .xalign(0.0)
+            .selectable(true)
+            .css_classes(["title-2"])
+            .build();
+        let from = m
+            .from
+            .as_ref()
+            .map(|a| match &a.name {
+                Some(n) => format!("{n} <{}>", a.email),
+                None => a.email.clone(),
+            })
+            .unwrap_or_default();
+        let to = m.to.iter().map(|a| a.email.as_str()).collect::<Vec<_>>().join(", ");
+        let meta = gtk::Label::builder()
+            .label(format!(
+                "De: {from}\nPara: {to}\nFecha: {}",
+                m.date.with_timezone(&chrono::Local).format("%d/%m/%Y %H:%M")
+            ))
+            .xalign(0.0)
+            .wrap(true)
+            .selectable(true)
+            .css_classes(["dim-label"])
+            .build();
+        let body = self.service.store().message_body(m.id).ok().flatten();
+        let text = body
+            .and_then(|b| b.text)
+            .unwrap_or_else(|| "(el cuerpo aún no se ha descargado)".into());
+        let buffer = gtk::TextBuffer::new(None);
+        buffer.set_text(&text);
+        let body_view = gtk::TextView::builder()
+            .buffer(&buffer)
+            .editable(false)
+            .cursor_visible(false)
+            .wrap_mode(gtk::WrapMode::WordChar)
+            .vexpand(true)
+            .build();
+        self.reader.append(&subject);
+        self.reader.append(&meta);
+        self.reader.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+        self.reader.append(&body_view);
+
+        if !m.flags.seen {
+            row.remove_css_class("unread");
+            if let Some(child) = row.child() {
+                child.remove_css_class("unread");
+                set_bold(&child, false);
+            }
+            let flags = rustlook_core::Flags { seen: true, ..m.flags };
+            let (svc, id) = (self.service.clone(), m.id);
+            let v = self.clone();
+            glib::spawn_future_local(async move {
+                let res = run_bg(async move {
+                    svc.set_message_flags(id, flags).await.map_err(|e| e.to_string())
+                })
+                .await;
+                if let Err(e) = res {
+                    tracing::warn!(error = %e, "no se pudo marcar como leído en el servidor");
+                }
+                v.refresh_folder_counts();
+            });
+        }
+    }
+
+    /// Actualiza los contadores de no leídos sin perder la selección.
+    fn refresh_folder_counts(&self) {
+        let folders = self.service.store().folders(self.account.id).unwrap_or_default();
+        for (i, f) in folders.iter().enumerate() {
+            if let Some(row) = self.folders.row_at_index(i as i32) {
+                row.set_child(Some(&folder_content(f)));
+            }
+        }
+    }
+}
+
+fn folder_row(f: &Folder) -> gtk::ListBoxRow {
+    gtk::ListBoxRow::builder().child(&folder_content(f)).build()
+}
+
+fn folder_content(f: &Folder) -> gtk::Box {
+    let icon = match f.role {
+        Some(FolderRole::Inbox) => "mail-unread-symbolic",
+        Some(FolderRole::Sent) => "mail-send-symbolic",
+        Some(FolderRole::Drafts) => "document-edit-symbolic",
+        Some(FolderRole::Trash) => "user-trash-symbolic",
+        Some(FolderRole::Junk) => "mail-mark-junk-symbolic",
+        Some(FolderRole::Archive) => "folder-documents-symbolic",
+        None => "folder-symbolic",
+    };
+    let name = display_name(f);
+    let b = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    b.append(&gtk::Image::from_icon_name(icon));
+    b.append(
+        &gtk::Label::builder()
+            .label(name)
+            .xalign(0.0)
+            .hexpand(true)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .build(),
+    );
+    if f.unread_count > 0 {
+        b.append(
+            &gtk::Label::builder()
+                .label(f.unread_count.to_string())
+                .css_classes(["dim-label", "numeric"])
+                .build(),
+        );
+    }
+    b
+}
+
+/// Nombre en español para las carpetas especiales; el del servidor para el resto.
+fn display_name(f: &Folder) -> String {
+    match f.role {
+        Some(FolderRole::Inbox) => "Bandeja de entrada".into(),
+        Some(FolderRole::Sent) => "Enviados".into(),
+        Some(FolderRole::Drafts) => "Borradores".into(),
+        Some(FolderRole::Trash) => "Papelera".into(),
+        Some(FolderRole::Junk) => "Correo no deseado".into(),
+        _ => f.name.clone(),
+    }
+}
+
+fn message_row(m: &MessageSummary) -> gtk::ListBoxRow {
+    let sender = m
+        .from
+        .as_ref()
+        .map(|a| a.name.clone().unwrap_or_else(|| a.email.clone()))
+        .unwrap_or_else(|| "(sin remitente)".into());
+    let date = m.date.with_timezone(&chrono::Local);
+    let today = chrono::Local::now().date_naive();
+    let date = if date.date_naive() == today {
+        date.format("%H:%M").to_string()
+    } else {
+        date.format("%d/%m/%Y").to_string()
+    };
+
+    let top = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    top.append(&label(&sender, true, &["heading"]));
+    top.append(&gtk::Label::builder().label(date).css_classes(["dim-label", "caption"]).build());
+    let subject = if m.subject.is_empty() { "(sin asunto)" } else { &m.subject };
+    let b = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(2)
+        .margin_top(6)
+        .margin_bottom(6)
+        .build();
+    b.append(&top);
+    b.append(&label(subject, false, &[]));
+    b.append(&label(&m.snippet, false, &["dim-label", "caption"]));
+    set_bold(b.upcast_ref(), !m.flags.seen);
+    gtk::ListBoxRow::builder().child(&b).build()
+}
+
+fn label(text: &str, expand: bool, classes: &[&str]) -> gtk::Label {
+    gtk::Label::builder()
+        .label(text)
+        .xalign(0.0)
+        .hexpand(expand)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .css_classes(classes.iter().map(|s| s.to_string()).collect::<Vec<_>>())
+        .build()
+}
+
+/// Negrita en asunto para los no leídos (el remitente ya va en "heading").
+fn set_bold(w: &gtk::Widget, bold: bool) {
+    if let Some(subject) = w.first_child().and_then(|t| t.next_sibling()) {
+        let attrs = gtk::pango::AttrList::new();
+        if bold {
+            attrs.insert(gtk::pango::AttrInt::new_weight(gtk::pango::Weight::Bold));
+        }
+        if let Ok(l) = subject.downcast::<gtk::Label>() {
+            l.set_attributes(Some(&attrs));
+        }
+    }
+}
+
+fn scrolled(child: &impl IsA<gtk::Widget>) -> gtk::ScrolledWindow {
+    gtk::ScrolledWindow::builder()
+        .child(child)
+        .vexpand(true)
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .build()
+}
+
+fn toolbar(header: &adw::HeaderBar, content: &impl IsA<gtk::Widget>) -> gtk::Widget {
+    let view = adw::ToolbarView::new();
+    view.add_top_bar(header);
+    view.set_content(Some(content));
+    view.upcast()
+}

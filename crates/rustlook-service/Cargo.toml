@@ -11,10 +11,12 @@ rust-version.workspace = true
 rustlook-core.workspace = true
 rustlook-store.workspace = true
 rustlook-secrets.workspace = true
+rustlook-mail.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 directories = "6"
 
 [dev-dependencies]
+native-tls = "0.2"
 tokio.workspace = true
 tempfile.workspace = true

@@ -130,6 +130,25 @@ paths:
                 items: { $ref: '#/components/schemas/Folder' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /v1/accounts/{id}/sync:
+    post:
+      tags: [cuentas]
+      operationId: syncAccount
+      summary: Sincroniza la cuenta con su servidor IMAP
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Resumen de la sincronización
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SyncResult' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '502':
+          description: Error al hablar con el servidor de correo (conexión, TLS, credenciales)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /v1/folders/{id}:
     get:
       tags: [carpetas]
@@ -337,6 +356,14 @@ components:
         flags: { $ref: '#/components/schemas/Flags' }
         size: { type: integer, format: int64 }
         snippet: { type: string }
+    SyncResult:
+      type: object
+      required: [folders, new_messages, updated_flags, deleted]
+      properties:
+        folders: { type: integer }
+        new_messages: { type: integer }
+        updated_flags: { type: integer }
+        deleted: { type: integer }
     MessageBody:
       type: object
       required: [text, html]

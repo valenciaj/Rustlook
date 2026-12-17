@@ -31,6 +31,13 @@ pub struct Store {
     conn: Connection,
 }
 
+/// Estado de sincronización IMAP de una carpeta.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct FolderSync {
+    pub uidvalidity: Option<u32>,
+    pub uidnext: Option<u32>,
+}
+
 impl Store {
     /// Abre (o crea) la base de datos cifrada en `path` con la clave `key`.
     /// La clave debe venir del llavero del sistema, nunca de disco.
@@ -162,6 +169,61 @@ impl Store {
             .ok_or(Error::NotFound)?
     }
 
+    /// Estado de sincronización IMAP guardado para la carpeta.
+    pub fn folder_sync_state(&self, folder_id: i64) -> Result<FolderSync> {
+        self.conn
+            .query_row("SELECT uidvalidity, uidnext FROM folders WHERE id = ?1", [folder_id], |r| {
+                Ok(FolderSync { uidvalidity: r.get(0)?, uidnext: r.get(1)? })
+            })
+            .optional()?
+            .ok_or(Error::NotFound)
+    }
+
+    pub fn set_folder_sync_state(&self, folder_id: i64, state: FolderSync) -> Result<()> {
+        self.conn.execute(
+            "UPDATE folders SET uidvalidity = ?2, uidnext = ?3 WHERE id = ?1",
+            params![folder_id, state.uidvalidity, state.uidnext],
+        )?;
+        Ok(())
+    }
+
+    /// Borra todos los mensajes locales de una carpeta (p. ej. si cambia UIDVALIDITY).
+    pub fn clear_folder(&self, folder_id: i64) -> Result<usize> {
+        Ok(self.conn.execute("DELETE FROM messages WHERE folder_id = ?1", [folder_id])?)
+    }
+
+    /// Borra las carpetas locales de la cuenta que ya no existen en el servidor.
+    pub fn delete_folders_except(&self, account_id: i64, keep: &[i64]) -> Result<usize> {
+        let mut st = self.conn.prepare("SELECT id FROM folders WHERE account_id = ?1")?;
+        let ids: Vec<i64> =
+            st.query_map([account_id], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+        let mut n = 0;
+        for id in ids.into_iter().filter(|id| !keep.contains(id)) {
+            n += self.conn.execute("DELETE FROM folders WHERE id = ?1", [id])?;
+        }
+        Ok(n)
+    }
+
+    /// (id local, UID, flags) de los mensajes guardados en la carpeta.
+    pub fn local_uids(&self, folder_id: i64) -> Result<Vec<(i64, u32, Flags)>> {
+        let mut st = self.conn.prepare(
+            "SELECT id, uid, seen, flagged, answered, draft FROM messages WHERE folder_id = ?1",
+        )?;
+        let rows = st.query_map([folder_id], |r| {
+            Ok((
+                r.get(0)?,
+                r.get(1)?,
+                Flags {
+                    seen: r.get(2)?,
+                    flagged: r.get(3)?,
+                    answered: r.get(4)?,
+                    draft: r.get(5)?,
+                },
+            ))
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     // ---------- Mensajes ----------
 
     /// Guarda un mensaje (o lo sustituye si ya existe el mismo UID) y lo indexa.
@@ -203,10 +265,10 @@ impl Store {
                 )?;
             }
         }
-        if m.body_text.is_some() || m.body_html.is_some() {
+        if m.body_text.is_some() || m.body_html.is_some() || m.raw.is_some() {
             tx.execute(
-                "INSERT INTO message_bodies (message_id, text, html) VALUES (?1, ?2, ?3)",
-                params![id, m.body_text, m.body_html],
+                "INSERT INTO message_bodies (message_id, text, html, raw) VALUES (?1, ?2, ?3, ?4)",
+                params![id, m.body_text, m.body_html, m.raw],
             )?;
         }
         let sender = m.from.as_ref().map(fmt_address).unwrap_or_default();
