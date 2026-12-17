@@ -24,3 +24,27 @@ tokio.workspace = true
 chrono.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
+
+[package.metadata.deb]
+name = "rustlook"
+maintainer = "Proyecto Rustlook <valenciaj@users.noreply.github.com>"
+copyright = "2026, Proyecto Rustlook"
+changelog = "../../data/debian/changelog"
+section = "mail"
+priority = "optional"
+extended-description = """\
+Cliente de correo libre para GNOME escrito en Rust (GTK4 y libadwaita).
+Correo IMAP/SMTP cifrado en local con SQLCipher, contraseñas en el llavero
+de GNOME, búsqueda de texto completo, borradores, adjuntos y una API REST
+local documentada con OpenAPI."""
+depends = "$auto"
+recommends = "gnome-keyring"
+assets = [
+    ["target/release/rustlook", "usr/bin/", "755"],
+    ["../../data/io.github.valenciaj.Rustlook.desktop", "usr/share/applications/", "644"],
+    ["../../data/io.github.valenciaj.Rustlook.metainfo.xml", "usr/share/metainfo/", "644"],
+    ["../../data/icons/io.github.valenciaj.Rustlook.svg", "usr/share/icons/hicolor/scalable/apps/", "644"],
+    ["../../data/rustlook.1", "usr/share/man/man1/", "644"],
+    ["../../README.md", "usr/share/doc/rustlook/", "644"],
+    ["../../LICENSING.md", "usr/share/doc/rustlook/", "644"],
+]

@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Rustlook
+GenericName=Cliente de correo
+Comment=Correo, calendario y contactos con API REST local
+Exec=rustlook
+Icon=io.github.valenciaj.Rustlook
+Terminal=false
+Categories=GNOME;GTK;Network;Email;
+Keywords=correo;email;mail;imap;smtp;outlook;
+StartupNotify=true
+StartupWMClass=io.github.valenciaj.Rustlook

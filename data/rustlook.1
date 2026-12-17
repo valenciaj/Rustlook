@@ -1,0 +1,32 @@
+.TH RUSTLOOK 1 "diciembre 2026" "rustlook 0.1.0" "Órdenes de usuario"
+.SH NOMBRE
+rustlook \- cliente de correo para GNOME con API REST local
+.SH SINOPSIS
+.B rustlook
+.RI [ orden ]
+.SH DESCRIPCIÓN
+Sin orden abre la aplicación. Guarda el correo cifrado en
+.I ~/.local/share/rustlook
+y las contraseñas en el llavero de GNOME.
+.SH ÓRDENES
+.TP
+.BI "token nuevo " nombre
+Crea un token para la API REST y lo muestra una sola vez.
+.TP
+.B token lista
+Lista los tokens.
+.TP
+.BI "token borrar " id
+Revoca un token.
+.TP
+.B config
+Muestra la ruta y el contenido de la configuración.
+.TP
+.B ayuda
+Muestra la ayuda.
+.SH ARCHIVOS
+.TP
+.I ~/.config/rustlook/config.toml
+Configuración de la API REST (también desde Menú > Preferencias).
+.SH VÉASE TAMBIÉN
+https://github.com/valenciaj/Rustlook

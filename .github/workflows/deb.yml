@@ -1,0 +1,54 @@
+name: Paquete .deb
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  deb:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libadwaita-1-dev libwebkitgtk-6.0-dev libssl-dev pkg-config desktop-file-utils appstream lintian
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: deb
+      - run: cargo install cargo-deb --locked
+      - name: Validar archivos de escritorio
+        run: |
+          desktop-file-validate data/*.desktop
+          appstreamcli validate --no-net data/*.metainfo.xml
+      - name: Comprobar versión de la etiqueta
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          v=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name=="rustlook") | .version')
+          test "v$v" = "${GITHUB_REF_NAME}" || { echo "La etiqueta ${GITHUB_REF_NAME} no coincide con la versión $v"; exit 1; }
+      - run: cargo deb -p rustlook
+      - name: lintian (los errores paran la CI)
+        run: lintian --fail-on error --suppress-tags initial-upload-closes-no-bugs target/debian/*.deb
+      - name: Instalar y arrancar la orden de ayuda
+        run: |
+          sudo apt-get install -y ./target/debian/*.deb
+          rustlook ayuda
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rustlook-deb
+          path: target/debian/*.deb
+  release:
+    needs: deb
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: rustlook-deb
+      - name: Publicar en Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" *.deb --repo "$GITHUB_REPOSITORY" --title "Rustlook $GITHUB_REF_NAME" --generate-notes

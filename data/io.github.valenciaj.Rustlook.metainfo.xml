@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.valenciaj.Rustlook</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Rustlook</name>
+  <summary>Correo, calendario y contactos para GNOME</summary>
+  <description>
+    <p>
+      Rustlook es un cliente de correo libre escrito en Rust con GTK4 y libadwaita.
+      Guarda el correo cifrado en el equipo y las contraseñas en el llavero de GNOME.
+    </p>
+    <ul>
+      <li>Cuentas IMAP/SMTP con sincronización incremental y avisos al instante (IDLE)</li>
+      <li>Búsqueda local de texto completo</li>
+      <li>Correo HTML sin contenido remoto, adjuntos y borradores</li>
+      <li>API REST local documentada con OpenAPI</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">io.github.valenciaj.Rustlook.desktop</launchable>
+  <url type="homepage">https://github.com/valenciaj/Rustlook</url>
+  <url type="bugtracker">https://github.com/valenciaj/Rustlook/issues</url>
+  <developer id="io.github.valenciaj">
+    <name>Proyecto Rustlook</name>
+  </developer>
+  <content_rating type="oars-1.1"/>
+  <provides>
+    <binary>rustlook</binary>
+  </provides>
+  <releases>
+    <release version="0.1.0" date="2026-12-17">
+      <description>
+        <p>Primera versión: correo IMAP/SMTP, búsqueda, borradores, adjuntos y API REST.</p>
+      </description>
+    </release>
+  </releases>
+</component>
