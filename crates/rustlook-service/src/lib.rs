@@ -134,6 +134,13 @@ impl Service {
     /// Da de alta una cuenta y guarda su contraseña en el llavero.
     /// Si el llavero falla, la cuenta no se queda a medias.
     pub async fn add_account(&self, new: &NewAccount, password: &str) -> Result<Account> {
+        if new.auth != AuthMethod::Password {
+            return Err(rustlook_core::Error::Invalid(
+                "las cuentas OAuth se añaden desde la aplicación (inicio de sesión en el navegador)"
+                    .into(),
+            )
+            .into());
+        }
         new.validate()?;
         let account = self.store().create_account(new)?;
         let kind = SecretKind::AccountPassword { account_id: account.id };
@@ -146,6 +153,8 @@ impl Service {
     }
 
     /// Cambia los datos de una cuenta y, si se da, su contraseña.
+    /// El tipo de autenticación no cambia (`new.auth` se ignora); en cuentas OAuth
+    /// tampoco se guarda contraseña.
     pub async fn update_account(
         &self,
         id: i64,
@@ -153,8 +162,9 @@ impl Service {
         password: Option<&str>,
     ) -> Result<Account> {
         new.validate()?;
-        let account = self.store().update_account(id, new)?;
-        if let Some(pw) = password.filter(|p| !p.is_empty()) {
+        let auth = self.store().account(id)?.auth;
+        let account = self.store().update_account(id, &NewAccount { auth, ..new.clone() })?;
+        if let Some(pw) = password.filter(|p| !p.is_empty() && auth == AuthMethod::Password) {
             let kind = SecretKind::AccountPassword { account_id: id };
             self.secrets.set(&kind, &format!("Rustlook: {}", account.email), pw).await?;
         }

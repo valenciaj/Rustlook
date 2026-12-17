@@ -716,6 +716,23 @@ components:
         signature:
           type: [string, 'null']
           description: Firma en texto plano
+        auth:
+          $ref: '#/components/schemas/AuthMethod'
+    AuthMethod:
+      description: |
+        Autenticación de la cuenta. Las cuentas OAuth (Google, Microsoft) solo se dan de
+        alta desde la aplicación, porque requieren iniciar sesión en el navegador.
+        Al editar una cuenta este campo se ignora.
+      oneOf:
+        - type: object
+          required: [type]
+          properties:
+            type: { const: password }
+        - type: object
+          required: [type, provider]
+          properties:
+            type: { const: oauth }
+            provider: { type: string, enum: [google, microsoft] }
     NewAccount:
       type: object
       required: [display_name, email, imap, smtp, password]

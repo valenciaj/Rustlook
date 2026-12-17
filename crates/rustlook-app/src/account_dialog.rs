@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Diálogo de alta y edición de cuenta IMAP/SMTP.
+//! Diálogo de alta y edición de cuenta: IMAP/SMTP con contraseña, o Google/Microsoft
+//! con inicio de sesión en el navegador (OAuth).
 
 use crate::{run_bg, show_main};
 use adw::prelude::*;
-use rustlook_core::{Account, NewAccount, Security, ServerConfig};
+use rustlook_core::{
+    Account, AuthMethod, AutoReply, NewAccount, OAuthProvider, Security, ServerConfig,
+};
 use rustlook_service::Service;
 use std::sync::Arc;
 
@@ -57,21 +60,60 @@ impl ServerRows {
 /// Al guardar, vuelve a montar la ventana principal.
 pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>, existing: Option<Account>) {
     let page = adw::PreferencesPage::new();
+    let oauth = existing.as_ref().and_then(|a| match a.auth {
+        AuthMethod::OAuth { provider } => Some(provider),
+        AuthMethod::Password => None,
+    });
 
-    let account = adw::PreferencesGroup::builder().title("Cuenta").build();
+    let account = adw::PreferencesGroup::builder()
+        .title("Cuenta")
+        .description(match oauth {
+            Some(p) => format!("Sesión iniciada con {}.", p.label()),
+            None => String::new(),
+        })
+        .build();
     let name = adw::EntryRow::builder().title("Nombre").build();
     let email = adw::EntryRow::builder().title("Email").build();
+    account.add(&name);
+    account.add(&email);
+    page.add(&account);
+
+    let providers = adw::PreferencesGroup::builder()
+        .title("Iniciar sesión con")
+        .description("Con el nombre y el email de arriba.")
+        .visible(existing.is_none())
+        .build();
+    let provider_rows: Vec<(OAuthProvider, adw::ActionRow)> = OAuthProvider::ALL
+        .into_iter()
+        .map(|p| {
+            let available = service.oauth_available(p);
+            let subtitle = match (p, available) {
+                (_, false) => "Falta el client ID: Preferencias → Cuentas en la nube",
+                (OAuthProvider::Google, true) => "Gmail y Google Workspace",
+                (OAuthProvider::Microsoft, true) => "Outlook.com y Microsoft 365",
+            };
+            let row = adw::ActionRow::builder()
+                .title(p.label())
+                .subtitle(subtitle)
+                .activatable(available)
+                .sensitive(available)
+                .build();
+            row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
+            providers.add(&row);
+            (p, row)
+        })
+        .collect();
+    page.add(&providers);
+
+    let login = adw::PreferencesGroup::builder()
+        .title(if existing.is_none() { "O con usuario y contraseña" } else { "Acceso" })
+        .visible(oauth.is_none())
+        .build();
     let username = adw::EntryRow::builder().title("Usuario (si no es el email)").build();
     let password = adw::PasswordEntryRow::builder().title("Contraseña").build();
-    for row in [
-        name.upcast_ref::<gtk::Widget>(),
-        email.upcast_ref(),
-        username.upcast_ref(),
-        password.upcast_ref(),
-    ] {
-        account.add(row);
-    }
-    page.add(&account);
+    login.add(&username);
+    login.add(&password);
+    page.add(&login);
 
     let imap_group = adw::PreferencesGroup::builder().title("Entrada (IMAP)").build();
     let imap = ServerRows::new(&imap_group, 993.0, 0);
@@ -79,6 +121,9 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>, existing
     let smtp_group = adw::PreferencesGroup::builder().title("Salida (SMTP)").build();
     let smtp = ServerRows::new(&smtp_group, 587.0, 1);
     page.add(&smtp_group);
+    // En cuentas OAuth los servidores son los del proveedor.
+    imap_group.set_visible(oauth.is_none());
+    smtp_group.set_visible(oauth.is_none());
 
     let sig_group = adw::PreferencesGroup::builder()
         .title("Firma")
@@ -144,6 +189,14 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>, existing
         smtp.fill(&a.smtp);
         password.set_title("Contraseña nueva (vacía = no cambiar)");
     }
+    let reauth = adw::ActionRow::builder()
+        .title("Volver a autorizar")
+        .subtitle("Si cambiaste la contraseña o retiraste el acceso a Rustlook")
+        .activatable(true)
+        .visible(oauth.is_some())
+        .build();
+    reauth.add_suffix(&gtk::Image::from_icon_name("view-refresh-symbolic"));
+    account.add(&reauth);
 
     // Al escribir el email, proponer servidores imap./smtp. del dominio,
     // salvo que el usuario ya los haya cambiado a mano.
@@ -188,6 +241,137 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>, existing
         .child(&view)
         .build();
 
+    // Firma y respuesta automática tal como están en el formulario.
+    let extras = {
+        let (sig_buffer, ar_until, ar_enabled, ar_subject, ar_buffer) = (
+            sig_buffer.clone(),
+            ar_until.clone(),
+            ar_enabled.clone(),
+            ar_subject.clone(),
+            ar_buffer.clone(),
+        );
+        move || -> Result<(String, AutoReply), String> {
+            let signature = sig_buffer
+                .text(&sig_buffer.start_iter(), &sig_buffer.end_iter(), false)
+                .to_string();
+            let until = match ar_until.text().trim() {
+                "" => None,
+                t => Some(t.parse::<chrono::NaiveDate>().map_err(|_| {
+                    "La fecha de la respuesta automática debe ser AAAA-MM-DD.".to_string()
+                })?),
+            };
+            let autoreply = AutoReply {
+                enabled: ar_enabled.is_active(),
+                subject: ar_subject.text().trim().to_string(),
+                body: ar_buffer
+                    .text(&ar_buffer.start_iter(), &ar_buffer.end_iter(), false)
+                    .to_string(),
+                until,
+            };
+            Ok((signature, autoreply))
+        }
+    };
+
+    // ---------- Alta con Google / Microsoft ----------
+    for (provider, row) in provider_rows {
+        let (w, svc, d, error, extras) =
+            (window.clone(), service.clone(), dialog.clone(), error.clone(), extras.clone());
+        let (name, email) = (name.clone(), email.clone());
+        row.connect_activated(move |row| {
+            let email_text = email.text().trim().to_string();
+            if !email_text.contains('@') {
+                error.set_label("Escribe primero el email de la cuenta.");
+                error.set_visible(true);
+                return;
+            }
+            let display = match name.text().trim() {
+                "" => email_text.split('@').next().unwrap_or_default().to_string(),
+                n => n.to_string(),
+            };
+            let (signature, autoreply) = match extras() {
+                Ok(x) => x,
+                Err(e) => {
+                    error.set_label(&e);
+                    error.set_visible(true);
+                    return;
+                }
+            };
+            let (imap, smtp) = provider.servers(&email_text);
+            let new = NewAccount {
+                display_name: display,
+                email: email_text.clone(),
+                imap,
+                smtp,
+                auth: AuthMethod::OAuth { provider },
+            };
+            let (w, svc, d, error, row) =
+                (w.clone(), svc.clone(), d.clone(), error.clone(), row.clone());
+            row.set_sensitive(false);
+            error.set_visible(false);
+            gtk::glib::spawn_future_local(async move {
+                let res = async {
+                    let tokens =
+                        crate::oauth_login::authorize(&d, &svc, provider, &email_text).await?;
+                    let s = svc.clone();
+                    run_bg(async move {
+                        let account =
+                            s.add_oauth_account(&new, &tokens).await.map_err(|e| e.to_string())?;
+                        let store = s.store();
+                        store
+                            .set_signature(account.id, Some(&signature))
+                            .map_err(|e| e.to_string())?;
+                        store.set_autoreply(account.id, &autoreply).map_err(|e| e.to_string())
+                    })
+                    .await
+                }
+                .await;
+                match res {
+                    Ok(()) => {
+                        d.close();
+                        show_main(&w, &svc);
+                    }
+                    Err(e) => {
+                        error.set_label(&e);
+                        error.set_visible(true);
+                        row.set_sensitive(true);
+                    }
+                }
+            });
+        });
+    }
+
+    // ---------- Volver a autorizar una cuenta OAuth ----------
+    if let (Some(account), Some(provider)) = (existing.clone(), oauth) {
+        let (svc, d, error) = (service.clone(), dialog.clone(), error.clone());
+        reauth.connect_activated(move |row| {
+            let (svc, d, error, row, account) =
+                (svc.clone(), d.clone(), error.clone(), row.clone(), account.clone());
+            row.set_sensitive(false);
+            gtk::glib::spawn_future_local(async move {
+                let res = async {
+                    let tokens =
+                        crate::oauth_login::authorize(&d, &svc, provider, &account.email).await?;
+                    let s = svc.clone();
+                    run_bg(async move { s.save_tokens(&account, &tokens).await })
+                        .await
+                        .map_err(|e| e.to_string())
+                }
+                .await;
+                row.set_sensitive(true);
+                match res {
+                    Ok(()) => {
+                        error.set_visible(false);
+                        row.set_title("Autorizada de nuevo");
+                    }
+                    Err(e) => {
+                        error.set_label(&e);
+                        error.set_visible(true);
+                    }
+                }
+            });
+        });
+    }
+
     let (w, svc, d) = (window.clone(), service.clone(), dialog.clone());
     save.connect_clicked(move |btn| {
         let email_text = email.text().trim().to_string();
@@ -203,24 +387,13 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>, existing
             smtp: smtp.config(&user),
         };
         let pw = password.text().to_string();
-        let signature =
-            sig_buffer.text(&sig_buffer.start_iter(), &sig_buffer.end_iter(), false).to_string();
-        let until = match ar_until.text().trim() {
-            "" => None,
-            t => match t.parse::<chrono::NaiveDate>() {
-                Ok(d) => Some(d),
-                Err(_) => {
-                    error.set_label("La fecha de la respuesta automática debe ser AAAA-MM-DD.");
-                    error.set_visible(true);
-                    return;
-                }
-            },
-        };
-        let autoreply = rustlook_core::AutoReply {
-            enabled: ar_enabled.is_active(),
-            subject: ar_subject.text().trim().to_string(),
-            body: ar_buffer.text(&ar_buffer.start_iter(), &ar_buffer.end_iter(), false).to_string(),
-            until,
+        let (signature, autoreply) = match extras() {
+            Ok(x) => x,
+            Err(e) => {
+                error.set_label(&e);
+                error.set_visible(true);
+                return;
+            }
         };
         let (w, svc, d, btn, error) =
             (w.clone(), svc.clone(), d.clone(), btn.clone(), error.clone());

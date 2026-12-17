@@ -16,6 +16,7 @@ rustlook-core.workspace = true
 rustlook-secrets.workspace = true
 rustlook-service.workspace = true
 rustlook-api.workspace = true
+rustlook-oauth.workspace = true
 gtk.workspace = true
 adw.workspace = true
 webkit.workspace = true

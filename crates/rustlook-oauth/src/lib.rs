@@ -49,6 +49,9 @@ pub struct Client {
     pub scopes: Vec<String>,
     /// Parámetros extra para la URL de autorización.
     pub extra: Vec<(String, String)>,
+    /// Host de la URL de retorno: `127.0.0.1` (Google) o `localhost` (Microsoft,
+    /// que solo acepta registrar `http://localhost`). Siempre se escucha en local.
+    pub redirect_host: String,
 }
 
 impl Client {
@@ -63,13 +66,14 @@ impl Client {
             return Err(Error::MissingClientId(provider.label()));
         }
         let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
-        let (auth_url, token_url, scopes, extra) = match provider {
+        let (auth_url, token_url, scopes, extra, redirect_host) = match provider {
             OAuthProvider::Google => (
                 "https://accounts.google.com/o/oauth2/v2/auth",
                 "https://oauth2.googleapis.com/token",
                 s(&["https://mail.google.com/"]),
                 // Sin esto Google no devuelve token de refresco.
                 vec![("access_type".into(), "offline".into()), ("prompt".into(), "consent".into())],
+                "127.0.0.1",
             ),
             OAuthProvider::Microsoft => (
                 "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
@@ -80,6 +84,7 @@ impl Client {
                     "offline_access",
                 ]),
                 vec![],
+                "localhost",
             ),
         };
         Ok(Self {
@@ -89,6 +94,7 @@ impl Client {
             token_url: token_url.into(),
             scopes,
             extra,
+            redirect_host: redirect_host.into(),
         })
     }
 }
@@ -132,6 +138,8 @@ pub fn pkce_challenge(verifier: &str) -> String {
 pub struct Authorization {
     client: Client,
     listener: TcpListener,
+    /// Mismo puerto en IPv6, por si el navegador resuelve `localhost` a ::1.
+    listener6: Option<TcpListener>,
     redirect_uri: String,
     state: String,
     verifier: String,
@@ -142,7 +150,9 @@ impl Authorization {
     /// Abre el puerto de retorno y prepara la URL. `login_hint` sugiere la cuenta.
     pub async fn start(client: Client, login_hint: Option<&str>) -> Result<Self> {
         let listener = TcpListener::bind(("127.0.0.1", 0)).await?;
-        let redirect_uri = format!("http://127.0.0.1:{}", listener.local_addr()?.port());
+        let port = listener.local_addr()?.port();
+        let listener6 = TcpListener::bind(("::1", port)).await.ok();
+        let redirect_uri = format!("http://{}:{port}", client.redirect_host);
         let state = random_token(16)?;
         // 32 bytes → 43 caracteres, dentro de lo que exige RFC 7636 (43-128).
         let verifier = random_token(32)?;
@@ -163,7 +173,7 @@ impl Authorization {
                 q.append_pair(k, v);
             }
         }
-        Ok(Self { client, listener, redirect_uri, state, verifier, url: url.into() })
+        Ok(Self { client, listener, listener6, redirect_uri, state, verifier, url: url.into() })
     }
 
     /// URL que hay que abrir en el navegador.
@@ -191,7 +201,13 @@ impl Authorization {
 
     async fn wait_for_code(&self) -> Result<String> {
         loop {
-            let (mut sock, _) = self.listener.accept().await?;
+            let (mut sock, _) = match &self.listener6 {
+                Some(l6) => tokio::select! {
+                    r = self.listener.accept() => r?,
+                    r = l6.accept() => r?,
+                },
+                None => self.listener.accept().await?,
+            };
             let mut buf = vec![0u8; 8192];
             let mut len = 0;
             // Basta con la línea de petición.
@@ -227,7 +243,7 @@ impl Authorization {
                 Err(Error::Provider(format!("{e} {d}").trim().to_string()))
             };
             let body = match &result {
-                Ok(_) => "Rustlook ya tiene acceso a la cuenta. Puedes cerrar esta pestaña.",
+                Ok(_) => "Listo. Vuelve a Rustlook para terminar; puedes cerrar esta pestaña.",
                 Err(_) => {
                     "No se pudo autorizar Rustlook. Vuelve a la aplicación para ver el error."
                 }

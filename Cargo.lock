@@ -2108,6 +2108,7 @@ dependencies = [
  "libadwaita",
  "rustlook-api",
  "rustlook-core",
+ "rustlook-oauth",
  "rustlook-secrets",
  "rustlook-service",
  "tokio",

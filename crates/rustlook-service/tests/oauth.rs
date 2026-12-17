@@ -53,6 +53,7 @@ async fn fake_provider(calls: Arc<AtomicUsize>) -> Client {
         token_url: format!("http://{addr}/token"),
         scopes: vec!["https://mail.google.com/".into()],
         extra: vec![],
+        redirect_host: "127.0.0.1".into(),
     }
 }
 

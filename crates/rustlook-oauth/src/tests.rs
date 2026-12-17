@@ -48,6 +48,7 @@ fn client(base: &str) -> Client {
         token_url: format!("{base}/token"),
         scopes: vec!["a".into(), "b".into()],
         extra: vec![("access_type".into(), "offline".into())],
+        redirect_host: "127.0.0.1".into(),
     }
 }
 
@@ -83,7 +84,7 @@ async fn full_flow_and_refresh() {
             .unwrap()
     });
     let tokens = auth.finish(std::time::Duration::from_secs(10)).await.unwrap();
-    assert!(browser.await.unwrap().contains("Puedes cerrar"));
+    assert!(browser.await.unwrap().contains("puedes cerrar"));
     assert_eq!(tokens.access_token, "acceso-1");
     assert_eq!(tokens.refresh_token.as_deref(), Some("refresco-1"));
     assert!(!tokens.needs_refresh(Utc::now()));
@@ -135,6 +136,7 @@ fn providers() {
     assert_eq!(g.scopes, ["https://mail.google.com/"]);
     let m = Client::for_provider(OAuthProvider::Microsoft, "id", None).unwrap();
     assert!(m.scopes.iter().any(|s| s == "offline_access"));
+    assert_eq!((g.redirect_host.as_str(), m.redirect_host.as_str()), ("127.0.0.1", "localhost"));
     assert!(matches!(
         Client::for_provider(OAuthProvider::Google, "  ", None),
         Err(Error::MissingClientId("Google"))
@@ -145,4 +147,19 @@ fn providers() {
 fn pkce_is_base64url_sha256() {
     // SHA-256("abc") = ba7816bf…, en base64url sin relleno.
     assert_eq!(pkce_challenge("abc"), "ungWv48Bz-pBQUDeXa4iI7ADYaOWF3qctBD_YfIAFa0");
+}
+
+#[tokio::test]
+async fn localhost_redirect_works() {
+    let c = Client { redirect_host: "localhost".into(), ..client("http://127.0.0.1:1") };
+    let auth = Authorization::start(c, None).await.unwrap();
+    let url = auth.url().to_string();
+    let redirect = param(&url, "redirect_uri").unwrap();
+    assert!(redirect.starts_with("http://localhost:"), "{redirect}");
+    let state = param(&url, "state").unwrap();
+    tokio::spawn(async move {
+        let _ = reqwest::get(format!("{redirect}/?error=access_denied&state={state}")).await;
+    });
+    let err = auth.finish(std::time::Duration::from_secs(10)).await.unwrap_err();
+    assert!(matches!(err, Error::Provider(_)), "{err}");
 }

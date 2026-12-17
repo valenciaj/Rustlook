@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Ventana de Preferencias: API REST y tokens de acceso.
+//! Ventana de Preferencias: API REST, tokens de acceso y aplicaciones OAuth.
 //!
 //! Edita `~/.config/rustlook/config.toml`. Los cambios de la API se aplican al
 //! reiniciar Rustlook; los tokens valen al momento.
@@ -115,9 +115,48 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>) {
         });
     }
 
+    // ---------- Cuentas en la nube (OAuth) ----------
+    let cloud = adw::PreferencesPage::builder()
+        .title("Cuentas en la nube")
+        .icon_name("network-workgroup-symbolic")
+        .build();
+    dialog.add(&cloud);
+    let google = adw::PreferencesGroup::builder()
+        .title("Google")
+        .description(
+            "Client ID de una aplicación OAuth de tipo «Aplicación de escritorio» en Google \
+             Cloud, con la API de Gmail activada. Vacío: el incluido en esta versión, si lo hay.",
+        )
+        .build();
+    let g_id = adw::EntryRow::builder()
+        .title("Client ID")
+        .text(loaded.oauth.google.client_id.as_str())
+        .build();
+    let g_secret = adw::PasswordEntryRow::builder()
+        .title("Client secret")
+        .text(loaded.oauth.google.client_secret.as_str())
+        .build();
+    google.add(&g_id);
+    google.add(&g_secret);
+    cloud.add(&google);
+    let microsoft = adw::PreferencesGroup::builder()
+        .title("Microsoft")
+        .description(
+            "Client ID (Application ID) de una app de Microsoft Entra registrada como cliente \
+             público, con redirección http://localhost y permisos IMAP.AccessAsUser.All, \
+             SMTP.Send y offline_access.",
+        )
+        .build();
+    let m_id = adw::EntryRow::builder()
+        .title("Client ID")
+        .text(loaded.oauth.microsoft.client_id.as_str())
+        .build();
+    microsoft.add(&m_id);
+    cloud.add(&microsoft);
+
     // Guardar al cerrar, solo si algo cambió.
     {
-        let w = window.clone();
+        let (w, svc) = (window.clone(), service.clone());
         dialog.connect_closed(move |_| {
             let mut c: Config = loaded.clone();
             c.api.enabled = enabled.is_active();
@@ -132,9 +171,14 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>) {
                     );
                 }
             }
+            c.oauth.google.client_id = g_id.text().trim().to_string();
+            c.oauth.google.client_secret = g_secret.text().trim().to_string();
+            c.oauth.microsoft.client_id = m_id.text().trim().to_string();
             if c == loaded {
                 return;
             }
+            // Los client ID valen al momento; lo de la API, al reiniciar.
+            svc.set_oauth_config(&c.oauth);
             if let Err(e) = config::save(&path, &c) {
                 error_dialog(&w, &format!("No se pudo guardar la configuración: {e}"));
             }
