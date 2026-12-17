@@ -272,3 +272,126 @@ fn signature_and_templates() {
     s.delete_template(t.id).unwrap();
     assert_eq!(s.templates().unwrap().len(), 1);
 }
+
+mod pim {
+    use super::*;
+    use rustlook_core::{NewCalendar, NewContact, NewEvent};
+
+    fn at(day: u32, h: u32) -> chrono::DateTime<Utc> {
+        Utc.with_ymd_and_hms(2026, 12, day, h, 0, 0).unwrap()
+    }
+
+    fn ev(cal: i64, summary: &str, start: chrono::DateTime<Utc>, hours: i64) -> NewEvent {
+        NewEvent {
+            calendar_id: cal,
+            uid: String::new(),
+            summary: summary.into(),
+            description: String::new(),
+            location: String::new(),
+            start,
+            end: start + chrono::Duration::hours(hours),
+            all_day: false,
+            rrule: None,
+        }
+    }
+
+    #[test]
+    fn defaults_and_calendars() {
+        let s = Store::open_in_memory().unwrap();
+        let cals = s.calendars().unwrap();
+        assert_eq!(cals.len(), 1);
+        assert_eq!(cals[0].calendar.name, "Personal");
+        assert_eq!(s.address_books().unwrap()[0].name, "Contactos");
+        let bad = NewCalendar {
+            name: "Trabajo".into(),
+            color: Some("rojo".into()),
+            ..Default::default()
+        };
+        assert!(matches!(s.add_calendar(&bad), Err(Error::Invalid(_))));
+        let c = s.add_calendar(&NewCalendar { color: Some("#e01b24".into()), ..bad }).unwrap();
+        assert_eq!(s.calendar(c.id).unwrap(), c);
+    }
+
+    #[test]
+    fn events_crud_and_range() {
+        let s = Store::open_in_memory().unwrap();
+        let cal = s.calendars().unwrap()[0].id;
+        let a = s.add_event(&ev(cal, "Reunión", at(18, 9), 1)).unwrap();
+        assert!(a.event.uid.ends_with("@rustlook"));
+        let b = s.add_event(&ev(cal, "Cena", at(18, 21), 2)).unwrap();
+        let mut weekly = ev(cal, "Yoga", at(1, 18), 1);
+        weekly.rrule = Some("FREQ=WEEKLY".into());
+        let w = s.add_event(&weekly).unwrap();
+        s.add_event(&ev(cal, "Otro día", at(20, 9), 1)).unwrap();
+
+        // Día 18 entero: los dos del día y el que se repite.
+        let day: Vec<_> = s
+            .events_between(at(18, 0), at(19, 0), None)
+            .unwrap()
+            .into_iter()
+            .map(|e| e.id)
+            .collect();
+        assert_eq!(day, vec![w.id, a.id, b.id]);
+        // Termina justo cuando empieza el rango: no se solapa.
+        assert!(
+            !s.events_between(at(18, 10), at(18, 12), None).unwrap().iter().any(|e| e.id == a.id)
+        );
+
+        // Mismo UID en el mismo calendario: conflicto.
+        let dup = NewEvent { uid: a.event.uid.clone(), ..ev(cal, "X", at(19, 9), 1) };
+        assert!(matches!(s.add_event(&dup), Err(Error::Conflict(_))));
+
+        let moved = s.update_event(a.id, &ev(cal, "Reunión movida", at(19, 9), 1)).unwrap();
+        assert_eq!(moved.event.uid, a.event.uid);
+        assert_eq!(moved.event.start, at(19, 9));
+        s.delete_event(b.id).unwrap();
+        assert!(matches!(s.event(b.id), Err(Error::NotFound)));
+        assert!(matches!(s.add_event(&ev(999, "X", at(1, 1), 1)), Err(Error::NotFound)));
+
+        s.delete_calendar(cal).unwrap();
+        assert!(matches!(s.event(a.id), Err(Error::NotFound)));
+    }
+
+    #[test]
+    fn contacts_crud_and_search() {
+        let s = Store::open_in_memory().unwrap();
+        let book = s.address_books().unwrap()[0].id;
+        let c = |name: &str, email: &str| NewContact {
+            address_book_id: book,
+            full_name: name.into(),
+            emails: vec![email.into(), " ".into()],
+            ..Default::default()
+        };
+        let pepe = s.add_contact(&c("Pepe Pérez", "pepe@example.org")).unwrap();
+        assert_eq!(pepe.contact.emails, vec!["pepe@example.org"]);
+        s.add_contact(&c("ana garcía", "ana@empresa.es")).unwrap();
+        let mut luis = c("Luis", "luis@empresa.es");
+        luis.organization = "Empresa 50%".into();
+        s.add_contact(&luis).unwrap();
+
+        let names = |q: &str| -> Vec<String> {
+            s.search_contacts(q, 10).unwrap().into_iter().map(|c| c.contact.full_name).collect()
+        };
+        assert_eq!(names(""), ["ana garcía", "Luis", "Pepe Pérez"]);
+        assert_eq!(names("EMPRESA.es"), ["ana garcía", "Luis"]);
+        assert_eq!(names("pep"), ["Pepe Pérez"]);
+        assert_eq!(names("50%"), ["Luis"]);
+        assert_eq!(names("%"), ["Luis"]);
+        assert!(names("_").is_empty());
+        assert_eq!(s.search_contacts("", 1).unwrap().len(), 1);
+
+        let up = s
+            .update_contact(
+                pepe.id,
+                &NewContact { phones: vec!["600 000 000".into()], ..c("Pepe", "p@x.es") },
+            )
+            .unwrap();
+        assert_eq!(
+            (up.contact.uid, up.contact.phones),
+            (pepe.contact.uid, vec!["600 000 000".to_string()])
+        );
+        assert!(matches!(s.add_contact(&c("", "")), Err(Error::Invalid(_))));
+        s.delete_contact(pepe.id).unwrap();
+        assert!(matches!(s.contact(pepe.id), Err(Error::NotFound)));
+    }
+}

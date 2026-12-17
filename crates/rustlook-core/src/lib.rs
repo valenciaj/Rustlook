@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Modelos de dominio compartidos por la UI, la API y el almacenamiento.
+//! Modelos de dominio (correo, calendario, contactos) compartidos por la UI, la API y el almacenamiento.
 
 pub mod config;
 pub mod model;
+pub mod pim;
 
 pub use model::*;
+pub use pim::*;
 
 /// Error común del núcleo.
 #[derive(Debug, thiserror::Error)]
