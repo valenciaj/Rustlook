@@ -103,7 +103,7 @@ pub fn build(service: &Arc<Service>, account: Account) -> gtk::Widget {
                 h.pack_start(&reply_button);
                 h
             },
-            &scrolled(&reader),
+            &reader,
         ))
         .build();
 
@@ -334,20 +334,26 @@ impl MailView {
             .css_classes(["dim-label"])
             .build();
         let body = self.service.store().message_body(m.id).ok().flatten();
-        let text = body
-            .and_then(|b| b.text)
-            .unwrap_or_else(|| "(el cuerpo aún no se ha descargado)".into());
-        let buffer = gtk::TextBuffer::new(None);
-        buffer.set_text(&text);
+        let (text, html) = match body {
+            Some(b) => (b.text.unwrap_or_default(), b.html),
+            None => ("(el cuerpo aún no se ha descargado)".into(), None),
+        };
         *self.current_message.borrow_mut() = Some((m.clone(), text.clone()));
         self.reply_button.set_sensitive(true);
-        let body_view = gtk::TextView::builder()
-            .buffer(&buffer)
-            .editable(false)
-            .cursor_visible(false)
-            .wrap_mode(gtk::WrapMode::WordChar)
-            .vexpand(true)
-            .build();
+        let body_view: gtk::Widget = match html {
+            Some(html) => crate::html_view::new(&html).upcast(),
+            None => {
+                let buffer = gtk::TextBuffer::new(None);
+                buffer.set_text(&text);
+                let tv = gtk::TextView::builder()
+                    .buffer(&buffer)
+                    .editable(false)
+                    .cursor_visible(false)
+                    .wrap_mode(gtk::WrapMode::WordChar)
+                    .build();
+                scrolled(&tv).upcast()
+            }
+        };
         self.reader.append(&subject);
         self.reader.append(&meta);
         self.reader.append(&gtk::Separator::new(gtk::Orientation::Horizontal));

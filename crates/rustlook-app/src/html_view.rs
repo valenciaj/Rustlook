@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Visor de correo HTML con WebKitGTK, en modo seguro:
+//! sin JavaScript, sin contenido remoto (CSP) y los enlaces se abren en el navegador.
+
+use gtk::prelude::*;
+use webkit::prelude::*;
+
+/// Política de seguridad: nada externo; solo estilos en línea e imágenes embebidas.
+pub const CSP: &str =
+    "default-src 'none'; style-src 'unsafe-inline'; img-src data: cid:; font-src data:";
+
+/// Envuelve el HTML del correo con la CSP y un estilo base legible.
+pub fn wrap_html(html: &str) -> String {
+    format!(
+        "<!DOCTYPE html><html><head><meta charset=\"utf-8\">\
+         <meta http-equiv=\"Content-Security-Policy\" content=\"{CSP}\">\
+         <style>body{{font-family:sans-serif;margin:0;padding:4px;overflow-wrap:anywhere}}\
+         img{{max-width:100%;height:auto}}</style></head><body>{html}</body></html>"
+    )
+}
+
+pub fn new(html: &str) -> webkit::WebView {
+    let settings = webkit::Settings::builder()
+        .enable_javascript(false)
+        .enable_javascript_markup(false)
+        .enable_webaudio(false)
+        .enable_webgl(false)
+        .enable_page_cache(false)
+        .enable_developer_extras(false)
+        .media_playback_requires_user_gesture(true)
+        .build();
+    let view = webkit::WebView::builder().settings(&settings).vexpand(true).hexpand(true).build();
+
+    // Primera carga (about:blank con nuestro HTML) permitida; el resto se abre fuera.
+    view.connect_decide_policy(|view, decision, kind| {
+        if kind != webkit::PolicyDecisionType::NavigationAction
+            && kind != webkit::PolicyDecisionType::NewWindowAction
+        {
+            return false;
+        }
+        let Some(nav) = decision.downcast_ref::<webkit::NavigationPolicyDecision>() else {
+            return false;
+        };
+        let uri = nav
+            .navigation_action()
+            .and_then(|a| a.request())
+            .and_then(|r| r.uri())
+            .map(|u| u.to_string())
+            .unwrap_or_default();
+        if uri.is_empty() || uri.starts_with("about:") {
+            return false;
+        }
+        decision.ignore();
+        if uri.starts_with("http://") || uri.starts_with("https://") || uri.starts_with("mailto:") {
+            let root = view.root().and_then(|r| r.downcast::<gtk::Window>().ok());
+            gtk::UriLauncher::new(&uri).launch(root.as_ref(), gtk::gio::Cancellable::NONE, |_| {});
+        }
+        true
+    });
+
+    view.load_html(&wrap_html(html), None);
+    view
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wraps_with_csp() {
+        let h = wrap_html("<p>Hola</p>");
+        assert!(h.contains("Content-Security-Policy"));
+        assert!(h.contains("default-src 'none'"));
+        assert!(h.contains("<p>Hola</p>"));
+    }
+}

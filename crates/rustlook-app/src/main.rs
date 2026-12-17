@@ -7,6 +7,7 @@
 mod account_dialog;
 mod cli;
 mod compose;
+mod html_view;
 mod mail_view;
 
 use adw::prelude::*;

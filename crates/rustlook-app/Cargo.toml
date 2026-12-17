@@ -18,6 +18,7 @@ rustlook-service.workspace = true
 rustlook-api.workspace = true
 gtk.workspace = true
 adw.workspace = true
+webkit.workspace = true
 tokio.workspace = true
 chrono.workspace = true
 tracing.workspace = true

@@ -101,6 +101,6 @@ CalDAV/CardDAV, Microsoft 365 y Google.
 
 ## Requisitos de compilación (Ubuntu 24.04)
 ```
-sudo apt install build-essential pkg-config libgtk-4-dev libadwaita-1-dev libssl-dev
+sudo apt install build-essential pkg-config libgtk-4-dev libadwaita-1-dev libwebkitgtk-6.0-dev libssl-dev
 ```
 SQLCipher se compila incluido (`rusqlite` con `bundled-sqlcipher`).
