@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Ventana de Preferencias: API REST, tokens de acceso y aplicaciones OAuth.
+//! Ventana de Preferencias: API REST, tokens de acceso, aplicaciones OAuth y cuentas
+//! CalDAV/CardDAV.
 //!
 //! Edita `~/.config/rustlook/config.toml`. Los cambios de la API se aplican al
 //! reiniciar Rustlook; los tokens valen al momento.
@@ -154,6 +155,8 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>) {
     microsoft.add(&m_id);
     cloud.add(&microsoft);
 
+    dav_page(&dialog, service);
+
     // Guardar al cerrar, solo si algo cambió.
     {
         let (w, svc) = (window.clone(), service.clone());
@@ -186,6 +189,165 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>) {
     }
 
     dialog.present(Some(window));
+}
+
+/// Cuentas CalDAV/CardDAV: lista (sincronizar, quitar) y alta.
+fn dav_page(dialog: &adw::PreferencesDialog, service: &Arc<Service>) {
+    let page = adw::PreferencesPage::builder()
+        .title("Calendarios y contactos")
+        .icon_name("x-office-calendar-symbolic")
+        .build();
+    dialog.add(&page);
+    let accounts = adw::PreferencesGroup::builder()
+        .title("Cuentas CalDAV/CardDAV")
+        .description(
+            "Nextcloud, Radicale, Fastmail, iCloud (con contraseña de aplicación)… \
+             Se sincronizan en los dos sentidos cada cinco minutos.",
+        )
+        .build();
+    page.add(&accounts);
+    let list = gtk::ListBox::builder()
+        .css_classes(["boxed-list"])
+        .selection_mode(gtk::SelectionMode::None)
+        .build();
+    accounts.add(&list);
+    refresh_dav(&list, service, dialog);
+
+    let add = adw::PreferencesGroup::builder().title("Añadir cuenta").build();
+    page.add(&add);
+    let name = adw::EntryRow::builder().title("Nombre (opcional)").build();
+    let url = adw::EntryRow::builder().title("Dirección del servidor").build();
+    url.set_input_purpose(gtk::InputPurpose::Url);
+    let user = adw::EntryRow::builder().title("Usuario").build();
+    let password = adw::PasswordEntryRow::builder().title("Contraseña").build();
+    for r in [&name, &url, &user] {
+        add.add(r);
+    }
+    add.add(&password);
+    let button = gtk::Button::builder()
+        .label("Añadir y sincronizar")
+        .css_classes(["suggested-action", "pill"])
+        .halign(gtk::Align::Center)
+        .margin_top(12)
+        .build();
+    add.add(&button);
+    let (svc, d, list2) = (service.clone(), dialog.clone(), list.clone());
+    button.connect_clicked(move |b| {
+        let (n, u, us, pw) = (
+            name.text().trim().to_string(),
+            url.text().trim().to_string(),
+            user.text().trim().to_string(),
+            password.text().to_string(),
+        );
+        if u.is_empty() || us.is_empty() {
+            d.add_toast(adw::Toast::new("Escribe la dirección y el usuario"));
+            return;
+        }
+        b.set_sensitive(false);
+        b.set_label("Conectando…");
+        let (svc, d, list, b) = (svc.clone(), d.clone(), list2.clone(), b.clone());
+        let fields = (name.clone(), url.clone(), user.clone(), password.clone());
+        gtk::glib::spawn_future_local(async move {
+            let s2 = svc.clone();
+            let r = crate::run_bg(async move { s2.add_dav_account(&n, &u, &us, &pw).await }).await;
+            b.set_sensitive(true);
+            b.set_label("Añadir y sincronizar");
+            match r {
+                Ok((acc, rep)) => {
+                    fields.0.set_text("");
+                    fields.1.set_text("");
+                    fields.2.set_text("");
+                    fields.3.set_text("");
+                    refresh_dav(&list, &svc, &d);
+                    d.add_toast(adw::Toast::new(&format!(
+                        "«{}» añadida: {} eventos y contactos",
+                        acc.name, rep.downloaded
+                    )));
+                }
+                Err(e) => d.add_toast(adw::Toast::new(&format!("No se pudo añadir: {e}"))),
+            }
+        });
+    });
+}
+
+fn refresh_dav(list: &gtk::ListBox, service: &Arc<Service>, dialog: &adw::PreferencesDialog) {
+    list.remove_all();
+    let accounts = service.dav_accounts().unwrap_or_default();
+    if accounts.is_empty() {
+        list.append(
+            &adw::ActionRow::builder()
+                .title("Sin cuentas")
+                .subtitle("Calendarios y contactos se guardan solo en este equipo.")
+                .build(),
+        );
+    }
+    for a in accounts {
+        let last = a.last_sync.as_deref().map(fmt_date).unwrap_or_else(|| "nunca".into());
+        let row = adw::ActionRow::builder()
+            .title(a.name.as_str())
+            .subtitle(format!("{} · Última sincronización: {last}", a.username))
+            .build();
+        let sync = gtk::Button::builder()
+            .icon_name("view-refresh-symbolic")
+            .tooltip_text("Sincronizar ahora")
+            .valign(gtk::Align::Center)
+            .css_classes(["flat"])
+            .build();
+        let remove = gtk::Button::builder()
+            .icon_name("user-trash-symbolic")
+            .tooltip_text("Quitar (no borra nada en el servidor)")
+            .valign(gtk::Align::Center)
+            .css_classes(["flat"])
+            .build();
+        {
+            let (svc, list, d, id) = (service.clone(), list.clone(), dialog.clone(), a.id);
+            sync.connect_clicked(move |b| {
+                b.set_sensitive(false);
+                let (svc, list, d, b) = (svc.clone(), list.clone(), d.clone(), b.clone());
+                gtk::glib::spawn_future_local(async move {
+                    let s2 = svc.clone();
+                    let r = crate::run_bg(async move { s2.sync_dav(id).await }).await;
+                    b.set_sensitive(true);
+                    let msg = match r {
+                        Ok(r) => format!(
+                            "Sincronizada: {} bajados, {} subidos, {} borrados",
+                            r.downloaded, r.uploaded, r.deleted
+                        ),
+                        Err(e) => format!("Error: {e}"),
+                    };
+                    refresh_dav(&list, &svc, &d);
+                    d.add_toast(adw::Toast::new(&msg));
+                });
+            });
+        }
+        {
+            let (svc, list, d, id) = (service.clone(), list.clone(), dialog.clone(), a.id);
+            let name = a.name.clone();
+            remove.connect_clicked(move |_| {
+                let alert = adw::AlertDialog::builder()
+                    .heading(format!("¿Quitar «{name}»?"))
+                    .body("Se borran de este equipo sus calendarios y contactos. En el servidor no se toca nada.")
+                    .build();
+                alert.add_responses(&[("cancel", "Cancelar"), ("remove", "Quitar")]);
+                alert.set_response_appearance("remove", adw::ResponseAppearance::Destructive);
+                let (svc, list, d2) = (svc.clone(), list.clone(), d.clone());
+                alert.connect_response(Some("remove"), move |_, _| {
+                    let (svc, list, d2) = (svc.clone(), list.clone(), d2.clone());
+                    gtk::glib::spawn_future_local(async move {
+                        let s2 = svc.clone();
+                        if let Err(e) = crate::run_bg(async move { s2.remove_dav_account(id).await }).await {
+                            d2.add_toast(adw::Toast::new(&format!("No se pudo quitar: {e}")));
+                        }
+                        refresh_dav(&list, &svc, &d2);
+                    });
+                });
+                alert.present(Some(&d));
+            });
+        }
+        row.add_suffix(&sync);
+        row.add_suffix(&remove);
+        list.append(&row);
+    }
 }
 
 fn refresh_tokens(list: &gtk::ListBox, service: &Arc<Service>) {

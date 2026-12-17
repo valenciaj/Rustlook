@@ -211,8 +211,13 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
     side.set_content(Some(&month));
     let side_page = adw::NavigationPage::builder().title("Calendario").child(&side).build();
 
+    let toasts = adw::ToastOverlay::new();
     let content_header = adw::HeaderBar::builder().title_widget(&view.title).build();
     content_header.pack_end(&add);
+    {
+        let v = view.clone();
+        side_header.pack_end(&crate::dav_sync::button(service, &toasts, move || v.refresh()));
+    }
     let content = adw::ToolbarView::new();
     content.add_top_bar(&content_header);
     content.set_content(Some(
@@ -257,5 +262,6 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         let v = view.clone();
         split.connect_map(move |_| v.refresh());
     }
-    split.upcast()
+    toasts.set_child(Some(&split));
+    toasts.upcast()
 }

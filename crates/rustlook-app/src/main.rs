@@ -11,6 +11,7 @@ mod calendar_view;
 mod cli;
 mod compose;
 mod contacts_view;
+mod dav_sync;
 mod event_dialog;
 mod html_view;
 mod mail_view;
@@ -207,6 +208,7 @@ fn modules(window: &adw::ApplicationWindow, service: &Arc<Service>, account: i64
         "Contactos",
         "x-office-address-book-symbolic",
     );
+    dav_sync::start_auto(service);
     let bar = adw::ViewSwitcherBar::builder().stack(&stack).reveal(true).build();
     let shortcuts = gtk::ShortcutController::new();
     shortcuts.set_scope(gtk::ShortcutScope::Global);
