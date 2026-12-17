@@ -130,6 +130,22 @@ impl Service {
         Ok(account)
     }
 
+    /// Cambia los datos de una cuenta y, si se da, su contraseña.
+    pub async fn update_account(
+        &self,
+        id: i64,
+        new: &NewAccount,
+        password: Option<&str>,
+    ) -> Result<Account> {
+        new.validate()?;
+        let account = self.store().update_account(id, new)?;
+        if let Some(pw) = password.filter(|p| !p.is_empty()) {
+            let kind = SecretKind::AccountPassword { account_id: id };
+            self.secrets.set(&kind, &format!("Rustlook: {}", account.email), pw).await?;
+        }
+        Ok(account)
+    }
+
     /// Borra la cuenta, sus datos locales y su contraseña.
     pub async fn remove_account(&self, id: i64) -> Result<()> {
         self.store().delete_account(id)?;

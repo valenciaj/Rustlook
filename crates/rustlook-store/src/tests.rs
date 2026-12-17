@@ -202,3 +202,23 @@ fn sync_helpers() {
     assert_eq!(s.delete_folders_except(acc, &[inbox]).unwrap(), 1);
     assert!(matches!(s.folder(other), Err(Error::NotFound)));
 }
+
+#[test]
+fn update_account_changes_fields_and_detects_conflicts() {
+    let s = Store::open_in_memory().unwrap();
+    let a = s.create_account(&new_account()).unwrap();
+    let mut other = new_account();
+    other.email = "luis@example.com".into();
+    s.create_account(&other).unwrap();
+
+    let mut changed = new_account();
+    changed.display_name = "Ana López".into();
+    changed.imap.port = 143;
+    changed.imap.security = Security::Starttls;
+    let u = s.update_account(a.id, &changed).unwrap();
+    assert_eq!((u.display_name.as_str(), u.imap.port), ("Ana López", 143));
+    assert_eq!(u.imap.security, Security::Starttls);
+
+    assert!(matches!(s.update_account(a.id, &other), Err(Error::Conflict(_))));
+    assert!(matches!(s.update_account(999, &changed), Err(Error::NotFound)));
+}

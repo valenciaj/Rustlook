@@ -114,6 +114,31 @@ paths:
               schema: { $ref: '#/components/schemas/Account' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [cuentas]
+      operationId: updateAccount
+      summary: Cambia los datos de una cuenta (el correo local se conserva)
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AccountUpdate' }
+      responses:
+        '200':
+          description: Cuenta actualizada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Account' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Ya existe otra cuenta con ese email
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
   /v1/accounts/{id}/folders:
     get:
       tags: [carpetas]
@@ -507,6 +532,18 @@ components:
         password:
           type: string
           writeOnly: true
+    AccountUpdate:
+      type: object
+      required: [display_name, email, imap, smtp]
+      properties:
+        display_name: { type: string }
+        email: { type: string, format: email }
+        imap: { $ref: '#/components/schemas/ServerConfig' }
+        smtp: { $ref: '#/components/schemas/ServerConfig' }
+        password:
+          type: [string, 'null']
+          writeOnly: true
+          description: Omitir o null para no cambiarla
     Folder:
       type: object
       required: [id, account_id, path, name, role, unread_count, total_count]

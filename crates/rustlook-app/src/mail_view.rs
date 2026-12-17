@@ -26,6 +26,8 @@ struct MailView {
     reader_page: adw::NavigationPage,
     reader: gtk::Box,
     current_folder: Cell<Option<i64>>,
+    /// Conexión IDLE; se corta al cerrar la vista (p. ej. al editar la cuenta).
+    idle_task: RefCell<Option<tokio::task::AbortHandle>>,
     sync_button: gtk::Button,
     spinner: gtk::Spinner,
     reply_button: gtk::Button,
@@ -83,6 +85,7 @@ pub fn build(service: &Arc<Service>, account: Account) -> gtk::Widget {
         actions.append(w);
     }
     let menu = gtk::gio::Menu::new();
+    menu.append(Some("Cuentas"), Some("app.accounts"));
     menu.append(Some("Preferencias"), Some("app.preferences"));
     menu.append(Some("Acerca de Rustlook"), Some("app.about"));
     let menu_button = gtk::MenuButton::builder()
@@ -182,6 +185,7 @@ pub fn build(service: &Arc<Service>, account: Account) -> gtk::Widget {
         move_menu,
         search,
         current_message: RefCell::default(),
+        idle_task: RefCell::default(),
     });
 
     {
@@ -279,7 +283,8 @@ pub fn build(service: &Arc<Service>, account: Account) -> gtk::Widget {
     {
         let (tx, mut rx) = tokio::sync::mpsc::channel::<()>(1);
         let (svc, id) = (view.service.clone(), view.account.id);
-        crate::RUNTIME.spawn(async move { svc.watch_inbox(id, tx).await });
+        let task = crate::RUNTIME.spawn(async move { svc.watch_inbox(id, tx).await });
+        *view.idle_task.borrow_mut() = Some(task.abort_handle());
         let weak = Rc::downgrade(&view);
         glib::spawn_future_local(async move {
             while rx.recv().await.is_some() {
@@ -294,6 +299,14 @@ pub fn build(service: &Arc<Service>, account: Account) -> gtk::Widget {
     view.load_folders();
     view.clone().sync();
     toasts.upcast()
+}
+
+impl Drop for MailView {
+    fn drop(&mut self) {
+        if let Some(t) = self.idle_task.take() {
+            t.abort();
+        }
+    }
 }
 
 impl MailView {

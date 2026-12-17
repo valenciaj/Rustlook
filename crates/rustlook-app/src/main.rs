@@ -5,6 +5,7 @@
 //! local en segundo plano y, si no hay cuentas, muestra el alta de cuenta.
 
 mod account_dialog;
+mod accounts;
 mod attachments;
 mod cli;
 mod compose;
@@ -102,7 +103,7 @@ async fn start(window: adw::ApplicationWindow) {
     show_main(&window, &service);
 }
 
-/// Acciones del menú principal (app.preferences, app.about).
+/// Acciones del menú principal (app.accounts, app.preferences, app.about).
 fn install_actions(window: &adw::ApplicationWindow, service: &Arc<Service>) {
     let Some(app) = window.application() else { return };
     let prefs = gtk::gio::SimpleAction::new("preferences", None);
@@ -110,6 +111,11 @@ fn install_actions(window: &adw::ApplicationWindow, service: &Arc<Service>) {
     prefs.connect_activate(move |_, _| preferences::present(&w, &s));
     app.add_action(&prefs);
     app.set_accels_for_action("app.preferences", &["<Control>comma"]);
+
+    let accounts = gtk::gio::SimpleAction::new("accounts", None);
+    let (w, s) = (window.clone(), service.clone());
+    accounts.connect_activate(move |_, _| accounts::present(&w, &s));
+    app.add_action(&accounts);
 
     let about = gtk::gio::SimpleAction::new("about", None);
     let w = window.clone();
@@ -143,7 +149,7 @@ pub fn show_main(window: &adw::ApplicationWindow, service: &Arc<Service>) {
             .child(&button)
             .build();
         let (w, s) = (window.clone(), service.clone());
-        button.connect_clicked(move |_| account_dialog::present(&w, &s));
+        button.connect_clicked(move |_| account_dialog::present(&w, &s, None));
         window.set_content(Some(&with_header(&page)));
         return;
     };

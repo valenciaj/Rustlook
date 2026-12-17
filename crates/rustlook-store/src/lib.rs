@@ -131,6 +131,41 @@ impl Store {
         rows.map(|r| r.map_err(Error::from).and_then(|x| x)).collect()
     }
 
+    /// Cambia los datos de una cuenta. Su correo local se conserva.
+    pub fn update_account(&self, id: i64, a: &NewAccount) -> Result<Account> {
+        let n = self
+            .conn
+            .execute(
+                "UPDATE accounts SET display_name = ?2, email = ?3,
+                imap_host = ?4, imap_port = ?5, imap_security = ?6, imap_username = ?7,
+                smtp_host = ?8, smtp_port = ?9, smtp_security = ?10, smtp_username = ?11
+             WHERE id = ?1",
+                params![
+                    id,
+                    a.display_name,
+                    a.email,
+                    a.imap.host,
+                    a.imap.port,
+                    a.imap.security.as_str(),
+                    a.imap.username,
+                    a.smtp.host,
+                    a.smtp.port,
+                    a.smtp.security.as_str(),
+                    a.smtp.username,
+                ],
+            )
+            .map_err(|e| match e.sqlite_error_code() {
+                Some(rusqlite::ErrorCode::ConstraintViolation) => {
+                    Error::Conflict(format!("cuenta {}", a.email))
+                }
+                _ => e.into(),
+            })?;
+        if n == 0 {
+            return Err(Error::NotFound);
+        }
+        self.account(id)
+    }
+
     pub fn delete_account(&self, id: i64) -> Result<()> {
         match self.conn.execute("DELETE FROM accounts WHERE id = ?1", [id])? {
             0 => Err(Error::NotFound),

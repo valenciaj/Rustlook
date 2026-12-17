@@ -32,7 +32,7 @@ pub struct AppState {
 pub fn router(state: AppState) -> Router {
     let v1 = Router::new()
         .route("/accounts", get(list_accounts).post(create_account))
-        .route("/accounts/{id}", get(get_account).delete(delete_account))
+        .route("/accounts/{id}", get(get_account).put(update_account).delete(delete_account))
         .route("/accounts/{id}/folders", get(list_folders))
         .route("/accounts/{id}/sync", axum::routing::post(sync_account))
         .route("/accounts/{id}/send", axum::routing::post(send_message))
@@ -151,6 +151,23 @@ struct CreateAccount {
     #[serde(flatten)]
     account: NewAccount,
     password: String,
+}
+
+#[derive(Deserialize)]
+struct UpdateAccount {
+    #[serde(flatten)]
+    account: NewAccount,
+    password: Option<String>,
+}
+
+async fn update_account(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+    body: Result<Json<UpdateAccount>, JsonRejection>,
+) -> Result<Json<rustlook_core::Account>, ApiError> {
+    let Json(req) = body.map_err(|e| ApiError(StatusCode::BAD_REQUEST, e.body_text()))?;
+    let account = st.service.update_account(id, &req.account, req.password.as_deref()).await?;
+    Ok(Json(account))
 }
 
 async fn create_account(
