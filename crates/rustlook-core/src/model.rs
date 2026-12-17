@@ -440,3 +440,16 @@ impl NewRule {
         }
     }
 }
+
+/// Respuesta automática de una cuenta (p. ej. vacaciones).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AutoReply {
+    pub enabled: bool,
+    /// Vacío: «Re: <asunto original>».
+    #[serde(default)]
+    pub subject: String,
+    pub body: String,
+    /// Último día en que se responde (incluido). `None`: sin fin.
+    #[serde(default)]
+    pub until: Option<chrono::NaiveDate>,
+}

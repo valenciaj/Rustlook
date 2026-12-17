@@ -98,8 +98,43 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>, existing
     sig_group.add(&sig_view);
     page.add(&sig_group);
 
+    // ---------- Respuesta automática ----------
+    let ar_group = adw::PreferencesGroup::builder()
+        .title("Respuesta automática")
+        .description(
+            "Contesta al correo nuevo mientras Rustlook está abierto. No responde a listas \
+             ni a mensajes automáticos, y como mucho una vez cada 4 días por remitente.",
+        )
+        .build();
+    let ar_enabled = adw::SwitchRow::builder().title("Activada").build();
+    let ar_subject = adw::EntryRow::builder().title("Asunto (vacío: «Re: …» del original)").build();
+    let ar_until = adw::EntryRow::builder().title("Hasta el día (AAAA-MM-DD, opcional)").build();
+    let ar_buffer = gtk::TextBuffer::new(None);
+    let ar_view = gtk::TextView::builder()
+        .buffer(&ar_buffer)
+        .wrap_mode(gtk::WrapMode::WordChar)
+        .top_margin(8)
+        .bottom_margin(8)
+        .left_margin(8)
+        .right_margin(8)
+        .height_request(80)
+        .css_classes(["card"])
+        .margin_top(12)
+        .build();
+    ar_group.add(&ar_enabled);
+    ar_group.add(&ar_subject);
+    ar_group.add(&ar_until);
+    ar_group.add(&ar_view);
+    page.add(&ar_group);
+
     if let Some(a) = &existing {
         sig_buffer.set_text(a.signature.as_deref().unwrap_or_default());
+        if let Ok(ar) = service.store().autoreply(a.id) {
+            ar_enabled.set_active(ar.enabled);
+            ar_subject.set_text(&ar.subject);
+            ar_until.set_text(&ar.until.map(|d| d.to_string()).unwrap_or_default());
+            ar_buffer.set_text(&ar.body);
+        }
         name.set_text(&a.display_name);
         email.set_text(&a.email);
         if a.imap.username != a.email {
@@ -169,6 +204,23 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>, existing
         let pw = password.text().to_string();
         let signature =
             sig_buffer.text(&sig_buffer.start_iter(), &sig_buffer.end_iter(), false).to_string();
+        let until = match ar_until.text().trim() {
+            "" => None,
+            t => match t.parse::<chrono::NaiveDate>() {
+                Ok(d) => Some(d),
+                Err(_) => {
+                    error.set_label("La fecha de la respuesta automática debe ser AAAA-MM-DD.");
+                    error.set_visible(true);
+                    return;
+                }
+            },
+        };
+        let autoreply = rustlook_core::AutoReply {
+            enabled: ar_enabled.is_active(),
+            subject: ar_subject.text().trim().to_string(),
+            body: ar_buffer.text(&ar_buffer.start_iter(), &ar_buffer.end_iter(), false).to_string(),
+            until,
+        };
         let (w, svc, d, btn, error) =
             (w.clone(), svc.clone(), d.clone(), btn.clone(), error.clone());
         btn.set_sensitive(false);
@@ -180,7 +232,9 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>, existing
                     None => s.add_account(&new, &pw).await,
                 }
                 .map_err(|e| e.to_string())?;
-                s.store().set_signature(account.id, Some(&signature)).map_err(|e| e.to_string())
+                let store = s.store();
+                store.set_signature(account.id, Some(&signature)).map_err(|e| e.to_string())?;
+                store.set_autoreply(account.id, &autoreply).map_err(|e| e.to_string())
             })
             .await;
             match res {

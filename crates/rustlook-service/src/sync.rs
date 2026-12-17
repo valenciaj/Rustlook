@@ -22,6 +22,8 @@ pub struct SyncReport {
     pub deleted: usize,
     /// Acciones de reglas aplicadas al correo nuevo.
     pub rules_applied: usize,
+    /// Respuestas automáticas enviadas.
+    pub auto_replies: usize,
 }
 
 impl Service {
@@ -103,7 +105,12 @@ impl Service {
                 report.new_messages += messages.len();
             }
             if !arrived.is_empty() {
-                report.rules_applied += self.apply_rules(account_id, &mut client, &arrived).await?;
+                let (applied, removed) =
+                    self.apply_rules(account_id, &mut client, &arrived).await?;
+                report.rules_applied += applied;
+                // No se contesta a lo que una regla ha apartado (p. ej. a la Papelera).
+                arrived.retain(|(id, _)| !removed.contains(id));
+                report.auto_replies += self.auto_reply(account_id, &arrived).await?;
             }
 
             self.store().set_folder_sync_state(
@@ -121,13 +128,14 @@ impl Service {
 
 impl Service {
     /// Aplica las reglas activas a los mensajes recién llegados a la bandeja de
-    /// entrada (ya seleccionada en `client`). Devuelve cuántas acciones hizo.
+    /// entrada (ya seleccionada en `client`). Devuelve cuántas acciones hizo y
+    /// qué mensajes salieron de la bandeja.
     async fn apply_rules(
         &self,
         account_id: i64,
         client: &mut ImapClient,
         arrived: &[(i64, rustlook_core::NewMessage)],
-    ) -> Result<usize> {
+    ) -> Result<(usize, Vec<i64>)> {
         use rustlook_core::RuleAction;
         let (rules, trash) = {
             let store = self.store();
@@ -144,9 +152,9 @@ impl Service {
             (rules, trash)
         };
         if rules.is_empty() {
-            return Ok(0);
+            return Ok((0, Vec::new()));
         }
-        let mut done = 0;
+        let (mut done, mut removed) = (0, Vec::new());
         for (id, m) in arrived {
             let mut flags = m.flags;
             for r in rules.iter().filter(|r| r.rule.matches(m)) {
@@ -181,6 +189,7 @@ impl Service {
                     client.move_messages(&[m.uid], &path).await?;
                     // Aparecerá en la carpeta destino en la siguiente sincronización.
                     self.store().delete_message(*id)?;
+                    removed.push(*id);
                     tracing::info!(regla = %r.rule.name, uid = m.uid, "regla aplicada");
                     flags = m.flags;
                     break;
@@ -192,6 +201,6 @@ impl Service {
                 self.store().set_flags(*id, flags)?;
             }
         }
-        Ok(done)
+        Ok((done, removed))
     }
 }

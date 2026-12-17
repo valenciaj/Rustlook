@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 pub mod actions;
+mod autoreply;
 pub mod config;
 pub mod drafts;
 pub mod idle;

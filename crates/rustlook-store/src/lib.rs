@@ -4,8 +4,9 @@
 use chrono::{DateTime, Utc};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use rustlook_core::{
-    Account, Address, Attachment, Flags, Folder, FolderRole, MessageBody, MessageSummary,
-    NewAccount, NewMessage, NewRule, Rule, RuleAction, RuleField, Security, ServerConfig, Template,
+    Account, Address, Attachment, AutoReply, Flags, Folder, FolderRole, MessageBody,
+    MessageSummary, NewAccount, NewMessage, NewRule, Rule, RuleAction, RuleField, Security,
+    ServerConfig, Template,
 };
 use std::path::Path;
 
@@ -13,6 +14,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0001_init.sql"),
     include_str!("../migrations/0002_signatures_templates.sql"),
     include_str!("../migrations/0003_rules.sql"),
+    include_str!("../migrations/0004_autoreply.sql"),
 ];
 
 #[derive(Debug, thiserror::Error)]
@@ -182,6 +184,69 @@ impl Store {
             0 => Err(Error::NotFound),
             _ => Ok(()),
         }
+    }
+
+    // ---------- Respuesta automática ----------
+
+    pub fn autoreply(&self, account_id: i64) -> Result<AutoReply> {
+        self.account(account_id)?;
+        let row = self
+            .conn
+            .query_row(
+                "SELECT enabled, subject, body, until FROM autoreplies WHERE account_id = ?1",
+                [account_id],
+                |r| {
+                    let until: Option<String> = r.get(3)?;
+                    Ok(AutoReply {
+                        enabled: r.get(0)?,
+                        subject: r.get(1)?,
+                        body: r.get(2)?,
+                        until: until.and_then(|u| u.parse().ok()),
+                    })
+                },
+            )
+            .optional()?;
+        Ok(row.unwrap_or_default())
+    }
+
+    pub fn set_autoreply(&self, account_id: i64, a: &AutoReply) -> Result<()> {
+        self.account(account_id)?;
+        if a.enabled && a.body.trim().is_empty() {
+            return Err(Error::Invalid("escribe el texto de la respuesta automática".into()));
+        }
+        self.conn.execute(
+            "INSERT INTO autoreplies (account_id, enabled, subject, body, until)
+             VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT (account_id) DO UPDATE SET enabled = excluded.enabled,
+                subject = excluded.subject, body = excluded.body, until = excluded.until",
+            params![account_id, a.enabled, a.subject, a.body, a.until.map(|d| d.to_string())],
+        )?;
+        // Al reactivarla se vuelve a contestar a todos.
+        if a.enabled {
+            self.conn.execute("DELETE FROM autoreply_log WHERE account_id = ?1", [account_id])?;
+        }
+        Ok(())
+    }
+
+    /// Fecha (RFC 3339) de la última respuesta automática a ese remitente.
+    pub fn autoreply_last_sent(&self, account_id: i64, email: &str) -> Result<Option<String>> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT sent_at FROM autoreply_log WHERE account_id = ?1 AND email = ?2",
+                params![account_id, email.to_lowercase()],
+                |r| r.get(0),
+            )
+            .optional()?)
+    }
+
+    pub fn log_autoreply(&self, account_id: i64, email: &str, sent_at: &str) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO autoreply_log (account_id, email, sent_at) VALUES (?1, ?2, ?3)
+             ON CONFLICT (account_id, email) DO UPDATE SET sent_at = excluded.sent_at",
+            params![account_id, email.to_lowercase(), sent_at],
+        )?;
+        Ok(())
     }
 
     // ---------- Reglas ----------

@@ -319,6 +319,44 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /v1/accounts/{id}/autoreply:
+    get:
+      tags: [cuentas]
+      operationId: getAutoReply
+      summary: Respuesta automática de la cuenta
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Configuración
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AutoReply' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [cuentas]
+      operationId: setAutoReply
+      summary: Activa o cambia la respuesta automática
+      description: >
+        Se envía al sincronizar, solo a mensajes dirigidos a la cuenta (Para/CC),
+        nunca a listas ni a mensajes automáticos, y como mucho una vez cada 4 días
+        por remitente (RFC 3834).
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AutoReply' }
+      responses:
+        '200':
+          description: Guardada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AutoReply' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
   /v1/rules:
     get:
       tags: [reglas]
@@ -689,6 +727,17 @@ components:
         password:
           type: string
           writeOnly: true
+    AutoReply:
+      type: object
+      required: [enabled, body]
+      properties:
+        enabled: { type: boolean }
+        subject: { type: string, default: '', description: Vacío = «Re asunto original» }
+        body: { type: string }
+        until:
+          type: [string, 'null']
+          format: date
+          description: Último día en que se responde (incluido)
     NewRule:
       type: object
       required: [name, field, contains, action]

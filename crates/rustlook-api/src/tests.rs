@@ -337,3 +337,18 @@ async fn rules_api() {
     let (s, _) = send(app, "DELETE", &format!("/v1/rules/{id}"), None, None).await;
     assert_eq!(s, StatusCode::NO_CONTENT);
 }
+
+#[tokio::test]
+async fn autoreply_api() {
+    let app = router(state(false));
+    let (s, v) = get(app.clone(), "/v1/accounts/1/autoreply", None).await;
+    assert_eq!((s, v["enabled"].as_bool()), (StatusCode::OK, Some(false)));
+    let body = serde_json::json!({"enabled": true, "body": "De vacaciones", "until": "2027-01-07"});
+    let (s, v) = send(app.clone(), "PUT", "/v1/accounts/1/autoreply", None, Some(body)).await;
+    assert_eq!((s, v["until"].as_str()), (StatusCode::OK, Some("2027-01-07")));
+    let empty = serde_json::json!({"enabled": true, "body": " "});
+    let (s, _) = send(app.clone(), "PUT", "/v1/accounts/1/autoreply", None, Some(empty)).await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+    let (s, _) = get(app, "/v1/accounts/9/autoreply", None).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+}

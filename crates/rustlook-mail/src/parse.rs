@@ -164,3 +164,46 @@ Content-ID: <otro>\r\nContent-Transfer-Encoding: base64\r\n\r\nJVBERi0xLjQ=\r\n\
         assert!(m.body_text.unwrap().contains("Hola mundo"));
     }
 }
+
+/// ¿Es un mensaje automático o de lista? (No se le contesta automáticamente.)
+/// Mira Auto-Submitted, Precedence, List-Id, X-Autoreply y Return-Path vacío.
+pub fn is_automated(raw: &[u8]) -> bool {
+    let Some(msg) = MessageParser::default().parse_headers(raw) else { return true };
+    let text = |name: &str| msg.header_raw(name).map(|v| v.trim().to_ascii_lowercase());
+    if text("Auto-Submitted").is_some_and(|v| v != "no") {
+        return true;
+    }
+    if text("Precedence").is_some_and(|v| matches!(v.as_str(), "bulk" | "list" | "junk")) {
+        return true;
+    }
+    if text("List-Id").is_some() || text("List-Unsubscribe").is_some() {
+        return true;
+    }
+    if text("X-Autoreply").is_some() || text("X-Autorespond").is_some() {
+        return true;
+    }
+    text("Return-Path").is_some_and(|v| v == "<>")
+}
+
+#[cfg(test)]
+mod automated_tests {
+    use super::is_automated;
+
+    #[test]
+    fn detects_lists_and_auto_replies() {
+        let personal = b"From: a@example.com\r\nSubject: Hola\r\n\r\nx";
+        assert!(!is_automated(personal));
+        for h in [
+            "Auto-Submitted: auto-replied",
+            "Precedence: bulk",
+            "List-Id: <lista.example.com>",
+            "List-Unsubscribe: <mailto:baja@example.com>",
+            "Return-Path: <>",
+        ] {
+            let raw = format!("From: a@example.com\r\n{h}\r\nSubject: x\r\n\r\nx");
+            assert!(is_automated(raw.as_bytes()), "{h}");
+        }
+        let no = b"From: a@example.com\r\nAuto-Submitted: no\r\n\r\nx";
+        assert!(!is_automated(no));
+    }
+}

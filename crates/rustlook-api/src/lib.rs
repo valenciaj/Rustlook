@@ -38,6 +38,7 @@ pub fn router(state: AppState) -> Router {
         .route("/accounts/{id}/send", axum::routing::post(send_message))
         .route("/accounts/{id}/drafts", axum::routing::post(save_draft).delete(discard_draft))
         .route("/accounts/{id}/signature", axum::routing::put(put_signature))
+        .route("/accounts/{id}/autoreply", get(get_autoreply).put(put_autoreply))
         .route("/rules", get(list_rules).post(add_rule))
         .route("/rules/{id}", axum::routing::patch(patch_rule).delete(delete_rule))
         .route("/templates", get(list_templates).post(save_template))
@@ -324,6 +325,25 @@ async fn put_signature(
     with_store(&st, |s| {
         s.set_signature(id, b.signature.as_deref())?;
         s.account(id)
+    })
+}
+
+async fn get_autoreply(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+) -> ApiResult<rustlook_core::AutoReply> {
+    with_store(&st, |s| s.autoreply(id))
+}
+
+async fn put_autoreply(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+    body: Result<Json<rustlook_core::AutoReply>, JsonRejection>,
+) -> ApiResult<rustlook_core::AutoReply> {
+    let Json(a) = body.map_err(|e| ApiError(StatusCode::BAD_REQUEST, e.body_text()))?;
+    with_store(&st, |s| {
+        s.set_autoreply(id, &a)?;
+        s.autoreply(id)
     })
 }
 
