@@ -10,6 +10,7 @@ mod cli;
 mod compose;
 mod html_view;
 mod mail_view;
+mod preferences;
 
 use adw::prelude::*;
 use rustlook_core::config::ApiConfig;
@@ -97,7 +98,33 @@ async fn start(window: adw::ApplicationWindow) {
         });
     }
 
+    install_actions(&window, &service);
     show_main(&window, &service);
+}
+
+/// Acciones del menú principal (app.preferences, app.about).
+fn install_actions(window: &adw::ApplicationWindow, service: &Arc<Service>) {
+    let Some(app) = window.application() else { return };
+    let prefs = gtk::gio::SimpleAction::new("preferences", None);
+    let (w, s) = (window.clone(), service.clone());
+    prefs.connect_activate(move |_, _| preferences::present(&w, &s));
+    app.add_action(&prefs);
+    app.set_accels_for_action("app.preferences", &["<Control>comma"]);
+
+    let about = gtk::gio::SimpleAction::new("about", None);
+    let w = window.clone();
+    about.connect_activate(move |_, _| {
+        adw::AboutDialog::builder()
+            .application_name("Rustlook")
+            .application_icon("mail-unread-symbolic")
+            .version(env!("CARGO_PKG_VERSION"))
+            .developer_name("Proyecto Rustlook")
+            .license_type(gtk::License::Gpl30)
+            .website("https://github.com/valenciaj/Rustlook")
+            .build()
+            .present(Some(&w));
+    });
+    app.add_action(&about);
 }
 
 /// Muestra la ventana principal, o el alta de cuenta si aún no hay ninguna.

@@ -82,7 +82,17 @@ pub fn build(service: &Arc<Service>, account: Account) -> gtk::Widget {
     ] {
         actions.append(w);
     }
+    let menu = gtk::gio::Menu::new();
+    menu.append(Some("Preferencias"), Some("app.preferences"));
+    menu.append(Some("Acerca de Rustlook"), Some("app.about"));
+    let menu_button = gtk::MenuButton::builder()
+        .icon_name("open-menu-symbolic")
+        .tooltip_text("Menú principal")
+        .menu_model(&menu)
+        .primary(true)
+        .build();
     let folders_header = adw::HeaderBar::new();
+    folders_header.pack_end(&menu_button);
     folders_header.pack_end(&compose_button);
     folders_header.pack_start(&sync_button);
     folders_header.pack_start(&spinner);
