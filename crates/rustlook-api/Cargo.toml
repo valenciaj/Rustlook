@@ -1,0 +1,21 @@
+[package]
+name = "rustlook-api"
+description = "API REST local de Rustlook (OpenAPI 3.2)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+rustlook-core.workspace = true
+rustlook-store.workspace = true
+axum.workspace = true
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tower.workspace = true
+chrono.workspace = true

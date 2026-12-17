@@ -1,0 +1,439 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Almacenamiento local cifrado (SQLCipher) con búsqueda FTS5.
+
+use chrono::{DateTime, Utc};
+use rusqlite::{Connection, OptionalExtension, Row, params};
+use rustlook_core::{
+    Account, Address, Flags, Folder, FolderRole, MessageBody, MessageSummary, NewAccount,
+    NewMessage, Security, ServerConfig,
+};
+use std::path::Path;
+
+const MIGRATIONS: &[&str] = &[include_str!("../migrations/0001_init.sql")];
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("error de SQLite: {0}")]
+    Sqlite(#[from] rusqlite::Error),
+    #[error("clave de cifrado incorrecta o base de datos dañada")]
+    BadKey,
+    #[error("no encontrado")]
+    NotFound,
+    #[error("dato corrupto en la base de datos: {0}")]
+    Corrupt(String),
+}
+
+pub type Result<T> = std::result::Result<T, Error>;
+
+pub struct Store {
+    conn: Connection,
+}
+
+impl Store {
+    /// Abre (o crea) la base de datos cifrada en `path` con la clave `key`.
+    /// La clave debe venir del llavero del sistema, nunca de disco.
+    pub fn open(path: impl AsRef<Path>, key: &str) -> Result<Self> {
+        let conn = Connection::open(path)?;
+        conn.pragma_update(None, "key", key)?;
+        // Con clave incorrecta, la primera lectura falla.
+        conn.query_row("SELECT count(*) FROM sqlite_master", [], |r| r.get::<_, i64>(0))
+            .map_err(|_| Error::BadKey)?;
+        Self::init(conn)
+    }
+
+    /// Base de datos en memoria, sin cifrar (tests).
+    pub fn open_in_memory() -> Result<Self> {
+        Self::init(Connection::open_in_memory()?)
+    }
+
+    fn init(conn: Connection) -> Result<Self> {
+        conn.pragma_update(None, "foreign_keys", "ON")?;
+        conn.pragma_update_and_check(None, "journal_mode", "WAL", |_| Ok(()))?;
+        let mut store = Self { conn };
+        store.migrate()?;
+        Ok(store)
+    }
+
+    fn migrate(&mut self) -> Result<()> {
+        let current = self.schema_version()? as usize;
+        for (i, sql) in MIGRATIONS.iter().enumerate().skip(current) {
+            let tx = self.conn.transaction()?;
+            tx.execute_batch(sql)?;
+            tx.pragma_update(None, "user_version", (i + 1) as i64)?;
+            tx.commit()?;
+        }
+        Ok(())
+    }
+
+    pub fn schema_version(&self) -> Result<i64> {
+        Ok(self.conn.query_row("PRAGMA user_version", [], |r| r.get(0))?)
+    }
+
+    // ---------- Cuentas ----------
+
+    pub fn create_account(&self, a: &NewAccount) -> Result<Account> {
+        self.conn.execute(
+            "INSERT INTO accounts (display_name, email,
+                imap_host, imap_port, imap_security, imap_username,
+                smtp_host, smtp_port, smtp_security, smtp_username)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+            params![
+                a.display_name,
+                a.email,
+                a.imap.host,
+                a.imap.port,
+                a.imap.security.as_str(),
+                a.imap.username,
+                a.smtp.host,
+                a.smtp.port,
+                a.smtp.security.as_str(),
+                a.smtp.username,
+            ],
+        )?;
+        self.account(self.conn.last_insert_rowid())
+    }
+
+    pub fn account(&self, id: i64) -> Result<Account> {
+        self.conn
+            .query_row(&format!("{ACCOUNT_SELECT} WHERE id = ?1"), [id], row_to_account)
+            .optional()?
+            .ok_or(Error::NotFound)?
+    }
+
+    pub fn accounts(&self) -> Result<Vec<Account>> {
+        let mut st = self.conn.prepare(&format!("{ACCOUNT_SELECT} ORDER BY id"))?;
+        let rows = st.query_map([], row_to_account)?;
+        rows.map(|r| r.map_err(Error::from).and_then(|x| x)).collect()
+    }
+
+    pub fn delete_account(&self, id: i64) -> Result<()> {
+        match self.conn.execute("DELETE FROM accounts WHERE id = ?1", [id])? {
+            0 => Err(Error::NotFound),
+            _ => Ok(()),
+        }
+    }
+
+    // ---------- Carpetas ----------
+
+    /// Inserta o actualiza una carpeta por (cuenta, ruta) y devuelve su id.
+    pub fn upsert_folder(
+        &self,
+        account_id: i64,
+        path: &str,
+        name: &str,
+        role: Option<FolderRole>,
+    ) -> Result<i64> {
+        Ok(self.conn.query_row(
+            "INSERT INTO folders (account_id, path, name, role) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT (account_id, path) DO UPDATE SET name = excluded.name, role = excluded.role
+             RETURNING id",
+            params![account_id, path, name, role.map(FolderRole::as_str)],
+            |r| r.get(0),
+        )?)
+    }
+
+    /// Carpetas de una cuenta: primero la bandeja de entrada, luego las especiales, luego el resto.
+    pub fn folders(&self, account_id: i64) -> Result<Vec<Folder>> {
+        let mut st = self.conn.prepare(&format!(
+            "{FOLDER_SELECT} WHERE f.account_id = ?1 GROUP BY f.id
+             ORDER BY f.role IS NOT 'inbox', f.role IS NULL, f.path"
+        ))?;
+        let rows = st.query_map([account_id], row_to_folder)?;
+        rows.map(|r| r.map_err(Error::from).and_then(|x| x)).collect()
+    }
+
+    pub fn folder(&self, id: i64) -> Result<Folder> {
+        self.conn
+            .query_row(
+                &format!("{FOLDER_SELECT} WHERE f.id = ?1 GROUP BY f.id"),
+                [id],
+                row_to_folder,
+            )
+            .optional()?
+            .ok_or(Error::NotFound)?
+    }
+
+    // ---------- Mensajes ----------
+
+    /// Guarda un mensaje (o lo sustituye si ya existe el mismo UID) y lo indexa.
+    pub fn upsert_message(&mut self, folder_id: i64, m: &NewMessage) -> Result<i64> {
+        let tx = self.conn.transaction()?;
+        let snippet = make_snippet(m.body_text.as_deref().unwrap_or(""));
+        tx.execute(
+            "DELETE FROM messages WHERE folder_id = ?1 AND uid = ?2",
+            params![folder_id, m.uid],
+        )?;
+        tx.execute(
+            "INSERT INTO messages (folder_id, uid, message_id, in_reply_to, subject,
+                from_name, from_email, date, seen, flagged, answered, draft, size, snippet)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+            params![
+                folder_id,
+                m.uid,
+                m.message_id,
+                m.in_reply_to,
+                m.subject,
+                m.from.as_ref().and_then(|a| a.name.clone()),
+                m.from.as_ref().map(|a| a.email.clone()),
+                m.date.to_rfc3339(),
+                m.flags.seen,
+                m.flags.flagged,
+                m.flags.answered,
+                m.flags.draft,
+                m.size,
+                snippet,
+            ],
+        )?;
+        let id = tx.last_insert_rowid();
+        for (kind, list) in [("to", &m.to), ("cc", &m.cc)] {
+            for (pos, a) in list.iter().enumerate() {
+                tx.execute(
+                    "INSERT INTO message_addresses (message_id, kind, position, name, email)
+                     VALUES (?1, ?2, ?3, ?4, ?5)",
+                    params![id, kind, pos as i64, a.name, a.email],
+                )?;
+            }
+        }
+        if m.body_text.is_some() || m.body_html.is_some() {
+            tx.execute(
+                "INSERT INTO message_bodies (message_id, text, html) VALUES (?1, ?2, ?3)",
+                params![id, m.body_text, m.body_html],
+            )?;
+        }
+        let sender = m.from.as_ref().map(fmt_address).unwrap_or_default();
+        let recipients = m.to.iter().chain(&m.cc).map(fmt_address).collect::<Vec<_>>().join(", ");
+        tx.execute(
+            "INSERT INTO messages_fts (rowid, subject, sender, recipients, body)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![id, m.subject, sender, recipients, m.body_text.as_deref().unwrap_or("")],
+        )?;
+        tx.commit()?;
+        Ok(id)
+    }
+
+    /// Mensajes de una carpeta, del más reciente al más antiguo.
+    pub fn messages(&self, folder_id: i64, limit: i64, offset: i64) -> Result<Vec<MessageSummary>> {
+        let mut st = self.conn.prepare(&format!(
+            "{MESSAGE_SELECT} WHERE m.folder_id = ?1
+             ORDER BY m.date DESC, m.id DESC LIMIT ?2 OFFSET ?3"
+        ))?;
+        let rows: Vec<_> = st
+            .query_map(params![folder_id, limit, offset], row_to_summary)?
+            .collect::<rusqlite::Result<_>>()?;
+        rows.into_iter().map(|s| self.with_addresses(s?)).collect()
+    }
+
+    pub fn message(&self, id: i64) -> Result<MessageSummary> {
+        let s = self
+            .conn
+            .query_row(&format!("{MESSAGE_SELECT} WHERE m.id = ?1"), [id], row_to_summary)
+            .optional()?
+            .ok_or(Error::NotFound)??;
+        self.with_addresses(s)
+    }
+
+    pub fn message_body(&self, id: i64) -> Result<Option<MessageBody>> {
+        Ok(self
+            .conn
+            .query_row("SELECT text, html FROM message_bodies WHERE message_id = ?1", [id], |r| {
+                Ok(MessageBody { text: r.get(0)?, html: r.get(1)? })
+            })
+            .optional()?)
+    }
+
+    pub fn set_flags(&self, id: i64, flags: Flags) -> Result<()> {
+        let n = self.conn.execute(
+            "UPDATE messages SET seen = ?2, flagged = ?3, answered = ?4, draft = ?5 WHERE id = ?1",
+            params![id, flags.seen, flags.flagged, flags.answered, flags.draft],
+        )?;
+        if n == 0 { Err(Error::NotFound) } else { Ok(()) }
+    }
+
+    pub fn delete_message(&self, id: i64) -> Result<()> {
+        match self.conn.execute("DELETE FROM messages WHERE id = ?1", [id])? {
+            0 => Err(Error::NotFound),
+            _ => Ok(()),
+        }
+    }
+
+    /// Búsqueda de texto completo. `query` es texto libre del usuario: se
+    /// convierte en términos entre comillas para evitar errores de sintaxis FTS5.
+    /// Cada término admite coincidencia por prefijo.
+    pub fn search(
+        &self,
+        query: &str,
+        account_id: Option<i64>,
+        limit: i64,
+    ) -> Result<Vec<MessageSummary>> {
+        let fts = to_fts_query(query);
+        if fts.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut st = self.conn.prepare(&format!(
+            "{MESSAGE_SELECT}
+             JOIN messages_fts ON messages_fts.rowid = m.id
+             JOIN folders f ON f.id = m.folder_id
+             WHERE messages_fts MATCH ?1 AND (?2 IS NULL OR f.account_id = ?2)
+             ORDER BY bm25(messages_fts), m.date DESC LIMIT ?3"
+        ))?;
+        let rows: Vec<_> = st
+            .query_map(params![fts, account_id, limit], row_to_summary)?
+            .collect::<rusqlite::Result<_>>()?;
+        rows.into_iter().map(|s| self.with_addresses(s?)).collect()
+    }
+
+    fn with_addresses(&self, mut s: MessageSummary) -> Result<MessageSummary> {
+        let mut st = self.conn.prepare_cached(
+            "SELECT kind, name, email FROM message_addresses
+             WHERE message_id = ?1 ORDER BY kind, position",
+        )?;
+        let mut rows = st.query([s.id])?;
+        while let Some(r) = rows.next()? {
+            let kind: String = r.get(0)?;
+            let a = Address { name: r.get(1)?, email: r.get(2)? };
+            match kind.as_str() {
+                "to" => s.to.push(a),
+                "cc" => s.cc.push(a),
+                _ => {}
+            }
+        }
+        Ok(s)
+    }
+
+    // ---------- Tokens de la API ----------
+
+    /// Guarda el hash de un token y devuelve su id.
+    pub fn add_api_token(&self, name: &str, token: &str) -> Result<i64> {
+        self.conn.execute(
+            "INSERT INTO api_tokens (name, token_sha256) VALUES (?1, ?2)",
+            params![name, sha256_hex(token)],
+        )?;
+        Ok(self.conn.last_insert_rowid())
+    }
+
+    /// Comprueba un token buscando por su hash (el secreto en claro nunca se guarda).
+    pub fn verify_api_token(&self, token: &str) -> Result<bool> {
+        let n = self.conn.execute(
+            "UPDATE api_tokens SET last_used_at = strftime('%Y-%m-%dT%H:%M:%SZ','now')
+             WHERE token_sha256 = ?1",
+            [sha256_hex(token)],
+        )?;
+        Ok(n > 0)
+    }
+}
+
+const ACCOUNT_SELECT: &str = "SELECT id, display_name, email,
+    imap_host, imap_port, imap_security, imap_username,
+    smtp_host, smtp_port, smtp_security, smtp_username FROM accounts";
+
+const FOLDER_SELECT: &str = "SELECT f.id, f.account_id, f.path, f.name, f.role,
+    COALESCE(SUM(m.seen = 0), 0), COUNT(m.id)
+    FROM folders f LEFT JOIN messages m ON m.folder_id = f.id";
+
+const MESSAGE_SELECT: &str = "SELECT m.id, m.folder_id, m.uid, m.message_id, m.subject,
+    m.from_name, m.from_email, m.date, m.seen, m.flagged, m.answered, m.draft, m.size, m.snippet
+    FROM messages m";
+
+fn row_to_account(r: &Row) -> rusqlite::Result<Result<Account>> {
+    let sec = |s: String| Security::parse(&s).ok_or(Error::Corrupt(s));
+    let (imap_sec, smtp_sec) = match (sec(r.get(5)?), sec(r.get(9)?)) {
+        (Ok(a), Ok(b)) => (a, b),
+        (Err(e), _) | (_, Err(e)) => return Ok(Err(e)),
+    };
+    Ok(Ok(Account {
+        id: r.get(0)?,
+        display_name: r.get(1)?,
+        email: r.get(2)?,
+        imap: ServerConfig {
+            host: r.get(3)?,
+            port: r.get(4)?,
+            security: imap_sec,
+            username: r.get(6)?,
+        },
+        smtp: ServerConfig {
+            host: r.get(7)?,
+            port: r.get(8)?,
+            security: smtp_sec,
+            username: r.get(10)?,
+        },
+    }))
+}
+
+fn row_to_folder(r: &Row) -> rusqlite::Result<Result<Folder>> {
+    let role = match r.get::<_, Option<String>>(4)? {
+        None => None,
+        Some(s) => match FolderRole::parse(&s) {
+            Some(x) => Some(x),
+            None => return Ok(Err(Error::Corrupt(s))),
+        },
+    };
+    Ok(Ok(Folder {
+        id: r.get(0)?,
+        account_id: r.get(1)?,
+        path: r.get(2)?,
+        name: r.get(3)?,
+        role,
+        unread_count: r.get(5)?,
+        total_count: r.get(6)?,
+    }))
+}
+
+fn row_to_summary(r: &Row) -> rusqlite::Result<Result<MessageSummary>> {
+    let date: String = r.get(7)?;
+    let date = match DateTime::parse_from_rfc3339(&date) {
+        Ok(d) => d.with_timezone(&Utc),
+        Err(_) => return Ok(Err(Error::Corrupt(date))),
+    };
+    let from_email: Option<String> = r.get(6)?;
+    let from_name: Option<String> = r.get(5)?;
+    Ok(Ok(MessageSummary {
+        id: r.get(0)?,
+        folder_id: r.get(1)?,
+        uid: r.get(2)?,
+        message_id: r.get(3)?,
+        subject: r.get(4)?,
+        from: from_email.map(|email| Address { name: from_name, email }),
+        to: Vec::new(),
+        cc: Vec::new(),
+        date,
+        flags: Flags {
+            seen: r.get(8)?,
+            flagged: r.get(9)?,
+            answered: r.get(10)?,
+            draft: r.get(11)?,
+        },
+        size: r.get(12)?,
+        snippet: r.get(13)?,
+    }))
+}
+
+fn fmt_address(a: &Address) -> String {
+    match &a.name {
+        Some(n) => format!("{n} <{}>", a.email),
+        None => a.email.clone(),
+    }
+}
+
+fn make_snippet(text: &str) -> String {
+    let collapsed = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    collapsed.chars().take(200).collect()
+}
+
+/// Convierte texto libre en una consulta FTS5 segura: `"term1"* "term2"*`.
+fn to_fts_query(input: &str) -> String {
+    input
+        .split_whitespace()
+        .map(|t| t.replace('"', ""))
+        .filter(|t| !t.is_empty())
+        .map(|t| format!("\"{t}\"*"))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn sha256_hex(s: &str) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(s.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
+}
+
+#[cfg(test)]
+mod tests;

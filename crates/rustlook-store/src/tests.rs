@@ -1,0 +1,144 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+use super::*;
+use chrono::TimeZone;
+
+fn new_account() -> NewAccount {
+    let server = |host: &str, port, security| ServerConfig {
+        host: host.into(),
+        port,
+        security,
+        username: "ana@example.com".into(),
+    };
+    NewAccount {
+        display_name: "Ana".into(),
+        email: "ana@example.com".into(),
+        imap: server("imap.example.com", 993, Security::Tls),
+        smtp: server("smtp.example.com", 587, Security::Starttls),
+    }
+}
+
+fn msg(uid: u32, subject: &str, body: &str, day: u32) -> NewMessage {
+    NewMessage {
+        uid,
+        message_id: Some(format!("<{uid}@example.com>")),
+        in_reply_to: None,
+        subject: subject.into(),
+        from: Some(Address { name: Some("José Pérez".into()), email: "jose@example.org".into() }),
+        to: vec![Address { name: None, email: "ana@example.com".into() }],
+        cc: vec![],
+        date: Utc.with_ymd_and_hms(2026, 12, day, 10, 0, 0).unwrap(),
+        flags: Flags::default(),
+        size: body.len() as i64,
+        body_text: Some(body.into()),
+        body_html: None,
+    }
+}
+
+fn setup() -> (Store, i64) {
+    let mut s = Store::open_in_memory().unwrap();
+    let acc = s.create_account(&new_account()).unwrap();
+    let inbox =
+        s.upsert_folder(acc.id, "INBOX", "Bandeja de entrada", Some(FolderRole::Inbox)).unwrap();
+    s.upsert_message(inbox, &msg(1, "Factura de diciembre", "Adjunto la factura.", 1)).unwrap();
+    s.upsert_message(inbox, &msg(2, "Reunión del lunes", "Nos vemos a las diez.", 2)).unwrap();
+    (s, inbox)
+}
+
+#[test]
+fn migrations_apply() {
+    let s = Store::open_in_memory().unwrap();
+    assert_eq!(s.schema_version().unwrap(), MIGRATIONS.len() as i64);
+}
+
+#[test]
+fn accounts_roundtrip() {
+    let s = Store::open_in_memory().unwrap();
+    let a = s.create_account(&new_account()).unwrap();
+    assert_eq!(s.accounts().unwrap(), vec![a.clone()]);
+    assert_eq!(a.smtp.security, Security::Starttls);
+    s.delete_account(a.id).unwrap();
+    assert!(s.accounts().unwrap().is_empty());
+}
+
+#[test]
+fn folders_order_and_counts() {
+    let (s, inbox) = setup();
+    let acc = s.folder(inbox).unwrap().account_id;
+    s.upsert_folder(acc, "Archivo", "Archivo", None).unwrap();
+    s.upsert_folder(acc, "Enviados", "Enviados", Some(FolderRole::Sent)).unwrap();
+    let names: Vec<_> = s.folders(acc).unwrap().into_iter().map(|f| f.path).collect();
+    assert_eq!(names, ["INBOX", "Enviados", "Archivo"]);
+
+    let f = s.folder(inbox).unwrap();
+    assert_eq!((f.total_count, f.unread_count), (2, 2));
+    let id = s.messages(inbox, 10, 0).unwrap()[0].id;
+    s.set_flags(id, Flags { seen: true, ..Default::default() }).unwrap();
+    assert_eq!(s.folder(inbox).unwrap().unread_count, 1);
+}
+
+#[test]
+fn messages_newest_first_with_addresses() {
+    let (s, inbox) = setup();
+    let list = s.messages(inbox, 10, 0).unwrap();
+    assert_eq!(list[0].subject, "Reunión del lunes");
+    assert_eq!(list[0].to[0].email, "ana@example.com");
+    assert_eq!(list[0].from.as_ref().unwrap().name.as_deref(), Some("José Pérez"));
+    let body = s.message_body(list[0].id).unwrap().unwrap();
+    assert!(body.text.unwrap().contains("diez"));
+}
+
+#[test]
+fn upsert_replaces_same_uid() {
+    let (mut s, inbox) = setup();
+    s.upsert_message(inbox, &msg(1, "Factura corregida", "Nueva versión.", 1)).unwrap();
+    assert_eq!(s.messages(inbox, 10, 0).unwrap().len(), 2);
+    assert_eq!(s.search("corregida", None, 10).unwrap().len(), 1);
+    assert!(s.search("Adjunto", None, 10).unwrap().is_empty());
+}
+
+#[test]
+fn search_fts_accents_prefix_and_sender() {
+    let (s, _) = setup();
+    assert_eq!(s.search("reunion", None, 10).unwrap()[0].subject, "Reunión del lunes");
+    assert_eq!(s.search("factu", None, 10).unwrap().len(), 1);
+    assert_eq!(s.search("perez", None, 10).unwrap().len(), 2);
+    assert!(s.search("\" OR (", None, 10).is_ok());
+    assert!(s.search("   ", None, 10).unwrap().is_empty());
+    assert!(s.search("factura", Some(999), 10).unwrap().is_empty());
+}
+
+#[test]
+fn delete_message_removes_from_index() {
+    let (s, inbox) = setup();
+    let id = s.search("factura", None, 10).unwrap()[0].id;
+    s.delete_message(id).unwrap();
+    assert!(s.search("factura", None, 10).unwrap().is_empty());
+    assert_eq!(s.folder(inbox).unwrap().total_count, 1);
+}
+
+#[test]
+fn api_tokens() {
+    let s = Store::open_in_memory().unwrap();
+    s.add_api_token("cli", "secreto").unwrap();
+    assert!(s.verify_api_token("secreto").unwrap());
+    assert!(!s.verify_api_token("otro").unwrap());
+}
+
+#[test]
+fn encrypted_file_rejects_wrong_key() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("mail.db");
+    {
+        let s = Store::open(&path, "clave-buena").unwrap();
+        s.create_account(&new_account()).unwrap();
+    }
+    assert!(matches!(Store::open(&path, "clave-mala"), Err(Error::BadKey)));
+    let s = Store::open(&path, "clave-buena").unwrap();
+    assert_eq!(s.accounts().unwrap().len(), 1);
+    // Ningún fichero de la base de datos contiene texto en claro.
+    drop(s);
+    for entry in std::fs::read_dir(dir.path()).unwrap() {
+        let raw = std::fs::read(entry.unwrap().path()).unwrap();
+        assert!(!raw.windows(15).any(|w| w == b"ana@example.com"));
+    }
+}

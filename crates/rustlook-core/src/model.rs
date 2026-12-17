@@ -1,0 +1,159 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+
+/// Seguridad de la conexión con el servidor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Security {
+    /// TLS desde el inicio (IMAPS 993, SMTPS 465).
+    Tls,
+    /// STARTTLS sobre el puerto en claro (IMAP 143, submission 587).
+    Starttls,
+}
+
+impl Security {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Security::Tls => "tls",
+            Security::Starttls => "starttls",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "tls" => Some(Security::Tls),
+            "starttls" => Some(Security::Starttls),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ServerConfig {
+    pub host: String,
+    pub port: u16,
+    pub security: Security,
+    pub username: String,
+}
+
+/// Cuenta de correo. La contraseña nunca se guarda aquí: vive en el llavero.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Account {
+    pub id: i64,
+    pub display_name: String,
+    pub email: String,
+    pub imap: ServerConfig,
+    pub smtp: ServerConfig,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NewAccount {
+    pub display_name: String,
+    pub email: String,
+    pub imap: ServerConfig,
+    pub smtp: ServerConfig,
+}
+
+/// Rol especial de una carpeta (RFC 6154).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FolderRole {
+    Inbox,
+    Sent,
+    Drafts,
+    Trash,
+    Junk,
+    Archive,
+}
+
+impl FolderRole {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            FolderRole::Inbox => "inbox",
+            FolderRole::Sent => "sent",
+            FolderRole::Drafts => "drafts",
+            FolderRole::Trash => "trash",
+            FolderRole::Junk => "junk",
+            FolderRole::Archive => "archive",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        Some(match s {
+            "inbox" => FolderRole::Inbox,
+            "sent" => FolderRole::Sent,
+            "drafts" => FolderRole::Drafts,
+            "trash" => FolderRole::Trash,
+            "junk" => FolderRole::Junk,
+            "archive" => FolderRole::Archive,
+            _ => return None,
+        })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Folder {
+    pub id: i64,
+    pub account_id: i64,
+    /// Ruta completa en el servidor, p. ej. `INBOX/Facturas`.
+    pub path: String,
+    pub name: String,
+    pub role: Option<FolderRole>,
+    pub unread_count: i64,
+    pub total_count: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Address {
+    pub name: Option<String>,
+    pub email: String,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Flags {
+    pub seen: bool,
+    pub flagged: bool,
+    pub answered: bool,
+    pub draft: bool,
+}
+
+/// Cabecera de mensaje para listas (sin cuerpo).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MessageSummary {
+    pub id: i64,
+    pub folder_id: i64,
+    pub uid: u32,
+    pub message_id: Option<String>,
+    pub subject: String,
+    pub from: Option<Address>,
+    pub to: Vec<Address>,
+    pub cc: Vec<Address>,
+    pub date: DateTime<Utc>,
+    pub flags: Flags,
+    pub size: i64,
+    pub snippet: String,
+}
+
+/// Datos de un mensaje recibido del servidor, antes de guardarlo.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewMessage {
+    pub uid: u32,
+    pub message_id: Option<String>,
+    pub in_reply_to: Option<String>,
+    pub subject: String,
+    pub from: Option<Address>,
+    pub to: Vec<Address>,
+    pub cc: Vec<Address>,
+    pub date: DateTime<Utc>,
+    pub flags: Flags,
+    pub size: i64,
+    pub body_text: Option<String>,
+    pub body_html: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MessageBody {
+    pub text: Option<String>,
+    pub html: Option<String>,
+}
