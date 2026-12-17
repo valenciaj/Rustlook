@@ -80,8 +80,8 @@ Orden de PRs:
 2. Llavero + clave SQLCipher + configuración de cuenta. *(hecho)*
 3. IMAP: carpetas y sincronización incremental (mensajes completos). *(hecho, con UI de lectura)*
 4. SMTP: envío, respuestas y copia en Enviados. *(hecho)*
-5. UI: lista de carpetas, lista de mensajes, lector, redactor, búsqueda.
-6. API completa + tokens + modo red.
+5. UI: lista de carpetas, lista de mensajes, lector, redactor, búsqueda. *(hecho)*
+6. API completa + tokens + modo red. *(hecho: config.toml y `rustlook token`)*
 7. Empaquetado `.deb` y CI.
 
 ### Fase 2: multicuenta y extras

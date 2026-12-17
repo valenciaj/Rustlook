@@ -4,8 +4,16 @@
 use serde::{Deserialize, Serialize};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
+/// Configuración general (`~/.config/rustlook/config.toml`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Config {
+    pub api: ApiConfig,
+}
+
 /// Exposición de la API REST.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct ApiConfig {
     pub enabled: bool,
     /// `false` (por defecto): solo 127.0.0.1. `true`: escucha en `bind`, con token obligatorio.
