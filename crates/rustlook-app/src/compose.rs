@@ -7,7 +7,7 @@ use gtk::glib;
 use rustlook_core::AttachmentData;
 use rustlook_core::{Address, MessageSummary, OutgoingMessage, parse_address_list};
 use rustlook_service::Service;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -69,12 +69,17 @@ fn fmt_list(list: &[Address]) -> String {
         .join(", ")
 }
 
+/// Cada cuánto se guarda el borrador si hay cambios.
+const AUTOSAVE_SECS: u32 = 30;
+
 /// Muestra el redactor. `on_sent` se llama tras un envío correcto.
+/// `draft_id` es el Message-ID del borrador que se está editando, si lo hay.
 pub fn present(
     parent: &impl IsA<gtk::Widget>,
     service: &Arc<Service>,
     account_id: i64,
     draft: OutgoingMessage,
+    draft_id: Option<String>,
     on_sent: impl Fn(String) + 'static,
 ) {
     let to = adw::EntryRow::builder().title("Para").text(fmt_list(&draft.to)).build();
@@ -126,7 +131,13 @@ pub fn present(
     content.append(&error);
 
     let send = gtk::Button::builder().label("Enviar").css_classes(["suggested-action"]).build();
-    let header = adw::HeaderBar::new();
+    let title = match (&draft.in_reply_to, &draft_id) {
+        (Some(_), _) => "Responder",
+        (None, Some(_)) => "Borrador",
+        _ => "Mensaje nuevo",
+    };
+    let window_title = adw::WindowTitle::new(title, "");
+    let header = adw::HeaderBar::builder().title_widget(&window_title).build();
     header.pack_end(&send);
     let attach = gtk::Button::builder()
         .icon_name("mail-attachment-symbolic")
@@ -147,7 +158,6 @@ pub fn present(
     view.add_top_bar(&header);
     view.set_content(Some(&content));
 
-    let title = if draft.in_reply_to.is_some() { "Responder" } else { "Mensaje nuevo" };
     let dialog = adw::Dialog::builder()
         .title(title)
         .content_width(640)
@@ -163,22 +173,117 @@ pub fn present(
         to.grab_focus();
     }
 
-    let (svc, d) = (service.clone(), dialog.clone());
-    let on_sent = std::rc::Rc::new(on_sent);
-    send.connect_clicked(move |btn| {
-        let parsed = (|| {
-            Ok::<_, rustlook_core::Error>(OutgoingMessage {
-                to: parse_address_list(&to.text())?,
-                cc: parse_address_list(&cc.text())?,
-                bcc: parse_address_list(&bcc.text())?,
+    // Lee el formulario. Para borradores, una dirección mal escrita no impide guardar.
+    let collect: Rc<dyn Fn(bool) -> rustlook_core::Result<OutgoingMessage>> = {
+        let (to, cc, bcc, subject, buffer, attached) = (
+            to.clone(),
+            cc.clone(),
+            bcc.clone(),
+            subject.clone(),
+            buffer.clone(),
+            attached.clone(),
+        );
+        let (in_reply_to, references) = (draft.in_reply_to.clone(), draft.references.clone());
+        Rc::new(move |strict: bool| {
+            let addr = |e: &adw::EntryRow| match parse_address_list(&e.text()) {
+                Ok(l) => Ok(l),
+                Err(_) if !strict => Ok(Vec::new()),
+                Err(err) => Err(err),
+            };
+            Ok(OutgoingMessage {
+                to: addr(&to)?,
+                cc: addr(&cc)?,
+                bcc: addr(&bcc)?,
                 subject: subject.text().to_string(),
                 body_text: buffer.text(&buffer.start_iter(), &buffer.end_iter(), false).to_string(),
-                in_reply_to: draft.in_reply_to.clone(),
-                references: draft.references.clone(),
+                in_reply_to: in_reply_to.clone(),
+                references: references.clone(),
                 attachments: attached.borrow().clone(),
             })
-        })();
-        let out = match parsed.and_then(|o| o.validate().map(|_| o)) {
+        })
+    };
+
+    // Estado del borrador: cambios sin guardar, guardado en curso y enviado.
+    let state = Rc::new(DraftState {
+        id: RefCell::new(draft_id),
+        dirty: Cell::new(false),
+        saving: Cell::new(false),
+        sent: Cell::new(false),
+    });
+    {
+        let st = state.clone();
+        buffer.connect_changed(move |_| st.dirty.set(true));
+        for row in [&to, &cc, &bcc, &subject] {
+            let st = state.clone();
+            row.connect_changed(move |_| st.dirty.set(true));
+        }
+    }
+    {
+        // Añadir o quitar adjuntos cambia los hijos del FlowBox.
+        let st = state.clone();
+        let model = att_box.observe_children();
+        model.connect_items_changed(move |_, _, _, _| st.dirty.set(true));
+    }
+    let save: Rc<dyn Fn()> = {
+        let (svc, st, collect, wt) =
+            (service.clone(), state.clone(), collect.clone(), window_title.clone());
+        Rc::new(move || {
+            if !st.dirty.get() || st.saving.get() || st.sent.get() {
+                return;
+            }
+            let Ok(out) = collect(false) else { return };
+            st.dirty.set(false);
+            st.saving.set(true);
+            wt.set_subtitle("Guardando borrador…");
+            let (svc, st, wt) = (svc.clone(), st.clone(), wt.clone());
+            let id = st.id.borrow().clone();
+            let svc2 = svc.clone();
+            glib::spawn_future_local(async move {
+                let res = run_bg(async move {
+                    svc.save_draft(account_id, &out, id.as_deref()).await.map_err(|e| e.to_string())
+                })
+                .await;
+                st.saving.set(false);
+                match res {
+                    Ok(new_id) => {
+                        let time = chrono::Local::now().format("%H:%M");
+                        wt.set_subtitle(&format!("Borrador guardado a las {time}"));
+                        // Si se envió mientras se guardaba, el borrador sobra.
+                        if st.sent.get() {
+                            discard(&svc2, account_id, new_id);
+                        } else {
+                            *st.id.borrow_mut() = Some(new_id);
+                        }
+                    }
+                    Err(e) => {
+                        st.dirty.set(true);
+                        wt.set_subtitle(&format!("No se pudo guardar el borrador: {e}"));
+                    }
+                }
+            });
+        })
+    };
+    {
+        let save = save.clone();
+        let weak = dialog.downgrade();
+        glib::timeout_add_seconds_local(AUTOSAVE_SECS, move || {
+            if weak.upgrade().is_none() {
+                return glib::ControlFlow::Break;
+            }
+            save();
+            glib::ControlFlow::Continue
+        });
+    }
+    {
+        let save = save.clone();
+        dialog.connect_closed(move |_| save());
+    }
+
+    let (svc, d) = (service.clone(), dialog.clone());
+    let on_sent = std::rc::Rc::new(on_sent);
+    let st = state.clone();
+    send.connect_clicked(move |btn| {
+        let out = match collect(true).and_then(|o| o.validate().map(|_| o)) {
             Ok(o) => o,
             Err(e) => {
                 error.set_label(&e.to_string());
@@ -188,8 +293,9 @@ pub fn present(
         };
         btn.set_sensitive(false);
         btn.set_label("Enviando…");
-        let (svc, d, btn, error, on_sent) =
-            (svc.clone(), d.clone(), btn.clone(), error.clone(), on_sent.clone());
+        let (svc, d, btn, error, on_sent, st) =
+            (svc.clone(), d.clone(), btn.clone(), error.clone(), on_sent.clone(), st.clone());
+        let svc2 = svc.clone();
         glib::spawn_future_local(async move {
             let res = run_bg(async move {
                 svc.send_message(account_id, &out).await.map_err(|e| e.to_string())
@@ -197,6 +303,10 @@ pub fn present(
             .await;
             match res {
                 Ok(r) => {
+                    st.sent.set(true);
+                    if let Some(id) = st.id.borrow_mut().take() {
+                        discard(&svc2, account_id, id);
+                    }
                     d.close();
                     on_sent(if r.saved_to_sent {
                         "Mensaje enviado".into()
@@ -215,4 +325,23 @@ pub fn present(
     });
 
     dialog.present(Some(parent));
+}
+
+struct DraftState {
+    id: RefCell<Option<String>>,
+    dirty: Cell<bool>,
+    saving: Cell<bool>,
+    sent: Cell<bool>,
+}
+
+/// Borra el borrador en segundo plano; si falla, queda en Borradores sin más.
+fn discard(svc: &Arc<Service>, account_id: i64, id: String) {
+    let svc = svc.clone();
+    glib::spawn_future_local(async move {
+        let _ =
+            run_bg(
+                async move { svc.discard_draft(account_id, &id).await.map_err(|e| e.to_string()) },
+            )
+            .await;
+    });
 }

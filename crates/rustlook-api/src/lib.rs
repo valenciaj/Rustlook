@@ -36,6 +36,7 @@ pub fn router(state: AppState) -> Router {
         .route("/accounts/{id}/folders", get(list_folders))
         .route("/accounts/{id}/sync", axum::routing::post(sync_account))
         .route("/accounts/{id}/send", axum::routing::post(send_message))
+        .route("/accounts/{id}/drafts", axum::routing::post(save_draft).delete(discard_draft))
         .route("/folders/{id}", get(get_folder))
         .route("/folders/{id}/messages", get(list_messages))
         .route("/messages/{id}", get(get_message).delete(delete_message))
@@ -196,6 +197,36 @@ async fn send_message(
     let Json(out) = body.map_err(|e| ApiError(StatusCode::BAD_REQUEST, e.body_text()))?;
     let r = st.service.send_message(id, &out).await?;
     Ok(Json(SendResult { message_id: r.message_id, saved_to_sent: r.saved_to_sent }))
+}
+
+#[derive(Deserialize)]
+struct DraftRequest {
+    draft_id: Option<String>,
+    message: rustlook_core::OutgoingMessage,
+}
+
+#[derive(Serialize, Deserialize)]
+struct DraftRef {
+    draft_id: String,
+}
+
+async fn save_draft(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+    body: Result<Json<DraftRequest>, JsonRejection>,
+) -> Result<Json<DraftRef>, ApiError> {
+    let Json(req) = body.map_err(|e| ApiError(StatusCode::BAD_REQUEST, e.body_text()))?;
+    let draft_id = st.service.save_draft(id, &req.message, req.draft_id.as_deref()).await?;
+    Ok(Json(DraftRef { draft_id }))
+}
+
+async fn discard_draft(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+    Query(q): Query<DraftRef>,
+) -> Result<StatusCode, ApiError> {
+    st.service.discard_draft(id, &q.draft_id).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn delete_account(

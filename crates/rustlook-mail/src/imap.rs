@@ -215,6 +215,14 @@ impl ImapClient {
         Ok(())
     }
 
+    /// UIDs de la carpeta seleccionada con ese Message-ID.
+    pub async fn find_by_message_id(&mut self, message_id: &str) -> Result<Vec<u32>> {
+        let clean: String =
+            message_id.chars().filter(|c| !matches!(c, '"' | '\\' | '\r' | '\n')).collect();
+        let found = self.session.uid_search(format!("HEADER Message-ID \"{clean}\"")).await?;
+        Ok(found.into_iter().collect())
+    }
+
     pub async fn create_folder(&mut self, path: &str) -> Result<()> {
         self.session.create(path).await?;
         Ok(())

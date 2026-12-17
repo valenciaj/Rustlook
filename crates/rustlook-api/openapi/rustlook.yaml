@@ -186,6 +186,55 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+  /v1/accounts/{id}/drafts:
+    post:
+      tags: [mensajes]
+      operationId: saveDraft
+      summary: Guarda o actualiza un borrador en la carpeta de Borradores
+      description: >
+        Sin `draft_id` crea un borrador nuevo. Con `draft_id` sustituye la versión
+        anterior de ese borrador.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [message]
+              properties:
+                draft_id:
+                  type: [string, 'null']
+                  description: Message-ID del borrador devuelto antes
+                message: { $ref: '#/components/schemas/OutgoingMessage' }
+      responses:
+        '200':
+          description: Guardado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DraftRef' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '502': { $ref: '#/components/responses/MailServer' }
+    delete:
+      tags: [mensajes]
+      operationId: discardDraft
+      summary: Borra un borrador
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+        - name: draft_id
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        '204': { description: Borrado }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '502': { $ref: '#/components/responses/MailServer' }
   /v1/folders/{id}:
     get:
       tags: [carpetas]
@@ -417,6 +466,11 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
   schemas:
+    DraftRef:
+      type: object
+      required: [draft_id]
+      properties:
+        draft_id: { type: string, description: Message-ID del borrador }
     Error:
       type: object
       required: [error]

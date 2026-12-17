@@ -192,7 +192,11 @@ pub fn build(service: &Arc<Service>, account: Account) -> gtk::Widget {
         view.messages.connect_row_activated(move |_, row| {
             let m = v.message_rows.borrow().get(row.index() as usize).cloned();
             if let Some(m) = m {
-                v.open_message(m, row);
+                if v.in_drafts() {
+                    v.clone().edit_draft(m.id);
+                } else {
+                    v.open_message(m, row);
+                }
             }
         });
     }
@@ -268,11 +272,40 @@ pub fn build(service: &Arc<Service>, account: Account) -> gtk::Widget {
 
 impl MailView {
     fn compose(self: Rc<Self>, draft: rustlook_core::OutgoingMessage) {
+        self.compose_with_id(draft, None);
+    }
+
+    fn compose_with_id(self: Rc<Self>, draft: rustlook_core::OutgoingMessage, id: Option<String>) {
         let v = self.clone();
-        crate::compose::present(&self.toasts, &self.service, self.account.id, draft, move |msg| {
-            v.toasts.add_toast(adw::Toast::new(&msg));
-            v.clone().sync();
-        });
+        crate::compose::present(
+            &self.toasts,
+            &self.service,
+            self.account.id,
+            draft,
+            id,
+            move |msg| {
+                v.toasts.add_toast(adw::Toast::new(&msg));
+                v.clone().sync();
+            },
+        );
+    }
+
+    /// ¿La carpeta abierta es la de borradores?
+    fn in_drafts(&self) -> bool {
+        let Some(id) = self.current_folder.get() else { return false };
+        let folder = self.service.store().folder(id);
+        folder.map(|f| f.role == Some(FolderRole::Drafts)).unwrap_or(false)
+    }
+
+    /// Abre un borrador guardado en el redactor para seguir con él.
+    fn edit_draft(self: Rc<Self>, message_id: i64) {
+        let opened = self.service.open_draft(message_id);
+        match opened {
+            Ok((draft, id)) => self.compose_with_id(draft, id),
+            Err(e) => self
+                .toasts
+                .add_toast(adw::Toast::new(&format!("No se pudo abrir el borrador: {e}"))),
+        }
     }
 
     fn sync(self: Rc<Self>) {
