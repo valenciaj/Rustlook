@@ -82,7 +82,8 @@ Orden de PRs:
 4. SMTP: envío, respuestas y copia en Enviados. *(hecho)*
 5. UI: lista de carpetas, lista de mensajes, lector, redactor, búsqueda. *(hecho)*
 6. API completa + tokens + modo red. *(hecho: config.toml y `rustlook token`)*
-7. Empaquetado `.deb` y CI.
+7. Extras: HTML, adjuntos, acciones, borradores, IDLE, Preferencias y Cuentas. *(hecho)*
+8. Empaquetado `.deb` y CI (Releases al etiquetar `vX.Y.Z`). *(hecho)*
 
 ### Fase 2: multicuenta y extras
 Multicuenta, bandeja unificada, firmas, plantillas, notificaciones de escritorio, reglas.

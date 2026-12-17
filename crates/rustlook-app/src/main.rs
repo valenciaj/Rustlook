@@ -45,6 +45,7 @@ fn main() -> gtk::glib::ExitCode {
         return gtk::glib::ExitCode::from(code as u8);
     }
     let app = adw::Application::builder().application_id(APP_ID).build();
+    gtk::Window::set_default_icon_name(APP_ID);
     app.connect_activate(|app| {
         let window = adw::ApplicationWindow::builder()
             .application(app)
@@ -122,7 +123,7 @@ fn install_actions(window: &adw::ApplicationWindow, service: &Arc<Service>) {
     about.connect_activate(move |_, _| {
         adw::AboutDialog::builder()
             .application_name("Rustlook")
-            .application_icon("mail-unread-symbolic")
+            .application_icon(APP_ID)
             .version(env!("CARGO_PKG_VERSION"))
             .developer_name("Proyecto Rustlook")
             .license_type(gtk::License::Gpl30)

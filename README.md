@@ -4,6 +4,26 @@ Cliente de correo, calendario y contactos libre para Ubuntu, escrito en Rust con
 
 Estado: en desarrollo (Fase 1). Ver [PLAN.md](PLAN.md).
 
+## Instalar (Ubuntu 24.04 o posterior)
+
+Descarga el `.deb` de [Releases](https://github.com/valenciaj/Rustlook/releases) e instálalo:
+
+```
+sudo apt install ./rustlook_0.1.0-1_amd64.deb
+```
+
+Para generarlo tú mismo:
+
+```
+sudo apt install libgtk-4-dev libadwaita-1-dev libwebkitgtk-6.0-dev libssl-dev pkg-config
+cargo install cargo-deb
+cargo deb -p rustlook        # deja el paquete en target/debian/
+```
+
+Para publicar una versión: sube la versión en `Cargo.toml`, añade la entrada en
+`data/debian/changelog` y en el metainfo, y crea la etiqueta `vX.Y.Z`. La CI
+adjunta el `.deb` a la Release.
+
 ## Uso rápido
 
 ```
@@ -14,7 +34,7 @@ rustlook token borrar <id>
 rustlook config               # muestra la configuración
 ```
 
-Configuración en `~/.config/rustlook/config.toml`:
+Configuración en `~/.config/rustlook/config.toml` (también desde Menú > Preferencias):
 
 ```toml
 [api]
