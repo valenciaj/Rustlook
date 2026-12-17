@@ -45,12 +45,15 @@ async fn discover_put_get_delete() {
     let ev_url = format!("{cal_url}{tag}.ics");
     c.put(&ev_url, Kind::Calendar, to_ics(&ev), None).await.unwrap();
     // Crear otra vez el mismo: ya existe.
-    assert!(matches!(c.put(&ev_url, Kind::Calendar, to_ics(&ev), None).await, Err(Error::Conflict)));
+    assert!(matches!(
+        c.put(&ev_url, Kind::Calendar, to_ics(&ev), None).await,
+        Err(Error::Conflict)
+    ));
 
     let list = c.list(&cal_url).await.unwrap();
     assert_eq!(list.len(), 1);
     assert_eq!(list[0].url, ev_url);
-    let got = c.multiget(&cal_url, Kind::Calendar, &[ev_url.clone()]).await.unwrap();
+    let got = c.multiget(&cal_url, Kind::Calendar, std::slice::from_ref(&ev_url)).await.unwrap();
     assert_eq!(parse_event(got[0].data.as_deref().unwrap()).unwrap(), ev);
 
     // Cambiar con el ETag correcto vale; con uno viejo, conflicto.
@@ -70,7 +73,8 @@ async fn discover_put_get_delete() {
     };
     let card_url = format!("{book_url}{tag}.vcf");
     c.put(&card_url, Kind::AddressBook, to_vcf(&card), None).await.unwrap();
-    let got = c.multiget(&book_url, Kind::AddressBook, &[card_url.clone()]).await.unwrap();
+    let got =
+        c.multiget(&book_url, Kind::AddressBook, std::slice::from_ref(&card_url)).await.unwrap();
     assert_eq!(parse_card(got[0].data.as_deref().unwrap()).unwrap(), card);
 
     c.delete(&ev_url, None).await.unwrap();
