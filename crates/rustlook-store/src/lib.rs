@@ -5,13 +5,14 @@ use chrono::{DateTime, Utc};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use rustlook_core::{
     Account, Address, Attachment, Flags, Folder, FolderRole, MessageBody, MessageSummary,
-    NewAccount, NewMessage, Security, ServerConfig, Template,
+    NewAccount, NewMessage, NewRule, Rule, RuleAction, RuleField, Security, ServerConfig, Template,
 };
 use std::path::Path;
 
 const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0001_init.sql"),
     include_str!("../migrations/0002_signatures_templates.sql"),
+    include_str!("../migrations/0003_rules.sql"),
 ];
 
 #[derive(Debug, thiserror::Error)]
@@ -178,6 +179,80 @@ impl Store {
             .conn
             .execute("UPDATE accounts SET signature = ?2 WHERE id = ?1", params![account_id, sig])?
         {
+            0 => Err(Error::NotFound),
+            _ => Ok(()),
+        }
+    }
+
+    // ---------- Reglas ----------
+
+    pub fn rules(&self) -> Result<Vec<Rule>> {
+        let mut st = self.conn.prepare(
+            "SELECT id, name, account_id, field, contains, action, target_folder_id, enabled
+             FROM rules ORDER BY id",
+        )?;
+        let rows = st.query_map([], |r| {
+            let field: String = r.get(3)?;
+            let action: String = r.get(5)?;
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, field, r.get(4)?, action, r.get(6)?, r.get(7)?))
+        })?;
+        rows.map(|r| {
+            let (id, name, account_id, field, contains, action, target_folder_id, enabled) = r?;
+            Ok(Rule {
+                id,
+                rule: NewRule {
+                    name,
+                    account_id,
+                    field: RuleField::parse(&field).ok_or(Error::Corrupt(field))?,
+                    contains,
+                    action: RuleAction::parse(&action).ok_or(Error::Corrupt(action))?,
+                    target_folder_id,
+                },
+                enabled,
+            })
+        })
+        .collect()
+    }
+
+    pub fn add_rule(&self, r: &NewRule) -> Result<Rule> {
+        r.validate().map_err(|e| match e {
+            rustlook_core::Error::Invalid(m) | rustlook_core::Error::NotFound(m) => {
+                Error::Invalid(m)
+            }
+        })?;
+        if let (Some(acc), Some(f)) = (r.account_id, r.target_folder_id)
+            && self.folder(f)?.account_id != acc
+        {
+            return Err(Error::Invalid("la carpeta no es de esa cuenta".into()));
+        }
+        self.conn.execute(
+            "INSERT INTO rules (name, account_id, field, contains, action, target_folder_id)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                r.name.trim(),
+                r.account_id,
+                r.field.as_str(),
+                r.contains.trim(),
+                r.action.as_str(),
+                r.target_folder_id
+            ],
+        )?;
+        let id = self.conn.last_insert_rowid();
+        self.rules()?.into_iter().find(|x| x.id == id).ok_or(Error::NotFound)
+    }
+
+    pub fn set_rule_enabled(&self, id: i64, enabled: bool) -> Result<()> {
+        match self
+            .conn
+            .execute("UPDATE rules SET enabled = ?2 WHERE id = ?1", params![id, enabled])?
+        {
+            0 => Err(Error::NotFound),
+            _ => Ok(()),
+        }
+    }
+
+    pub fn delete_rule(&self, id: i64) -> Result<()> {
+        match self.conn.execute("DELETE FROM rules WHERE id = ?1", [id])? {
             0 => Err(Error::NotFound),
             _ => Ok(()),
         }

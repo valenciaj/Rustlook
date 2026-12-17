@@ -12,6 +12,7 @@ mod compose;
 mod html_view;
 mod mail_view;
 mod preferences;
+mod rules;
 
 use adw::prelude::*;
 use rustlook_core::config::ApiConfig;
@@ -118,6 +119,11 @@ fn install_actions(window: &adw::ApplicationWindow, service: &Arc<Service>) {
     let (w, s) = (window.clone(), service.clone());
     accounts.connect_activate(move |_, _| accounts::present(&w, &s));
     app.add_action(&accounts);
+
+    let rules = gtk::gio::SimpleAction::new("rules", None);
+    let (w, s) = (window.clone(), service.clone());
+    rules.connect_activate(move |_, _| rules::present(&w, &s));
+    app.add_action(&rules);
 
     let about = gtk::gio::SimpleAction::new("about", None);
     let w = window.clone();

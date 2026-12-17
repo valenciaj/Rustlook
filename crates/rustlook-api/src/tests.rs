@@ -307,3 +307,33 @@ async fn signature_and_templates_api() {
     let (s, _) = send(app, "DELETE", &format!("/v1/templates/{id}"), None, None).await;
     assert_eq!(s, StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn rules_api() {
+    let app = router(state(false));
+    let body = serde_json::json!({
+        "name": "Facturas", "account_id": 1, "field": "subject", "contains": "factura",
+        "action": "move", "target_folder_id": 1
+    });
+    let (s, v) = send(app.clone(), "POST", "/v1/rules", None, Some(body)).await;
+    assert_eq!(s, StatusCode::CREATED, "{v}");
+    assert_eq!((v["enabled"].as_bool(), v["action"].as_str()), (Some(true), Some("move")));
+    let id = v["id"].as_i64().unwrap();
+    let bad =
+        serde_json::json!({"name": "x", "field": "subject", "contains": "y", "action": "move"});
+    let (s, _) = send(app.clone(), "POST", "/v1/rules", None, Some(bad)).await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+    let (s, _) = send(
+        app.clone(),
+        "PATCH",
+        &format!("/v1/rules/{id}"),
+        None,
+        Some(serde_json::json!({"enabled": false})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    let (_, v) = get(app.clone(), "/v1/rules", None).await;
+    assert_eq!(v[0]["enabled"], false);
+    let (s, _) = send(app, "DELETE", &format!("/v1/rules/{id}"), None, None).await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+}

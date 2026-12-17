@@ -6,6 +6,7 @@
 //! descargan los UID nuevos en lotes.
 
 use crate::{Result, Service};
+use rustlook_core::FolderRole;
 use rustlook_mail::imap::ImapClient;
 use rustlook_store::FolderSync;
 use std::collections::{HashMap, HashSet};
@@ -19,6 +20,8 @@ pub struct SyncReport {
     pub new_messages: usize,
     pub updated_flags: usize,
     pub deleted: usize,
+    /// Acciones de reglas aplicadas al correo nuevo.
+    pub rules_applied: usize,
 }
 
 impl Service {
@@ -46,9 +49,15 @@ impl Service {
         self.store().delete_folders_except(account_id, &keep)?;
         report.folders = selectable.len();
 
+        let inbox =
+            remote.iter().find(|f| f.role == Some(FolderRole::Inbox)).map(|f| f.path.clone());
         for (folder_id, path) in selectable {
             let status = client.select(&path).await?;
             let saved = self.store().folder_sync_state(folder_id)?;
+            // Las reglas solo tocan correo nuevo, no lo que ya había en la primera sincronización.
+            let apply_rules =
+                inbox.as_deref() == Some(path.as_str()) && saved.uidvalidity.is_some();
+            let mut arrived = Vec::new();
             if saved.uidvalidity.is_some_and(|v| v != status.uidvalidity) {
                 tracing::info!(path, "UIDVALIDITY cambió: se descarta la copia local");
                 self.store().clear_folder(folder_id)?;
@@ -86,9 +95,15 @@ impl Service {
                 let messages = client.fetch_messages(chunk).await?;
                 let mut store = self.store();
                 for m in &messages {
-                    store.upsert_message(folder_id, m)?;
+                    let id = store.upsert_message(folder_id, m)?;
+                    if apply_rules {
+                        arrived.push((id, m.clone()));
+                    }
                 }
                 report.new_messages += messages.len();
+            }
+            if !arrived.is_empty() {
+                report.rules_applied += self.apply_rules(account_id, &mut client, &arrived).await?;
             }
 
             self.store().set_folder_sync_state(
@@ -101,5 +116,82 @@ impl Service {
             tracing::debug!(error = %e, "logout IMAP");
         }
         Ok(report)
+    }
+}
+
+impl Service {
+    /// Aplica las reglas activas a los mensajes recién llegados a la bandeja de
+    /// entrada (ya seleccionada en `client`). Devuelve cuántas acciones hizo.
+    async fn apply_rules(
+        &self,
+        account_id: i64,
+        client: &mut ImapClient,
+        arrived: &[(i64, rustlook_core::NewMessage)],
+    ) -> Result<usize> {
+        use rustlook_core::RuleAction;
+        let (rules, trash) = {
+            let store = self.store();
+            let rules: Vec<_> = store
+                .rules()?
+                .into_iter()
+                .filter(|r| r.enabled && r.rule.account_id.is_none_or(|a| a == account_id))
+                .collect();
+            let trash = store
+                .folders(account_id)?
+                .into_iter()
+                .find(|f| f.role == Some(FolderRole::Trash))
+                .map(|f| f.path);
+            (rules, trash)
+        };
+        if rules.is_empty() {
+            return Ok(0);
+        }
+        let mut done = 0;
+        for (id, m) in arrived {
+            let mut flags = m.flags;
+            for r in rules.iter().filter(|r| r.rule.matches(m)) {
+                let target = match r.rule.action {
+                    RuleAction::MarkRead => {
+                        flags.seen = true;
+                        None
+                    }
+                    RuleAction::Flag => {
+                        flags.flagged = true;
+                        None
+                    }
+                    RuleAction::Move => {
+                        let f = r.rule.target_folder_id.map(|f| self.store().folder(f));
+                        Some(f.transpose()?.map(|f| f.path))
+                    }
+                    // Sin Papelera no se borra nada de forma definitiva por una regla.
+                    RuleAction::Delete => match &trash {
+                        Some(t) => Some(Some(t.clone())),
+                        None => {
+                            tracing::warn!(regla = %r.rule.name, "sin Papelera: no se borra");
+                            continue;
+                        }
+                    },
+                };
+                done += 1;
+                if let Some(target) = target {
+                    if flags != m.flags {
+                        client.store_flags(m.uid, flags).await?;
+                    }
+                    let Some(path) = target else { continue };
+                    client.move_messages(&[m.uid], &path).await?;
+                    // Aparecerá en la carpeta destino en la siguiente sincronización.
+                    self.store().delete_message(*id)?;
+                    tracing::info!(regla = %r.rule.name, uid = m.uid, "regla aplicada");
+                    flags = m.flags;
+                    break;
+                }
+                tracing::info!(regla = %r.rule.name, uid = m.uid, "regla aplicada");
+            }
+            if flags != m.flags {
+                client.store_flags(m.uid, flags).await?;
+                self.store().set_flags(*id, flags)?;
+            }
+        }
+        Ok(done)
     }
 }

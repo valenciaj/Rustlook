@@ -38,6 +38,8 @@ pub fn router(state: AppState) -> Router {
         .route("/accounts/{id}/send", axum::routing::post(send_message))
         .route("/accounts/{id}/drafts", axum::routing::post(save_draft).delete(discard_draft))
         .route("/accounts/{id}/signature", axum::routing::put(put_signature))
+        .route("/rules", get(list_rules).post(add_rule))
+        .route("/rules/{id}", axum::routing::patch(patch_rule).delete(delete_rule))
         .route("/templates", get(list_templates).post(save_template))
         .route("/templates/{id}", axum::routing::delete(delete_template))
         .route("/unified/{role}/messages", get(unified_messages))
@@ -323,6 +325,42 @@ async fn put_signature(
         s.set_signature(id, b.signature.as_deref())?;
         s.account(id)
     })
+}
+
+async fn list_rules(State(st): State<AppState>) -> ApiResult<Vec<rustlook_core::Rule>> {
+    with_store(&st, |s| s.rules())
+}
+
+async fn add_rule(
+    State(st): State<AppState>,
+    body: Result<Json<rustlook_core::NewRule>, JsonRejection>,
+) -> Result<(StatusCode, Json<rustlook_core::Rule>), ApiError> {
+    let Json(r) = body.map_err(|e| ApiError(StatusCode::BAD_REQUEST, e.body_text()))?;
+    let rule = st.service.store().add_rule(&r)?;
+    Ok((StatusCode::CREATED, Json(rule)))
+}
+
+#[derive(Deserialize)]
+struct RulePatch {
+    enabled: bool,
+}
+
+async fn patch_rule(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+    body: Result<Json<RulePatch>, JsonRejection>,
+) -> Result<StatusCode, ApiError> {
+    let Json(p) = body.map_err(|e| ApiError(StatusCode::BAD_REQUEST, e.body_text()))?;
+    st.service.store().set_rule_enabled(id, p.enabled)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn delete_rule(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+) -> Result<StatusCode, ApiError> {
+    st.service.store().delete_rule(id)?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn list_templates(State(st): State<AppState>) -> ApiResult<Vec<rustlook_core::Template>> {
