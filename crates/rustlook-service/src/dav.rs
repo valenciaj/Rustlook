@@ -35,9 +35,31 @@ fn store_kind(k: Kind) -> DavCollection {
 fn file_name(uid: &str, kind: Kind) -> String {
     let safe: String = uid
         .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || "-_.@".contains(c) { c } else { '-' })
+        .map(|c| if c.is_ascii_alphanumeric() || "-_.".contains(c) { c } else { '-' })
         .collect();
     format!("{safe}.{}", if kind == Kind::Calendar { "ics" } else { "vcf" })
+}
+
+/// URL con los `%XX` decodificados, para comparar lo que guardamos con lo que lista
+/// el servidor (uno puede escribir `@` y el otro `%40`).
+fn same_url(u: &str) -> String {
+    let b = u.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        let hex = |c: u8| (c as char).to_digit(16);
+        if b[i] == b'%'
+            && i + 2 < b.len()
+            && let (Some(h), Some(l)) = (hex(b[i + 1]), hex(b[i + 2]))
+        {
+            out.push((h * 16 + l) as u8);
+            i += 3;
+        } else {
+            out.push(b[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 impl Service {
@@ -183,14 +205,15 @@ impl Service {
 
         // 3) Cambios de allí.
         let remote = client.list(url).await?;
-        let by_href: HashMap<&str, &str> =
-            remote.iter().map(|r| (r.url.as_str(), r.etag.as_str())).collect();
+        let by_href: HashMap<String, &str> =
+            remote.iter().map(|r| (same_url(&r.url), r.etag.as_str())).collect();
         let items = self.store().sync_items(sk, local)?;
-        let mut known: HashMap<&str, &SyncItem> = HashMap::new();
+        let mut known: HashMap<String, &SyncItem> = HashMap::new();
         for item in &items {
             let Some(href) = item.href.as_deref() else { continue };
-            if by_href.contains_key(href) {
-                known.insert(href, item);
+            let key = same_url(href);
+            if by_href.contains_key(&key) {
+                known.insert(key, item);
             } else if !item.dirty {
                 self.store().delete_synced(sk, item.id)?;
                 report.deleted += 1;
@@ -199,7 +222,7 @@ impl Service {
         let wanted: Vec<String> = remote
             .iter()
             .filter(|r| {
-                known.get(r.url.as_str()).is_none_or(|i| i.etag.as_deref() != Some(&r.etag))
+                known.get(&same_url(&r.url)).is_none_or(|i| i.etag.as_deref() != Some(&r.etag))
             })
             .map(|r| r.url.clone())
             .collect();
@@ -277,5 +300,18 @@ impl Service {
                 })
             }
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn urls_and_names() {
+        assert_eq!(same_url("https://h/a/x%40y.ics"), "https://h/a/x@y.ics");
+        assert_eq!(same_url("https://h/a/100%"), "https://h/a/100%");
+        assert_eq!(file_name("ab12@rustlook", Kind::Calendar), "ab12-rustlook.ics");
+        assert_eq!(file_name("a/b c", Kind::AddressBook), "a-b-c.vcf");
     }
 }

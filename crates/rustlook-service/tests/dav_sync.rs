@@ -109,6 +109,10 @@ async fn sync_both_ways() {
     assert_eq!(parse_event(got[0].data.as_deref().unwrap()).unwrap().summary, "Reunión movida");
     let cards = other.list(&book_url).await.unwrap();
     assert_eq!(cards.len(), 2);
+    // Lo subido no vuelve a bajar ni se borra (aunque el UID lleve «@»).
+    let r = svc.sync_dav(acc.id).await.unwrap();
+    assert_eq!((r.downloaded, r.uploaded, r.deleted), (0, 0, 0), "{r:?}");
+    assert_eq!(svc.store().contact(ana.id).unwrap().contact.full_name, "Ana");
 
     // Cambios allí: borrar el evento y cambiar a Pepe.
     other.delete(&ev_url, None).await.unwrap();
