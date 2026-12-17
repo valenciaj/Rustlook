@@ -157,3 +157,59 @@ pub struct MessageBody {
     pub text: Option<String>,
     pub html: Option<String>,
 }
+
+impl NewAccount {
+    /// Comprobaciones básicas antes de guardar la cuenta.
+    pub fn validate(&self) -> crate::Result<()> {
+        let invalid = |m: &str| Err(crate::Error::Invalid(m.into()));
+        let email = self.email.trim();
+        match email.split_once('@') {
+            Some((user, domain)) if !user.is_empty() && domain.contains('.') => {}
+            _ => return invalid("email no válido"),
+        }
+        for (name, s) in [("IMAP", &self.imap), ("SMTP", &self.smtp)] {
+            if s.host.trim().is_empty() || s.host.contains(char::is_whitespace) {
+                return invalid(&format!("servidor {name} no válido"));
+            }
+            if s.port == 0 {
+                return invalid(&format!("puerto {name} no válido"));
+            }
+            if s.username.trim().is_empty() {
+                return invalid(&format!("usuario {name} vacío"));
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn acc() -> NewAccount {
+        let s = ServerConfig {
+            host: "mail.example.com".into(),
+            port: 993,
+            security: Security::Tls,
+            username: "ana".into(),
+        };
+        NewAccount {
+            display_name: "Ana".into(),
+            email: "ana@example.com".into(),
+            imap: s.clone(),
+            smtp: s,
+        }
+    }
+
+    #[test]
+    fn validate_ok_and_errors() {
+        assert!(acc().validate().is_ok());
+        assert!(NewAccount { email: "ana".into(), ..acc() }.validate().is_err());
+        let mut a = acc();
+        a.smtp.port = 0;
+        assert!(a.validate().is_err());
+        let mut a = acc();
+        a.imap.host = " ".into();
+        assert!(a.validate().is_err());
+    }
+}

@@ -1,0 +1,147 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Diálogo de alta de cuenta IMAP/SMTP.
+
+use crate::{run_bg, show_main};
+use adw::prelude::*;
+use rustlook_core::{NewAccount, Security, ServerConfig};
+use rustlook_service::Service;
+use std::sync::Arc;
+
+struct ServerRows {
+    host: adw::EntryRow,
+    port: adw::SpinRow,
+    security: adw::ComboRow,
+}
+
+impl ServerRows {
+    fn new(group: &adw::PreferencesGroup, default_port: f64, default_security: u32) -> Self {
+        let host = adw::EntryRow::builder().title("Servidor").build();
+        let port = adw::SpinRow::with_range(1.0, 65535.0, 1.0);
+        port.set_title("Puerto");
+        port.set_value(default_port);
+        let security = adw::ComboRow::builder()
+            .title("Seguridad")
+            .model(&gtk::StringList::new(&["TLS", "STARTTLS"]))
+            .selected(default_security)
+            .build();
+        group.add(&host);
+        group.add(&port);
+        group.add(&security);
+        Self { host, port, security }
+    }
+
+    fn config(&self, username: &str) -> ServerConfig {
+        ServerConfig {
+            host: self.host.text().trim().to_string(),
+            port: self.port.value() as u16,
+            security: if self.security.selected() == 0 {
+                Security::Tls
+            } else {
+                Security::Starttls
+            },
+            username: username.to_string(),
+        }
+    }
+}
+
+pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>) {
+    let page = adw::PreferencesPage::new();
+
+    let account = adw::PreferencesGroup::builder().title("Cuenta").build();
+    let name = adw::EntryRow::builder().title("Nombre").build();
+    let email = adw::EntryRow::builder().title("Email").build();
+    let username = adw::EntryRow::builder().title("Usuario (si no es el email)").build();
+    let password = adw::PasswordEntryRow::builder().title("Contraseña").build();
+    for row in [
+        name.upcast_ref::<gtk::Widget>(),
+        email.upcast_ref(),
+        username.upcast_ref(),
+        password.upcast_ref(),
+    ] {
+        account.add(row);
+    }
+    page.add(&account);
+
+    let imap_group = adw::PreferencesGroup::builder().title("Entrada (IMAP)").build();
+    let imap = ServerRows::new(&imap_group, 993.0, 0);
+    page.add(&imap_group);
+    let smtp_group = adw::PreferencesGroup::builder().title("Salida (SMTP)").build();
+    let smtp = ServerRows::new(&smtp_group, 587.0, 1);
+    page.add(&smtp_group);
+
+    // Al escribir el email, proponer servidores imap./smtp. del dominio,
+    // salvo que el usuario ya los haya cambiado a mano.
+    {
+        let (ih, sh) = (imap.host.clone(), smtp.host.clone());
+        let last = std::cell::RefCell::new(String::new());
+        email.connect_changed(move |e| {
+            let text = e.text();
+            let Some((_, domain)) = text.split_once('@') else { return };
+            let mut last = last.borrow_mut();
+            for (row, prefix) in [(&ih, "imap"), (&sh, "smtp")] {
+                let current = row.text();
+                if current.is_empty() || current == format!("{prefix}.{last}") {
+                    row.set_text(&format!("{prefix}.{domain}"));
+                }
+            }
+            *last = domain.to_string();
+        });
+    }
+
+    let error = gtk::Label::builder().wrap(true).css_classes(["error"]).visible(false).build();
+    let save = gtk::Button::builder().label("Añadir").css_classes(["suggested-action"]).build();
+    let header = adw::HeaderBar::new();
+    header.pack_end(&save);
+
+    let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    content.append(&page);
+    content.append(&error);
+    page.set_vexpand(true);
+    let view = adw::ToolbarView::new();
+    view.add_top_bar(&header);
+    view.set_content(Some(&content));
+
+    let dialog = adw::Dialog::builder()
+        .title("Añadir cuenta")
+        .content_width(480)
+        .content_height(640)
+        .child(&view)
+        .build();
+
+    let (w, svc, d) = (window.clone(), service.clone(), dialog.clone());
+    save.connect_clicked(move |btn| {
+        let email_text = email.text().trim().to_string();
+        let user = match username.text().trim() {
+            "" => email_text.clone(),
+            u => u.to_string(),
+        };
+        let new = NewAccount {
+            display_name: name.text().trim().to_string(),
+            email: email_text,
+            imap: imap.config(&user),
+            smtp: smtp.config(&user),
+        };
+        let pw = password.text().to_string();
+        let (w, svc, d, btn, error) =
+            (w.clone(), svc.clone(), d.clone(), btn.clone(), error.clone());
+        btn.set_sensitive(false);
+        gtk::glib::spawn_future_local(async move {
+            let s = svc.clone();
+            match run_bg(async move { s.add_account(&new, &pw).await.map_err(|e| e.to_string()) })
+                .await
+            {
+                Ok(_) => {
+                    d.close();
+                    show_main(&w, &svc);
+                }
+                Err(e) => {
+                    error.set_label(&e);
+                    error.set_visible(true);
+                    btn.set_sensitive(true);
+                }
+            }
+        });
+    });
+
+    dialog.present(Some(window));
+}

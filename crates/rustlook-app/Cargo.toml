@@ -13,7 +13,11 @@ path = "src/main.rs"
 
 [dependencies]
 rustlook-core.workspace = true
+rustlook-secrets.workspace = true
+rustlook-service.workspace = true
+rustlook-api.workspace = true
 gtk.workspace = true
 adw.workspace = true
+tokio.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
