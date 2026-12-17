@@ -7,6 +7,7 @@ use rustlook_store::Store;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
+pub mod config;
 pub mod send;
 pub mod sync;
 
@@ -31,6 +32,8 @@ pub enum Error {
     Mail(#[from] rustlook_mail::Error),
     #[error("no se pudo preparar el directorio de datos: {0}")]
     Io(#[from] std::io::Error),
+    #[error("configuración no válida en {0}: {1}")]
+    Config(PathBuf, String),
     #[error("no se encontró el directorio de datos del usuario")]
     NoDataDir,
 }
@@ -155,6 +158,13 @@ impl Service {
         client.store_flags(uid, flags).await?;
         let _ = client.logout().await;
         Ok(())
+    }
+
+    /// Crea un token de API y devuelve el secreto (solo se muestra esta vez).
+    pub fn create_api_token(&self, name: &str) -> Result<String> {
+        let token = format!("rl_{}", rustlook_secrets::generate_key()?);
+        self.store().add_api_token(name, &token)?;
+        Ok(token)
     }
 
     pub async fn account_password(&self, id: i64) -> Result<String> {

@@ -11,6 +11,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 const PAGE: i64 = 200;
+/// Cada cuánto se sincroniza solo (segundos).
+const AUTO_SYNC_SECS: u32 = 300;
 
 struct MailView {
     service: Arc<Service>,
@@ -27,6 +29,7 @@ struct MailView {
     sync_button: gtk::Button,
     spinner: gtk::Spinner,
     reply_button: gtk::Button,
+    search: gtk::SearchEntry,
     current_message: RefCell<Option<(MessageSummary, String)>>,
 }
 
@@ -57,10 +60,41 @@ pub fn build(service: &Arc<Service>, account: Account) -> gtk::Widget {
         .title(account.email.as_str())
         .child(&toolbar(&folders_header, &scrolled(&folders)))
         .build();
-    let list_page = adw::NavigationPage::builder()
-        .title("Correo")
-        .child(&toolbar(&adw::HeaderBar::new(), &scrolled(&messages)))
+    let search = gtk::SearchEntry::builder()
+        .placeholder_text("Buscar en todo el correo")
+        .hexpand(true)
         .build();
+    let search_bar = gtk::SearchBar::builder().child(&search).build();
+    search_bar.connect_entry(&search);
+    let search_toggle = gtk::ToggleButton::builder()
+        .icon_name("system-search-symbolic")
+        .tooltip_text("Buscar (Ctrl+F)")
+        .build();
+    search_toggle
+        .bind_property("active", &search_bar, "search-mode-enabled")
+        .bidirectional()
+        .build();
+    let list_header = adw::HeaderBar::new();
+    list_header.pack_end(&search_toggle);
+    let list_view = adw::ToolbarView::new();
+    list_view.add_top_bar(&list_header);
+    list_view.add_top_bar(&search_bar);
+    list_view.set_content(Some(&scrolled(&messages)));
+    let list_page = adw::NavigationPage::builder().title("Correo").child(&list_view).build();
+    // Ctrl+F abre la búsqueda.
+    let shortcut = gtk::ShortcutController::new();
+    shortcut.set_scope(gtk::ShortcutScope::Global);
+    {
+        let t = search_toggle.clone();
+        shortcut.add_shortcut(gtk::Shortcut::new(
+            gtk::ShortcutTrigger::parse_string("<Control>f"),
+            Some(gtk::CallbackAction::new(move |_, _| {
+                t.set_active(true);
+                glib::Propagation::Stop
+            })),
+        ));
+    }
+    list_view.add_controller(shortcut);
     let reader_page = adw::NavigationPage::builder()
         .title("Mensaje")
         .child(&toolbar(
@@ -101,6 +135,7 @@ pub fn build(service: &Arc<Service>, account: Account) -> gtk::Widget {
         sync_button,
         spinner,
         reply_button,
+        search,
         current_message: RefCell::default(),
     });
 
@@ -111,6 +146,7 @@ pub fn build(service: &Arc<Service>, account: Account) -> gtk::Widget {
                 let id = v.folder_ids.borrow().get(row.index() as usize).copied();
                 if let Some(id) = id {
                     v.current_folder.set(Some(id));
+                    v.search.set_text("");
                     v.load_messages();
                 }
             }
@@ -141,6 +177,31 @@ pub fn build(service: &Arc<Service>, account: Account) -> gtk::Widget {
             if let Some((m, body)) = current {
                 v.clone().compose(crate::compose::reply_to(&m, &body));
             }
+        });
+    }
+
+    {
+        let v = view.clone();
+        view.search.connect_search_changed(move |_| v.load_messages());
+    }
+    {
+        let v = view.clone();
+        view.search.connect_stop_search(move |e| {
+            e.set_text("");
+            v.load_messages();
+        });
+    }
+    // Sincronización automática periódica.
+    {
+        let weak = Rc::downgrade(&view);
+        glib::timeout_add_seconds_local(AUTO_SYNC_SECS, move || match weak.upgrade() {
+            Some(v) => {
+                if v.sync_button.is_sensitive() {
+                    v.sync();
+                }
+                glib::ControlFlow::Continue
+            }
+            None => glib::ControlFlow::Break,
         });
     }
 
@@ -210,28 +271,29 @@ impl MailView {
     }
 
     fn load_messages(&self) {
-        let Some(folder_id) = self.current_folder.get() else {
-            self.messages.remove_all();
-            return;
-        };
+        let query = self.search.text();
+        let query = query.trim();
         let store = self.service.store();
-        if let Ok(f) = store.folder(folder_id) {
-            self.list_page.set_title(&display_name(&f));
-        }
-        let list = store.messages(folder_id, PAGE, 0).unwrap_or_default();
+        let (list, empty) = if !query.is_empty() {
+            self.list_page.set_title("Resultados");
+            let r = store.search(query, Some(self.account.id), PAGE).unwrap_or_default();
+            (r, "Sin resultados")
+        } else if let Some(folder_id) = self.current_folder.get() {
+            if let Ok(f) = store.folder(folder_id) {
+                self.list_page.set_title(&display_name(&f));
+            }
+            (store.messages(folder_id, PAGE, 0).unwrap_or_default(), "Carpeta vacía")
+        } else {
+            (Vec::new(), "Carpeta vacía")
+        };
         drop(store);
         self.messages.remove_all();
         for m in &list {
             self.messages.append(&message_row(m));
         }
-        if list.is_empty() {
-            self.messages.set_placeholder(Some(
-                &adw::StatusPage::builder()
-                    .title("Carpeta vacía")
-                    .icon_name("folder-symbolic")
-                    .build(),
-            ));
-        }
+        self.messages.set_placeholder(Some(
+            &adw::StatusPage::builder().title(empty).icon_name("folder-symbolic").build(),
+        ));
         *self.message_rows.borrow_mut() = list;
     }
 

@@ -124,6 +124,13 @@ fn api_tokens() {
     s.add_api_token("cli", "secreto").unwrap();
     assert!(s.verify_api_token("secreto").unwrap());
     assert!(!s.verify_api_token("otro").unwrap());
+    let list = s.api_tokens().unwrap();
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0].name, "cli");
+    assert!(list[0].last_used_at.is_some());
+    s.delete_api_token(list[0].id).unwrap();
+    assert!(!s.verify_api_token("secreto").unwrap());
+    assert!(matches!(s.delete_api_token(list[0].id), Err(Error::NotFound)));
 }
 
 #[test]

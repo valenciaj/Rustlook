@@ -5,6 +5,7 @@
 //! local en segundo plano y, si no hay cuentas, muestra el alta de cuenta.
 
 mod account_dialog;
+mod cli;
 mod compose;
 mod mail_view;
 
@@ -17,7 +18,7 @@ use std::sync::{Arc, LazyLock};
 const APP_ID: &str = "io.github.valenciaj.Rustlook";
 
 /// Runtime de tokio para red, llavero y API. La UI vive en el hilo de GTK.
-static RUNTIME: LazyLock<tokio::runtime::Runtime> =
+pub static RUNTIME: LazyLock<tokio::runtime::Runtime> =
     LazyLock::new(|| tokio::runtime::Runtime::new().expect("no se pudo crear el runtime de tokio"));
 
 /// Ejecuta `fut` en tokio y devuelve su resultado al hilo de GTK.
@@ -33,7 +34,12 @@ where
 fn main() -> gtk::glib::ExitCode {
     tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
+        .with_writer(std::io::stderr)
         .init();
+    let args: Vec<String> = std::env::args().collect();
+    if let Some(code) = cli::run(&args) {
+        return gtk::glib::ExitCode::from(code as u8);
+    }
     let app = adw::Application::builder().application_id(APP_ID).build();
     app.connect_activate(|app| {
         let window = adw::ApplicationWindow::builder()
@@ -49,7 +55,7 @@ fn main() -> gtk::glib::ExitCode {
     app.run()
 }
 
-async fn open_service() -> Result<Arc<Service>, String> {
+pub async fn open_service() -> Result<Arc<Service>, String> {
     run_bg(async {
         let secrets = rustlook_secrets::Keyring::new().await.map_err(|e| e.to_string())?;
         let dir = rustlook_service::default_data_dir().map_err(|e| e.to_string())?;
@@ -68,7 +74,18 @@ async fn start(window: adw::ApplicationWindow) {
         }
     };
 
-    let config = ApiConfig::default();
+    let config = match rustlook_service::config::default_config_path()
+        .and_then(|p| rustlook_service::config::load(&p))
+    {
+        Ok(c) => c.api,
+        Err(e) => {
+            tracing::error!(error = %e, "configuración no válida; se usan los valores por defecto");
+            ApiConfig::default()
+        }
+    };
+    if config.network && service.store().api_tokens().map(|t| t.is_empty()).unwrap_or(true) {
+        tracing::warn!("API en modo red sin tokens: crea uno con `rustlook token nuevo <nombre>`");
+    }
     if config.enabled {
         let svc = service.clone();
         RUNTIME.spawn(async move {

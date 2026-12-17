@@ -31,6 +31,15 @@ pub struct Store {
     conn: Connection,
 }
 
+/// Token de la API (el secreto nunca se guarda en claro).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ApiToken {
+    pub id: i64,
+    pub name: String,
+    pub created_at: String,
+    pub last_used_at: Option<String>,
+}
+
 /// Estado de sincronización IMAP de una carpeta.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct FolderSync {
@@ -405,6 +414,29 @@ impl Store {
             params![name, sha256_hex(token)],
         )?;
         Ok(self.conn.last_insert_rowid())
+    }
+
+    /// Tokens guardados (sin el secreto): (id, nombre, creado, último uso).
+    pub fn api_tokens(&self) -> Result<Vec<ApiToken>> {
+        let mut st = self
+            .conn
+            .prepare("SELECT id, name, created_at, last_used_at FROM api_tokens ORDER BY id")?;
+        let rows = st.query_map([], |r| {
+            Ok(ApiToken {
+                id: r.get(0)?,
+                name: r.get(1)?,
+                created_at: r.get(2)?,
+                last_used_at: r.get(3)?,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn delete_api_token(&self, id: i64) -> Result<()> {
+        match self.conn.execute("DELETE FROM api_tokens WHERE id = ?1", [id])? {
+            0 => Err(Error::NotFound),
+            _ => Ok(()),
+        }
     }
 
     /// Comprueba un token buscando por su hash (el secreto en claro nunca se guarda).

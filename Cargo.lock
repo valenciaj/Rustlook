@@ -2080,9 +2080,11 @@ dependencies = [
  "rustlook-mail",
  "rustlook-secrets",
  "rustlook-store",
+ "serde",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "toml",
  "tracing",
 ]
 
