@@ -56,7 +56,8 @@ proveedor, en Preferencias > Cuentas en la nube o en el fichero:
 client_id = "…apps.googleusercontent.com"
 client_secret = "…"  # Google lo pide también en apps de escritorio
 [oauth.microsoft]    # Microsoft Entra: cliente público, redirección http://localhost
-client_id = "…"      # permisos IMAP.AccessAsUser.All, SMTP.Send, offline_access
+client_id = "…"      # permisos IMAP.AccessAsUser.All, SMTP.Send, offline_access y
+                     # MailboxSettings.ReadWrite (Graph, respuesta automática)
 ```
 
 Al compilar se pueden incluir unos por defecto con `RUSTLOOK_GOOGLE_CLIENT_ID`,

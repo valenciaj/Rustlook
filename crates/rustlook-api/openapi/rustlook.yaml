@@ -340,7 +340,10 @@ paths:
       description: >
         Se envía al sincronizar, solo a mensajes dirigidos a la cuenta (Para/CC),
         nunca a listas ni a mensajes automáticos, y como mucho una vez cada 4 días
-        por remitente (RFC 3834).
+        por remitente (RFC 3834). En cuentas de Google y Microsoft se guarda en el
+        servidor (Gmail API / Microsoft Graph) y contesta aunque Rustlook esté cerrado;
+        si la cuenta se autorizó sin ese permiso, responde 502 y hay que volver a
+        autorizarla desde la aplicación.
       parameters: [{ $ref: '#/components/parameters/Id' }]
       requestBody:
         required: true
@@ -357,6 +360,11 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Unprocessable' }
+        '502':
+          description: El proveedor (Google o Microsoft) rechazó el cambio
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /v1/rules:
     get:
       tags: [reglas]

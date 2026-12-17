@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex, MutexGuard, RwLock};
 
 pub mod actions;
 mod autoreply;
+pub mod cloud;
 pub mod config;
 pub mod drafts;
 pub mod idle;
@@ -64,6 +65,7 @@ pub struct Service {
     insecure_tls: bool,
     oauth_clients: RwLock<HashMap<OAuthProvider, rustlook_oauth::Client>>,
     oauth_refresh: tokio::sync::Mutex<()>,
+    cloud: RwLock<cloud::CloudEndpoints>,
 }
 
 impl Service {
@@ -100,6 +102,7 @@ impl Service {
             insecure_tls: false,
             oauth_clients: RwLock::default(),
             oauth_refresh: tokio::sync::Mutex::new(()),
+            cloud: RwLock::default(),
         }
     }
 

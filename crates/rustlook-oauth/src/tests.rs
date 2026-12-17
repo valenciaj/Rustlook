@@ -49,6 +49,7 @@ fn client(base: &str) -> Client {
         scopes: vec!["a".into(), "b".into()],
         extra: vec![("access_type".into(), "offline".into())],
         redirect_host: "127.0.0.1".into(),
+        mail_scope: None,
     }
 }
 
@@ -133,9 +134,12 @@ fn providers() {
     let g = Client::for_provider(OAuthProvider::Google, " id ", Some("")).unwrap();
     assert_eq!(g.client_id, "id");
     assert_eq!(g.client_secret, None);
-    assert_eq!(g.scopes, ["https://mail.google.com/"]);
+    assert_eq!(g.scopes, ["https://mail.google.com/", GOOGLE_SETTINGS_SCOPE]);
+    assert_eq!(g.mail_scope, None);
     let m = Client::for_provider(OAuthProvider::Microsoft, "id", None).unwrap();
     assert!(m.scopes.iter().any(|s| s == "offline_access"));
+    assert!(m.scopes[0].starts_with("https://outlook.office.com/"));
+    assert!(!m.mail_scope.as_deref().unwrap().contains("graph"));
     assert_eq!((g.redirect_host.as_str(), m.redirect_host.as_str()), ("127.0.0.1", "localhost"));
     assert!(matches!(
         Client::for_provider(OAuthProvider::Google, "  ", None),

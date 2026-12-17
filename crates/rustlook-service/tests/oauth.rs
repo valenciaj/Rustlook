@@ -54,6 +54,7 @@ async fn fake_provider(calls: Arc<AtomicUsize>) -> Client {
         scopes: vec!["https://mail.google.com/".into()],
         extra: vec![],
         redirect_host: "127.0.0.1".into(),
+        mail_scope: None,
     }
 }
 
@@ -118,4 +119,147 @@ async fn oauth_account_refreshes_syncs_and_sends() {
 
     svc.remove_account(acc.id).await.unwrap();
     assert!(secrets.get(&SecretKind::OAuthTokens { account_id: acc.id }).await.unwrap().is_none());
+}
+
+/// Gmail y Graph falsos: guardan lo recibido; el token "sin-permiso" da 403.
+async fn fake_apis(log: Arc<std::sync::Mutex<Vec<(String, String, serde_json::Value)>>>) -> String {
+    use axum::http::{HeaderMap, StatusCode};
+    let handler = move |method: &'static str| {
+        let log = log.clone();
+        move |headers: HeaderMap, Json(body): Json<serde_json::Value>| {
+            let log = log.clone();
+            async move {
+                let auth = headers["authorization"].to_str().unwrap().to_string();
+                if auth.ends_with("sin-permiso") {
+                    return StatusCode::FORBIDDEN;
+                }
+                log.lock().unwrap().push((method.to_string(), auth, body));
+                StatusCode::OK
+            }
+        }
+    };
+    let app = Router::new()
+        .route("/gmail/v1/users/me/settings/vacation", axum::routing::put(handler("gmail")))
+        .route("/v1.0/me/mailboxSettings", axum::routing::patch(handler("graph")));
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = l.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+    format!("http://{addr}")
+}
+
+/// Proveedor Microsoft falso: con ámbito de Graph da un token de Graph y otro de refresco.
+async fn fake_ms_tokens(scopes: Arc<std::sync::Mutex<Vec<String>>>) -> Client {
+    let app = Router::new().route(
+        "/token",
+        post(move |Form(f): Form<HashMap<String, String>>| {
+            let scopes = scopes.clone();
+            async move {
+                let scope = f.get("scope").cloned().unwrap_or_default();
+                scopes.lock().unwrap().push(scope.clone());
+                if f["refresh_token"] == "revocado" {
+                    return Json(serde_json::json!({"error": "invalid_grant"}));
+                }
+                if scope.contains("graph.microsoft.com") {
+                    Json(serde_json::json!({"access_token": "graph-1", "refresh_token": "r2", "expires_in": 3600}))
+                } else {
+                    Json(serde_json::json!({"access_token": "token-valido", "expires_in": 3600}))
+                }
+            }
+        }),
+    );
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = l.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+    Client {
+        token_url: format!("http://{addr}/token"),
+        ..Client::for_provider(OAuthProvider::Microsoft, "cid", None).unwrap()
+    }
+}
+
+fn cloud_account(provider: OAuthProvider) -> NewAccount {
+    let s = |host: &str| ServerConfig {
+        host: host.into(),
+        port: 993,
+        security: Security::Tls,
+        username: USER.into(),
+    };
+    NewAccount {
+        display_name: "Ana".into(),
+        email: USER.into(),
+        imap: s("imap.example.com"),
+        smtp: s("smtp.example.com"),
+        auth: AuthMethod::OAuth { provider },
+    }
+}
+
+fn valid(access: &str, refresh: &str) -> Tokens {
+    Tokens {
+        access_token: access.into(),
+        refresh_token: Some(refresh.into()),
+        expires_at: Utc::now() + Duration::hours(1),
+    }
+}
+
+#[tokio::test]
+async fn autoreply_goes_to_gmail_and_graph() {
+    use rustlook_core::AutoReply;
+    use rustlook_service::cloud::CloudEndpoints;
+    let log = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let scopes = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let base = fake_apis(log.clone()).await;
+    let secrets = Arc::new(MemorySecrets::default());
+    let svc = Service::in_memory(secrets.clone()).unwrap();
+    svc.set_cloud_endpoints(CloudEndpoints { gmail: base.clone(), graph: base });
+    svc.set_oauth_client(OAuthProvider::Microsoft, fake_ms_tokens(scopes.clone()).await);
+
+    let ar = AutoReply {
+        enabled: true,
+        subject: "Fuera".into(),
+        body: "Vuelvo el lunes".into(),
+        until: None,
+    };
+
+    // Google: el mismo token del correo sirve para la API de Gmail.
+    let g = svc
+        .add_oauth_account(&cloud_account(OAuthProvider::Google), &valid("tok-g", "rg"))
+        .await
+        .unwrap();
+    svc.set_autoreply(g.id, &ar).await.unwrap();
+    // Sin cambios no se vuelve a enviar.
+    svc.set_autoreply(g.id, &ar).await.unwrap();
+    {
+        let l = log.lock().unwrap();
+        assert_eq!(l.len(), 1);
+        assert_eq!((l[0].0.as_str(), l[0].1.as_str()), ("gmail", "Bearer tok-g"));
+        assert_eq!(l[0].2["enableAutoReply"], true);
+    }
+    assert_eq!(svc.store().autoreply(g.id).unwrap(), ar);
+
+    // Microsoft: token aparte para Graph; se guarda el refresco nuevo, no el de Graph.
+    let ms = cloud_account(OAuthProvider::Microsoft);
+    let ms = NewAccount { email: "ana@empresa.es".into(), ..ms };
+    let m = svc.add_oauth_account(&ms, &valid("tok-m", "r1")).await.unwrap();
+    svc.set_autoreply(m.id, &ar).await.unwrap();
+    {
+        let l = log.lock().unwrap();
+        assert_eq!((l[1].0.as_str(), l[1].1.as_str()), ("graph", "Bearer graph-1"));
+        assert_eq!(l[1].2["automaticRepliesSetting"]["status"], "alwaysEnabled");
+    }
+    assert!(scopes.lock().unwrap()[0].contains("MailboxSettings.ReadWrite"));
+    let saved = secrets.get(&SecretKind::OAuthTokens { account_id: m.id }).await.unwrap().unwrap();
+    let saved: Tokens = serde_json::from_str(&saved).unwrap();
+    assert_eq!(
+        (saved.access_token.as_str(), saved.refresh_token.as_deref()),
+        ("tok-m", Some("r2"))
+    );
+
+    // Cuenta autorizada sin el permiso nuevo: 403 → volver a autorizar, y no se guarda.
+    svc.save_tokens(&g, &valid("sin-permiso", "rg")).await.unwrap();
+    let off = AutoReply { enabled: false, ..ar.clone() };
+    let err = svc.set_autoreply(g.id, &off).await.unwrap_err();
+    assert!(matches!(err, Error::ReauthRequired(id) if id == g.id), "{err}");
+    assert_eq!(svc.store().autoreply(g.id).unwrap(), ar);
+    // Refresco revocado en Microsoft: lo mismo.
+    svc.save_tokens(&m, &valid("tok-m", "revocado")).await.unwrap();
+    assert!(matches!(svc.set_autoreply(m.id, &off).await, Err(Error::ReauthRequired(_))));
 }
