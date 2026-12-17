@@ -244,3 +244,25 @@ fn unified_inbox_spans_accounts_by_role() {
         "Reunión del lunes"
     );
 }
+
+#[test]
+fn signature_and_templates() {
+    let (s, _) = setup();
+    let id = s.accounts().unwrap()[0].id;
+    assert_eq!(s.account(id).unwrap().signature, None);
+    s.set_signature(id, Some("Ana\nTel. 600 000 000\n\n")).unwrap();
+    assert_eq!(s.account(id).unwrap().signature.as_deref(), Some("Ana\nTel. 600 000 000"));
+    s.set_signature(id, Some("   ")).unwrap();
+    assert_eq!(s.account(id).unwrap().signature, None);
+    assert!(matches!(s.set_signature(999, None), Err(Error::NotFound)));
+
+    let t = s.save_template("Factura", "Factura {mes}", "Adjunto la factura.").unwrap();
+    s.save_template("Agradecimiento", "", "Gracias.").unwrap();
+    let again = s.save_template("Factura", "Factura nueva", "Otra.").unwrap();
+    assert_eq!(again.id, t.id);
+    let names: Vec<_> = s.templates().unwrap().into_iter().map(|t| t.name).collect();
+    assert_eq!(names, ["Agradecimiento", "Factura"]);
+    assert!(matches!(s.save_template(" ", "", ""), Err(Error::Invalid(_))));
+    s.delete_template(t.id).unwrap();
+    assert_eq!(s.templates().unwrap().len(), 1);
+}

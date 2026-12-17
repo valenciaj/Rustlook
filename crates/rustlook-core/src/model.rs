@@ -45,6 +45,9 @@ pub struct Account {
     pub email: String,
     pub imap: ServerConfig,
     pub smtp: ServerConfig,
+    /// Firma que se añade al redactar (texto plano).
+    #[serde(default)]
+    pub signature: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -314,4 +317,13 @@ mod tests {
         a.imap.host = " ".into();
         assert!(a.validate().is_err());
     }
+}
+
+/// Plantilla de mensaje reutilizable.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Template {
+    pub id: i64,
+    pub name: String,
+    pub subject: String,
+    pub body: String,
 }

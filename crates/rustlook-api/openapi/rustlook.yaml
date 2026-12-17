@@ -20,6 +20,7 @@ tags:
   - name: cuentas
   - name: carpetas
   - name: mensajes
+  - name: plantillas
 security:
   - {}
   - bearerAuth: []
@@ -294,6 +295,75 @@ paths:
                 items: { $ref: '#/components/schemas/MessageSummary' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /v1/accounts/{id}/signature:
+    put:
+      tags: [cuentas]
+      operationId: setSignature
+      summary: Cambia la firma de la cuenta (null o vacía la quita)
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                signature: { type: [string, 'null'] }
+      responses:
+        '200':
+          description: Cuenta actualizada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Account' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/templates:
+    get:
+      tags: [plantillas]
+      operationId: listTemplates
+      responses:
+        '200':
+          description: Plantillas por nombre
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Template' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [plantillas]
+      operationId: saveTemplate
+      summary: Crea una plantilla o sustituye la que tenga el mismo nombre
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string }
+                subject: { type: string, default: '' }
+                body: { type: string, default: '' }
+      responses:
+        '200':
+          description: Plantilla guardada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Template' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /v1/templates/{id}:
+    delete:
+      tags: [plantillas]
+      operationId: deleteTemplate
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '204': { description: Borrada }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /v1/unified/{role}/messages:
     get:
       tags: [mensajes]
@@ -545,6 +615,9 @@ components:
         email: { type: string, format: email }
         imap: { $ref: '#/components/schemas/ServerConfig' }
         smtp: { $ref: '#/components/schemas/ServerConfig' }
+        signature:
+          type: [string, 'null']
+          description: Firma en texto plano
     NewAccount:
       type: object
       required: [display_name, email, imap, smtp, password]
@@ -556,6 +629,14 @@ components:
         password:
           type: string
           writeOnly: true
+    Template:
+      type: object
+      required: [id, name, subject, body]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        subject: { type: string }
+        body: { type: string }
     AccountUpdate:
       type: object
       required: [display_name, email, imap, smtp]

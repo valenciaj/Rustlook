@@ -80,7 +80,26 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>, existing
     let smtp = ServerRows::new(&smtp_group, 587.0, 1);
     page.add(&smtp_group);
 
+    let sig_group = adw::PreferencesGroup::builder()
+        .title("Firma")
+        .description("Se añade al final de los mensajes que escribas desde esta cuenta.")
+        .build();
+    let sig_buffer = gtk::TextBuffer::new(None);
+    let sig_view = gtk::TextView::builder()
+        .buffer(&sig_buffer)
+        .wrap_mode(gtk::WrapMode::WordChar)
+        .top_margin(8)
+        .bottom_margin(8)
+        .left_margin(8)
+        .right_margin(8)
+        .height_request(80)
+        .css_classes(["card"])
+        .build();
+    sig_group.add(&sig_view);
+    page.add(&sig_group);
+
     if let Some(a) = &existing {
+        sig_buffer.set_text(a.signature.as_deref().unwrap_or_default());
         name.set_text(&a.display_name);
         email.set_text(&a.email);
         if a.imap.username != a.email {
@@ -148,17 +167,20 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>, existing
             smtp: smtp.config(&user),
         };
         let pw = password.text().to_string();
+        let signature =
+            sig_buffer.text(&sig_buffer.start_iter(), &sig_buffer.end_iter(), false).to_string();
         let (w, svc, d, btn, error) =
             (w.clone(), svc.clone(), d.clone(), btn.clone(), error.clone());
         btn.set_sensitive(false);
         gtk::glib::spawn_future_local(async move {
             let s = svc.clone();
             let res = run_bg(async move {
-                match editing {
-                    Some(id) => s.update_account(id, &new, Some(&pw)).await.map(|_| ()),
-                    None => s.add_account(&new, &pw).await.map(|_| ()),
+                let account = match editing {
+                    Some(id) => s.update_account(id, &new, Some(&pw)).await,
+                    None => s.add_account(&new, &pw).await,
                 }
-                .map_err(|e| e.to_string())
+                .map_err(|e| e.to_string())?;
+                s.store().set_signature(account.id, Some(&signature)).map_err(|e| e.to_string())
             })
             .await;
             match res {

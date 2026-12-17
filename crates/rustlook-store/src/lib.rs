@@ -5,11 +5,14 @@ use chrono::{DateTime, Utc};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use rustlook_core::{
     Account, Address, Attachment, Flags, Folder, FolderRole, MessageBody, MessageSummary,
-    NewAccount, NewMessage, Security, ServerConfig,
+    NewAccount, NewMessage, Security, ServerConfig, Template,
 };
 use std::path::Path;
 
-const MIGRATIONS: &[&str] = &[include_str!("../migrations/0001_init.sql")];
+const MIGRATIONS: &[&str] = &[
+    include_str!("../migrations/0001_init.sql"),
+    include_str!("../migrations/0002_signatures_templates.sql"),
+];
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -23,6 +26,8 @@ pub enum Error {
     Conflict(String),
     #[error("dato corrupto en la base de datos: {0}")]
     Corrupt(String),
+    #[error("{0}")]
+    Invalid(String),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -164,6 +169,52 @@ impl Store {
             return Err(Error::NotFound);
         }
         self.account(id)
+    }
+
+    /// Firma de la cuenta; vacía o `None` la quita.
+    pub fn set_signature(&self, account_id: i64, signature: Option<&str>) -> Result<()> {
+        let sig = signature.map(str::trim_end).filter(|s| !s.trim().is_empty());
+        match self
+            .conn
+            .execute("UPDATE accounts SET signature = ?2 WHERE id = ?1", params![account_id, sig])?
+        {
+            0 => Err(Error::NotFound),
+            _ => Ok(()),
+        }
+    }
+
+    // ---------- Plantillas ----------
+
+    pub fn templates(&self) -> Result<Vec<Template>> {
+        let mut st =
+            self.conn.prepare("SELECT id, name, subject, body FROM templates ORDER BY name")?;
+        let rows = st.query_map([], |r| {
+            Ok(Template { id: r.get(0)?, name: r.get(1)?, subject: r.get(2)?, body: r.get(3)? })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Crea la plantilla o, si ya hay una con ese nombre, la sustituye.
+    pub fn save_template(&self, name: &str, subject: &str, body: &str) -> Result<Template> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err(Error::Invalid("la plantilla necesita un nombre".into()));
+        }
+        let id = self.conn.query_row(
+            "INSERT INTO templates (name, subject, body) VALUES (?1, ?2, ?3)
+             ON CONFLICT (name) DO UPDATE SET subject = excluded.subject, body = excluded.body
+             RETURNING id",
+            params![name, subject, body],
+            |r| r.get(0),
+        )?;
+        Ok(Template { id, name: name.into(), subject: subject.into(), body: body.into() })
+    }
+
+    pub fn delete_template(&self, id: i64) -> Result<()> {
+        match self.conn.execute("DELETE FROM templates WHERE id = ?1", [id])? {
+            0 => Err(Error::NotFound),
+            _ => Ok(()),
+        }
     }
 
     pub fn delete_account(&self, id: i64) -> Result<()> {
@@ -546,7 +597,7 @@ impl Store {
 
 const ACCOUNT_SELECT: &str = "SELECT id, display_name, email,
     imap_host, imap_port, imap_security, imap_username,
-    smtp_host, smtp_port, smtp_security, smtp_username FROM accounts";
+    smtp_host, smtp_port, smtp_security, smtp_username, signature FROM accounts";
 
 const FOLDER_SELECT: &str = "SELECT f.id, f.account_id, f.path, f.name, f.role,
     COALESCE(SUM(m.seen = 0), 0), COUNT(m.id)
@@ -579,6 +630,7 @@ fn row_to_account(r: &Row) -> rusqlite::Result<Result<Account>> {
             security: smtp_sec,
             username: r.get(10)?,
         },
+        signature: r.get(11)?,
     }))
 }
 

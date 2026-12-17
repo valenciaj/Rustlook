@@ -278,3 +278,32 @@ async fn update_account_keeps_password_when_omitted() {
     let (s, _) = send(app, "PUT", "/v1/accounts/2", None, Some(dup)).await;
     assert_eq!(s, StatusCode::CONFLICT);
 }
+
+#[tokio::test]
+async fn signature_and_templates_api() {
+    let app = router(state(false));
+    let (s, v) = send(
+        app.clone(),
+        "PUT",
+        "/v1/accounts/1/signature",
+        None,
+        Some(serde_json::json!({"signature": "Ana"})),
+    )
+    .await;
+    assert_eq!((s, v["signature"].as_str()), (StatusCode::OK, Some("Ana")));
+
+    let body = serde_json::json!({"name": "Gracias", "body": "Muchas gracias."});
+    let (s, v) = send(app.clone(), "POST", "/v1/templates", None, Some(body)).await;
+    assert_eq!(s, StatusCode::OK);
+    let id = v["id"].as_i64().unwrap();
+    let (_, v) = get(app.clone(), "/v1/templates", None).await;
+    assert_eq!(v[0]["name"], "Gracias");
+    let (s, _) =
+        send(app.clone(), "POST", "/v1/templates", None, Some(serde_json::json!({"name": ""})))
+            .await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+    let (s, _) = send(app.clone(), "DELETE", &format!("/v1/templates/{id}"), None, None).await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    let (s, _) = send(app, "DELETE", &format!("/v1/templates/{id}"), None, None).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+}
