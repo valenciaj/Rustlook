@@ -333,6 +333,27 @@ impl MailView {
         self.compose_with_id(draft, None, account);
     }
 
+    /// Notificación de escritorio si la ventana no está en primer plano.
+    fn notify_new_mail(&self, title: &str) {
+        let window = self.toasts.root().and_downcast::<gtk::Window>();
+        if window.as_ref().is_some_and(|w| w.is_active()) {
+            return;
+        }
+        let Some(app) = gtk::gio::Application::default() else { return };
+        let latest = self.service.store().messages_by_role(FolderRole::Inbox, 1, 0);
+        let body = latest.ok().and_then(|l| l.into_iter().next()).map(|m| {
+            let from = m.from.map(|a| a.name.unwrap_or(a.email)).unwrap_or_default();
+            format!("{from}: {}", m.subject)
+        });
+        let n = gtk::gio::Notification::new(title);
+        if let Some(body) = body {
+            n.set_body(Some(&body));
+        }
+        n.set_icon(&gtk::gio::ThemedIcon::new(crate::APP_ID));
+        n.set_default_action("app.activate");
+        app.send_notification(Some("correo-nuevo"), &n);
+    }
+
     /// Cuenta de una carpeta (para responder o mover desde la cuenta correcta).
     fn account_of_folder(&self, folder_id: i64) -> i64 {
         let folder = self.service.store().folder(folder_id);
@@ -418,6 +439,7 @@ impl MailView {
                     n => format!("{n} mensajes nuevos"),
                 };
                 self.toasts.add_toast(adw::Toast::new(&msg));
+                self.notify_new_mail(&msg);
             }
             for e in errors {
                 self.toasts.add_toast(

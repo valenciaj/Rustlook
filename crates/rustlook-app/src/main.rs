@@ -19,7 +19,7 @@ use rustlook_service::Service;
 use std::future::Future;
 use std::sync::{Arc, LazyLock};
 
-const APP_ID: &str = "io.github.valenciaj.Rustlook";
+pub const APP_ID: &str = "io.github.valenciaj.Rustlook";
 
 /// Runtime de tokio para red, llavero y API. La UI vive en el hilo de GTK.
 pub static RUNTIME: LazyLock<tokio::runtime::Runtime> =
@@ -133,6 +133,12 @@ fn install_actions(window: &adw::ApplicationWindow, service: &Arc<Service>) {
             .present(Some(&w));
     });
     app.add_action(&about);
+
+    // Pulsar una notificación trae la ventana al frente.
+    let activate = gtk::gio::SimpleAction::new("activate", None);
+    let w = window.clone();
+    activate.connect_activate(move |_, _| w.present());
+    app.add_action(&activate);
 }
 
 /// Muestra la ventana principal, o el alta de cuenta si aún no hay ninguna.
