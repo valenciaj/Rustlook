@@ -93,6 +93,9 @@ pub fn present(
     for row in [&to, &cc, &bcc, &subject] {
         fields.append(row);
     }
+    for row in [&to, &cc, &bcc] {
+        crate::recipients::attach(row, service);
+    }
 
     let buffer = gtk::TextBuffer::new(None);
     // Firma de la cuenta: en mensajes nuevos y respuestas, no al reabrir un borrador.
