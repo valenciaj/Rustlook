@@ -25,8 +25,7 @@ impl Service {
     /// Conecta con el servidor IMAP de la cuenta y la sincroniza.
     pub async fn sync_account(&self, account_id: i64) -> Result<SyncReport> {
         let account = self.store().account(account_id)?;
-        let password = self.account_password(account_id).await?;
-        let client = ImapClient::connect(&account.imap, &password).await?;
+        let client = self.imap_connect(&account).await?;
         self.sync_with(account_id, client).await
     }
 

@@ -149,6 +149,43 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+  /v1/accounts/{id}/send:
+    post:
+      tags: [mensajes]
+      operationId: sendMessage
+      summary: Envía un mensaje y guarda una copia en Enviados
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OutgoingMessage' }
+      responses:
+        '200':
+          description: Enviado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message_id, saved_to_sent]
+                properties:
+                  message_id: { type: [string, 'null'] }
+                  saved_to_sent:
+                    type: boolean
+                    description: false si no hay carpeta de Enviados o falló la copia
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422':
+          description: Sin destinatarios
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '502':
+          description: El servidor SMTP rechazó el envío o no se pudo conectar
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /v1/folders/{id}:
     get:
       tags: [carpetas]
@@ -356,6 +393,27 @@ components:
         flags: { $ref: '#/components/schemas/Flags' }
         size: { type: integer, format: int64 }
         snippet: { type: string }
+    OutgoingMessage:
+      type: object
+      required: [to, subject, body_text]
+      properties:
+        to:
+          type: array
+          items: { $ref: '#/components/schemas/Address' }
+        cc:
+          type: array
+          items: { $ref: '#/components/schemas/Address' }
+        bcc:
+          type: array
+          items: { $ref: '#/components/schemas/Address' }
+        subject: { type: string }
+        body_text: { type: string }
+        in_reply_to:
+          type: [string, 'null']
+          description: Message-ID del mensaje al que se responde, con <>
+        references:
+          type: array
+          items: { type: string }
     SyncResult:
       type: object
       required: [folders, new_messages, updated_flags, deleted]

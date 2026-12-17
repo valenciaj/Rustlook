@@ -303,6 +303,31 @@ impl Store {
         self.with_addresses(s)
     }
 
+    /// Mensajes de la cuenta con ese Message-ID (puede estar en varias carpetas).
+    pub fn find_by_message_id(
+        &self,
+        account_id: i64,
+        message_id: &str,
+    ) -> Result<Vec<(i64, Flags)>> {
+        let mut st = self.conn.prepare(
+            "SELECT m.id, m.seen, m.flagged, m.answered, m.draft FROM messages m
+             JOIN folders f ON f.id = m.folder_id
+             WHERE f.account_id = ?1 AND m.message_id = ?2",
+        )?;
+        let rows = st.query_map(params![account_id, message_id], |r| {
+            Ok((
+                r.get(0)?,
+                Flags {
+                    seen: r.get(1)?,
+                    flagged: r.get(2)?,
+                    answered: r.get(3)?,
+                    draft: r.get(4)?,
+                },
+            ))
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     pub fn message_body(&self, id: i64) -> Result<Option<MessageBody>> {
         Ok(self
             .conn
