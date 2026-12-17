@@ -32,6 +32,7 @@ fn msg(uid: u32, subject: &str, body: &str, day: u32) -> NewMessage {
         body_text: Some(body.into()),
         body_html: None,
         raw: None,
+        attachments: vec![],
     }
 }
 
@@ -153,6 +154,35 @@ fn encrypted_file_rejects_wrong_key() {
 }
 
 #[test]
+fn attachments_stored_and_flagged() {
+    let (mut s, inbox) = setup();
+    let mut m = msg(9, "Con adjunto", "Mira el PDF", 3);
+    m.attachments = vec![
+        rustlook_core::AttachmentData {
+            filename: Some("a.pdf".into()),
+            content_type: "application/pdf".into(),
+            content_id: None,
+            data: b"PDF".to_vec(),
+        },
+        rustlook_core::AttachmentData {
+            filename: None,
+            content_type: "image/png".into(),
+            content_id: Some("logo".into()),
+            data: b"PNG".to_vec(),
+        },
+    ];
+    let id = s.upsert_message(inbox, &m).unwrap();
+    let list = s.messages(inbox, 10, 0).unwrap();
+    assert!(list.iter().find(|x| x.id == id).unwrap().has_attachments);
+    assert!(!list.iter().find(|x| x.subject == "Factura de diciembre").unwrap().has_attachments);
+    let atts = s.attachments(id).unwrap();
+    assert_eq!(atts.len(), 2);
+    let (a, data) = s.attachment_data(atts[0].id).unwrap();
+    assert_eq!((a.filename.as_deref(), a.size, data.as_slice()), (Some("a.pdf"), 3, &b"PDF"[..]));
+    assert!(matches!(s.attachment_data(999), Err(Error::NotFound)));
+}
+
+#[test]
 fn sync_helpers() {
     let (s, inbox) = setup();
     assert_eq!(s.folder_sync_state(inbox).unwrap(), FolderSync::default());
@@ -171,4 +201,24 @@ fn sync_helpers() {
     let other = s.upsert_folder(acc, "Viejo", "Viejo", None).unwrap();
     assert_eq!(s.delete_folders_except(acc, &[inbox]).unwrap(), 1);
     assert!(matches!(s.folder(other), Err(Error::NotFound)));
+}
+
+#[test]
+fn update_account_changes_fields_and_detects_conflicts() {
+    let s = Store::open_in_memory().unwrap();
+    let a = s.create_account(&new_account()).unwrap();
+    let mut other = new_account();
+    other.email = "luis@example.com".into();
+    s.create_account(&other).unwrap();
+
+    let mut changed = new_account();
+    changed.display_name = "Ana López".into();
+    changed.imap.port = 143;
+    changed.imap.security = Security::Starttls;
+    let u = s.update_account(a.id, &changed).unwrap();
+    assert_eq!((u.display_name.as_str(), u.imap.port), ("Ana López", 143));
+    assert_eq!(u.imap.security, Security::Starttls);
+
+    assert!(matches!(s.update_account(a.id, &other), Err(Error::Conflict(_))));
+    assert!(matches!(s.update_account(999, &changed), Err(Error::NotFound)));
 }

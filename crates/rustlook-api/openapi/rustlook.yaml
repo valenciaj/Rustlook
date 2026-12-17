@@ -114,6 +114,31 @@ paths:
               schema: { $ref: '#/components/schemas/Account' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [cuentas]
+      operationId: updateAccount
+      summary: Cambia los datos de una cuenta (el correo local se conserva)
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AccountUpdate' }
+      responses:
+        '200':
+          description: Cuenta actualizada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Account' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Ya existe otra cuenta con ese email
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
   /v1/accounts/{id}/folders:
     get:
       tags: [carpetas]
@@ -186,6 +211,55 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+  /v1/accounts/{id}/drafts:
+    post:
+      tags: [mensajes]
+      operationId: saveDraft
+      summary: Guarda o actualiza un borrador en la carpeta de Borradores
+      description: >
+        Sin `draft_id` crea un borrador nuevo. Con `draft_id` sustituye la versión
+        anterior de ese borrador.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [message]
+              properties:
+                draft_id:
+                  type: [string, 'null']
+                  description: Message-ID del borrador devuelto antes
+                message: { $ref: '#/components/schemas/OutgoingMessage' }
+      responses:
+        '200':
+          description: Guardado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DraftRef' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '502': { $ref: '#/components/responses/MailServer' }
+    delete:
+      tags: [mensajes]
+      operationId: discardDraft
+      summary: Borra un borrador
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+        - name: draft_id
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        '204': { description: Borrado }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '502': { $ref: '#/components/responses/MailServer' }
   /v1/folders/{id}:
     get:
       tags: [carpetas]
@@ -233,6 +307,76 @@ paths:
               schema: { $ref: '#/components/schemas/MessageSummary' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [mensajes]
+      operationId: deleteMessage
+      summary: Borra el mensaje (a la Papelera, o definitivo si ya está en ella)
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '204': { description: Borrado }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '502': { $ref: '#/components/responses/MailServer' }
+  /v1/messages/{id}/flags:
+    patch:
+      tags: [mensajes]
+      operationId: updateFlags
+      summary: Marca como leído/no leído, destacado o respondido (también en el servidor)
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                seen: { type: boolean }
+                flagged: { type: boolean }
+                answered: { type: boolean }
+      responses:
+        '200':
+          description: Mensaje actualizado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MessageSummary' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '502': { $ref: '#/components/responses/MailServer' }
+  /v1/messages/{id}/move:
+    post:
+      tags: [mensajes]
+      operationId: moveMessage
+      summary: Mueve el mensaje a otra carpeta de la misma cuenta
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [folder_id]
+              properties:
+                folder_id: { type: integer, format: int64 }
+      responses:
+        '204': { description: Movido; aparecerá en el destino tras sincronizar }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '502': { $ref: '#/components/responses/MailServer' }
+  /v1/messages/{id}/archive:
+    post:
+      tags: [mensajes]
+      operationId: archiveMessage
+      summary: Mueve el mensaje a la carpeta de archivo
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '204': { description: Archivado }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '502': { $ref: '#/components/responses/MailServer' }
   /v1/messages/{id}/body:
     get:
       tags: [mensajes]
@@ -250,6 +394,36 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+  /v1/messages/{id}/attachments:
+    get:
+      tags: [mensajes]
+      operationId: listAttachments
+      summary: Adjuntos del mensaje (sin contenido)
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Adjuntos, incluidas las imágenes incrustadas (con content_id)
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Attachment' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/attachments/{id}:
+    get:
+      tags: [mensajes]
+      operationId: downloadAttachment
+      summary: Descarga el contenido de un adjunto
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Contenido binario con su Content-Type y Content-Disposition
+          content:
+            '*/*':
+              schema: { type: string, contentMediaType: application/octet-stream }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /v1/search:
     get:
       tags: [mensajes]
@@ -301,12 +475,27 @@ components:
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
+    Unprocessable:
+      description: Operación no válida (p. ej. la cuenta no tiene carpeta de archivo)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    MailServer:
+      description: Error al hablar con el servidor de correo
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
     NotFound:
       description: No encontrado
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
   schemas:
+    DraftRef:
+      type: object
+      required: [draft_id]
+      properties:
+        draft_id: { type: string, description: Message-ID del borrador }
     Error:
       type: object
       required: [error]
@@ -343,6 +532,18 @@ components:
         password:
           type: string
           writeOnly: true
+    AccountUpdate:
+      type: object
+      required: [display_name, email, imap, smtp]
+      properties:
+        display_name: { type: string }
+        email: { type: string, format: email }
+        imap: { $ref: '#/components/schemas/ServerConfig' }
+        smtp: { $ref: '#/components/schemas/ServerConfig' }
+        password:
+          type: [string, 'null']
+          writeOnly: true
+          description: Omitir o null para no cambiarla
     Folder:
       type: object
       required: [id, account_id, path, name, role, unread_count, total_count]
@@ -372,7 +573,7 @@ components:
         draft: { type: boolean }
     MessageSummary:
       type: object
-      required: [id, folder_id, uid, message_id, subject, from, to, cc, date, flags, size, snippet]
+      required: [id, folder_id, uid, message_id, subject, from, to, cc, date, flags, size, snippet, has_attachments]
       properties:
         id: { type: integer, format: int64 }
         folder_id: { type: integer, format: int64 }
@@ -393,6 +594,29 @@ components:
         flags: { $ref: '#/components/schemas/Flags' }
         size: { type: integer, format: int64 }
         snippet: { type: string }
+        has_attachments: { type: boolean }
+    Attachment:
+      type: object
+      required: [id, message_id, filename, content_type, size, content_id]
+      properties:
+        id: { type: integer, format: int64 }
+        message_id: { type: integer, format: int64 }
+        filename: { type: [string, 'null'] }
+        content_type: { type: string }
+        size: { type: integer, format: int64 }
+        content_id:
+          type: [string, 'null']
+          description: Solo en imágenes incrustadas en el HTML (cid:)
+    AttachmentData:
+      type: object
+      required: [filename, content_type, data]
+      properties:
+        filename: { type: [string, 'null'] }
+        content_type: { type: string }
+        content_id: { type: [string, 'null'] }
+        data:
+          type: string
+          contentEncoding: base64
     OutgoingMessage:
       type: object
       required: [to, subject, body_text]
@@ -414,6 +638,9 @@ components:
         references:
           type: array
           items: { type: string }
+        attachments:
+          type: array
+          items: { $ref: '#/components/schemas/AttachmentData' }
     SyncResult:
       type: object
       required: [folders, new_messages, updated_flags, deleted]

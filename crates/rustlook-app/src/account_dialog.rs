@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Diálogo de alta de cuenta IMAP/SMTP.
+//! Diálogo de alta y edición de cuenta IMAP/SMTP.
 
 use crate::{run_bg, show_main};
 use adw::prelude::*;
-use rustlook_core::{NewAccount, Security, ServerConfig};
+use rustlook_core::{Account, NewAccount, Security, ServerConfig};
 use rustlook_service::Service;
 use std::sync::Arc;
 
@@ -30,6 +30,15 @@ impl ServerRows {
         Self { host, port, security }
     }
 
+    fn fill(&self, c: &ServerConfig) {
+        self.host.set_text(&c.host);
+        self.port.set_value(c.port.into());
+        self.security.set_selected(match c.security {
+            Security::Tls => 0,
+            Security::Starttls => 1,
+        });
+    }
+
     fn config(&self, username: &str) -> ServerConfig {
         ServerConfig {
             host: self.host.text().trim().to_string(),
@@ -44,7 +53,9 @@ impl ServerRows {
     }
 }
 
-pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>) {
+/// Alta de cuenta (`existing` = `None`) o edición de una existente.
+/// Al guardar, vuelve a montar la ventana principal.
+pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>, existing: Option<Account>) {
     let page = adw::PreferencesPage::new();
 
     let account = adw::PreferencesGroup::builder().title("Cuenta").build();
@@ -69,6 +80,17 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>) {
     let smtp = ServerRows::new(&smtp_group, 587.0, 1);
     page.add(&smtp_group);
 
+    if let Some(a) = &existing {
+        name.set_text(&a.display_name);
+        email.set_text(&a.email);
+        if a.imap.username != a.email {
+            username.set_text(&a.imap.username);
+        }
+        imap.fill(&a.imap);
+        smtp.fill(&a.smtp);
+        password.set_title("Contraseña nueva (vacía = no cambiar)");
+    }
+
     // Al escribir el email, proponer servidores imap./smtp. del dominio,
     // salvo que el usuario ya los haya cambiado a mano.
     {
@@ -89,7 +111,11 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>) {
     }
 
     let error = gtk::Label::builder().wrap(true).css_classes(["error"]).visible(false).build();
-    let save = gtk::Button::builder().label("Añadir").css_classes(["suggested-action"]).build();
+    let editing = existing.as_ref().map(|a| a.id);
+    let save = gtk::Button::builder()
+        .label(if editing.is_some() { "Guardar" } else { "Añadir" })
+        .css_classes(["suggested-action"])
+        .build();
     let header = adw::HeaderBar::new();
     header.pack_end(&save);
 
@@ -102,7 +128,7 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>) {
     view.set_content(Some(&content));
 
     let dialog = adw::Dialog::builder()
-        .title("Añadir cuenta")
+        .title(if editing.is_some() { "Editar cuenta" } else { "Añadir cuenta" })
         .content_width(480)
         .content_height(640)
         .child(&view)
@@ -127,9 +153,15 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>) {
         btn.set_sensitive(false);
         gtk::glib::spawn_future_local(async move {
             let s = svc.clone();
-            match run_bg(async move { s.add_account(&new, &pw).await.map_err(|e| e.to_string()) })
-                .await
-            {
+            let res = run_bg(async move {
+                match editing {
+                    Some(id) => s.update_account(id, &new, Some(&pw)).await.map(|_| ()),
+                    None => s.add_account(&new, &pw).await.map(|_| ()),
+                }
+                .map_err(|e| e.to_string())
+            })
+            .await;
+            match res {
                 Ok(_) => {
                     d.close();
                     show_main(&w, &svc);

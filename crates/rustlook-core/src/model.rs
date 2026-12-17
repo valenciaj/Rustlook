@@ -133,6 +133,43 @@ pub struct MessageSummary {
     pub flags: Flags,
     pub size: i64,
     pub snippet: String,
+    pub has_attachments: bool,
+}
+
+/// Adjunto guardado (sin contenido).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Attachment {
+    pub id: i64,
+    pub message_id: i64,
+    pub filename: Option<String>,
+    pub content_type: String,
+    pub size: i64,
+    /// Content-ID sin `<>`, para imágenes incrustadas en el HTML (`cid:`).
+    pub content_id: Option<String>,
+}
+
+/// Adjunto con contenido, recibido o por enviar.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AttachmentData {
+    pub filename: Option<String>,
+    pub content_type: String,
+    #[serde(default)]
+    pub content_id: Option<String>,
+    /// Contenido en base64 en JSON.
+    #[serde(with = "base64_bytes")]
+    pub data: Vec<u8>,
+}
+
+mod base64_bytes {
+    use base64::Engine;
+    use serde::{Deserialize, Deserializer, Serializer};
+    pub fn serialize<S: Serializer>(v: &[u8], s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(&base64::engine::general_purpose::STANDARD.encode(v))
+    }
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<u8>, D::Error> {
+        let s = String::deserialize(d)?;
+        base64::engine::general_purpose::STANDARD.decode(s).map_err(serde::de::Error::custom)
+    }
 }
 
 /// Datos de un mensaje recibido del servidor, antes de guardarlo.
@@ -152,6 +189,7 @@ pub struct NewMessage {
     pub body_html: Option<String>,
     /// Mensaje completo en bruto (RFC 5322), si se ha descargado.
     pub raw: Option<Vec<u8>>,
+    pub attachments: Vec<AttachmentData>,
 }
 
 /// Mensaje que se va a enviar.
@@ -169,6 +207,8 @@ pub struct OutgoingMessage {
     pub in_reply_to: Option<String>,
     #[serde(default)]
     pub references: Vec<String>,
+    #[serde(default)]
+    pub attachments: Vec<AttachmentData>,
 }
 
 impl OutgoingMessage {

@@ -2,7 +2,7 @@
 //! Envío por SMTP (TLS implícito o STARTTLS, nunca en claro).
 
 use crate::{Error, Result};
-use lettre::message::{Mailbox, header::ContentType};
+use lettre::message::{Attachment, Mailbox, MultiPart, SinglePart, header::ContentType};
 use lettre::transport::smtp::authentication::Credentials;
 use lettre::transport::smtp::client::{Tls, TlsParameters};
 use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
@@ -15,7 +15,35 @@ fn mailbox(a: &Address) -> Result<Mailbox> {
 
 /// Construye el mensaje RFC 5322. Devuelve el mensaje listo para enviar.
 pub fn build(from: &Address, m: &OutgoingMessage) -> Result<Message> {
+    build_with(from, m, None, false)
+}
+
+/// Construye un borrador: conserva el CCO, admite no tener destinatarios y
+/// usa `message_id` para poder localizarlo y sustituirlo al volver a guardarlo.
+pub fn build_draft(from: &Address, m: &OutgoingMessage, message_id: &str) -> Result<Message> {
+    build_with(from, m, Some(message_id.to_string()), true)
+}
+
+/// Genera un Message-ID nuevo para el dominio del remitente.
+pub fn new_message_id(from: &Address) -> String {
+    let domain = from.email.rsplit_once('@').map(|x| x.1).unwrap_or("rustlook.invalid");
+    format!("<{}@{domain}>", unique_id())
+}
+
+fn build_with(
+    from: &Address,
+    m: &OutgoingMessage,
+    message_id: Option<String>,
+    draft: bool,
+) -> Result<Message> {
     let mut b = Message::builder().from(mailbox(from)?).subject(m.subject.clone());
+    if draft {
+        let addr: lettre::Address =
+            from.email.parse().map_err(|e| Error::Build(format!("{}: {e}", from.email)))?;
+        let env = lettre::address::Envelope::new(Some(addr.clone()), vec![addr])
+            .map_err(|e| Error::Build(e.to_string()))?;
+        b = b.envelope(env).keep_bcc();
+    }
     for a in &m.to {
         b = b.to(mailbox(a)?);
     }
@@ -31,11 +59,21 @@ pub fn build(from: &Address, m: &OutgoingMessage) -> Result<Message> {
     for r in &m.references {
         b = b.references(r.clone());
     }
-    let domain = from.email.rsplit_once('@').map(|x| x.1).unwrap_or("rustlook.invalid");
-    b = b.message_id(Some(format!("<{}@{domain}>", unique_id())));
-    b.header(ContentType::TEXT_PLAIN)
-        .body(m.body_text.clone())
-        .map_err(|e| Error::Build(e.to_string()))
+    b = b.message_id(Some(message_id.unwrap_or_else(|| new_message_id(from))));
+    if m.attachments.is_empty() {
+        return b
+            .header(ContentType::TEXT_PLAIN)
+            .body(m.body_text.clone())
+            .map_err(|e| Error::Build(e.to_string()));
+    }
+    let mut mixed = MultiPart::mixed().singlepart(SinglePart::plain(m.body_text.clone()));
+    for a in &m.attachments {
+        let ct = ContentType::parse(&a.content_type)
+            .unwrap_or_else(|_| ContentType::parse("application/octet-stream").unwrap());
+        let name = a.filename.clone().unwrap_or_else(|| "adjunto".into());
+        mixed = mixed.singlepart(Attachment::new(name).body(a.data.clone(), ct));
+    }
+    b.multipart(mixed).map_err(|e| Error::Build(e.to_string()))
 }
 
 /// Envía el mensaje. `tls` permite cambiar la verificación (solo para tests).
@@ -89,6 +127,55 @@ fn unique_id() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn builds_with_attachments_roundtrip() {
+        let from = Address { name: None, email: "ana@example.com".into() };
+        let m = OutgoingMessage {
+            to: vec![Address { name: None, email: "b@example.org".into() }],
+            subject: "Factura".into(),
+            body_text: "Adjunto la factura.".into(),
+            attachments: vec![rustlook_core::AttachmentData {
+                filename: Some("factura ñ.pdf".into()),
+                content_type: "application/pdf".into(),
+                content_id: None,
+                data: b"%PDF-1.4 datos".to_vec(),
+            }],
+            ..Default::default()
+        };
+        let raw = build(&from, &m).unwrap().formatted();
+        let p = crate::parse::parse_message(1, Default::default(), 0, None, &raw);
+        assert!(p.body_text.unwrap().contains("Adjunto la factura."));
+        assert_eq!(p.attachments.len(), 1);
+        assert_eq!(p.attachments[0].filename.as_deref(), Some("factura ñ.pdf"));
+        assert_eq!(p.attachments[0].content_type, "application/pdf");
+        assert_eq!(p.attachments[0].data, b"%PDF-1.4 datos");
+    }
+
+    #[test]
+    fn draft_without_recipients_keeps_bcc_and_id() {
+        let from = Address { name: None, email: "ana@example.com".into() };
+        let empty = OutgoingMessage {
+            subject: "Idea".into(),
+            body_text: "...".into(),
+            ..Default::default()
+        };
+        let raw =
+            String::from_utf8(build_draft(&from, &empty, "<d1@example.com>").unwrap().formatted())
+                .unwrap();
+        assert!(raw.contains("Message-ID: <d1@example.com>"));
+        let with_bcc = OutgoingMessage {
+            bcc: vec![Address { name: None, email: "oculto@example.org".into() }],
+            ..empty
+        };
+        let raw = String::from_utf8(
+            build_draft(&from, &with_bcc, "<d1@example.com>").unwrap().formatted(),
+        )
+        .unwrap();
+        assert!(raw.contains("Bcc: oculto@example.org"));
+        let p = crate::parse::parse_message(1, Default::default(), 0, None, raw.as_bytes());
+        assert_eq!(p.message_id.as_deref(), Some("<d1@example.com>"));
+    }
 
     #[test]
     fn builds_reply_with_headers() {

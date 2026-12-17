@@ -32,14 +32,20 @@ pub struct AppState {
 pub fn router(state: AppState) -> Router {
     let v1 = Router::new()
         .route("/accounts", get(list_accounts).post(create_account))
-        .route("/accounts/{id}", get(get_account).delete(delete_account))
+        .route("/accounts/{id}", get(get_account).put(update_account).delete(delete_account))
         .route("/accounts/{id}/folders", get(list_folders))
         .route("/accounts/{id}/sync", axum::routing::post(sync_account))
         .route("/accounts/{id}/send", axum::routing::post(send_message))
+        .route("/accounts/{id}/drafts", axum::routing::post(save_draft).delete(discard_draft))
         .route("/folders/{id}", get(get_folder))
         .route("/folders/{id}/messages", get(list_messages))
-        .route("/messages/{id}", get(get_message))
+        .route("/messages/{id}", get(get_message).delete(delete_message))
+        .route("/messages/{id}/flags", axum::routing::patch(patch_flags))
+        .route("/messages/{id}/move", axum::routing::post(move_message))
+        .route("/messages/{id}/archive", axum::routing::post(archive_message))
         .route("/messages/{id}/body", get(get_body))
+        .route("/messages/{id}/attachments", get(list_attachments))
+        .route("/attachments/{id}", get(download_attachment))
         .route("/search", get(search))
         .route_layer(middleware::from_fn_with_state(state.clone(), auth));
 
@@ -147,6 +153,23 @@ struct CreateAccount {
     password: String,
 }
 
+#[derive(Deserialize)]
+struct UpdateAccount {
+    #[serde(flatten)]
+    account: NewAccount,
+    password: Option<String>,
+}
+
+async fn update_account(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+    body: Result<Json<UpdateAccount>, JsonRejection>,
+) -> Result<Json<rustlook_core::Account>, ApiError> {
+    let Json(req) = body.map_err(|e| ApiError(StatusCode::BAD_REQUEST, e.body_text()))?;
+    let account = st.service.update_account(id, &req.account, req.password.as_deref()).await?;
+    Ok(Json(account))
+}
+
 async fn create_account(
     State(st): State<AppState>,
     body: Result<Json<CreateAccount>, JsonRejection>,
@@ -191,6 +214,36 @@ async fn send_message(
     let Json(out) = body.map_err(|e| ApiError(StatusCode::BAD_REQUEST, e.body_text()))?;
     let r = st.service.send_message(id, &out).await?;
     Ok(Json(SendResult { message_id: r.message_id, saved_to_sent: r.saved_to_sent }))
+}
+
+#[derive(Deserialize)]
+struct DraftRequest {
+    draft_id: Option<String>,
+    message: rustlook_core::OutgoingMessage,
+}
+
+#[derive(Serialize, Deserialize)]
+struct DraftRef {
+    draft_id: String,
+}
+
+async fn save_draft(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+    body: Result<Json<DraftRequest>, JsonRejection>,
+) -> Result<Json<DraftRef>, ApiError> {
+    let Json(req) = body.map_err(|e| ApiError(StatusCode::BAD_REQUEST, e.body_text()))?;
+    let draft_id = st.service.save_draft(id, &req.message, req.draft_id.as_deref()).await?;
+    Ok(Json(DraftRef { draft_id }))
+}
+
+async fn discard_draft(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+    Query(q): Query<DraftRef>,
+) -> Result<StatusCode, ApiError> {
+    st.service.discard_draft(id, &q.draft_id).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn delete_account(
@@ -265,6 +318,98 @@ async fn get_body(
         s.message(id)?;
         s.message_body(id)?.ok_or(rustlook_store::Error::NotFound)
     })
+}
+
+async fn list_attachments(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+) -> ApiResult<Vec<rustlook_core::Attachment>> {
+    with_store(&st, |s| {
+        s.message(id)?;
+        s.attachments(id)
+    })
+}
+
+async fn download_attachment(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+) -> Result<Response, ApiError> {
+    let (a, data) = st.service.store().attachment_data(id)?;
+    let name = a.filename.unwrap_or_else(|| format!("adjunto-{id}"));
+    // Nombre seguro para la cabecera: sin comillas ni saltos de línea.
+    let safe: String =
+        name.chars().filter(|c| !c.is_control() && *c != '"' && *c != '\\').collect();
+    let ascii: String = safe.chars().map(|c| if c.is_ascii() { c } else { '_' }).collect();
+    let encoded: String = safe
+        .bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'.' | b'-' | b'_' => (b as char).to_string(),
+            _ => format!("%{b:02X}"),
+        })
+        .collect();
+    let disposition = format!("attachment; filename=\"{ascii}\"; filename*=UTF-8''{encoded}");
+    let ct = if a.content_type.contains(['\r', '\n']) {
+        "application/octet-stream".to_string()
+    } else {
+        a.content_type
+    };
+    Ok(([(header::CONTENT_TYPE, ct), (header::CONTENT_DISPOSITION, disposition)], data)
+        .into_response())
+}
+
+#[derive(Deserialize)]
+struct FlagsPatch {
+    seen: Option<bool>,
+    flagged: Option<bool>,
+    answered: Option<bool>,
+}
+
+async fn patch_flags(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+    body: Result<Json<FlagsPatch>, JsonRejection>,
+) -> Result<Json<rustlook_core::MessageSummary>, ApiError> {
+    let Json(p) = body.map_err(|e| ApiError(StatusCode::BAD_REQUEST, e.body_text()))?;
+    let current = st.service.store().message(id)?.flags;
+    let flags = rustlook_core::Flags {
+        seen: p.seen.unwrap_or(current.seen),
+        flagged: p.flagged.unwrap_or(current.flagged),
+        answered: p.answered.unwrap_or(current.answered),
+        draft: current.draft,
+    };
+    st.service.set_message_flags(id, flags).await?;
+    Ok(Json(st.service.store().message(id)?))
+}
+
+#[derive(Deserialize)]
+struct MoveTo {
+    folder_id: i64,
+}
+
+async fn move_message(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+    body: Result<Json<MoveTo>, JsonRejection>,
+) -> Result<StatusCode, ApiError> {
+    let Json(m) = body.map_err(|e| ApiError(StatusCode::BAD_REQUEST, e.body_text()))?;
+    st.service.move_message(id, m.folder_id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn archive_message(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+) -> Result<StatusCode, ApiError> {
+    st.service.archive_message(id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn delete_message(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+) -> Result<StatusCode, ApiError> {
+    st.service.delete_message(id).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Deserialize)]

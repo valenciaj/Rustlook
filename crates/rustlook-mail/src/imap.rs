@@ -199,6 +199,30 @@ impl ImapClient {
         Ok(())
     }
 
+    /// Mueve mensajes de la carpeta seleccionada a `target` (MOVE, o COPY + borrar
+    /// si el servidor no admite MOVE).
+    pub async fn move_messages(&mut self, uids: &[u32], target: &str) -> Result<()> {
+        if uids.is_empty() {
+            return Ok(());
+        }
+        let set = uids.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
+        if self.session.capabilities().await?.has_str("MOVE") {
+            self.session.uid_mv(&set, target).await?;
+        } else {
+            self.session.uid_copy(&set, target).await?;
+            self.delete_messages(uids).await?;
+        }
+        Ok(())
+    }
+
+    /// UIDs de la carpeta seleccionada con ese Message-ID.
+    pub async fn find_by_message_id(&mut self, message_id: &str) -> Result<Vec<u32>> {
+        let clean: String =
+            message_id.chars().filter(|c| !matches!(c, '"' | '\\' | '\r' | '\n')).collect();
+        let found = self.session.uid_search(format!("HEADER Message-ID \"{clean}\"")).await?;
+        Ok(found.into_iter().collect())
+    }
+
     pub async fn create_folder(&mut self, path: &str) -> Result<()> {
         self.session.create(path).await?;
         Ok(())
@@ -207,6 +231,24 @@ impl ImapClient {
     pub async fn delete_folder(&mut self, path: &str) -> Result<()> {
         self.session.delete(path).await?;
         Ok(())
+    }
+
+    /// ¿El servidor anuncia IDLE (RFC 2177)?
+    pub async fn supports_idle(&mut self) -> Result<bool> {
+        Ok(self.session.capabilities().await?.has_str("IDLE"))
+    }
+
+    /// Espera en IDLE sobre la carpeta seleccionada hasta que haya cambios o
+    /// pase `timeout`. Devuelve el cliente (listo para otros comandos) y si hubo
+    /// cambios. Los servidores cortan IDLE a los 30 min: usa menos de eso.
+    pub async fn idle_wait(self, timeout: std::time::Duration) -> Result<(Self, bool)> {
+        use async_imap::extensions::idle::IdleResponse;
+        let mut handle = self.session.idle();
+        handle.init().await?;
+        let (wait, _stop) = handle.wait_with_timeout(timeout);
+        let changed = matches!(wait.await?, IdleResponse::NewData(_));
+        let session = handle.done().await?;
+        Ok((Self { session }, changed))
     }
 
     pub async fn logout(mut self) -> Result<()> {

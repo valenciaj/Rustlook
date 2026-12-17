@@ -7,7 +7,10 @@ use rustlook_store::Store;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
+pub mod actions;
 pub mod config;
+pub mod drafts;
+pub mod idle;
 pub mod send;
 pub mod sync;
 
@@ -123,6 +126,22 @@ impl Service {
         if let Err(e) = self.secrets.set(&kind, &label, password).await {
             let _ = self.store().delete_account(account.id);
             return Err(e.into());
+        }
+        Ok(account)
+    }
+
+    /// Cambia los datos de una cuenta y, si se da, su contraseña.
+    pub async fn update_account(
+        &self,
+        id: i64,
+        new: &NewAccount,
+        password: Option<&str>,
+    ) -> Result<Account> {
+        new.validate()?;
+        let account = self.store().update_account(id, new)?;
+        if let Some(pw) = password.filter(|p| !p.is_empty()) {
+            let kind = SecretKind::AccountPassword { account_id: id };
+            self.secrets.set(&kind, &format!("Rustlook: {}", account.email), pw).await?;
         }
         Ok(account)
     }

@@ -40,6 +40,12 @@ fn state(require_token: bool) -> AppState {
             body_text: Some("cuerpo".into()),
             body_html: None,
             raw: None,
+            attachments: vec![AttachmentData {
+                filename: Some("informe año.pdf".into()),
+                content_type: "application/pdf".into(),
+                content_id: None,
+                data: b"%PDF".to_vec(),
+            }],
         },
     )
     .unwrap();
@@ -158,4 +164,53 @@ async fn send_validates_input() {
     let ok = serde_json::json!({"to": [{"name": null, "email": "a@b.es"}], "subject": "x", "body_text": "y"});
     let (s, _) = send(app, "POST", "/v1/accounts/99/send", None, Some(ok)).await;
     assert_eq!(s, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn attachments_endpoints() {
+    let app = router(state(false));
+    let (s, v) = get(app.clone(), "/v1/messages/1/attachments", None).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(v[0]["filename"], "informe año.pdf");
+    let (_, m) = get(app.clone(), "/v1/messages/1", None).await;
+    assert_eq!(m["has_attachments"], true);
+
+    let id = v[0]["id"].as_i64().unwrap();
+    let req = Request::get(format!("/v1/attachments/{id}")).body(Body::empty()).unwrap();
+    let res = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    assert_eq!(res.headers()["content-type"], "application/pdf");
+    let cd = res.headers()["content-disposition"].to_str().unwrap().to_string();
+    assert!(cd.contains("filename=\"informe a_o.pdf\""), "{cd}");
+    assert!(cd.contains("filename*=UTF-8''informe%20a%C3%B1o.pdf"), "{cd}");
+    assert_eq!(&to_bytes(res.into_body(), usize::MAX).await.unwrap()[..], b"%PDF");
+    assert_eq!(get(app, "/v1/attachments/999", None).await.0, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn message_actions_validate() {
+    let app = router(state(false));
+    let (s, _) = send(app.clone(), "DELETE", "/v1/messages/999", None, None).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+    let (s, _) =
+        send(app.clone(), "POST", "/v1/messages/1/move", None, Some(serde_json::json!({}))).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let (s, _) = send(
+        app.clone(),
+        "POST",
+        "/v1/messages/1/move",
+        None,
+        Some(serde_json::json!({"folder_id": 999})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+    // Sin carpeta de archivo en la cuenta de prueba.
+    let (s, _) = send(app.clone(), "POST", "/v1/messages/1/archive", None, None).await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+    // Mismas flags: no hace falta contactar con el servidor.
+    let (s, v) =
+        send(app, "PATCH", "/v1/messages/1/flags", None, Some(serde_json::json!({"seen": false})))
+            .await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(v["flags"]["seen"], false);
 }
