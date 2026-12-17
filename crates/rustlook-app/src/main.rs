@@ -7,12 +7,16 @@
 mod account_dialog;
 mod accounts;
 mod attachments;
+mod calendar_view;
 mod cli;
 mod compose;
+mod contacts_view;
+mod event_dialog;
 mod html_view;
 mod mail_view;
 mod oauth_login;
 mod preferences;
+mod recipients;
 mod rules;
 
 use adw::prelude::*;
@@ -171,7 +175,56 @@ pub fn show_main(window: &adw::ApplicationWindow, service: &Arc<Service>) {
         return;
     }
 
-    window.set_content(Some(&mail_view::build(service)));
+    window.set_content(Some(&modules(window, service, accounts[0].id)));
+}
+
+/// Correo, Calendario y Contactos, con el selector abajo (Ctrl+1, Ctrl+2, Ctrl+3).
+fn modules(window: &adw::ApplicationWindow, service: &Arc<Service>, account: i64) -> gtk::Widget {
+    let stack = adw::ViewStack::new();
+    stack.add_titled_with_icon(
+        &mail_view::build(service),
+        Some("mail"),
+        "Correo",
+        "mail-unread-symbolic",
+    );
+    stack.add_titled_with_icon(
+        &calendar_view::build(service),
+        Some("calendar"),
+        "Calendario",
+        "x-office-calendar-symbolic",
+    );
+    let (w, s) = (window.clone(), service.clone());
+    let contacts = contacts_view::build(service, move |email| {
+        let draft = rustlook_core::OutgoingMessage {
+            to: vec![rustlook_core::Address { name: None, email: email.into() }],
+            ..Default::default()
+        };
+        compose::present(&w, &s, account, draft, None, |_| {});
+    });
+    stack.add_titled_with_icon(
+        &contacts,
+        Some("contacts"),
+        "Contactos",
+        "x-office-address-book-symbolic",
+    );
+    let bar = adw::ViewSwitcherBar::builder().stack(&stack).reveal(true).build();
+    let shortcuts = gtk::ShortcutController::new();
+    shortcuts.set_scope(gtk::ShortcutScope::Global);
+    for (i, name) in ["mail", "calendar", "contacts"].into_iter().enumerate() {
+        let st = stack.clone();
+        shortcuts.add_shortcut(gtk::Shortcut::new(
+            gtk::ShortcutTrigger::parse_string(&format!("<Control>{}", i + 1)),
+            Some(gtk::CallbackAction::new(move |_, _| {
+                st.set_visible_child_name(name);
+                gtk::glib::Propagation::Stop
+            })),
+        ));
+    }
+    let view = adw::ToolbarView::new();
+    view.set_content(Some(&stack));
+    view.add_bottom_bar(&bar);
+    view.add_controller(shortcuts);
+    view.upcast()
 }
 
 fn status_page(title: &str, description: &str) -> gtk::Widget {

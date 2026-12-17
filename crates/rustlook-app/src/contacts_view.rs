@@ -1,0 +1,259 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Vista de contactos: lista con búsqueda a la izquierda y ficha editable a la derecha.
+
+use adw::prelude::*;
+use rustlook_core::{Contact, NewContact};
+use rustlook_service::Service;
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use std::sync::Arc;
+
+const LIST_LIMIT: usize = 500;
+
+struct ContactsView {
+    service: Arc<Service>,
+    list: gtk::ListBox,
+    search: gtk::SearchEntry,
+    shown: RefCell<Vec<Contact>>,
+    /// Contacto abierto en la ficha (`None` = nuevo).
+    current: Cell<Option<i64>>,
+    form: Form,
+    toasts: adw::ToastOverlay,
+    split: adw::NavigationSplitView,
+}
+
+struct Form {
+    title: adw::WindowTitle,
+    name: adw::EntryRow,
+    org: adw::EntryRow,
+    emails: adw::EntryRow,
+    phones: adw::EntryRow,
+    notes: gtk::TextBuffer,
+    delete: gtk::Button,
+    write: gtk::Button,
+}
+
+fn split_list(s: &str) -> Vec<String> {
+    s.split([',', ';']).map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect()
+}
+
+impl ContactsView {
+    fn refresh_list(self: &Rc<Self>) {
+        let q = self.search.text().to_string();
+        let contacts = self.service.store().search_contacts(&q, LIST_LIMIT).unwrap_or_default();
+        while let Some(row) = self.list.row_at_index(0) {
+            self.list.remove(&row);
+        }
+        for c in &contacts {
+            let k = &c.contact;
+            let title =
+                if k.full_name.is_empty() { k.emails[0].clone() } else { k.full_name.clone() };
+            let row = adw::ActionRow::builder()
+                .title(gtk::glib::markup_escape_text(&title).as_str())
+                .subtitle(gtk::glib::markup_escape_text(&k.emails.join(", ")).as_str())
+                .build();
+            row.add_prefix(&adw::Avatar::new(32, Some(&title), true));
+            self.list.append(&row);
+        }
+        *self.shown.borrow_mut() = contacts;
+    }
+
+    fn open(&self, c: Option<&Contact>) {
+        let f = &self.form;
+        self.current.set(c.map(|c| c.id));
+        let k = c.map(|c| c.contact.clone()).unwrap_or_default();
+        f.title.set_title(if c.is_some() { "Contacto" } else { "Contacto nuevo" });
+        f.name.set_text(&k.full_name);
+        f.org.set_text(&k.organization);
+        f.emails.set_text(&k.emails.join(", "));
+        f.phones.set_text(&k.phones.join(", "));
+        f.notes.set_text(&k.notes);
+        f.delete.set_visible(c.is_some());
+        f.write.set_sensitive(!k.emails.is_empty());
+        self.split.set_show_content(true);
+    }
+
+    fn save(self: &Rc<Self>) {
+        let f = &self.form;
+        let book = match self.service.store().address_books() {
+            Ok(b) if !b.is_empty() => b[0].id,
+            _ => return self.toast("No hay ninguna libreta de direcciones."),
+        };
+        let existing = self.current.get().and_then(|id| self.service.store().contact(id).ok());
+        let new = NewContact {
+            address_book_id: existing.as_ref().map_or(book, |c| c.contact.address_book_id),
+            uid: existing.map(|c| c.contact.uid).unwrap_or_default(),
+            full_name: f.name.text().trim().to_string(),
+            emails: split_list(&f.emails.text()),
+            phones: split_list(&f.phones.text()),
+            organization: f.org.text().trim().to_string(),
+            notes: f.notes.text(&f.notes.start_iter(), &f.notes.end_iter(), false).to_string(),
+        };
+        let res = match self.current.get() {
+            Some(id) => self.service.store().update_contact(id, &new),
+            None => self.service.store().add_contact(&new),
+        };
+        match res {
+            Ok(c) => {
+                self.current.set(Some(c.id));
+                f.delete.set_visible(true);
+                f.write.set_sensitive(!c.contact.emails.is_empty());
+                f.title.set_title("Contacto");
+                self.refresh_list();
+                self.toast("Contacto guardado");
+            }
+            Err(e) => self.toast(&e.to_string()),
+        }
+    }
+
+    fn toast(&self, m: &str) {
+        self.toasts.add_toast(adw::Toast::new(m));
+    }
+}
+
+/// `compose` abre el redactor con la dirección dada.
+pub fn build(service: &Arc<Service>, compose: impl Fn(&str) + 'static) -> gtk::Widget {
+    let list = gtk::ListBox::builder().css_classes(["navigation-sidebar"]).build();
+    let search = gtk::SearchEntry::builder()
+        .placeholder_text("Buscar contactos")
+        .margin_start(6)
+        .margin_end(6)
+        .margin_bottom(6)
+        .build();
+    let add = gtk::Button::builder()
+        .icon_name("list-add-symbolic")
+        .tooltip_text("Contacto nuevo")
+        .build();
+    let side_header = adw::HeaderBar::new();
+    side_header.pack_end(&add);
+    let side_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    side_box.append(&search);
+    side_box.append(&gtk::ScrolledWindow::builder().child(&list).vexpand(true).build());
+    let side = adw::ToolbarView::new();
+    side.add_top_bar(&side_header);
+    side.set_content(Some(&side_box));
+    let side_page = adw::NavigationPage::builder().title("Contactos").child(&side).build();
+
+    // Ficha.
+    let form = Form {
+        title: adw::WindowTitle::new("Contacto", ""),
+        name: adw::EntryRow::builder().title("Nombre").build(),
+        org: adw::EntryRow::builder().title("Organización").build(),
+        emails: adw::EntryRow::builder().title("Emails (separados por comas)").build(),
+        phones: adw::EntryRow::builder().title("Teléfonos (separados por comas)").build(),
+        notes: gtk::TextBuffer::new(None),
+        delete: gtk::Button::builder()
+            .icon_name("user-trash-symbolic")
+            .tooltip_text("Borrar contacto")
+            .css_classes(["destructive-action"])
+            .visible(false)
+            .build(),
+        write: gtk::Button::builder()
+            .icon_name("mail-message-new-symbolic")
+            .tooltip_text("Escribir un correo")
+            .sensitive(false)
+            .build(),
+    };
+    let page = adw::PreferencesPage::new();
+    let group = adw::PreferencesGroup::new();
+    for r in [&form.name, &form.org, &form.emails, &form.phones] {
+        group.add(r);
+    }
+    page.add(&group);
+    let notes_group = adw::PreferencesGroup::builder().title("Notas").build();
+    notes_group.add(
+        &gtk::TextView::builder()
+            .buffer(&form.notes)
+            .wrap_mode(gtk::WrapMode::WordChar)
+            .height_request(100)
+            .top_margin(8)
+            .bottom_margin(8)
+            .left_margin(8)
+            .right_margin(8)
+            .css_classes(["card"])
+            .build(),
+    );
+    page.add(&notes_group);
+    let save = gtk::Button::builder().label("Guardar").css_classes(["suggested-action"]).build();
+    let content_header = adw::HeaderBar::builder().title_widget(&form.title).build();
+    content_header.pack_end(&save);
+    content_header.pack_end(&form.write);
+    content_header.pack_start(&form.delete);
+    let content = adw::ToolbarView::new();
+    content.add_top_bar(&content_header);
+    content.set_content(Some(&page));
+    let content_page = adw::NavigationPage::builder().title("Contacto").child(&content).build();
+    let split = adw::NavigationSplitView::builder()
+        .sidebar(&side_page)
+        .content(&content_page)
+        .min_sidebar_width(280.0)
+        .build();
+    let toasts = adw::ToastOverlay::new();
+    toasts.set_child(Some(&split));
+
+    let view = Rc::new(ContactsView {
+        service: service.clone(),
+        list: list.clone(),
+        search: search.clone(),
+        shown: RefCell::default(),
+        current: Cell::new(None),
+        form,
+        toasts: toasts.clone(),
+        split,
+    });
+
+    {
+        let v = view.clone();
+        search.connect_search_changed(move |_| v.refresh_list());
+    }
+    {
+        let v = view.clone();
+        list.connect_row_selected(move |_, row| {
+            let Some(row) = row else { return };
+            let c = v.shown.borrow().get(row.index() as usize).cloned();
+            v.open(c.as_ref());
+        });
+    }
+    {
+        let v = view.clone();
+        add.connect_clicked(move |_| {
+            v.list.unselect_all();
+            v.open(None);
+            v.form.name.grab_focus();
+        });
+    }
+    {
+        let v = view.clone();
+        save.connect_clicked(move |_| v.save());
+    }
+    {
+        let v = view.clone();
+        view.form.delete.connect_clicked(move |_| {
+            if let Some(id) = v.current.get() {
+                match v.service.store().delete_contact(id) {
+                    Ok(()) => {
+                        v.open(None);
+                        v.refresh_list();
+                        v.toast("Contacto borrado");
+                    }
+                    Err(e) => v.toast(&e.to_string()),
+                }
+            }
+        });
+    }
+    {
+        let v = view.clone();
+        view.form.write.connect_clicked(move |_| {
+            if let Some(first) = split_list(&v.form.emails.text()).first() {
+                compose(first);
+            }
+        });
+    }
+    view.refresh_list();
+    view.open(None);
+    {
+        let v = view.clone();
+        toasts.connect_map(move |_| v.refresh_list());
+    }
+    toasts.upcast()
+}
