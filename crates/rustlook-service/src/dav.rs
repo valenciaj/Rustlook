@@ -53,7 +53,13 @@ impl Service {
         username: &str,
         password: &str,
     ) -> Result<(DavAccount, DavSyncReport)> {
-        let found = Client::new(url, username, password)?.discover().await?;
+        let client = Client::new(url, username, password).map_err(|e| match e {
+            rustlook_dav::Error::Url(u) => crate::Error::from(rustlook_core::Error::Invalid(
+                format!("dirección no válida: {u}"),
+            )),
+            e => e.into(),
+        })?;
+        let found = client.discover().await?;
         if found.is_empty() {
             return Err(rustlook_core::Error::Invalid(
                 "el servidor no tiene calendarios ni libretas para este usuario".into(),
