@@ -84,6 +84,7 @@ fn row_to_calendar(r: &Row) -> rusqlite::Result<Calendar> {
             account_id: r.get(3)?,
             remote_id: r.get(4)?,
         },
+        dav_account_id: r.get(5)?,
     })
 }
 
@@ -100,7 +101,7 @@ impl Store {
     pub fn calendars(&self) -> Result<Vec<Calendar>> {
         let mut st = self
             .conn
-            .prepare("SELECT id, name, color, account_id, remote_id FROM calendars ORDER BY id")?;
+            .prepare("SELECT id, name, color, account_id, remote_id, dav_account_id FROM calendars ORDER BY id")?;
         let rows = st.query_map([], row_to_calendar)?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
@@ -108,7 +109,7 @@ impl Store {
     pub fn calendar(&self, id: i64) -> Result<Calendar> {
         self.conn
             .query_row(
-                "SELECT id, name, color, account_id, remote_id FROM calendars WHERE id = ?1",
+                "SELECT id, name, color, account_id, remote_id, dav_account_id FROM calendars WHERE id = ?1",
                 [id],
                 row_to_calendar,
             )
@@ -158,8 +159,8 @@ impl Store {
             .execute(
                 &format!(
                     "INSERT INTO events (uid, calendar_id, summary, description, location,
-                     start_at, end_at, all_day, rrule)
-                     VALUES ({UID_SQL}, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)"
+                     start_at, end_at, all_day, rrule, dirty)
+                     VALUES ({UID_SQL}, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 1)"
                 ),
                 params![
                     e.uid.trim(),
@@ -181,11 +182,16 @@ impl Store {
         e.validate().map_err(invalid)?;
         self.calendar(e.calendar_id)?;
         let old = self.event(id)?;
+        // Cambiar de calendario: en el servidor es borrar del viejo y crear en el nuevo.
+        if old.event.calendar_id != e.calendar_id {
+            self.tombstone("events", "calendar", id)?;
+            self.conn.execute("UPDATE events SET href = NULL, etag = NULL WHERE id = ?1", [id])?;
+        }
         let uid = if e.uid.trim().is_empty() { old.event.uid } else { e.uid.trim().to_string() };
         self.conn
             .execute(
                 "UPDATE events SET calendar_id = ?2, uid = ?3, summary = ?4, description = ?5,
-                 location = ?6, start_at = ?7, end_at = ?8, all_day = ?9, rrule = ?10
+                 location = ?6, start_at = ?7, end_at = ?8, all_day = ?9, rrule = ?10, dirty = 1
                  WHERE id = ?1",
                 params![
                     id,
@@ -205,6 +211,7 @@ impl Store {
     }
 
     pub fn delete_event(&self, id: i64) -> Result<()> {
+        self.tombstone("events", "calendar", id)?;
         match self.conn.execute("DELETE FROM events WHERE id = ?1", [id])? {
             0 => Err(Error::NotFound),
             _ => Ok(()),
@@ -232,15 +239,16 @@ impl Store {
     // ---------- Contactos ----------
 
     pub fn address_books(&self) -> Result<Vec<AddressBook>> {
-        let mut st = self
-            .conn
-            .prepare("SELECT id, name, account_id, remote_id FROM address_books ORDER BY id")?;
+        let mut st = self.conn.prepare(
+            "SELECT id, name, account_id, remote_id, dav_account_id FROM address_books ORDER BY id",
+        )?;
         let rows = st.query_map([], |r| {
             Ok(AddressBook {
                 id: r.get(0)?,
                 name: r.get(1)?,
                 account_id: r.get(2)?,
                 remote_id: r.get(3)?,
+                dav_account_id: r.get(4)?,
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -284,7 +292,7 @@ impl Store {
             .execute(
                 &format!(
                     "INSERT INTO contacts (uid, address_book_id, full_name, emails, phones,
-                     organization, notes) VALUES ({UID_SQL}, ?2, ?3, ?4, ?5, ?6, ?7)"
+                     organization, notes, dirty) VALUES ({UID_SQL}, ?2, ?3, ?4, ?5, ?6, ?7, 1)"
                 ),
                 params![
                     c.uid.trim(),
@@ -303,11 +311,16 @@ impl Store {
     pub fn update_contact(&self, id: i64, c: &NewContact) -> Result<Contact> {
         c.validate().map_err(invalid)?;
         let old = self.contact(id)?;
+        if old.contact.address_book_id != c.address_book_id {
+            self.tombstone("contacts", "addressbook", id)?;
+            self.conn
+                .execute("UPDATE contacts SET href = NULL, etag = NULL WHERE id = ?1", [id])?;
+        }
         let uid = if c.uid.trim().is_empty() { old.contact.uid } else { c.uid.trim().to_string() };
         self.conn
             .execute(
                 "UPDATE contacts SET address_book_id = ?2, uid = ?3, full_name = ?4, emails = ?5,
-                 phones = ?6, organization = ?7, notes = ?8 WHERE id = ?1",
+                 phones = ?6, organization = ?7, notes = ?8, dirty = 1 WHERE id = ?1",
                 params![
                     id,
                     c.address_book_id,
@@ -324,6 +337,7 @@ impl Store {
     }
 
     pub fn delete_contact(&self, id: i64) -> Result<()> {
+        self.tombstone("contacts", "addressbook", id)?;
         match self.conn.execute("DELETE FROM contacts WHERE id = ?1", [id])? {
             0 => Err(Error::NotFound),
             _ => Ok(()),

@@ -13,6 +13,7 @@ rustlook-store.workspace = true
 rustlook-secrets.workspace = true
 rustlook-mail.workspace = true
 rustlook-oauth.workspace = true
+rustlook-dav.workspace = true
 reqwest = { version = "0.13", default-features = false, features = ["native-tls", "json"] }
 serde_json.workspace = true
 thiserror.workspace = true

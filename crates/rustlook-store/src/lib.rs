@@ -17,6 +17,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0004_autoreply.sql"),
     include_str!("../migrations/0005_oauth.sql"),
     include_str!("../migrations/0006_calendar_contacts.sql"),
+    include_str!("../migrations/0007_dav.sql"),
 ];
 
 #[derive(Debug, thiserror::Error)]
@@ -870,6 +871,8 @@ fn sha256_hex(s: &str) -> String {
     Sha256::digest(s.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
 }
 
+mod dav;
+pub use dav::{DavCollection, SyncItem, Tombstone};
 mod pim;
 
 #[cfg(test)]

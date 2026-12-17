@@ -395,3 +395,70 @@ mod pim {
         assert!(matches!(s.contact(pepe.id), Err(Error::NotFound)));
     }
 }
+
+#[test]
+fn dav_state() {
+    use crate::DavCollection;
+    let s = Store::open_in_memory().unwrap();
+    let acc = s.add_dav_account("", "https://dav.example.com/", "ana").unwrap();
+    assert_eq!(acc.name, "https://dav.example.com/");
+    let cal = s
+        .ensure_dav_collection(
+            DavCollection::Calendar,
+            acc.id,
+            "https://dav.example.com/c/",
+            "Casa",
+            None,
+        )
+        .unwrap();
+    assert_eq!(
+        s.ensure_dav_collection(
+            DavCollection::Calendar,
+            acc.id,
+            "https://dav.example.com/c/",
+            "Hogar",
+            None
+        )
+        .unwrap(),
+        cal
+    );
+    assert_eq!(s.calendar(cal).unwrap().calendar.name, "Hogar");
+    assert_eq!(s.calendar(cal).unwrap().dav_account_id, Some(acc.id));
+
+    let start = chrono::Utc::now();
+    let new = rustlook_core::NewEvent {
+        calendar_id: cal,
+        uid: "u1".into(),
+        summary: "Remoto".into(),
+        description: String::new(),
+        location: String::new(),
+        start,
+        end: start,
+        all_day: false,
+        rrule: None,
+    };
+    let href = "https://dav.example.com/c/u1.ics";
+    let id = s.upsert_remote_event(href, Some("\"1\""), &new).unwrap();
+    // Otra vez: actualiza, no duplica.
+    assert_eq!(s.upsert_remote_event(href, Some("\"2\""), &new).unwrap(), id);
+    let items = s.sync_items(DavCollection::Calendar, cal).unwrap();
+    assert_eq!((items.len(), items[0].dirty, items[0].etag.as_deref()), (1, false, Some("\"2\"")));
+
+    // Editar lo marca; borrar deja el borrado pendiente para el servidor.
+    s.update_event(id, &new).unwrap();
+    assert!(s.sync_items(DavCollection::Calendar, cal).unwrap()[0].dirty);
+    s.delete_event(id).unwrap();
+    let t = s.tombstones(DavCollection::Calendar, cal).unwrap();
+    assert_eq!((t.len(), t[0].href.as_str(), t[0].etag.as_deref()), (1, href, Some("\"2\"")));
+    s.remove_tombstone(t[0].id).unwrap();
+    assert!(s.tombstones(DavCollection::Calendar, cal).unwrap().is_empty());
+
+    // Un evento nunca subido no deja borrado pendiente.
+    let local = s.add_event(&rustlook_core::NewEvent { uid: String::new(), ..new }).unwrap();
+    s.delete_event(local.id).unwrap();
+    assert!(s.tombstones(DavCollection::Calendar, cal).unwrap().is_empty());
+
+    s.delete_dav_account(acc.id).unwrap();
+    assert!(s.calendar(cal).is_err());
+    assert!(s.dav_accounts().unwrap().is_empty());
+}

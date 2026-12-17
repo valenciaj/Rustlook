@@ -13,6 +13,7 @@ mod autoreply;
 pub mod calendar;
 pub mod cloud;
 pub mod config;
+pub mod dav;
 pub mod drafts;
 pub mod idle;
 mod oauth;
@@ -42,6 +43,8 @@ pub enum Error {
     OAuth(#[from] rustlook_oauth::Error),
     #[error(transparent)]
     Mail(#[from] rustlook_mail::Error),
+    #[error("CalDAV/CardDAV: {0}")]
+    Dav(#[from] rustlook_dav::Error),
     #[error("no se pudo preparar el directorio de datos: {0}")]
     Io(#[from] std::io::Error),
     #[error("configuración no válida en {0}: {1}")]
@@ -66,6 +69,7 @@ pub struct Service {
     insecure_tls: bool,
     oauth_clients: RwLock<HashMap<OAuthProvider, rustlook_oauth::Client>>,
     oauth_refresh: tokio::sync::Mutex<()>,
+    dav_sync: tokio::sync::Mutex<()>,
     cloud: RwLock<cloud::CloudEndpoints>,
 }
 
@@ -103,6 +107,7 @@ impl Service {
             insecure_tls: false,
             oauth_clients: RwLock::default(),
             oauth_refresh: tokio::sync::Mutex::new(()),
+            dav_sync: tokio::sync::Mutex::new(()),
             cloud: RwLock::default(),
         }
     }
