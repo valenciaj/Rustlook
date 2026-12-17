@@ -43,7 +43,8 @@ La UI y la API comparten el mismo núcleo y la misma base de datos. La sincroniz
 |---|---|
 | `rustlook-core` | Modelos de dominio (cuenta, carpeta, mensaje, dirección), errores, configuración |
 | `rustlook-store` | SQLite/SQLCipher, migraciones, consultas, FTS5 |
-| `rustlook-secrets` | Acceso al llavero GNOME (Secret Service) |
+| `rustlook-secrets` | Acceso al llavero GNOME (Secret Service, crate `oo7`) |
+| `rustlook-service` | Une BD y llavero: apertura con clave del llavero, alta/baja de cuentas. Lo usan app y API |
 | `rustlook-mail` | Proveedores: IMAP (`async-imap`), SMTP (`lettre`), parseo MIME (`mail-parser`). Luego Gmail y Graph |
 | `rustlook-sync` | Motor de sincronización incremental (UIDVALIDITY/UIDNEXT, CONDSTORE si existe) |
 | `rustlook-api` | Servidor REST (axum), auth por token, `openapi/rustlook.yaml` (OpenAPI 3.2.0) |
@@ -75,8 +76,8 @@ Fases posteriores añaden `rules`, `signatures`, `templates`, `calendars`, `even
 - Paquete `.deb`.
 
 Orden de PRs:
-1. Plan, licencia, CLA, workspace, esquema SQLite + FTS5, esqueleto de API y app. *(este PR)*
-2. Llavero + clave SQLCipher + configuración de cuenta.
+1. Plan, licencia, CLA, workspace, esquema SQLite + FTS5, esqueleto de API y app. *(hecho)*
+2. Llavero + clave SQLCipher + configuración de cuenta. *(hecho)*
 3. IMAP: carpetas y sincronización de cabeceras; descarga de cuerpos bajo demanda.
 4. SMTP: envío y copia en Enviados.
 5. UI: lista de carpetas, lista de mensajes, lector, redactor, búsqueda.

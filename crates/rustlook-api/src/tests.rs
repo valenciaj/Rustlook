@@ -7,7 +7,8 @@ use rustlook_core::*;
 use tower::ServiceExt;
 
 fn state(require_token: bool) -> AppState {
-    let mut s = Store::open_in_memory().unwrap();
+    let service = Service::in_memory(Arc::new(rustlook_secrets::MemorySecrets::default())).unwrap();
+    let mut s = service.store();
     let server = |h: &str| ServerConfig {
         host: h.into(),
         port: 993,
@@ -42,15 +43,33 @@ fn state(require_token: bool) -> AppState {
     )
     .unwrap();
     s.add_api_token("test", "t0k3n").unwrap();
-    AppState { store: Arc::new(Mutex::new(s)), require_token }
+    drop(s);
+    AppState { service: Arc::new(service), require_token }
 }
 
 async fn get(app: Router, uri: &str, token: Option<&str>) -> (StatusCode, serde_json::Value) {
-    let mut req = Request::get(uri);
+    send(app, "GET", uri, token, None).await
+}
+
+async fn send(
+    app: Router,
+    method: &str,
+    uri: &str,
+    token: Option<&str>,
+    json: Option<serde_json::Value>,
+) -> (StatusCode, serde_json::Value) {
+    let mut req = Request::builder().method(method).uri(uri);
     if let Some(t) = token {
         req = req.header("authorization", format!("Bearer {t}"));
     }
-    let res = app.oneshot(req.body(Body::empty()).unwrap()).await.unwrap();
+    let body = match json {
+        Some(j) => {
+            req = req.header("content-type", "application/json");
+            Body::from(j.to_string())
+        }
+        None => Body::empty(),
+    };
+    let res = app.oneshot(req.body(body).unwrap()).await.unwrap();
     let status = res.status();
     let bytes = to_bytes(res.into_body(), usize::MAX).await.unwrap();
     (status, serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null))
@@ -87,4 +106,35 @@ async fn network_mode_requires_token() {
 #[test]
 fn openapi_is_3_2() {
     assert!(OPENAPI_YAML.starts_with("openapi: 3.2.0"));
+}
+
+#[tokio::test]
+async fn create_and_delete_account() {
+    let st = state(false);
+    let app = router(st.clone());
+    let server = serde_json::json!({
+        "host": "mail.example.net", "port": 993, "security": "tls", "username": "bea"
+    });
+    let body = serde_json::json!({
+        "display_name": "Bea", "email": "bea@example.net",
+        "imap": server, "smtp": server, "password": "pw"
+    });
+    let (s, v) = send(app.clone(), "POST", "/v1/accounts", None, Some(body.clone())).await;
+    assert_eq!(s, StatusCode::CREATED);
+    assert!(v.get("password").is_none());
+    let id = v["id"].as_i64().unwrap();
+    assert_eq!(st.service.account_password(id).await.unwrap(), "pw");
+
+    let (s, _) = send(app.clone(), "POST", "/v1/accounts", None, Some(body)).await;
+    assert_eq!(s, StatusCode::CONFLICT, "email duplicado");
+
+    let bad = serde_json::json!({"email": "x"});
+    assert_eq!(
+        send(app.clone(), "POST", "/v1/accounts", None, Some(bad)).await.0,
+        StatusCode::BAD_REQUEST
+    );
+
+    let path = format!("/v1/accounts/{id}");
+    assert_eq!(send(app.clone(), "DELETE", &path, None, None).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(send(app, "DELETE", &path, None, None).await.0, StatusCode::NOT_FOUND);
 }

@@ -7,30 +7,32 @@
 
 use axum::{
     Json, Router,
+    extract::rejection::JsonRejection,
     extract::{Path, Query, Request, State},
     http::{StatusCode, header},
     middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::get,
 };
-use rustlook_core::config::ApiConfig;
+use rustlook_core::{NewAccount, config::ApiConfig};
+use rustlook_service::Service;
 use rustlook_store::Store;
 use serde::{Deserialize, Serialize};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 pub const OPENAPI_YAML: &str = include_str!("../openapi/rustlook.yaml");
 
 #[derive(Clone)]
 pub struct AppState {
-    pub store: Arc<Mutex<Store>>,
+    pub service: Arc<Service>,
     pub require_token: bool,
 }
 
 /// Construye el router. `require_token` debe ser `config.requires_token()`.
 pub fn router(state: AppState) -> Router {
     let v1 = Router::new()
-        .route("/accounts", get(list_accounts))
-        .route("/accounts/{id}", get(get_account))
+        .route("/accounts", get(list_accounts).post(create_account))
+        .route("/accounts/{id}", get(get_account).delete(delete_account))
         .route("/accounts/{id}/folders", get(list_folders))
         .route("/folders/{id}", get(get_folder))
         .route("/folders/{id}/messages", get(list_messages))
@@ -50,9 +52,9 @@ pub fn router(state: AppState) -> Router {
 }
 
 /// Arranca el servidor con la configuración dada hasta que el futuro termine.
-pub async fn serve(config: &ApiConfig, store: Arc<Mutex<Store>>) -> std::io::Result<()> {
+pub async fn serve(config: &ApiConfig, service: Arc<Service>) -> std::io::Result<()> {
     let addr = config.listen_addr();
-    let state = AppState { store, require_token: config.requires_token() };
+    let state = AppState { service, require_token: config.requires_token() };
     let listener = tokio::net::TcpListener::bind(addr).await?;
     tracing::info!(%addr, token = state.require_token, "API REST escuchando");
     axum::serve(listener, router(state)).await
@@ -68,7 +70,7 @@ async fn auth(State(st): State<AppState>, req: Request, next: Next) -> Response 
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.strip_prefix("Bearer "));
     let ok = match token {
-        Some(t) => st.store.lock().unwrap().verify_api_token(t).unwrap_or(false),
+        Some(t) => st.service.store().verify_api_token(t).unwrap_or(false),
         None => false,
     };
     if ok {
@@ -102,6 +104,7 @@ impl From<rustlook_store::Error> for ApiError {
             rustlook_store::Error::NotFound => {
                 ApiError(StatusCode::NOT_FOUND, "no encontrado".into())
             }
+            rustlook_store::Error::Conflict(m) => ApiError(StatusCode::CONFLICT, m),
             other => {
                 tracing::error!(error = %other, "error de almacenamiento");
                 ApiError(StatusCode::INTERNAL_SERVER_ERROR, "error interno".into())
@@ -116,8 +119,46 @@ fn with_store<T>(
     st: &AppState,
     f: impl FnOnce(&Store) -> rustlook_store::Result<T>,
 ) -> ApiResult<T> {
-    let store = st.store.lock().unwrap();
+    let store = st.service.store();
     Ok(Json(f(&store)?))
+}
+
+impl From<rustlook_service::Error> for ApiError {
+    fn from(e: rustlook_service::Error) -> Self {
+        use rustlook_service::Error as E;
+        match e {
+            E::Store(e) => e.into(),
+            E::Invalid(e) => ApiError(StatusCode::UNPROCESSABLE_ENTITY, e.to_string()),
+            other => {
+                tracing::error!(error = %other, "error de servicio");
+                ApiError(StatusCode::INTERNAL_SERVER_ERROR, "error interno".into())
+            }
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct CreateAccount {
+    #[serde(flatten)]
+    account: NewAccount,
+    password: String,
+}
+
+async fn create_account(
+    State(st): State<AppState>,
+    body: Result<Json<CreateAccount>, JsonRejection>,
+) -> Result<(StatusCode, Json<rustlook_core::Account>), ApiError> {
+    let Json(req) = body.map_err(|e| ApiError(StatusCode::BAD_REQUEST, e.body_text()))?;
+    let account = st.service.add_account(&req.account, &req.password).await?;
+    Ok((StatusCode::CREATED, Json(account)))
+}
+
+async fn delete_account(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+) -> Result<StatusCode, ApiError> {
+    st.service.remove_account(id).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn list_accounts(State(st): State<AppState>) -> ApiResult<Vec<rustlook_core::Account>> {

@@ -19,6 +19,8 @@ pub enum Error {
     BadKey,
     #[error("no encontrado")]
     NotFound,
+    #[error("ya existe: {0}")]
+    Conflict(String),
     #[error("dato corrupto en la base de datos: {0}")]
     Corrupt(String),
 }
@@ -72,24 +74,31 @@ impl Store {
     // ---------- Cuentas ----------
 
     pub fn create_account(&self, a: &NewAccount) -> Result<Account> {
-        self.conn.execute(
-            "INSERT INTO accounts (display_name, email,
+        self.conn
+            .execute(
+                "INSERT INTO accounts (display_name, email,
                 imap_host, imap_port, imap_security, imap_username,
                 smtp_host, smtp_port, smtp_security, smtp_username)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
-            params![
-                a.display_name,
-                a.email,
-                a.imap.host,
-                a.imap.port,
-                a.imap.security.as_str(),
-                a.imap.username,
-                a.smtp.host,
-                a.smtp.port,
-                a.smtp.security.as_str(),
-                a.smtp.username,
-            ],
-        )?;
+                params![
+                    a.display_name,
+                    a.email,
+                    a.imap.host,
+                    a.imap.port,
+                    a.imap.security.as_str(),
+                    a.imap.username,
+                    a.smtp.host,
+                    a.smtp.port,
+                    a.smtp.security.as_str(),
+                    a.smtp.username,
+                ],
+            )
+            .map_err(|e| match e.sqlite_error_code() {
+                Some(rusqlite::ErrorCode::ConstraintViolation) => {
+                    Error::Conflict(format!("cuenta {}", a.email))
+                }
+                _ => e.into(),
+            })?;
         self.account(self.conn.last_insert_rowid())
     }
 

@@ -1,0 +1,118 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Capa de servicios: une la base de datos y el llavero. La usan la app y la API.
+
+use rustlook_core::{Account, NewAccount};
+use rustlook_secrets::{SecretKind, SecretStore};
+use rustlook_store::Store;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard};
+
+const DB_FILE: &str = "rustlook.db";
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error(transparent)]
+    Store(#[from] rustlook_store::Error),
+    #[error(transparent)]
+    Secrets(#[from] rustlook_secrets::Error),
+    #[error(transparent)]
+    Invalid(#[from] rustlook_core::Error),
+    #[error(
+        "la base de datos {0} existe pero su clave no está en el llavero; \
+         restaura el llavero o borra la base de datos para empezar de cero"
+    )]
+    MissingDatabaseKey(PathBuf),
+    #[error("falta la contraseña de la cuenta {0} en el llavero")]
+    MissingPassword(i64),
+    #[error("no se pudo preparar el directorio de datos: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("no se encontró el directorio de datos del usuario")]
+    NoDataDir,
+}
+
+pub type Result<T> = std::result::Result<T, Error>;
+
+/// Directorio de datos por defecto (`~/.local/share/rustlook`).
+pub fn default_data_dir() -> Result<PathBuf> {
+    directories::ProjectDirs::from("io.github", "valenciaj", "rustlook")
+        .map(|d| d.data_dir().to_path_buf())
+        .ok_or(Error::NoDataDir)
+}
+
+/// Contexto de la aplicación: base de datos cifrada + llavero.
+pub struct Service {
+    store: Arc<Mutex<Store>>,
+    secrets: Arc<dyn SecretStore>,
+}
+
+impl Service {
+    /// Abre (o crea) la base de datos en `data_dir`. La clave se toma del llavero;
+    /// si no existe y la base de datos tampoco, se genera y se guarda.
+    pub async fn open(data_dir: &Path, secrets: Arc<dyn SecretStore>) -> Result<Self> {
+        create_private_dir(data_dir)?;
+        let db = data_dir.join(DB_FILE);
+        let key = match secrets.get(&SecretKind::DatabaseKey).await? {
+            Some(k) => k,
+            None if db.exists() => return Err(Error::MissingDatabaseKey(db)),
+            None => {
+                let k = rustlook_secrets::generate_key()?;
+                secrets
+                    .set(&SecretKind::DatabaseKey, "Rustlook: clave de la base de datos", &k)
+                    .await?;
+                tracing::info!("clave de base de datos nueva guardada en el llavero");
+                k
+            }
+        };
+        let store = Store::open(&db, &key)?;
+        Ok(Self { store: Arc::new(Mutex::new(store)), secrets })
+    }
+
+    /// Servicio en memoria (tests y demos).
+    pub fn in_memory(secrets: Arc<dyn SecretStore>) -> Result<Self> {
+        Ok(Self { store: Arc::new(Mutex::new(Store::open_in_memory()?)), secrets })
+    }
+
+    pub fn store(&self) -> MutexGuard<'_, Store> {
+        self.store.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Da de alta una cuenta y guarda su contraseña en el llavero.
+    /// Si el llavero falla, la cuenta no se queda a medias.
+    pub async fn add_account(&self, new: &NewAccount, password: &str) -> Result<Account> {
+        new.validate()?;
+        let account = self.store().create_account(new)?;
+        let kind = SecretKind::AccountPassword { account_id: account.id };
+        let label = format!("Rustlook: {}", account.email);
+        if let Err(e) = self.secrets.set(&kind, &label, password).await {
+            let _ = self.store().delete_account(account.id);
+            return Err(e.into());
+        }
+        Ok(account)
+    }
+
+    /// Borra la cuenta, sus datos locales y su contraseña.
+    pub async fn remove_account(&self, id: i64) -> Result<()> {
+        self.store().delete_account(id)?;
+        let kind = SecretKind::AccountPassword { account_id: id };
+        if let Err(e) = self.secrets.delete(&kind).await {
+            tracing::warn!(error = %e, id, "no se pudo borrar la contraseña del llavero");
+        }
+        Ok(())
+    }
+
+    pub async fn account_password(&self, id: i64) -> Result<String> {
+        self.secrets
+            .get(&SecretKind::AccountPassword { account_id: id })
+            .await?
+            .ok_or(Error::MissingPassword(id))
+    }
+}
+
+fn create_private_dir(dir: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+    std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
+    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))
+}
+
+#[cfg(test)]
+mod tests;

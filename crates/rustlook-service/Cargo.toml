@@ -1,0 +1,20 @@
+[package]
+name = "rustlook-service"
+description = "Servicios de Rustlook compartidos por la app y la API"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+rustlook-core.workspace = true
+rustlook-store.workspace = true
+rustlook-secrets.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+directories = "6"
+
+[dev-dependencies]
+tokio.workspace = true
+tempfile.workspace = true

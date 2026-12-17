@@ -56,6 +56,7 @@ fn accounts_roundtrip() {
     let a = s.create_account(&new_account()).unwrap();
     assert_eq!(s.accounts().unwrap(), vec![a.clone()]);
     assert_eq!(a.smtp.security, Security::Starttls);
+    assert!(matches!(s.create_account(&new_account()), Err(Error::Conflict(_))));
     s.delete_account(a.id).unwrap();
     assert!(s.accounts().unwrap().is_empty());
 }

@@ -64,7 +64,44 @@ paths:
                 type: array
                 items: { $ref: '#/components/schemas/Account' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [cuentas]
+      operationId: createAccount
+      summary: Da de alta una cuenta IMAP/SMTP
+      description: La contraseña se guarda en el llavero del sistema y nunca se devuelve.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewAccount' }
+      responses:
+        '201':
+          description: Cuenta creada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Account' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409':
+          description: Ya existe una cuenta con ese email
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422':
+          description: Datos no válidos (email, servidor, puerto o usuario)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /v1/accounts/{id}:
+    delete:
+      tags: [cuentas]
+      operationId: deleteAccount
+      summary: Borra la cuenta, su correo local y su contraseña del llavero
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '204': { description: Cuenta borrada }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
     get:
       tags: [cuentas]
       operationId: getAccount
@@ -198,6 +235,11 @@ components:
       in: query
       schema: { type: integer, minimum: 1, maximum: 500, default: 50 }
   responses:
+    BadRequest:
+      description: JSON mal formado o faltan campos
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
     Unauthorized:
       description: Falta el token o no es válido (solo en modo red)
       content:
@@ -234,6 +276,17 @@ components:
         email: { type: string, format: email }
         imap: { $ref: '#/components/schemas/ServerConfig' }
         smtp: { $ref: '#/components/schemas/ServerConfig' }
+    NewAccount:
+      type: object
+      required: [display_name, email, imap, smtp, password]
+      properties:
+        display_name: { type: string }
+        email: { type: string, format: email }
+        imap: { $ref: '#/components/schemas/ServerConfig' }
+        smtp: { $ref: '#/components/schemas/ServerConfig' }
+        password:
+          type: string
+          writeOnly: true
     Folder:
       type: object
       required: [id, account_id, path, name, role, unread_count, total_count]

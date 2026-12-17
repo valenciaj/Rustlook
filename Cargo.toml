@@ -7,12 +7,14 @@ version = "0.1.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/valenciaj/Rustlook"
-rust-version = "1.88"
+rust-version = "1.95"
 
 [workspace.dependencies]
 rustlook-core = { path = "crates/rustlook-core" }
 rustlook-store = { path = "crates/rustlook-store" }
 rustlook-api = { path = "crates/rustlook-api" }
+rustlook-secrets = { path = "crates/rustlook-secrets" }
+rustlook-service = { path = "crates/rustlook-service" }
 anyhow = "1"
 thiserror = "2"
 serde = { version = "1", features = ["derive"] }
