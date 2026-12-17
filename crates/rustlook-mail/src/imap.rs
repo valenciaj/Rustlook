@@ -199,6 +199,22 @@ impl ImapClient {
         Ok(())
     }
 
+    /// Mueve mensajes de la carpeta seleccionada a `target` (MOVE, o COPY + borrar
+    /// si el servidor no admite MOVE).
+    pub async fn move_messages(&mut self, uids: &[u32], target: &str) -> Result<()> {
+        if uids.is_empty() {
+            return Ok(());
+        }
+        let set = uids.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
+        if self.session.capabilities().await?.has_str("MOVE") {
+            self.session.uid_mv(&set, target).await?;
+        } else {
+            self.session.uid_copy(&set, target).await?;
+            self.delete_messages(uids).await?;
+        }
+        Ok(())
+    }
+
     pub async fn create_folder(&mut self, path: &str) -> Result<()> {
         self.session.create(path).await?;
         Ok(())

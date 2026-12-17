@@ -29,6 +29,10 @@ struct MailView {
     sync_button: gtk::Button,
     spinner: gtk::Spinner,
     reply_button: gtk::Button,
+    actions: gtk::Box,
+    unread_button: gtk::Button,
+    star_button: gtk::Button,
+    move_menu: gtk::MenuButton,
     search: gtk::SearchEntry,
     current_message: RefCell<Option<(MessageSummary, String)>>,
 }
@@ -52,6 +56,32 @@ pub fn build(service: &Arc<Service>, account: Account) -> gtk::Widget {
         .tooltip_text("Responder")
         .sensitive(false)
         .build();
+    let actions = gtk::Box::builder().spacing(2).sensitive(false).build();
+    let archive_button = gtk::Button::builder()
+        .icon_name("folder-download-symbolic")
+        .tooltip_text("Archivar")
+        .build();
+    let delete_button = gtk::Button::builder()
+        .icon_name("user-trash-symbolic")
+        .tooltip_text("Borrar (Supr)")
+        .build();
+    let unread_button = gtk::Button::builder()
+        .icon_name("mail-unread-symbolic")
+        .tooltip_text("Marcar como no leído")
+        .build();
+    let star_button =
+        gtk::Button::builder().icon_name("non-starred-symbolic").tooltip_text("Destacar").build();
+    let move_menu =
+        gtk::MenuButton::builder().icon_name("folder-symbolic").tooltip_text("Mover a…").build();
+    for w in [
+        archive_button.upcast_ref::<gtk::Widget>(),
+        delete_button.upcast_ref(),
+        move_menu.upcast_ref(),
+        unread_button.upcast_ref(),
+        star_button.upcast_ref(),
+    ] {
+        actions.append(w);
+    }
     let folders_header = adw::HeaderBar::new();
     folders_header.pack_end(&compose_button);
     folders_header.pack_start(&sync_button);
@@ -101,6 +131,7 @@ pub fn build(service: &Arc<Service>, account: Account) -> gtk::Widget {
             &{
                 let h = adw::HeaderBar::new();
                 h.pack_start(&reply_button);
+                h.pack_start(&actions);
                 h
             },
             &reader,
@@ -135,6 +166,10 @@ pub fn build(service: &Arc<Service>, account: Account) -> gtk::Widget {
         sync_button,
         spinner,
         reply_button,
+        actions,
+        unread_button,
+        star_button,
+        move_menu,
         search,
         current_message: RefCell::default(),
     });
@@ -180,6 +215,27 @@ pub fn build(service: &Arc<Service>, account: Account) -> gtk::Widget {
         });
     }
 
+    {
+        let v = view.clone();
+        archive_button.connect_clicked(move |_| v.clone().act(Action::Archive));
+        let v = view.clone();
+        delete_button.connect_clicked(move |_| v.clone().act(Action::Delete));
+        let v = view.clone();
+        view.unread_button.connect_clicked(move |_| v.clone().act(Action::ToggleSeen));
+        let v = view.clone();
+        view.star_button.connect_clicked(move |_| v.clone().act(Action::ToggleFlag));
+        // Supr borra el mensaje abierto.
+        let v = view.clone();
+        let keys = gtk::EventControllerKey::new();
+        keys.connect_key_pressed(move |_, key, _, _| {
+            if key == gtk::gdk::Key::Delete && v.current_message.borrow().is_some() {
+                v.clone().act(Action::Delete);
+                return glib::Propagation::Stop;
+            }
+            glib::Propagation::Proceed
+        });
+        view.messages.add_controller(keys);
+    }
     {
         let v = view.clone();
         view.search.connect_search_changed(move |_| v.load_messages());
@@ -341,6 +397,10 @@ impl MailView {
         };
         *self.current_message.borrow_mut() = Some((m.clone(), text.clone()));
         self.reply_button.set_sensitive(true);
+        self.actions.set_sensitive(true);
+        // Al abrirlo se marca como leído.
+        self.update_action_icons(&rustlook_core::Flags { seen: true, ..m.flags });
+        self.move_menu.set_popover(Some(&self.move_popover(m.folder_id)));
         let body_view: gtk::Widget = match html {
             Some(html) => {
                 let html = crate::attachments::inline_images(&html, &self.service, &atts);
@@ -388,6 +448,136 @@ impl MailView {
         }
     }
 
+    fn update_action_icons(&self, f: &rustlook_core::Flags) {
+        let seen = f.seen;
+        self.unread_button.set_icon_name(if seen {
+            "mail-unread-symbolic"
+        } else {
+            "mail-read-symbolic"
+        });
+        self.unread_button.set_tooltip_text(Some(if seen {
+            "Marcar como no leído"
+        } else {
+            "Marcar como leído"
+        }));
+        self.star_button.set_icon_name(if f.flagged {
+            "starred-symbolic"
+        } else {
+            "non-starred-symbolic"
+        });
+        self.star_button.set_tooltip_text(Some(if f.flagged {
+            "Quitar destacado"
+        } else {
+            "Destacar"
+        }));
+    }
+
+    fn move_popover(self: &Rc<Self>, current: i64) -> gtk::Popover {
+        let list = gtk::ListBox::builder().css_classes(["navigation-sidebar"]).build();
+        let folders: Vec<_> = self
+            .service
+            .store()
+            .folders(self.account.id)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|f| f.id != current)
+            .collect();
+        for f in &folders {
+            list.append(&gtk::Label::builder().label(display_name(f)).xalign(0.0).build());
+        }
+        let popover = gtk::Popover::builder().child(&list).build();
+        let v = self.clone();
+        let p = popover.clone();
+        list.connect_row_activated(move |_, row| {
+            if let Some(f) = folders.get(row.index() as usize) {
+                p.popdown();
+                v.clone().act(Action::Move(f.id));
+            }
+        });
+        popover
+    }
+
+    /// Ejecuta una acción sobre el mensaje abierto, en segundo plano.
+    fn act(self: Rc<Self>, action: Action) {
+        let Some((m, _)) = self.current_message.borrow().clone() else { return };
+        // Estado actual: tras abrirlo, el mensaje está leído.
+        let current = self.service.store().message(m.id).map(|x| x.flags).unwrap_or(m.flags);
+        let svc = self.service.clone();
+        let id = m.id;
+        self.actions.set_sensitive(false);
+        let (done_msg, removes) = match action {
+            Action::Archive => ("Archivado", true),
+            Action::Delete => ("Borrado", true),
+            Action::Move(_) => ("Movido", true),
+            Action::ToggleSeen | Action::ToggleFlag => ("", false),
+        };
+        glib::spawn_future_local(async move {
+            let res = run_bg(async move {
+                match action {
+                    Action::Archive => svc.archive_message(id).await,
+                    Action::Delete => svc.delete_message(id).await,
+                    Action::Move(f) => svc.move_message(id, f).await,
+                    Action::ToggleSeen => {
+                        svc.set_message_flags(
+                            id,
+                            rustlook_core::Flags { seen: !current.seen, ..current },
+                        )
+                        .await
+                    }
+                    Action::ToggleFlag => {
+                        svc.set_message_flags(
+                            id,
+                            rustlook_core::Flags { flagged: !current.flagged, ..current },
+                        )
+                        .await
+                    }
+                }
+                .map_err(|e| e.to_string())
+            })
+            .await;
+            self.actions.set_sensitive(true);
+            match res {
+                Err(e) => self.toasts.add_toast(adw::Toast::builder().title(e).timeout(6).build()),
+                Ok(()) if removes => {
+                    self.clear_reader();
+                    self.load_messages();
+                    self.refresh_folder_counts();
+                    self.toasts.add_toast(adw::Toast::new(done_msg));
+                }
+                Ok(()) => {
+                    // Ojo: no encadenar con otro store() dentro del if-let (el guard
+                    // temporal vive todo el bloque y bloquearía el mutex).
+                    let updated = self.service.store().message(id);
+                    if let Ok(updated) = updated {
+                        self.update_action_icons(&updated.flags);
+                        let body = self
+                            .service
+                            .store()
+                            .message_body(id)
+                            .ok()
+                            .flatten()
+                            .and_then(|b| b.text)
+                            .unwrap_or_default();
+                        *self.current_message.borrow_mut() = Some((updated, body));
+                    }
+                    self.load_messages();
+                    self.refresh_folder_counts();
+                }
+            }
+        });
+    }
+
+    fn clear_reader(&self) {
+        while let Some(child) = self.reader.first_child() {
+            self.reader.remove(&child);
+        }
+        self.reader_page.set_title("Mensaje");
+        *self.current_message.borrow_mut() = None;
+        self.reply_button.set_sensitive(false);
+        self.actions.set_sensitive(false);
+        self.update_action_icons(&rustlook_core::Flags { seen: true, ..Default::default() });
+    }
+
     /// Actualiza los contadores de no leídos sin perder la selección.
     fn refresh_folder_counts(&self) {
         let folders = self.service.store().folders(self.account.id).unwrap_or_default();
@@ -397,6 +587,15 @@ impl MailView {
             }
         }
     }
+}
+
+#[derive(Clone, Copy)]
+enum Action {
+    Archive,
+    Delete,
+    Move(i64),
+    ToggleSeen,
+    ToggleFlag,
 }
 
 fn folder_row(f: &Folder) -> gtk::ListBoxRow {
@@ -410,7 +609,7 @@ fn folder_content(f: &Folder) -> gtk::Box {
         Some(FolderRole::Drafts) => "document-edit-symbolic",
         Some(FolderRole::Trash) => "user-trash-symbolic",
         Some(FolderRole::Junk) => "mail-mark-junk-symbolic",
-        Some(FolderRole::Archive) => "folder-documents-symbolic",
+        Some(FolderRole::Archive) => "folder-download-symbolic",
         None => "folder-symbolic",
     };
     let name = display_name(f);
@@ -443,6 +642,7 @@ fn display_name(f: &Folder) -> String {
         Some(FolderRole::Drafts) => "Borradores".into(),
         Some(FolderRole::Trash) => "Papelera".into(),
         Some(FolderRole::Junk) => "Correo no deseado".into(),
+        Some(FolderRole::Archive) => "Archivo".into(),
         _ => f.name.clone(),
     }
 }

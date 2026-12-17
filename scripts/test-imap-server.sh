@@ -42,6 +42,10 @@ namespace inbox {
     special_use = \Drafts
     auto = create
   }
+  mailbox Archive {
+    special_use = \Archive
+    auto = create
+  }
 }
 service imap-login {
   inet_listener imap {

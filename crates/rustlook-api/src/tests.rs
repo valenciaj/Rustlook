@@ -186,3 +186,31 @@ async fn attachments_endpoints() {
     assert_eq!(&to_bytes(res.into_body(), usize::MAX).await.unwrap()[..], b"%PDF");
     assert_eq!(get(app, "/v1/attachments/999", None).await.0, StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn message_actions_validate() {
+    let app = router(state(false));
+    let (s, _) = send(app.clone(), "DELETE", "/v1/messages/999", None, None).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+    let (s, _) =
+        send(app.clone(), "POST", "/v1/messages/1/move", None, Some(serde_json::json!({}))).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let (s, _) = send(
+        app.clone(),
+        "POST",
+        "/v1/messages/1/move",
+        None,
+        Some(serde_json::json!({"folder_id": 999})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+    // Sin carpeta de archivo en la cuenta de prueba.
+    let (s, _) = send(app.clone(), "POST", "/v1/messages/1/archive", None, None).await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+    // Mismas flags: no hace falta contactar con el servidor.
+    let (s, v) =
+        send(app, "PATCH", "/v1/messages/1/flags", None, Some(serde_json::json!({"seen": false})))
+            .await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(v["flags"]["seen"], false);
+}

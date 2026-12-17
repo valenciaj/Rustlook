@@ -7,6 +7,7 @@ use rustlook_store::Store;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
+pub mod actions;
 pub mod config;
 pub mod send;
 pub mod sync;

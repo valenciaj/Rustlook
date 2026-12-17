@@ -38,7 +38,10 @@ pub fn router(state: AppState) -> Router {
         .route("/accounts/{id}/send", axum::routing::post(send_message))
         .route("/folders/{id}", get(get_folder))
         .route("/folders/{id}/messages", get(list_messages))
-        .route("/messages/{id}", get(get_message))
+        .route("/messages/{id}", get(get_message).delete(delete_message))
+        .route("/messages/{id}/flags", axum::routing::patch(patch_flags))
+        .route("/messages/{id}/move", axum::routing::post(move_message))
+        .route("/messages/{id}/archive", axum::routing::post(archive_message))
         .route("/messages/{id}/body", get(get_body))
         .route("/messages/{id}/attachments", get(list_attachments))
         .route("/attachments/{id}", get(download_attachment))
@@ -304,6 +307,61 @@ async fn download_attachment(
     };
     Ok(([(header::CONTENT_TYPE, ct), (header::CONTENT_DISPOSITION, disposition)], data)
         .into_response())
+}
+
+#[derive(Deserialize)]
+struct FlagsPatch {
+    seen: Option<bool>,
+    flagged: Option<bool>,
+    answered: Option<bool>,
+}
+
+async fn patch_flags(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+    body: Result<Json<FlagsPatch>, JsonRejection>,
+) -> Result<Json<rustlook_core::MessageSummary>, ApiError> {
+    let Json(p) = body.map_err(|e| ApiError(StatusCode::BAD_REQUEST, e.body_text()))?;
+    let current = st.service.store().message(id)?.flags;
+    let flags = rustlook_core::Flags {
+        seen: p.seen.unwrap_or(current.seen),
+        flagged: p.flagged.unwrap_or(current.flagged),
+        answered: p.answered.unwrap_or(current.answered),
+        draft: current.draft,
+    };
+    st.service.set_message_flags(id, flags).await?;
+    Ok(Json(st.service.store().message(id)?))
+}
+
+#[derive(Deserialize)]
+struct MoveTo {
+    folder_id: i64,
+}
+
+async fn move_message(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+    body: Result<Json<MoveTo>, JsonRejection>,
+) -> Result<StatusCode, ApiError> {
+    let Json(m) = body.map_err(|e| ApiError(StatusCode::BAD_REQUEST, e.body_text()))?;
+    st.service.move_message(id, m.folder_id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn archive_message(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+) -> Result<StatusCode, ApiError> {
+    st.service.archive_message(id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn delete_message(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+) -> Result<StatusCode, ApiError> {
+    st.service.delete_message(id).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Deserialize)]
