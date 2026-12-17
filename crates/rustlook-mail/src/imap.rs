@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Cliente IMAP: conexión (TLS o STARTTLS), carpetas y descarga de mensajes.
 
-use crate::{Error, Result, parse};
+use crate::{Credential, Error, Result, parse};
 use async_imap::types::{Fetch, Flag, NameAttribute};
 use futures_util::TryStreamExt;
 use rustlook_core::{Flags, FolderRole, NewMessage, Security, ServerConfig};
@@ -29,21 +29,35 @@ pub struct FolderStatus {
     pub exists: u32,
 }
 
+/// SASL XOAUTH2: la primera respuesta lleva el token; si el servidor contesta con un
+/// reto (JSON con el error), se responde vacío para que cierre con NO.
+struct XOAuth2 {
+    initial: Option<String>,
+}
+
+impl async_imap::Authenticator for XOAuth2 {
+    type Response = String;
+
+    fn process(&mut self, _challenge: &[u8]) -> String {
+        self.initial.take().unwrap_or_default()
+    }
+}
+
 pub struct ImapClient {
     session: Session,
 }
 
 impl ImapClient {
     /// Conecta y se autentica con la verificación TLS normal del sistema.
-    pub async fn connect(server: &ServerConfig, password: &str) -> Result<Self> {
-        Self::connect_with(server, password, native_tls::TlsConnector::new()?).await
+    pub async fn connect(server: &ServerConfig, credential: &Credential) -> Result<Self> {
+        Self::connect_with(server, credential, native_tls::TlsConnector::new()?).await
     }
 
     /// Igual que [`connect`](Self::connect) con un conector TLS propio
     /// (por ejemplo, para aceptar el certificado de un servidor de pruebas).
     pub async fn connect_with(
         server: &ServerConfig,
-        password: &str,
+        credential: &Credential,
         tls: native_tls::TlsConnector,
     ) -> Result<Self> {
         let tls = tokio_native_tls::TlsConnector::from(tls);
@@ -68,7 +82,14 @@ impl ImapClient {
             }
         };
 
-        let session = client.login(&server.username, password).await.map_err(|(e, _)| match e {
+        let session = match credential {
+            Credential::Password(pw) => client.login(&server.username, pw).await,
+            Credential::OAuth2(token) => {
+                let auth = XOAuth2 { initial: Some(crate::xoauth2(&server.username, token)) };
+                client.authenticate("XOAUTH2", auth).await
+            }
+        }
+        .map_err(|(e, _)| match e {
             async_imap::error::Error::No(_) | async_imap::error::Error::Bad(_) => Error::Auth,
             other => other.into(),
         })?;

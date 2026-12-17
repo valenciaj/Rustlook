@@ -2,7 +2,7 @@
 //! Prueba contra un servidor IMAP real. Se salta si no se define
 //! `RUSTLOOK_TEST_IMAP` (p. ej. `127.0.0.1:1993`). Ver `scripts/test-imap-server.sh`.
 
-use rustlook_core::{Flags, NewAccount, Security, ServerConfig};
+use rustlook_core::{Credential, Flags, NewAccount, Security, ServerConfig};
 use rustlook_mail::imap::ImapClient;
 use rustlook_secrets::MemorySecrets;
 use rustlook_service::Service;
@@ -28,7 +28,7 @@ async fn connect(s: &ServerConfig) -> ImapClient {
         .danger_accept_invalid_hostnames(true)
         .build()
         .unwrap();
-    ImapClient::connect_with(s, PASS, tls).await.unwrap()
+    ImapClient::connect_with(s, &Credential::Password(PASS.into()), tls).await.unwrap()
 }
 
 fn mail(n: u32, subject: &str) -> Vec<u8> {
@@ -116,7 +116,10 @@ async fn sync_against_real_server() {
     // Contraseña errónea.
     let tls =
         native_tls::TlsConnector::builder().danger_accept_invalid_certs(true).build().unwrap();
-    let err = ImapClient::connect_with(&srv, "mala", tls).await.err().unwrap();
+    let err = ImapClient::connect_with(&srv, &Credential::Password("mala".into()), tls)
+        .await
+        .err()
+        .unwrap();
     assert!(matches!(err, rustlook_mail::Error::Auth), "{err}");
 }
 

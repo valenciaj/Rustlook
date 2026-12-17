@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Capa de servicios: une la base de datos y el llavero. La usan la app y la API.
 
-use rustlook_core::{Account, NewAccount};
+use rustlook_core::{Account, AuthMethod, NewAccount, OAuthProvider};
 use rustlook_secrets::{SecretKind, SecretStore};
 use rustlook_store::Store;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, RwLock};
 
 pub mod actions;
 mod autoreply;
 pub mod config;
 pub mod drafts;
 pub mod idle;
+mod oauth;
 pub mod send;
 pub mod sync;
 
@@ -30,8 +32,12 @@ pub enum Error {
          restaura el llavero o borra la base de datos para empezar de cero"
     )]
     MissingDatabaseKey(PathBuf),
-    #[error("falta la contraseña de la cuenta {0} en el llavero")]
+    #[error("falta la contraseña o el token de la cuenta {0} en el llavero")]
     MissingPassword(i64),
+    #[error("hay que volver a autorizar la cuenta {0} (Cuentas → editar → Volver a autorizar)")]
+    ReauthRequired(i64),
+    #[error(transparent)]
+    OAuth(#[from] rustlook_oauth::Error),
     #[error(transparent)]
     Mail(#[from] rustlook_mail::Error),
     #[error("no se pudo preparar el directorio de datos: {0}")]
@@ -56,6 +62,8 @@ pub struct Service {
     store: Arc<Mutex<Store>>,
     secrets: Arc<dyn SecretStore>,
     insecure_tls: bool,
+    oauth_clients: RwLock<HashMap<OAuthProvider, rustlook_oauth::Client>>,
+    oauth_refresh: tokio::sync::Mutex<()>,
 }
 
 impl Service {
@@ -77,16 +85,22 @@ impl Service {
             }
         };
         let store = Store::open(&db, &key)?;
-        Ok(Self { store: Arc::new(Mutex::new(store)), secrets, insecure_tls: false })
+        Ok(Self::new(store, secrets))
     }
 
     /// Servicio en memoria (tests y demos).
     pub fn in_memory(secrets: Arc<dyn SecretStore>) -> Result<Self> {
-        Ok(Self {
-            store: Arc::new(Mutex::new(Store::open_in_memory()?)),
+        Ok(Self::new(Store::open_in_memory()?, secrets))
+    }
+
+    fn new(store: Store, secrets: Arc<dyn SecretStore>) -> Self {
+        Self {
+            store: Arc::new(Mutex::new(store)),
             secrets,
             insecure_tls: false,
-        })
+            oauth_clients: RwLock::default(),
+            oauth_refresh: tokio::sync::Mutex::new(()),
+        }
     }
 
     /// Acepta cualquier certificado TLS. **Solo para tests** con servidores locales.
@@ -96,19 +110,19 @@ impl Service {
         self
     }
 
-    /// Conecta por IMAP con la cuenta (contraseña del llavero).
+    /// Conecta por IMAP con la cuenta (contraseña o token OAuth del llavero).
     pub async fn imap_connect(&self, account: &Account) -> Result<rustlook_mail::imap::ImapClient> {
         use rustlook_mail::imap::ImapClient;
-        let password = self.account_password(account.id).await?;
+        let credential = self.account_credential(account).await?;
         let client = if self.insecure_tls {
             let tls = native_tls::TlsConnector::builder()
                 .danger_accept_invalid_certs(true)
                 .danger_accept_invalid_hostnames(true)
                 .build()
                 .map_err(rustlook_mail::Error::from)?;
-            ImapClient::connect_with(&account.imap, &password, tls).await?
+            ImapClient::connect_with(&account.imap, &credential, tls).await?
         } else {
-            ImapClient::connect(&account.imap, &password).await?
+            ImapClient::connect(&account.imap, &credential).await?
         };
         Ok(client)
     }
@@ -147,12 +161,16 @@ impl Service {
         Ok(account)
     }
 
-    /// Borra la cuenta, sus datos locales y su contraseña.
+    /// Borra la cuenta, sus datos locales y su contraseña o tokens.
     pub async fn remove_account(&self, id: i64) -> Result<()> {
+        let auth = self.store().account(id)?.auth;
         self.store().delete_account(id)?;
-        let kind = SecretKind::AccountPassword { account_id: id };
+        let kind = match auth {
+            AuthMethod::Password => SecretKind::AccountPassword { account_id: id },
+            AuthMethod::OAuth { .. } => SecretKind::OAuthTokens { account_id: id },
+        };
         if let Err(e) = self.secrets.delete(&kind).await {
-            tracing::warn!(error = %e, id, "no se pudo borrar la contraseña del llavero");
+            tracing::warn!(error = %e, id, "no se pudo borrar el secreto del llavero");
         }
         Ok(())
     }
