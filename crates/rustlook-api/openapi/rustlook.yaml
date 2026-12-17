@@ -294,6 +294,30 @@ paths:
                 items: { $ref: '#/components/schemas/MessageSummary' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /v1/unified/{role}/messages:
+    get:
+      tags: [mensajes]
+      operationId: listUnifiedMessages
+      summary: Bandeja unificada (todas las cuentas, más recientes primero)
+      parameters:
+        - name: role
+          in: path
+          required: true
+          schema: { type: string, enum: [inbox, sent, drafts, trash, junk, archive] }
+        - $ref: '#/components/parameters/Limit'
+        - name: offset
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+      responses:
+        '200':
+          description: Mensajes
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/MessageSummary' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /v1/messages/{id}:
     get:
       tags: [mensajes]

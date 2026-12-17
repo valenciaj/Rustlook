@@ -37,6 +37,7 @@ pub fn router(state: AppState) -> Router {
         .route("/accounts/{id}/sync", axum::routing::post(sync_account))
         .route("/accounts/{id}/send", axum::routing::post(send_message))
         .route("/accounts/{id}/drafts", axum::routing::post(save_draft).delete(discard_draft))
+        .route("/unified/{role}/messages", get(unified_messages))
         .route("/folders/{id}", get(get_folder))
         .route("/folders/{id}/messages", get(list_messages))
         .route("/messages/{id}", get(get_message).delete(delete_message))
@@ -301,6 +302,19 @@ async fn list_messages(
         s.folder(id)?;
         s.messages(id, limit, offset)
     })
+}
+
+/// Bandeja unificada: mensajes de las carpetas con ese rol en todas las cuentas.
+async fn unified_messages(
+    State(st): State<AppState>,
+    Path(role): Path<String>,
+    Query(p): Query<Page>,
+) -> Result<Json<Vec<rustlook_core::MessageSummary>>, ApiError> {
+    let role = rustlook_core::FolderRole::parse(&role)
+        .ok_or_else(|| ApiError(StatusCode::NOT_FOUND, format!("rol desconocido: {role}")))?;
+    let limit = p.limit.unwrap_or(50).clamp(1, MAX_LIMIT);
+    let offset = p.offset.unwrap_or(0).max(0);
+    with_store(&st, |s| s.messages_by_role(role, limit, offset))
 }
 
 async fn get_message(

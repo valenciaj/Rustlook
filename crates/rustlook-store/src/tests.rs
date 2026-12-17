@@ -222,3 +222,25 @@ fn update_account_changes_fields_and_detects_conflicts() {
     assert!(matches!(s.update_account(a.id, &other), Err(Error::Conflict(_))));
     assert!(matches!(s.update_account(999, &changed), Err(Error::NotFound)));
 }
+
+#[test]
+fn unified_inbox_spans_accounts_by_role() {
+    let (mut s, _inbox) = setup();
+    let mut other = new_account();
+    other.email = "luis@example.com".into();
+    let b = s.create_account(&other).unwrap();
+    let b_inbox = s.upsert_folder(b.id, "INBOX", "Entrada", Some(FolderRole::Inbox)).unwrap();
+    let b_sent = s.upsert_folder(b.id, "Sent", "Enviados", Some(FolderRole::Sent)).unwrap();
+    s.upsert_message(b_inbox, &msg(1, "Hola Luis", "Qué tal", 3)).unwrap();
+    s.upsert_message(b_sent, &msg(2, "Enviado", "x", 4)).unwrap();
+
+    let list = s.messages_by_role(FolderRole::Inbox, 50, 0).unwrap();
+    let subjects: Vec<_> = list.iter().map(|m| m.subject.as_str()).collect();
+    assert_eq!(subjects, ["Hola Luis", "Reunión del lunes", "Factura de diciembre"]);
+    assert_eq!(s.unread_by_role(FolderRole::Inbox).unwrap(), 3);
+    assert_eq!(s.messages_by_role(FolderRole::Sent, 50, 0).unwrap().len(), 1);
+    assert_eq!(
+        s.messages_by_role(FolderRole::Inbox, 1, 1).unwrap()[0].subject,
+        "Reunión del lunes"
+    );
+}

@@ -138,7 +138,7 @@ fn install_actions(window: &adw::ApplicationWindow, service: &Arc<Service>) {
 /// Muestra la ventana principal, o el alta de cuenta si aún no hay ninguna.
 pub fn show_main(window: &adw::ApplicationWindow, service: &Arc<Service>) {
     let accounts = service.store().accounts().unwrap_or_default();
-    let Some(account) = accounts.first() else {
+    if accounts.is_empty() {
         let button = gtk::Button::builder()
             .label("Añadir cuenta")
             .halign(gtk::Align::Center)
@@ -154,9 +154,9 @@ pub fn show_main(window: &adw::ApplicationWindow, service: &Arc<Service>) {
         button.connect_clicked(move |_| account_dialog::present(&w, &s, None));
         window.set_content(Some(&with_header(&page)));
         return;
-    };
+    }
 
-    window.set_content(Some(&mail_view::build(service, account.clone())));
+    window.set_content(Some(&mail_view::build(service)));
 }
 
 fn status_page(title: &str, description: &str) -> gtk::Widget {

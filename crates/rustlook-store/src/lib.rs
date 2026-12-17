@@ -345,6 +345,33 @@ impl Store {
         rows.into_iter().map(|s| self.with_addresses(s?)).collect()
     }
 
+    /// Bandeja unificada: mensajes de las carpetas con ese rol en todas las cuentas.
+    pub fn messages_by_role(
+        &self,
+        role: FolderRole,
+        limit: i64,
+        offset: i64,
+    ) -> Result<Vec<MessageSummary>> {
+        let mut st = self.conn.prepare(&format!(
+            "{MESSAGE_SELECT} JOIN folders f ON f.id = m.folder_id WHERE f.role = ?1
+             ORDER BY m.date DESC, m.id DESC LIMIT ?2 OFFSET ?3"
+        ))?;
+        let rows: Vec<_> = st
+            .query_map(params![role.as_str(), limit, offset], row_to_summary)?
+            .collect::<rusqlite::Result<_>>()?;
+        rows.into_iter().map(|s| self.with_addresses(s?)).collect()
+    }
+
+    /// No leídos de las carpetas con ese rol en todas las cuentas.
+    pub fn unread_by_role(&self, role: FolderRole) -> Result<i64> {
+        Ok(self.conn.query_row(
+            "SELECT COUNT(*) FROM messages m JOIN folders f ON f.id = m.folder_id
+             WHERE f.role = ?1 AND m.seen = 0",
+            [role.as_str()],
+            |r| r.get(0),
+        )?)
+    }
+
     pub fn message(&self, id: i64) -> Result<MessageSummary> {
         let s = self
             .conn

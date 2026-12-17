@@ -206,10 +206,34 @@ pub fn present(
     // Estado del borrador: cambios sin guardar, guardado en curso y enviado.
     let state = Rc::new(DraftState {
         id: RefCell::new(draft_id),
+        account: Cell::new(account_id),
         dirty: Cell::new(false),
         saving: Cell::new(false),
         sent: Cell::new(false),
     });
+    // «De»: solo si hay varias cuentas.
+    let accounts = service.store().accounts().unwrap_or_default();
+    if accounts.len() > 1 {
+        let names: Vec<String> =
+            accounts.iter().map(|a| format!("{} <{}>", a.display_name, a.email)).collect();
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        let from = adw::ComboRow::builder()
+            .title("De")
+            .model(&gtk::StringList::new(&names))
+            .selected(accounts.iter().position(|a| a.id == account_id).unwrap_or(0) as u32)
+            .build();
+        fields.prepend(&from);
+        let (st, svc) = (state.clone(), service.clone());
+        from.connect_selected_notify(move |row| {
+            let Some(a) = accounts.get(row.selected() as usize) else { return };
+            let old = st.account.replace(a.id);
+            // El borrador vive en la carpeta Borradores de la cuenta: se mueve a la nueva.
+            if let Some(id) = st.id.borrow_mut().take() {
+                discard(&svc, old, id);
+            }
+            st.dirty.set(true);
+        });
+    }
     {
         let st = state.clone();
         buffer.connect_changed(move |_| st.dirty.set(true));
@@ -238,6 +262,7 @@ pub fn present(
             let (svc, st, wt) = (svc.clone(), st.clone(), wt.clone());
             let id = st.id.borrow().clone();
             let svc2 = svc.clone();
+            let account_id = st.account.get();
             glib::spawn_future_local(async move {
                 let res = run_bg(async move {
                     svc.save_draft(account_id, &out, id.as_deref()).await.map_err(|e| e.to_string())
@@ -249,7 +274,8 @@ pub fn present(
                         let time = chrono::Local::now().format("%H:%M");
                         wt.set_subtitle(&format!("Borrador guardado a las {time}"));
                         // Si se envió mientras se guardaba, el borrador sobra.
-                        if st.sent.get() {
+                        // Igual si se cambió de remitente: se guardará en la otra cuenta.
+                        if st.sent.get() || st.account.get() != account_id {
                             discard(&svc2, account_id, new_id);
                         } else {
                             *st.id.borrow_mut() = Some(new_id);
@@ -296,6 +322,7 @@ pub fn present(
         let (svc, d, btn, error, on_sent, st) =
             (svc.clone(), d.clone(), btn.clone(), error.clone(), on_sent.clone(), st.clone());
         let svc2 = svc.clone();
+        let account_id = st.account.get();
         glib::spawn_future_local(async move {
             let res = run_bg(async move {
                 svc.send_message(account_id, &out).await.map_err(|e| e.to_string())
@@ -329,6 +356,8 @@ pub fn present(
 
 struct DraftState {
     id: RefCell<Option<String>>,
+    /// Cuenta remitente (se puede cambiar en «De» si hay varias).
+    account: Cell<i64>,
     dirty: Cell<bool>,
     saving: Cell<bool>,
     sent: Cell<bool>,
