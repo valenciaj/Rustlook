@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libadwaita-1-dev libwebkitgtk-6.0-dev libssl-dev pkg-config desktop-file-utils appstream lintian
+      - run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libadwaita-1-dev libwebkitgtk-6.0-dev libssl-dev pkg-config desktop-file-utils appstream lintian xvfb
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -34,6 +34,12 @@ jobs:
         run: |
           sudo apt-get install -y ./target/debian/*.deb
           rustlook ayuda
+      - name: Arrancar la app instalada (falla si se cierra sola)
+        run: |
+          set +e
+          GTK_A11Y=none xvfb-run -a timeout 10 rustlook
+          code=$?
+          test $code -eq 124 || { echo "rustlook terminó con código $code"; exit 1; }
       - uses: actions/upload-artifact@v4
         with:
           name: rustlook-deb

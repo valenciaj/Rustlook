@@ -45,7 +45,8 @@ fn main() -> gtk::glib::ExitCode {
         return gtk::glib::ExitCode::from(code as u8);
     }
     let app = adw::Application::builder().application_id(APP_ID).build();
-    gtk::Window::set_default_icon_name(APP_ID);
+    // Necesita GTK ya iniciado: hacerlo antes de `startup` hace que la app se cierre.
+    app.connect_startup(|_| gtk::Window::set_default_icon_name(APP_ID));
     app.connect_activate(|app| {
         let window = adw::ApplicationWindow::builder()
             .application(app)
