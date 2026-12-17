@@ -1,0 +1,26 @@
+[package]
+name = "rustlook-oauth"
+description = "OAuth 2.0 (PKCE y retorno local) para cuentas de Google y Microsoft en Rustlook"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+rustlook-core.workspace = true
+reqwest = { version = "0.13", default-features = false, features = ["native-tls", "json", "form"] }
+serde.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+tokio = { workspace = true, features = ["io-util"] }
+sha2.workspace = true
+base64 = "0.22"
+getrandom = "0.4"
+url = "2"
+
+[dev-dependencies]
+tokio = { workspace = true }
+axum.workspace = true

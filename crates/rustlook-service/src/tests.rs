@@ -11,6 +11,7 @@ fn new_account() -> NewAccount {
         username: "ana".into(),
     };
     NewAccount {
+        auth: Default::default(),
         display_name: "Ana".into(),
         email: "ana@example.com".into(),
         imap: s.clone(),

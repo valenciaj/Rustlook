@@ -28,6 +28,7 @@ async fn move_delete_archive_and_flags() {
     let acc = svc
         .add_account(
             &NewAccount {
+                auth: Default::default(),
                 display_name: "Ana".into(),
                 email: USER.into(),
                 imap: srv.clone(),

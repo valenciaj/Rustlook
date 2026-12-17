@@ -196,6 +196,7 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>, existing
             u => u.to_string(),
         };
         let new = NewAccount {
+            auth: Default::default(),
             display_name: name.text().trim().to_string(),
             email: email_text,
             imap: imap.config(&user),
