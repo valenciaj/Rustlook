@@ -1,6 +1,13 @@
 rustlook (0.1.0-1) noble; urgency=medium
 
-  * Primera versión: correo IMAP/SMTP, búsqueda, borradores, adjuntos,
-    IDLE, Preferencias, Cuentas y API REST local.
+  * Primera versión.
+  * Correo: IMAP/SMTP, Gmail y Microsoft 365 (OAuth), varias cuentas con
+    bandeja unificada, IDLE, búsqueda, HTML seguro, adjuntos y borradores.
+  * Firmas, plantillas, reglas, notificaciones y respuesta automática
+    (en el servidor para Google y Microsoft).
+  * Calendario y contactos con repeticiones y autocompletado.
+  * Sincronización CalDAV/CardDAV, Google y Microsoft 365.
+  * Datos cifrados (SQLCipher), secretos en el llavero y API REST con
+    OpenAPI 3.2.
 
- -- Proyecto Rustlook <valenciaj@users.noreply.github.com>  Thu, 17 Dec 2026 20:00:00 +0100
+ -- Proyecto Rustlook <valenciaj@users.noreply.github.com>  Fri, 18 Dec 2026 20:00:00 +0100
