@@ -251,12 +251,12 @@ async fn google_account_uses_its_token() {
 
     // Token sin permiso de calendario: volver a autorizar, y no queda nada a medias.
     let g = svc.add_oauth_account(&new, &tokens("sin-permiso")).await.unwrap();
-    let err = svc.link_google(g.id).await.unwrap_err();
+    let err = svc.link_cloud(g.id).await.unwrap_err();
     assert!(matches!(err, Error::ReauthRequired(id) if id == g.id), "{err}");
     assert!(svc.dav_accounts().unwrap().is_empty());
 
     svc.save_tokens(&g, &tokens("tok-g")).await.unwrap();
-    let (dav, _) = svc.link_google(g.id).await.unwrap();
+    let (dav, _) = svc.link_cloud(g.id).await.unwrap();
     assert_eq!((dav.mail_account_id, dav.name.as_str()), (Some(g.id), "Google · carlos@gmail.com"));
     let cal = svc
         .store()
@@ -267,7 +267,7 @@ async fn google_account_uses_its_token() {
         .expect("calendario de Google descubierto");
     assert_eq!(cal.dav_account_id, Some(dav.id));
     // Dos veces no.
-    assert!(svc.link_google(g.id).await.is_err());
+    assert!(svc.link_cloud(g.id).await.is_err());
 
     // Un evento creado aquí sube con el token.
     let start = Utc.with_ymd_and_hms(2026, 12, 20, 9, 0, 0).unwrap();

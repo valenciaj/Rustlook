@@ -5,9 +5,10 @@
 //! aquí (`dirty`), 3) baja lo cambiado allí. Si los dos lados cambiaron lo mismo, gana
 //! el servidor (la subida falla con 412 y en el paso 3 se baja su versión).
 
+use crate::graph::{self, Graph, Item};
 use crate::{Result, Service};
 use rustlook_core::{AuthMethod, Credential, DavAccount, NewContact, NewEvent, OAuthProvider};
-use rustlook_dav::{Auth, Client, Kind, ical, vcard};
+use rustlook_dav::{Auth, Client, Collection, Kind, ical, vcard};
 use rustlook_secrets::SecretKind;
 use rustlook_store::{DavCollection, SyncItem};
 use serde::Serialize;
@@ -99,16 +100,23 @@ impl Service {
         Ok((self.store().dav_account(account.id)?, report))
     }
 
-    /// Enlaza el calendario y los contactos de una cuenta de Google ya añadida (entra con
-    /// su token OAuth) y los sincroniza. Si falta el permiso, pide volver a autorizar.
-    pub async fn link_google(&self, mail_account_id: i64) -> Result<(DavAccount, DavSyncReport)> {
+    /// Enlaza el calendario y los contactos de una cuenta de Google o Microsoft 365 ya
+    /// añadida (entra con su token OAuth) y los sincroniza. Si falta el permiso, pide
+    /// volver a autorizar.
+    pub async fn link_cloud(&self, mail_account_id: i64) -> Result<(DavAccount, DavSyncReport)> {
         let account = self.store().account(mail_account_id)?;
-        if account.auth != (AuthMethod::OAuth { provider: OAuthProvider::Google }) {
-            return Err(rustlook_core::Error::Invalid(
-                "solo las cuentas de Google con inicio de sesión en el navegador".into(),
-            )
-            .into());
-        }
+        let ep = self.endpoints();
+        let (label, url) = match account.auth {
+            AuthMethod::OAuth { provider: OAuthProvider::Google } => ("Google", ep.google_caldav),
+            AuthMethod::OAuth { provider: OAuthProvider::Microsoft } => ("Microsoft", ep.graph),
+            AuthMethod::Password => {
+                return Err(rustlook_core::Error::Invalid(
+                    "solo cuentas de Google o Microsoft con inicio de sesión en el navegador"
+                        .into(),
+                )
+                .into());
+            }
+        };
         if self.dav_accounts()?.iter().any(|a| a.mail_account_id == Some(mail_account_id)) {
             return Err(rustlook_core::Error::Invalid(format!(
                 "el calendario de {} ya está enlazado",
@@ -117,8 +125,8 @@ impl Service {
             .into());
         }
         let dav = self.store().add_dav_account_for(
-            &format!("Google · {}", account.email),
-            &self.endpoints().google_caldav,
+            &format!("{label} · {}", account.email),
+            &url,
             &account.email,
             Some(mail_account_id),
         )?;
@@ -155,39 +163,7 @@ impl Service {
     pub async fn sync_dav(&self, id: i64) -> Result<DavSyncReport> {
         let _guard = self.dav_sync.lock().await;
         let account = self.store().dav_account(id)?;
-        let remote = match account.mail_account_id {
-            None => {
-                let password = self
-                    .secrets
-                    .get(&SecretKind::DavPassword { dav_account_id: id })
-                    .await?
-                    .ok_or(crate::Error::MissingPassword(id))?;
-                let client = Client::new(&account.url, &account.username, &password)?;
-                let found = client.discover().await?;
-                (client, found)
-            }
-            Some(mail) => {
-                let m = self.store().account(mail)?;
-                let Credential::OAuth2(token) = self.account_credential(&m).await? else {
-                    return Err(crate::Error::ReauthRequired(mail));
-                };
-                let ep = self.endpoints();
-                let roots = [
-                    format!("{}{}/user", ep.google_caldav, m.email),
-                    format!("{}{}/", ep.google_carddav, m.email),
-                ];
-                let client = Client::with_auth(&account.url, Auth::Bearer(token))?;
-                // Sin permiso de calendario o contactos (cuenta autorizada antes): reautorizar.
-                match client.discover_from(&[&roots[0], &roots[1]]).await {
-                    Ok(found) => (client, found),
-                    Err(rustlook_dav::Error::Auth) => {
-                        return Err(crate::Error::ReauthRequired(mail));
-                    }
-                    Err(e) => return Err(e.into()),
-                }
-            }
-        };
-        let (client, remote) = remote;
+        let (remote, found) = self.connect_remote(&account).await?;
         let mut report = DavSyncReport::default();
 
         // Colecciones: crear las nuevas, quitar las que ya no están.
@@ -195,12 +171,12 @@ impl Service {
             let sk = store_kind(kind);
             let local = self.store().dav_collections(sk, id)?;
             for (local_id, url) in local {
-                if !remote.iter().any(|c| c.kind == kind && c.url == url) {
+                if !found.iter().any(|c| c.kind == kind && c.url == url) {
                     self.store().delete_dav_collection(sk, local_id)?;
                 }
             }
         }
-        for c in &remote {
+        for c in &found {
             let local = self.store().ensure_dav_collection(
                 store_kind(c.kind),
                 id,
@@ -208,16 +184,59 @@ impl Service {
                 &c.name,
                 c.color.as_deref(),
             )?;
-            self.sync_collection(&client, c.kind, local, &c.url, &mut report).await?;
+            self.sync_collection(&remote, c.kind, local, &c.url, &mut report)
+                .await
+                .map_err(|e| remote.auth_error(e))?;
         }
         self.store().set_dav_last_sync(id, chrono::Utc::now())?;
-        tracing::info!(dav_account = id, ?report, "sincronización DAV terminada");
+        tracing::info!(dav_account = id, ?report, "sincronización terminada");
         Ok(report)
+    }
+
+    /// Conecta con el servidor que toque y devuelve sus colecciones.
+    async fn connect_remote(&self, account: &DavAccount) -> Result<(Remote, Vec<Collection>)> {
+        let Some(mail) = account.mail_account_id else {
+            let password = self
+                .secrets
+                .get(&SecretKind::DavPassword { dav_account_id: account.id })
+                .await?
+                .ok_or(crate::Error::MissingPassword(account.id))?;
+            let client = Client::new(&account.url, &account.username, &password)?;
+            let found = client.discover().await?;
+            return Ok((Remote::Dav(client, None), found));
+        };
+        let m = self.store().account(mail)?;
+        let ep = self.endpoints();
+        let remote = match m.auth {
+            AuthMethod::OAuth { provider: OAuthProvider::Google } => {
+                let Credential::OAuth2(token) = self.account_credential(&m).await? else {
+                    return Err(crate::Error::ReauthRequired(mail));
+                };
+                Remote::Dav(Client::with_auth(&account.url, Auth::Bearer(token))?, Some(mail))
+            }
+            AuthMethod::OAuth { provider: OAuthProvider::Microsoft } => {
+                Remote::Graph(Graph::new(&ep.graph, self.graph_token(&m).await?), mail)
+            }
+            AuthMethod::Password => return Err(crate::Error::ReauthRequired(mail)),
+        };
+        // Sin permiso de calendario o contactos (cuenta autorizada antes): reautorizar.
+        let found = match &remote {
+            Remote::Dav(c, _) => {
+                let roots = [
+                    format!("{}{}/user", ep.google_caldav, m.email),
+                    format!("{}{}/", ep.google_carddav, m.email),
+                ];
+                c.discover_from(&[&roots[0], &roots[1]]).await.map_err(crate::Error::from)
+            }
+            Remote::Graph(g, _) => g.collections().await.map_err(crate::Error::from),
+        };
+        let found = found.map_err(|e| remote.auth_error(e))?;
+        Ok((remote, found))
     }
 
     async fn sync_collection(
         &self,
-        client: &Client,
+        remote: &Remote,
         kind: Kind,
         local: i64,
         url: &str,
@@ -228,11 +247,11 @@ impl Service {
         // 1) Borrados de aquí.
         let tombstones = self.store().tombstones(sk, local)?;
         for t in tombstones {
-            match client.delete(&t.href, t.etag.as_deref()).await {
-                Ok(()) => report.deleted += 1,
+            match remote.delete(kind, &t.href, t.etag.as_deref()).await {
+                Ok(true) => report.deleted += 1,
                 // Cambió allí: gana el servidor y volverá a bajar.
-                Err(rustlook_dav::Error::Conflict) => {}
-                Err(e) => return Err(e.into()),
+                Ok(false) => {}
+                Err(e) => return Err(e),
             }
             self.store().remove_tombstone(t.id)?;
         }
@@ -240,34 +259,33 @@ impl Service {
         // 2) Cambios de aquí.
         let items = self.store().sync_items(sk, local)?;
         for item in items.iter().filter(|i| i.dirty) {
-            let body = match self.render(kind, item.id) {
+            let data = match self.render(kind, item.id) {
                 Ok(b) => b,
                 Err(e) => {
                     tracing::warn!(id = item.id, "no se pudo preparar para subir: {e}");
                     continue;
                 }
             };
-            let href =
-                item.href.clone().unwrap_or_else(|| format!("{url}{}", file_name(&item.uid, kind)));
-            match client.put(&href, kind, body, item.etag.as_deref()).await {
-                Ok(etag) => {
+            match remote.put(kind, url, item, &data).await? {
+                Some((href, etag)) => {
                     self.store().mark_synced(sk, item.id, &href, etag.as_deref())?;
                     report.uploaded += 1;
                 }
-                Err(rustlook_dav::Error::Conflict) => {
+                None => {
                     // Gana el servidor: se deja limpio y el paso 3 lo sobrescribe.
-                    // Si era nuevo (sin href) y ya existía uno con ese nombre, se bajará.
+                    // Si era nuevo y ya existía uno con ese nombre, se bajará.
+                    let href =
+                        item.href.clone().unwrap_or_else(|| remote.new_href(kind, url, &item.uid));
                     let etag = item.etag.as_deref().or(Some("conflicto"));
                     self.store().mark_synced(sk, item.id, &href, etag)?;
                 }
-                Err(e) => return Err(e.into()),
             }
         }
 
         // 3) Cambios de allí.
-        let remote = client.list(url).await?;
+        let listed = remote.list(kind, url).await?;
         let by_href: HashMap<String, &str> =
-            remote.iter().map(|r| (same_url(&r.url), r.etag.as_str())).collect();
+            listed.iter().map(|(h, e, _)| (same_url(h), e.as_str())).collect();
         let items = self.store().sync_items(sk, local)?;
         let mut known: HashMap<String, &SyncItem> = HashMap::new();
         for item in &items {
@@ -280,65 +298,77 @@ impl Service {
                 report.deleted += 1;
             }
         }
-        let wanted: Vec<String> = remote
+        let changed: Vec<&(String, String, Option<Item>)> = listed
             .iter()
-            .filter(|r| {
-                known.get(&same_url(&r.url)).is_none_or(|i| i.etag.as_deref() != Some(&r.etag))
+            .filter(|(h, e, _)| {
+                known.get(&same_url(h)).is_none_or(|i| i.etag.as_deref() != Some(e))
             })
-            .map(|r| r.url.clone())
             .collect();
-        for chunk in wanted.chunks(50) {
-            for res in client.multiget(url, kind, chunk).await? {
-                let Some(data) = res.data.as_deref() else { continue };
-                let saved = match kind {
-                    Kind::Calendar => ical::parse_event(data).map(|e| {
-                        self.store().upsert_remote_event(
-                            &res.url,
-                            Some(&res.etag),
-                            &NewEvent {
-                                calendar_id: local,
-                                uid: e.uid,
-                                summary: e.summary,
-                                description: e.description,
-                                location: e.location,
-                                start: e.start,
-                                end: e.end,
-                                all_day: e.all_day,
-                                rrule: e.rrule,
-                            },
-                        )
-                    }),
-                    Kind::AddressBook => vcard::parse_card(data).map(|c| {
-                        self.store().upsert_remote_contact(
-                            &res.url,
-                            Some(&res.etag),
-                            &NewContact {
-                                address_book_id: local,
-                                uid: c.uid,
-                                full_name: c.full_name,
-                                emails: c.emails,
-                                phones: c.phones,
-                                organization: c.organization,
-                                notes: c.notes,
-                            },
-                        )
-                    }),
-                };
-                match saved {
-                    Some(Ok(_)) => report.downloaded += 1,
-                    Some(Err(e)) => tracing::warn!(url = res.url, "no se pudo guardar: {e}"),
-                    None => tracing::debug!(url = res.url, "recurso que no es VEVENT/vCard"),
+        let mut got: Vec<(String, String, Item)> = changed
+            .iter()
+            .filter_map(|(h, e, i)| i.clone().map(|i| (h.clone(), e.clone(), i)))
+            .collect();
+        if let Remote::Dav(client, _) = remote {
+            let urls: Vec<String> =
+                changed.iter().filter(|c| c.2.is_none()).map(|c| c.0.clone()).collect();
+            for chunk in urls.chunks(50) {
+                for res in client.multiget(url, kind, chunk).await? {
+                    let Some(data) = res.data.as_deref() else { continue };
+                    let item = match kind {
+                        Kind::Calendar => ical::parse_event(data).map(Item::Event),
+                        Kind::AddressBook => vcard::parse_card(data).map(Item::Card),
+                    };
+                    match item {
+                        Some(i) => got.push((res.url, res.etag, i)),
+                        None => tracing::debug!(url = res.url, "recurso que no es VEVENT/vCard"),
+                    }
                 }
+            }
+        }
+        for (href, etag, item) in got {
+            let saved = match item {
+                Item::Event(e) => self.store().upsert_remote_event(
+                    &href,
+                    Some(&etag),
+                    &NewEvent {
+                        calendar_id: local,
+                        uid: e.uid,
+                        summary: e.summary,
+                        description: e.description,
+                        location: e.location,
+                        start: e.start,
+                        end: e.end,
+                        all_day: e.all_day,
+                        rrule: e.rrule,
+                    },
+                ),
+                Item::Card(c) => self.store().upsert_remote_contact(
+                    &href,
+                    Some(&etag),
+                    &NewContact {
+                        address_book_id: local,
+                        uid: c.uid,
+                        full_name: c.full_name,
+                        emails: c.emails,
+                        phones: c.phones,
+                        organization: c.organization,
+                        notes: c.notes,
+                    },
+                ),
+            };
+            match saved {
+                Ok(_) => report.downloaded += 1,
+                Err(e) => tracing::warn!(href, "no se pudo guardar: {e}"),
             }
         }
         Ok(())
     }
 
-    fn render(&self, kind: Kind, id: i64) -> Result<String> {
+    fn render(&self, kind: Kind, id: i64) -> Result<Item> {
         Ok(match kind {
             Kind::Calendar => {
                 let e = self.store().event(id)?.event;
-                ical::to_ics(&ical::IcalEvent {
+                Item::Event(ical::IcalEvent {
                     uid: e.uid,
                     summary: e.summary,
                     description: e.description,
@@ -351,7 +381,7 @@ impl Service {
             }
             Kind::AddressBook => {
                 let c = self.store().contact(id)?.contact;
-                vcard::to_vcf(&vcard::Card {
+                Item::Card(vcard::Card {
                     uid: c.uid,
                     full_name: c.full_name,
                     emails: c.emails,
@@ -361,6 +391,98 @@ impl Service {
                 })
             }
         })
+    }
+}
+
+/// Servidor de calendario y contactos: CalDAV/CardDAV (con la cuenta de correo de
+/// Google si va enlazada) o Microsoft Graph.
+enum Remote {
+    Dav(Client, Option<i64>),
+    Graph(Graph, i64),
+}
+
+impl Remote {
+    /// Sin permiso en una cuenta enlazada: hay que volver a autorizarla.
+    fn auth_error(&self, e: crate::Error) -> crate::Error {
+        let mail = match self {
+            Remote::Dav(_, m) => *m,
+            Remote::Graph(_, m) => Some(*m),
+        };
+        match (e, mail) {
+            (crate::Error::Dav(rustlook_dav::Error::Auth), Some(m))
+            | (crate::Error::Graph(graph::Error::Auth), Some(m)) => crate::Error::ReauthRequired(m),
+            (e, _) => e,
+        }
+    }
+
+    fn new_href(&self, kind: Kind, collection: &str, uid: &str) -> String {
+        match self {
+            Remote::Dav(..) => format!("{collection}{}", file_name(uid, kind)),
+            // En Graph el id lo pone el servidor.
+            Remote::Graph(..) => format!("pendiente:{uid}"),
+        }
+    }
+
+    /// `Ok(false)`: cambió en el servidor (gana el servidor).
+    async fn delete(&self, kind: Kind, href: &str, etag: Option<&str>) -> Result<bool> {
+        let r = match self {
+            Remote::Dav(c, _) => match c.delete(href, etag).await {
+                Err(rustlook_dav::Error::Conflict) => return Ok(false),
+                r => r.map_err(crate::Error::from),
+            },
+            Remote::Graph(g, _) => match g.delete(kind, href, etag).await {
+                Err(graph::Error::Conflict) => return Ok(false),
+                r => r.map_err(crate::Error::from),
+            },
+        };
+        r.map(|_| true)
+    }
+
+    /// Sube un elemento. `None`: conflicto (gana el servidor).
+    async fn put(
+        &self,
+        kind: Kind,
+        collection: &str,
+        item: &SyncItem,
+        data: &Item,
+    ) -> Result<Option<(String, Option<String>)>> {
+        match self {
+            Remote::Dav(c, _) => {
+                let href =
+                    item.href.clone().unwrap_or_else(|| self.new_href(kind, collection, &item.uid));
+                let body = match data {
+                    Item::Event(e) => ical::to_ics(e),
+                    Item::Card(c) => vcard::to_vcf(c),
+                };
+                match c.put(&href, kind, body, item.etag.as_deref()).await {
+                    Ok(etag) => Ok(Some((href, etag))),
+                    Err(rustlook_dav::Error::Conflict) => Ok(None),
+                    Err(e) => Err(e.into()),
+                }
+            }
+            Remote::Graph(g, _) => {
+                let id = item.href.as_deref().filter(|h| !h.starts_with("pendiente:"));
+                match g.put(collection, id, item.etag.as_deref(), data).await {
+                    Ok((id, etag)) => Ok(Some((id, etag))),
+                    Err(graph::Error::Conflict) => Ok(None),
+                    Err(e) => Err(e.into()),
+                }
+            }
+        }
+    }
+
+    /// `(href, etag, datos si ya vienen)`.
+    async fn list(
+        &self,
+        kind: Kind,
+        collection: &str,
+    ) -> Result<Vec<(String, String, Option<Item>)>> {
+        match self {
+            Remote::Dav(c, _) => {
+                Ok(c.list(collection).await?.into_iter().map(|r| (r.url, r.etag, None)).collect())
+            }
+            Remote::Graph(g, _) => Ok(g.list(kind, collection).await?),
+        }
     }
 }
 

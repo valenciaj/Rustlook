@@ -278,14 +278,14 @@ fn dav_page(dialog: &adw::PreferencesDialog, service: &Arc<Service>) {
     });
 }
 
-/// Listas de la página: cuentas DAV y cuentas de Google sin enlazar.
+/// Listas de la página: cuentas DAV y cuentas de Google o Microsoft sin enlazar.
 #[derive(Clone)]
 struct DavLists {
     accounts: gtk::ListBox,
     google: gtk::ListBox,
 }
 
-/// Cuentas de correo de Google cuyo calendario aún no está enlazado.
+/// Cuentas de correo de Google o Microsoft cuyo calendario aún no está enlazado.
 fn refresh_google(lists: &DavLists, service: &Arc<Service>, dialog: &adw::PreferencesDialog) {
     let list = &lists.google;
     list.remove_all();
@@ -300,15 +300,18 @@ fn refresh_google(lists: &DavLists, service: &Arc<Service>, dialog: &adw::Prefer
         .accounts()
         .unwrap_or_default()
         .into_iter()
-        .filter(|a| a.auth == (AuthMethod::OAuth { provider: OAuthProvider::Google }))
+        .filter(|a| matches!(a.auth, AuthMethod::OAuth { .. }))
         .filter(|a| !linked.contains(&a.id))
         .collect();
     list.set_visible(!google.is_empty());
     for a in google {
-        let row = adw::ActionRow::builder()
-            .title(a.email.as_str())
-            .subtitle("Google Calendar y Contactos, con la misma sesión que el correo")
-            .build();
+        let what = match a.auth {
+            AuthMethod::OAuth { provider: OAuthProvider::Microsoft } => {
+                "Calendario y Contactos de Microsoft 365, con la misma sesión que el correo"
+            }
+            _ => "Google Calendar y Contactos, con la misma sesión que el correo",
+        };
+        let row = adw::ActionRow::builder().title(a.email.as_str()).subtitle(what).build();
         let link = gtk::Button::builder()
             .label("Enlazar")
             .valign(gtk::Align::Center)
@@ -321,7 +324,7 @@ fn refresh_google(lists: &DavLists, service: &Arc<Service>, dialog: &adw::Prefer
             let (svc, lists, d, b) = (svc.clone(), lists.clone(), d.clone(), b.clone());
             gtk::glib::spawn_future_local(async move {
                 let s2 = svc.clone();
-                let r = crate::run_bg(async move { s2.link_google(id).await }).await;
+                let r = crate::run_bg(async move { s2.link_cloud(id).await }).await;
                 b.set_sensitive(true);
                 b.set_label("Enlazar");
                 let msg = match r {

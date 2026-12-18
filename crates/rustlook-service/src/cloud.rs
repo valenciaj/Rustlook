@@ -155,7 +155,7 @@ impl Service {
 
     /// Token de Microsoft Graph, obtenido con el de refresco guardado. Si Microsoft
     /// entrega otro de refresco, se guarda (el de acceso al correo no cambia).
-    async fn graph_token(&self, account: &Account) -> Result<String> {
+    pub(crate) async fn graph_token(&self, account: &Account) -> Result<String> {
         let _guard = self.oauth_refresh.lock().await;
         let kind = SecretKind::OAuthTokens { account_id: account.id };
         let json = self.secrets.get(&kind).await?.ok_or(Error::MissingPassword(account.id))?;
@@ -163,7 +163,11 @@ impl Service {
             serde_json::from_str(&json).map_err(|_| Error::MissingPassword(account.id))?;
         let rt = stored.refresh_token.clone().ok_or(Error::ReauthRequired(account.id))?;
         let client = self.oauth_client(OAuthProvider::Microsoft)?;
-        let scope = format!("{MS_SETTINGS_SCOPE} offline_access");
+        let scope = format!(
+            "{MS_SETTINGS_SCOPE} {} {} offline_access",
+            rustlook_oauth::MS_CALENDARS_SCOPE,
+            rustlook_oauth::MS_CONTACTS_SCOPE
+        );
         let graph = match rustlook_oauth::refresh_scoped(&client, &rt, Some(&scope)).await {
             Ok(t) => t,
             // Falta el permiso (cuenta autorizada antes) o el acceso fue retirado.

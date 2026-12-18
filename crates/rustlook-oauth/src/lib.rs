@@ -48,6 +48,10 @@ const MS_IMAP_SCOPE: &str = "https://outlook.office.com/IMAP.AccessAsUser.All";
 const MS_SMTP_SCOPE: &str = "https://outlook.office.com/SMTP.Send";
 /// Microsoft Graph: ajustes del buzón (respuestas automáticas).
 pub const MS_SETTINGS_SCOPE: &str = "https://graph.microsoft.com/MailboxSettings.ReadWrite";
+/// Calendario por Graph.
+pub const MS_CALENDARS_SCOPE: &str = "https://graph.microsoft.com/Calendars.ReadWrite";
+/// Contactos por Graph.
+pub const MS_CONTACTS_SCOPE: &str = "https://graph.microsoft.com/Contacts.ReadWrite";
 
 /// Datos de la aplicación registrada en el proveedor y sus extremos.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -99,7 +103,14 @@ impl Client {
                 "https://login.microsoftonline.com/common/oauth2/v2.0/token",
                 // El primer recurso (Outlook) es el del token que se recibe al autorizar;
                 // los demás quedan consentidos para pedirlos luego con el refresco.
-                s(&[MS_IMAP_SCOPE, MS_SMTP_SCOPE, "offline_access", MS_SETTINGS_SCOPE]),
+                s(&[
+                    MS_IMAP_SCOPE,
+                    MS_SMTP_SCOPE,
+                    "offline_access",
+                    MS_SETTINGS_SCOPE,
+                    MS_CALENDARS_SCOPE,
+                    MS_CONTACTS_SCOPE,
+                ]),
                 vec![],
                 "localhost",
             ),

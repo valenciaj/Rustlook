@@ -419,7 +419,7 @@ async fn dav_accounts_api() {
         send(app.clone(), "POST", "/v1/dav-accounts", None, Some(serde_json::json!({}))).await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
     let g = serde_json::json!({"account_id": 9});
-    let (s, _) = send(app.clone(), "POST", "/v1/dav-accounts/google", None, Some(g)).await;
+    let (s, _) = send(app.clone(), "POST", "/v1/dav-accounts/cloud", None, Some(g)).await;
     assert_eq!(s, StatusCode::NOT_FOUND);
     let (s, _) = send(app.clone(), "POST", "/v1/dav-accounts/9/sync", None, None).await;
     assert_eq!(s, StatusCode::NOT_FOUND);
