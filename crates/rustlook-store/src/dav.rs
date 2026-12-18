@@ -76,13 +76,25 @@ impl Store {
     // ---------- Cuentas ----------
 
     pub fn add_dav_account(&self, name: &str, url: &str, username: &str) -> Result<DavAccount> {
+        self.add_dav_account_for(name, url, username, None)
+    }
+
+    /// Alta con la cuenta de correo cuyo token OAuth se usa para entrar.
+    pub fn add_dav_account_for(
+        &self,
+        name: &str,
+        url: &str,
+        username: &str,
+        mail_account_id: Option<i64>,
+    ) -> Result<DavAccount> {
         if url.trim().is_empty() {
             return Err(Error::Invalid("falta la dirección del servidor".into()));
         }
         let name = if name.trim().is_empty() { url.trim() } else { name.trim() };
         self.conn.execute(
-            "INSERT INTO dav_accounts (name, url, username) VALUES (?1, ?2, ?3)",
-            params![name, url.trim(), username.trim()],
+            "INSERT INTO dav_accounts (name, url, username, mail_account_id)
+             VALUES (?1, ?2, ?3, ?4)",
+            params![name, url.trim(), username.trim(), mail_account_id],
         )?;
         self.dav_account(self.conn.last_insert_rowid())
     }
@@ -90,7 +102,7 @@ impl Store {
     pub fn dav_accounts(&self) -> Result<Vec<DavAccount>> {
         let mut st = self
             .conn
-            .prepare("SELECT id, name, url, username, last_sync FROM dav_accounts ORDER BY id")?;
+            .prepare("SELECT id, name, url, username, last_sync, mail_account_id FROM dav_accounts ORDER BY id")?;
         let rows = st.query_map([], |r| {
             Ok(DavAccount {
                 id: r.get(0)?,
@@ -98,6 +110,7 @@ impl Store {
                 url: r.get(2)?,
                 username: r.get(3)?,
                 last_sync: r.get(4)?,
+                mail_account_id: r.get(5)?,
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)

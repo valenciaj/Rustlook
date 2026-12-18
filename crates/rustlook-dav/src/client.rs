@@ -52,11 +52,28 @@ pub struct Resource {
     pub data: Option<String>,
 }
 
+/// Cómo se identifica el cliente ante el servidor.
+#[derive(Clone)]
+pub enum Auth {
+    /// Usuario y contraseña (HTTP Basic).
+    Basic { user: String, password: String },
+    /// Token de acceso OAuth 2.0 (Google).
+    Bearer(String),
+}
+
+impl std::fmt::Debug for Auth {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Auth::Basic { user, .. } => write!(f, "Basic({user})"),
+            Auth::Bearer(_) => f.write_str("Bearer(…)"),
+        }
+    }
+}
+
 pub struct Client {
     http: reqwest::Client,
     base: Url,
-    user: String,
-    password: String,
+    auth: Auth,
 }
 
 fn method(m: &str) -> Method {
@@ -103,6 +120,10 @@ fn ok_responses<'a>(
 impl Client {
     /// `url`: dirección del servidor o de la cuenta (p. ej. `https://dav.example.com/`).
     pub fn new(url: &str, user: &str, password: &str) -> Result<Self> {
+        Self::with_auth(url, Auth::Basic { user: user.into(), password: password.into() })
+    }
+
+    pub fn with_auth(url: &str, auth: Auth) -> Result<Self> {
         let mut base = Url::parse(url.trim()).map_err(|_| Error::Url(url.into()))?;
         if !base.path().ends_with('/') {
             base.set_path(&format!("{}/", base.path()));
@@ -110,9 +131,15 @@ impl Client {
         Ok(Self {
             http: reqwest::Client::builder().timeout(std::time::Duration::from_secs(60)).build()?,
             base,
-            user: user.into(),
-            password: password.into(),
+            auth,
         })
+    }
+
+    fn authed(&self, req: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
+        match &self.auth {
+            Auth::Basic { user, password } => req.basic_auth(user, Some(password)),
+            Auth::Bearer(t) => req.bearer_auth(t),
+        }
     }
 
     fn abs(&self, href: &str) -> Result<Url> {
@@ -121,9 +148,7 @@ impl Client {
 
     async fn xml(&self, m: &str, url: &Url, depth: &str, body: String) -> Result<String> {
         let resp = self
-            .http
-            .request(method(m), url.clone())
-            .basic_auth(&self.user, Some(&self.password))
+            .authed(self.http.request(method(m), url.clone()))
             .header("Depth", depth)
             .header(header::CONTENT_TYPE, "application/xml; charset=utf-8")
             .body(body)
@@ -142,10 +167,30 @@ impl Client {
 
     /// Calendarios y libretas de la cuenta (RFC 6764: principal → home sets → colecciones).
     pub async fn discover(&self) -> Result<Vec<Collection>> {
-        let mut principal = self.base.clone();
-        for start in [self.base.clone(), self.abs("/.well-known/caldav")?] {
-            let Ok(x) = self.propfind(&start, "0", "<d:current-user-principal/>").await else {
-                continue;
+        self.discover_at(&self.base.clone()).await
+    }
+
+    /// Como `discover`, empezando por varias direcciones (p. ej. Google tiene una para
+    /// CalDAV y otra para CardDAV). Junta lo encontrado sin repetir.
+    pub async fn discover_from(&self, starts: &[&str]) -> Result<Vec<Collection>> {
+        let mut out: Vec<Collection> = Vec::new();
+        for s in starts {
+            for c in self.discover_at(&self.abs(s)?).await? {
+                if !out.iter().any(|o| o.url == c.url) {
+                    out.push(c);
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    async fn discover_at(&self, base: &Url) -> Result<Vec<Collection>> {
+        let mut principal = base.clone();
+        for start in [base.clone(), self.abs("/.well-known/caldav")?] {
+            let x = match self.propfind(&start, "0", "<d:current-user-principal/>").await {
+                Ok(x) => x,
+                Err(Error::Auth) => return Err(Error::Auth),
+                Err(_) => continue,
             };
             let doc = roxmltree::Document::parse(&x).map_err(|e| Error::Xml(e.to_string()))?;
             if let Some(h) = hrefs_in(doc.root(), DAV, "current-user-principal").first() {
@@ -309,12 +354,8 @@ impl Client {
             Kind::Calendar => "text/calendar; charset=utf-8",
             Kind::AddressBook => "text/vcard; charset=utf-8",
         };
-        let mut req = self
-            .http
-            .put(self.abs(url)?)
-            .basic_auth(&self.user, Some(&self.password))
-            .header(header::CONTENT_TYPE, ct)
-            .body(body);
+        let mut req =
+            self.authed(self.http.put(self.abs(url)?)).header(header::CONTENT_TYPE, ct).body(body);
         req = match etag {
             Some(e) => req.header(header::IF_MATCH, e),
             None => req.header(header::IF_NONE_MATCH, "*"),
@@ -326,7 +367,7 @@ impl Client {
 
     /// Borra un recurso. Si ya no existe, no es un error.
     pub async fn delete(&self, url: &str, etag: Option<&str>) -> Result<()> {
-        let mut req = self.http.delete(self.abs(url)?).basic_auth(&self.user, Some(&self.password));
+        let mut req = self.authed(self.http.delete(self.abs(url)?));
         if let Some(e) = etag {
             req = req.header(header::IF_MATCH, e);
         }

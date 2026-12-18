@@ -14,6 +14,10 @@ use serde_json::json;
 pub struct CloudEndpoints {
     pub gmail: String,
     pub graph: String,
+    /// Principal CalDAV de Google: se le añade `{email}/user`.
+    pub google_caldav: String,
+    /// Principales CardDAV de Google: se le añade `{email}/`.
+    pub google_carddav: String,
 }
 
 impl Default for CloudEndpoints {
@@ -21,6 +25,8 @@ impl Default for CloudEndpoints {
         Self {
             gmail: "https://gmail.googleapis.com".into(),
             graph: "https://graph.microsoft.com".into(),
+            google_caldav: "https://apidata.googleusercontent.com/caldav/v2/".into(),
+            google_carddav: "https://www.googleapis.com/carddav/v1/principals/".into(),
         }
     }
 }
@@ -84,7 +90,7 @@ impl Service {
         *self.cloud.write().unwrap_or_else(|e| e.into_inner()) = e;
     }
 
-    fn endpoints(&self) -> CloudEndpoints {
+    pub(crate) fn endpoints(&self) -> CloudEndpoints {
         self.cloud.read().unwrap_or_else(|e| e.into_inner()).clone()
     }
 

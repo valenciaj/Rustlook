@@ -7,6 +7,7 @@
 
 use adw::prelude::*;
 use rustlook_core::config::Config;
+use rustlook_core::{AuthMethod, OAuthProvider};
 use rustlook_service::{Service, config};
 use std::net::IpAddr;
 use std::sync::Arc;
@@ -211,6 +212,13 @@ fn dav_page(dialog: &adw::PreferencesDialog, service: &Arc<Service>) {
         .selection_mode(gtk::SelectionMode::None)
         .build();
     accounts.add(&list);
+    let google = gtk::ListBox::builder()
+        .css_classes(["boxed-list"])
+        .selection_mode(gtk::SelectionMode::None)
+        .margin_top(12)
+        .build();
+    accounts.add(&google);
+    let list = DavLists { accounts: list, google };
     refresh_dav(&list, service, dialog);
 
     let add = adw::PreferencesGroup::builder().title("Añadir cuenta").build();
@@ -270,7 +278,68 @@ fn dav_page(dialog: &adw::PreferencesDialog, service: &Arc<Service>) {
     });
 }
 
-fn refresh_dav(list: &gtk::ListBox, service: &Arc<Service>, dialog: &adw::PreferencesDialog) {
+/// Listas de la página: cuentas DAV y cuentas de Google sin enlazar.
+#[derive(Clone)]
+struct DavLists {
+    accounts: gtk::ListBox,
+    google: gtk::ListBox,
+}
+
+/// Cuentas de correo de Google cuyo calendario aún no está enlazado.
+fn refresh_google(lists: &DavLists, service: &Arc<Service>, dialog: &adw::PreferencesDialog) {
+    let list = &lists.google;
+    list.remove_all();
+    let linked: Vec<i64> = service
+        .dav_accounts()
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|a| a.mail_account_id)
+        .collect();
+    let google: Vec<_> = service
+        .store()
+        .accounts()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|a| a.auth == (AuthMethod::OAuth { provider: OAuthProvider::Google }))
+        .filter(|a| !linked.contains(&a.id))
+        .collect();
+    list.set_visible(!google.is_empty());
+    for a in google {
+        let row = adw::ActionRow::builder()
+            .title(a.email.as_str())
+            .subtitle("Google Calendar y Contactos, con la misma sesión que el correo")
+            .build();
+        let link = gtk::Button::builder()
+            .label("Enlazar")
+            .valign(gtk::Align::Center)
+            .css_classes(["suggested-action"])
+            .build();
+        let (svc, lists, d, id) = (service.clone(), lists.clone(), dialog.clone(), a.id);
+        link.connect_clicked(move |b| {
+            b.set_sensitive(false);
+            b.set_label("Enlazando…");
+            let (svc, lists, d, b) = (svc.clone(), lists.clone(), d.clone(), b.clone());
+            gtk::glib::spawn_future_local(async move {
+                let s2 = svc.clone();
+                let r = crate::run_bg(async move { s2.link_google(id).await }).await;
+                b.set_sensitive(true);
+                b.set_label("Enlazar");
+                let msg = match r {
+                    Ok((_, rep)) => format!("Enlazada: {} eventos y contactos", rep.downloaded),
+                    Err(e) => format!("No se pudo enlazar: {e}"),
+                };
+                refresh_dav(&lists, &svc, &d);
+                d.add_toast(adw::Toast::new(&msg));
+            });
+        });
+        row.add_suffix(&link);
+        list.append(&row);
+    }
+}
+
+fn refresh_dav(lists: &DavLists, service: &Arc<Service>, dialog: &adw::PreferencesDialog) {
+    refresh_google(lists, service, dialog);
+    let list = &lists.accounts;
     list.remove_all();
     let accounts = service.dav_accounts().unwrap_or_default();
     if accounts.is_empty() {
@@ -300,7 +369,7 @@ fn refresh_dav(list: &gtk::ListBox, service: &Arc<Service>, dialog: &adw::Prefer
             .css_classes(["flat"])
             .build();
         {
-            let (svc, list, d, id) = (service.clone(), list.clone(), dialog.clone(), a.id);
+            let (svc, list, d, id) = (service.clone(), lists.clone(), dialog.clone(), a.id);
             sync.connect_clicked(move |b| {
                 b.set_sensitive(false);
                 let (svc, list, d, b) = (svc.clone(), list.clone(), d.clone(), b.clone());
@@ -321,7 +390,7 @@ fn refresh_dav(list: &gtk::ListBox, service: &Arc<Service>, dialog: &adw::Prefer
             });
         }
         {
-            let (svc, list, d, id) = (service.clone(), list.clone(), dialog.clone(), a.id);
+            let (svc, list, d, id) = (service.clone(), lists.clone(), dialog.clone(), a.id);
             let name = a.name.clone();
             remove.connect_clicked(move |_| {
                 let alert = adw::AlertDialog::builder()

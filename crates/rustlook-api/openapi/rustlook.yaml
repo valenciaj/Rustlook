@@ -900,6 +900,40 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '422': { $ref: '#/components/responses/Unprocessable' }
         '502': { $ref: '#/components/responses/DavServer' }
+  /v1/dav-accounts/google:
+    post:
+      tags: [contactos]
+      operationId: linkGoogleCalendar
+      summary: Enlaza el calendario y los contactos de una cuenta de Google ya añadida
+      description: >-
+        Entra en Google Calendar (CalDAV) y Google Contacts (CardDAV) con el token OAuth de
+        la cuenta de correo y sincroniza. Si la cuenta se autorizó sin esos permisos,
+        responde 502 y hay que volver a autorizarla desde la aplicación.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [account_id]
+              properties:
+                account_id: { type: integer, format: int64, description: Cuenta de correo de Google }
+      responses:
+        '201':
+          description: Enlazada y sincronizada
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [account, sync]
+                properties:
+                  account: { $ref: '#/components/schemas/DavAccount' }
+                  sync: { $ref: '#/components/schemas/DavSyncReport' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '502': { $ref: '#/components/responses/DavServer' }
   /v1/dav-accounts/{id}:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     delete:
@@ -983,6 +1017,10 @@ components:
         url: { type: string, format: uri }
         username: { type: string }
         last_sync: { type: [string, 'null'], format: date-time }
+        mail_account_id:
+          type: [integer, 'null']
+          format: int64
+          description: Cuenta de correo de Google cuyo token se usa (sin contraseña)
     NewDavAccount:
       type: object
       required: [url, username, password]

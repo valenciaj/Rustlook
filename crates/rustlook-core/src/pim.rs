@@ -96,6 +96,9 @@ pub struct DavAccount {
     /// Última sincronización correcta (RFC 3339).
     #[serde(default)]
     pub last_sync: Option<String>,
+    /// Cuenta de correo OAuth cuyo token se usa (Google); sin ella, contraseña.
+    #[serde(default)]
+    pub mail_account_id: Option<i64>,
 }
 
 /// Libreta de direcciones. Sin `account_id` es local.

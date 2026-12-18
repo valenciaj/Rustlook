@@ -209,7 +209,11 @@ async fn autoreply_goes_to_gmail_and_graph() {
     let base = fake_apis(log.clone()).await;
     let secrets = Arc::new(MemorySecrets::default());
     let svc = Service::in_memory(secrets.clone()).unwrap();
-    svc.set_cloud_endpoints(CloudEndpoints { gmail: base.clone(), graph: base });
+    svc.set_cloud_endpoints(CloudEndpoints {
+        gmail: base.clone(),
+        graph: base,
+        ..Default::default()
+    });
     svc.set_oauth_client(OAuthProvider::Microsoft, fake_ms_tokens(scopes.clone()).await);
 
     let ar = AutoReply {
