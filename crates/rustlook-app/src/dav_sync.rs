@@ -7,9 +7,6 @@ use rustlook_service::Service;
 use std::cell::Cell;
 use std::sync::Arc;
 
-/// Cada cuánto se sincroniza solo (segundos).
-const AUTO_SYNC_SECS: u32 = 300;
-
 thread_local! {
     static RUNNING: Cell<bool> = const { Cell::new(false) };
 }
@@ -82,15 +79,19 @@ pub fn button(
     b
 }
 
-/// Sincroniza al arrancar y cada cinco minutos (en silencio).
+/// Sincroniza al arrancar y cada `calendar.sync_minutes` minutos (en silencio).
 pub fn start_auto(service: &Arc<Service>) {
     let has = |s: &Service| s.dav_accounts().map(|v| !v.is_empty()).unwrap_or(false);
     if has(service) {
         sync_all(service, |_| {});
     }
     let svc = service.clone();
-    glib::timeout_add_seconds_local(AUTO_SYNC_SECS, move || {
-        if has(&svc) {
+    let minutes = Cell::new(0u32);
+    glib::timeout_add_seconds_local(60, move || {
+        minutes.set(minutes.get() + 1);
+        let every = svc.settings().calendar.sync_minutes;
+        if every > 0 && minutes.get() >= every && has(&svc) {
+            minutes.set(0);
             sync_all(&svc, |m| {
                 if let Some(m) = m {
                     tracing::warn!("sincronización DAV: {m}");

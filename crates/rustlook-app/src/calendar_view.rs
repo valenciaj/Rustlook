@@ -9,9 +9,6 @@ use rustlook_service::Service;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// Días que muestra la agenda a partir del elegido.
-const AGENDA_DAYS: i64 = 7;
-
 struct CalendarView {
     service: Arc<Service>,
     month: gtk::Calendar,
@@ -115,7 +112,7 @@ impl CalendarView {
         while let Some(row) = self.agenda.row_at_index(0) {
             self.agenda.remove(&row);
         }
-        let to = day + Duration::days(AGENDA_DAYS);
+        let to = day + Duration::days(self.service.settings().calendar.agenda_days.into());
         let occ =
             self.service.agenda(local_midnight(day), local_midnight(to), None).unwrap_or_default();
         if occ.is_empty() {

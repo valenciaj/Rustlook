@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Ventana de Preferencias: API REST, tokens de acceso, aplicaciones OAuth y cuentas
-//! CalDAV/CardDAV.
+//! Ventana de Preferencias: ajustes generales, API REST, tokens de acceso, aplicaciones
+//! OAuth y cuentas CalDAV/CardDAV.
 //!
 //! Edita `~/.config/rustlook/config.toml`. Los cambios de la API se aplican al
 //! reiniciar Rustlook; los tokens valen al momento.
@@ -23,6 +23,7 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>) {
     };
 
     let dialog = adw::PreferencesDialog::builder().title("Preferencias").build();
+    let general = General::build(&dialog, &loaded);
     let page = adw::PreferencesPage::builder()
         .title("API REST")
         .icon_name("network-server-symbolic")
@@ -178,11 +179,12 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>) {
             c.oauth.google.client_id = g_id.text().trim().to_string();
             c.oauth.google.client_secret = g_secret.text().trim().to_string();
             c.oauth.microsoft.client_id = m_id.text().trim().to_string();
+            general.apply(&mut c);
             if c == loaded {
                 return;
             }
-            // Los client ID valen al momento; lo de la API, al reiniciar.
-            svc.set_oauth_config(&c.oauth);
+            // Todo vale al momento salvo la API, que se aplica al reiniciar.
+            svc.set_settings(&c);
             if let Err(e) = config::save(&path, &c) {
                 error_dialog(&w, &format!("No se pudo guardar la configuración: {e}"));
             }
@@ -203,7 +205,7 @@ fn dav_page(dialog: &adw::PreferencesDialog, service: &Arc<Service>) {
         .title("Cuentas CalDAV/CardDAV")
         .description(
             "Nextcloud, Radicale, Fastmail, iCloud (con contraseña de aplicación)… \
-             Se sincronizan en los dos sentidos cada cinco minutos.",
+             Se sincronizan en los dos sentidos (el intervalo está en General).",
         )
         .build();
     page.add(&accounts);
@@ -419,6 +421,165 @@ fn refresh_dav(lists: &DavLists, service: &Arc<Service>, dialog: &adw::Preferenc
         row.add_suffix(&sync);
         row.add_suffix(&remove);
         list.append(&row);
+    }
+}
+
+/// Página «General»: correo, lectura, redacción, avisos, calendario y respuesta
+/// automática. Todo se aplica al cerrar Preferencias, sin reiniciar.
+struct General {
+    mail_sync: adw::SpinRow,
+    idle: adw::SwitchRow,
+    page_size: adw::SpinRow,
+    mark_read: adw::SwitchRow,
+    prefer_html: adw::SwitchRow,
+    remote_images: adw::SwitchRow,
+    autosave: adw::SpinRow,
+    suggestions: adw::SpinRow,
+    notify: adw::SwitchRow,
+    notify_inactive: adw::SwitchRow,
+    cal_sync: adw::SpinRow,
+    agenda_days: adw::SpinRow,
+    repeat_days: adw::SpinRow,
+}
+
+fn spin(title: &str, subtitle: &str, min: f64, max: f64, step: f64, value: u32) -> adw::SpinRow {
+    let row = adw::SpinRow::with_range(min, max, step);
+    row.set_title(title);
+    row.set_subtitle(subtitle);
+    row.set_value(f64::from(value));
+    row
+}
+
+fn switch(title: &str, subtitle: &str, active: bool) -> adw::SwitchRow {
+    adw::SwitchRow::builder().title(title).subtitle(subtitle).active(active).build()
+}
+
+impl General {
+    fn build(dialog: &adw::PreferencesDialog, c: &Config) -> Self {
+        let page = adw::PreferencesPage::builder()
+            .title("General")
+            .icon_name("preferences-system-symbolic")
+            .build();
+        dialog.add(&page);
+        let g = Self {
+            mail_sync: spin(
+                "Sincronizar cada (minutos)",
+                "0: solo con el botón",
+                0.0,
+                1440.0,
+                1.0,
+                c.mail.sync_minutes,
+            ),
+            idle: switch(
+                "Correo nuevo al instante",
+                "Mantiene abierta la bandeja de entrada (IMAP IDLE). Se aplica al reiniciar.",
+                c.mail.idle,
+            ),
+            page_size: spin(
+                "Mensajes por lista",
+                "En cada carpeta y en las búsquedas",
+                50.0,
+                5000.0,
+                50.0,
+                c.mail.page_size,
+            ),
+            mark_read: switch("Marcar como leído al abrir", "", c.reading.mark_read_on_open),
+            prefer_html: switch(
+                "Mostrar la versión HTML",
+                "Si no, se muestra el texto cuando lo hay",
+                c.reading.prefer_html,
+            ),
+            remote_images: switch(
+                "Cargar imágenes remotas",
+                "El remitente puede saber que has abierto el correo",
+                c.reading.remote_images,
+            ),
+            autosave: spin(
+                "Guardar borrador cada (segundos)",
+                "0: solo al cerrar",
+                0.0,
+                600.0,
+                5.0,
+                c.compose.autosave_seconds,
+            ),
+            suggestions: spin(
+                "Contactos sugeridos",
+                "Al escribir destinatarios",
+                1.0,
+                20.0,
+                1.0,
+                c.compose.suggestions,
+            ),
+            notify: switch("Avisar del correo nuevo", "", c.notifications.enabled),
+            notify_inactive: switch(
+                "Solo con la ventana en segundo plano",
+                "",
+                c.notifications.only_when_inactive,
+            ),
+            cal_sync: spin(
+                "Sincronizar cada (minutos)",
+                "Cuentas CalDAV/CardDAV, Google y Microsoft. 0: solo con el botón",
+                0.0,
+                1440.0,
+                1.0,
+                c.calendar.sync_minutes,
+            ),
+            agenda_days: spin(
+                "Días en la agenda",
+                "A partir del día elegido",
+                1.0,
+                60.0,
+                1.0,
+                c.calendar.agenda_days,
+            ),
+            repeat_days: spin(
+                "No repetir al mismo remitente durante (días)",
+                "Respuesta automática en cuentas IMAP",
+                1.0,
+                60.0,
+                1.0,
+                c.autoreply.repeat_days,
+            ),
+        };
+        let group = |title: &str, rows: &[&gtk::Widget]| {
+            let gr = adw::PreferencesGroup::builder().title(title).build();
+            for r in rows {
+                gr.add(*r);
+            }
+            page.add(&gr);
+        };
+        group("Correo", &[g.mail_sync.upcast_ref(), g.idle.upcast_ref(), g.page_size.upcast_ref()]);
+        group(
+            "Lectura",
+            &[g.mark_read.upcast_ref(), g.prefer_html.upcast_ref(), g.remote_images.upcast_ref()],
+        );
+        group("Redacción", &[g.autosave.upcast_ref(), g.suggestions.upcast_ref()]);
+        group("Avisos", &[g.notify.upcast_ref(), g.notify_inactive.upcast_ref()]);
+        group("Calendario y contactos", &[g.cal_sync.upcast_ref(), g.agenda_days.upcast_ref()]);
+        group("Respuesta automática", &[g.repeat_days.upcast_ref()]);
+        {
+            let dep = g.notify_inactive.clone();
+            g.notify.connect_active_notify(move |s| dep.set_sensitive(s.is_active()));
+            g.notify_inactive.set_sensitive(c.notifications.enabled);
+        }
+        g
+    }
+
+    fn apply(&self, c: &mut Config) {
+        let n = |s: &adw::SpinRow| s.value() as u32;
+        c.mail.sync_minutes = n(&self.mail_sync);
+        c.mail.idle = self.idle.is_active();
+        c.mail.page_size = n(&self.page_size);
+        c.reading.mark_read_on_open = self.mark_read.is_active();
+        c.reading.prefer_html = self.prefer_html.is_active();
+        c.reading.remote_images = self.remote_images.is_active();
+        c.compose.autosave_seconds = n(&self.autosave);
+        c.compose.suggestions = n(&self.suggestions);
+        c.notifications.enabled = self.notify.is_active();
+        c.notifications.only_when_inactive = self.notify_inactive.is_active();
+        c.calendar.sync_minutes = n(&self.cal_sync);
+        c.calendar.agenda_days = n(&self.agenda_days);
+        c.autoreply.repeat_days = n(&self.repeat_days);
     }
 }
 

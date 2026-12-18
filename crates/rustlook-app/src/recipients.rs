@@ -5,8 +5,6 @@ use adw::prelude::*;
 use rustlook_service::Service;
 use std::sync::Arc;
 
-const MAX_SUGGESTIONS: usize = 6;
-
 /// Lo que se está escribiendo: el texto tras la última coma.
 fn last_token(text: &str) -> &str {
     text.rsplit(',').next().unwrap_or("").trim()
@@ -55,7 +53,10 @@ pub fn attach(row: &adw::EntryRow, service: &Arc<Service>) {
             p.popdown();
             return;
         }
-        let contacts = svc.store().search_contacts(token, MAX_SUGGESTIONS).unwrap_or_default();
+        let contacts = svc
+            .store()
+            .search_contacts(token, svc.settings().compose.suggestions as usize)
+            .unwrap_or_default();
         let mut n = 0;
         for c in contacts {
             for email in &c.contact.emails {

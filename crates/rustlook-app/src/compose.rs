@@ -69,9 +69,6 @@ fn fmt_list(list: &[Address]) -> String {
         .join(", ")
 }
 
-/// Cada cuánto se guarda el borrador si hay cambios.
-const AUTOSAVE_SECS: u32 = 30;
-
 /// Muestra el redactor. `on_sent` se llama tras un envío correcto.
 /// `draft_id` es el Message-ID del borrador que se está editando, si lo hay.
 pub fn present(
@@ -317,10 +314,11 @@ pub fn present(
             });
         })
     };
-    {
+    let autosave = service.settings().compose.autosave_seconds;
+    if autosave > 0 {
         let save = save.clone();
         let weak = dialog.downgrade();
-        glib::timeout_add_seconds_local(AUTOSAVE_SECS, move || {
+        glib::timeout_add_seconds_local(autosave, move || {
             if weak.upgrade().is_none() {
                 return glib::ControlFlow::Break;
             }

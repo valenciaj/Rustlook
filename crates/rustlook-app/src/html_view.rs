@@ -9,17 +9,21 @@ use webkit::prelude::*;
 pub const CSP: &str =
     "default-src 'none'; style-src 'unsafe-inline'; img-src data: cid:; font-src data:";
 
+/// CSP que además deja cargar imágenes remotas (si el usuario lo activa).
+pub const CSP_REMOTE_IMAGES: &str = "default-src 'none'; style-src 'unsafe-inline'; img-src data: cid: https: http:; font-src data:";
+
 /// Envuelve el HTML del correo con la CSP y un estilo base legible.
-pub fn wrap_html(html: &str) -> String {
+pub fn wrap_html(html: &str, remote_images: bool) -> String {
+    let csp = if remote_images { CSP_REMOTE_IMAGES } else { CSP };
     format!(
         "<!DOCTYPE html><html><head><meta charset=\"utf-8\">\
-         <meta http-equiv=\"Content-Security-Policy\" content=\"{CSP}\">\
+         <meta http-equiv=\"Content-Security-Policy\" content=\"{csp}\">\
          <style>body{{font-family:sans-serif;margin:0;padding:4px;overflow-wrap:anywhere}}\
          img{{max-width:100%;height:auto}}</style></head><body>{html}</body></html>"
     )
 }
 
-pub fn new(html: &str) -> webkit::WebView {
+pub fn new(html: &str, remote_images: bool) -> webkit::WebView {
     let settings = webkit::Settings::builder()
         .enable_javascript(false)
         .enable_javascript_markup(false)
@@ -58,7 +62,7 @@ pub fn new(html: &str) -> webkit::WebView {
         true
     });
 
-    view.load_html(&wrap_html(html), None);
+    view.load_html(&wrap_html(html, remote_images), None);
     view
 }
 
@@ -68,9 +72,11 @@ mod tests {
 
     #[test]
     fn wraps_with_csp() {
-        let h = wrap_html("<p>Hola</p>");
+        let h = wrap_html("<p>Hola</p>", false);
         assert!(h.contains("Content-Security-Policy"));
         assert!(h.contains("default-src 'none'"));
         assert!(h.contains("<p>Hola</p>"));
+        assert!(!h.contains("https:"));
+        assert!(wrap_html("", true).contains("img-src data: cid: https: http:"));
     }
 }
