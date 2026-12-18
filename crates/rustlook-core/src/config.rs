@@ -11,6 +11,123 @@ pub struct Config {
     pub api: ApiConfig,
     /// Aplicaciones OAuth registradas en Google y Microsoft.
     pub oauth: OAuthConfig,
+    pub mail: MailConfig,
+    pub reading: ReadingConfig,
+    pub compose: ComposeConfig,
+    pub notifications: NotificationConfig,
+    pub calendar: CalendarConfig,
+    pub autoreply: AutoReplyConfig,
+}
+
+/// Sincronización del correo.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MailConfig {
+    /// Minutos entre sincronizaciones automáticas (0 = solo a mano).
+    pub sync_minutes: u32,
+    /// Correo nuevo al instante (IMAP IDLE).
+    pub idle: bool,
+    /// Mensajes que se muestran por carpeta o búsqueda.
+    pub page_size: u32,
+}
+
+impl Default for MailConfig {
+    fn default() -> Self {
+        Self { sync_minutes: 5, idle: true, page_size: 200 }
+    }
+}
+
+/// Lectura de mensajes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ReadingConfig {
+    /// Marcar como leído al abrir.
+    pub mark_read_on_open: bool,
+    /// Mostrar la versión HTML si la hay (si no, el texto).
+    pub prefer_html: bool,
+    /// Cargar imágenes remotas (permite saber al remitente que se abrió el correo).
+    pub remote_images: bool,
+}
+
+impl Default for ReadingConfig {
+    fn default() -> Self {
+        Self { mark_read_on_open: true, prefer_html: true, remote_images: false }
+    }
+}
+
+/// Redacción.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ComposeConfig {
+    /// Segundos entre guardados automáticos del borrador (0 = no guardar solo).
+    pub autosave_seconds: u32,
+    /// Contactos sugeridos al escribir destinatarios.
+    pub suggestions: u32,
+}
+
+impl Default for ComposeConfig {
+    fn default() -> Self {
+        Self { autosave_seconds: 30, suggestions: 6 }
+    }
+}
+
+/// Avisos de correo nuevo.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct NotificationConfig {
+    pub enabled: bool,
+    /// Solo si la ventana no está activa.
+    pub only_when_inactive: bool,
+}
+
+impl Default for NotificationConfig {
+    fn default() -> Self {
+        Self { enabled: true, only_when_inactive: true }
+    }
+}
+
+/// Calendario y contactos.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CalendarConfig {
+    /// Minutos entre sincronizaciones CalDAV/CardDAV/Graph (0 = solo a mano).
+    pub sync_minutes: u32,
+    /// Días que muestra la agenda a partir del seleccionado.
+    pub agenda_days: u32,
+}
+
+impl Default for CalendarConfig {
+    fn default() -> Self {
+        Self { sync_minutes: 5, agenda_days: 7 }
+    }
+}
+
+/// Respuesta automática local (cuentas IMAP).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AutoReplyConfig {
+    /// Días antes de volver a contestar al mismo remitente.
+    pub repeat_days: u32,
+}
+
+impl Default for AutoReplyConfig {
+    fn default() -> Self {
+        Self { repeat_days: 4 }
+    }
+}
+
+impl Config {
+    /// Corrige valores fuera de rango (p. ej. editados a mano).
+    pub fn clamped(mut self) -> Self {
+        self.mail.sync_minutes = self.mail.sync_minutes.min(24 * 60);
+        self.mail.page_size = self.mail.page_size.clamp(50, 5000);
+        self.compose.autosave_seconds = self.compose.autosave_seconds.min(600);
+        self.compose.suggestions = self.compose.suggestions.clamp(1, 20);
+        self.calendar.sync_minutes = self.calendar.sync_minutes.min(24 * 60);
+        self.calendar.agenda_days = self.calendar.agenda_days.clamp(1, 60);
+        self.autoreply.repeat_days = self.autoreply.repeat_days.clamp(1, 60);
+        self
+    }
 }
 
 /// Credenciales de cliente OAuth. Vacías: se usan las incluidas al compilar, si las hay
@@ -101,6 +218,19 @@ mod tests {
         if option_env!("RUSTLOOK_MICROSOFT_CLIENT_ID").is_none() {
             assert_eq!(c.app(crate::OAuthProvider::Microsoft), None);
         }
+    }
+
+    #[test]
+    fn old_files_and_ranges() {
+        // Un config.toml de antes (solo [api]) da los valores por defecto del resto.
+        let c: Config = serde_json::from_value(serde_json::json!({"api": {"port": 9000}})).unwrap();
+        assert_eq!(c.api.port, 9000);
+        assert_eq!(c.mail, MailConfig::default());
+        let mut c = Config::default();
+        c.mail.page_size = 1;
+        c.calendar.agenda_days = 999;
+        let c = c.clamped();
+        assert_eq!((c.mail.page_size, c.calendar.agenda_days), (50, 60));
     }
 
     #[test]

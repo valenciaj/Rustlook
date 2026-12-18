@@ -7,8 +7,6 @@ use crate::{Result, Service};
 use rustlook_core::{Address, NewMessage, OutgoingMessage};
 use rustlook_mail::{parse, smtp};
 
-const REPEAT_AFTER: chrono::Duration = chrono::Duration::days(4);
-
 impl Service {
     /// Contesta a los mensajes recién llegados si la cuenta lo tiene activado.
     /// Devuelve cuántas respuestas envió. Un fallo al enviar no para la sincronización.
@@ -29,6 +27,7 @@ impl Service {
             return Ok(0);
         }
         let own = account.email.to_lowercase();
+        let repeat_after = chrono::Duration::days(self.settings().autoreply.repeat_days.into());
         let mut sent = 0;
         for (_, m) in arrived {
             let Some(to) = m.from.as_ref().filter(|a| should_answer(a, m, &own)) else {
@@ -38,7 +37,7 @@ impl Service {
             let last = self.store().autoreply_last_sent(account_id, &email)?;
             let recent = last
                 .and_then(|l| chrono::DateTime::parse_from_rfc3339(&l).ok())
-                .is_some_and(|l| chrono::Utc::now() - l.to_utc() < REPEAT_AFTER);
+                .is_some_and(|l| chrono::Utc::now() - l.to_utc() < repeat_after);
             if recent {
                 continue;
             }
