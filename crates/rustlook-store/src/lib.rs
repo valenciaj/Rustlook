@@ -19,6 +19,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0006_calendar_contacts.sql"),
     include_str!("../migrations/0007_dav.sql"),
     include_str!("../migrations/0008_dav_google.sql"),
+    include_str!("../migrations/0009_crypto.sql"),
 ];
 
 #[derive(Debug, thiserror::Error)]
@@ -873,7 +874,9 @@ fn sha256_hex(s: &str) -> String {
 }
 
 mod dav;
+pub use crypto::NewCryptoKey;
 pub use dav::{DavCollection, SyncItem, Tombstone};
+mod crypto;
 mod pim;
 
 #[cfg(test)]

@@ -35,6 +35,8 @@ pub enum SecretKind {
     OAuthTokens { account_id: i64 },
     /// Contraseña de una cuenta CalDAV/CardDAV.
     DavPassword { dav_account_id: i64 },
+    /// Parte secreta de una clave OpenPGP o S/MIME propia (JSON).
+    CryptoSecret { key_id: i64 },
 }
 
 impl SecretKind {
@@ -54,6 +56,10 @@ impl SecretKind {
             SecretKind::DavPassword { dav_account_id } => {
                 a.push(("kind", "dav-password".into()));
                 a.push(("dav-account-id", dav_account_id.to_string()));
+            }
+            SecretKind::CryptoSecret { key_id } => {
+                a.push(("kind", "crypto-secret".into()));
+                a.push(("key-id", key_id.to_string()));
             }
         }
         a

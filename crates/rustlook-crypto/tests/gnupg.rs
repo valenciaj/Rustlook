@@ -93,8 +93,13 @@ fn interoperates_with_gnupg() {
         b"de gpg",
     );
     assert!(ok);
-    let d =
-        pgp::decrypt(&ours, "", std::slice::from_ref(&luis_pub), std::str::from_utf8(&enc).unwrap()).unwrap();
+    let d = pgp::decrypt(
+        &ours,
+        "",
+        std::slice::from_ref(&luis_pub),
+        std::str::from_utf8(&enc).unwrap(),
+    )
+    .unwrap();
     assert_eq!(d.data, b"de gpg");
     assert!(matches!(d.signature, Some(Verification::Good { .. })), "{:?}", d.signature);
     // Y su firma separada.

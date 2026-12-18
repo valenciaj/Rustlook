@@ -337,6 +337,58 @@ pub struct SecurityRequest {
     pub method: CryptoMethod,
 }
 
+impl CryptoMethod {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Pgp => "pgp",
+            Self::Smime => "smime",
+        }
+    }
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "pgp" => Some(Self::Pgp),
+            "smime" => Some(Self::Smime),
+            _ => None,
+        }
+    }
+}
+
+/// Clave OpenPGP o certificado S/MIME guardado. La parte secreta, si la hay,
+/// vive en el llavero.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CryptoKey {
+    pub id: i64,
+    pub method: CryptoMethod,
+    /// Huella en hexadecimal (OpenPGP) o SHA-256 del certificado (S/MIME).
+    pub fingerprint: String,
+    /// Nombre para mostrar (usuario de la clave o sujeto del certificado).
+    pub label: String,
+    pub emails: Vec<String>,
+    /// Clave pública en armadura ASCII o certificado en PEM.
+    pub public: String,
+    /// Es nuestra: tenemos la parte secreta.
+    pub has_secret: bool,
+    /// Caducidad (RFC 3339), si la tiene.
+    #[serde(default)]
+    pub expires_at: Option<String>,
+}
+
+/// Cifrado y firma de una cuenta.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AccountCrypto {
+    pub account_id: i64,
+    #[serde(default)]
+    pub method: CryptoMethod,
+    #[serde(default)]
+    pub pgp_key_id: Option<i64>,
+    #[serde(default)]
+    pub smime_key_id: Option<i64>,
+    #[serde(default)]
+    pub sign_by_default: bool,
+    #[serde(default)]
+    pub encrypt_by_default: bool,
+}
+
 impl SecurityRequest {
     pub fn is_plain(&self) -> bool {
         !self.sign && !self.encrypt
