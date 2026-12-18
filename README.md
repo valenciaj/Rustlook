@@ -62,7 +62,30 @@ enabled = true
 network = false      # true: escucha en `bind` y exige token
 bind = "0.0.0.0"
 port = 8765
+
+[mail]
+sync_minutes = 5     # 0: solo a mano
+idle = true          # correo nuevo al instante
+page_size = 200
+[reading]
+mark_read_on_open = true
+prefer_html = true
+remote_images = false
+[compose]
+autosave_seconds = 30
+suggestions = 6
+[notifications]
+enabled = true
+only_when_inactive = true
+[calendar]
+sync_minutes = 5
+agenda_days = 7
+[autoreply]
+repeat_days = 4
 ```
+
+Todo se puede cambiar desde Preferencias > General y se aplica al momento, salvo la API
+(al reiniciar).
 
 ### Calendarios y contactos
 

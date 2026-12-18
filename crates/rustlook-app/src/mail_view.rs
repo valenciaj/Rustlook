@@ -18,10 +18,6 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
-const PAGE: i64 = 200;
-/// Cada cuánto se sincroniza solo (segundos).
-const AUTO_SYNC_SECS: u32 = 300;
-
 struct MailView {
     service: Arc<Service>,
     accounts: RefCell<Vec<Account>>,
@@ -283,9 +279,14 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
     // Sincronización automática periódica.
     {
         let weak = Rc::downgrade(&view);
-        glib::timeout_add_seconds_local(AUTO_SYNC_SECS, move || match weak.upgrade() {
+        // Cada minuto se mira si toca, así un cambio en Preferencias vale al momento.
+        let minutes = std::cell::Cell::new(0u32);
+        glib::timeout_add_seconds_local(60, move || match weak.upgrade() {
             Some(v) => {
-                if v.sync_button.is_sensitive() {
+                minutes.set(minutes.get() + 1);
+                let every = v.service.settings().mail.sync_minutes;
+                if every > 0 && minutes.get() >= every && v.sync_button.is_sensitive() {
+                    minutes.set(0);
                     v.sync();
                 }
                 glib::ControlFlow::Continue
@@ -297,7 +298,12 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
     // Correo nuevo al instante (IMAP IDLE); la sincronización periódica sigue de respaldo.
     {
         let (tx, mut rx) = tokio::sync::mpsc::channel::<()>(1);
-        let ids: Vec<i64> = view.accounts.borrow().iter().map(|a| a.id).collect();
+        // Sin IDLE en Preferencias no se vigila la bandeja (queda la sincronización periódica).
+        let ids: Vec<i64> = if view.service.settings().mail.idle {
+            view.accounts.borrow().iter().map(|a| a.id).collect()
+        } else {
+            Vec::new()
+        };
         for id in ids {
             let (svc, tx) = (view.service.clone(), tx.clone());
             let task = crate::RUNTIME.spawn(async move { svc.watch_inbox(id, tx).await });
@@ -336,8 +342,12 @@ impl MailView {
 
     /// Notificación de escritorio si la ventana no está en primer plano.
     fn notify_new_mail(&self, title: &str) {
+        let n = self.service.settings().notifications;
+        if !n.enabled {
+            return;
+        }
         let window = self.toasts.root().and_downcast::<gtk::Window>();
-        if window.as_ref().is_some_and(|w| w.is_active()) {
+        if n.only_when_inactive && window.as_ref().is_some_and(|w| w.is_active()) {
             return;
         }
         let Some(app) = gtk::gio::Application::default() else { return };
@@ -490,19 +500,20 @@ impl MailView {
     fn load_messages(&self) {
         let query = self.search.text();
         let query = query.trim();
+        let page = i64::from(self.service.settings().mail.page_size);
         let store = self.service.store();
         let (list, empty) = if !query.is_empty() {
             self.list_page.set_title("Resultados");
-            let r = store.search(query, None, PAGE).unwrap_or_default();
+            let r = store.search(query, None, page).unwrap_or_default();
             (r, "Sin resultados")
         } else if let Some(Entry::Unified) = self.current.get() {
             self.list_page.set_title(UNIFIED_TITLE);
-            (store.messages_by_role(FolderRole::Inbox, PAGE, 0).unwrap_or_default(), "Sin mensajes")
+            (store.messages_by_role(FolderRole::Inbox, page, 0).unwrap_or_default(), "Sin mensajes")
         } else if let Some(Entry::Folder(folder_id)) = self.current.get() {
             if let Ok(f) = store.folder(folder_id) {
                 self.list_page.set_title(&display_name(&f));
             }
-            (store.messages(folder_id, PAGE, 0).unwrap_or_default(), "Carpeta vacía")
+            (store.messages(folder_id, page, 0).unwrap_or_default(), "Carpeta vacía")
         } else {
             (Vec::new(), "Carpeta vacía")
         };
@@ -555,20 +566,27 @@ impl MailView {
             .build();
         let body = self.service.store().message_body(m.id).ok().flatten();
         let atts = self.service.store().attachments(m.id).unwrap_or_default();
+        let reading = self.service.settings().reading;
         let (text, html) = match body {
-            Some(b) => (b.text.unwrap_or_default(), b.html),
+            // Sin HTML preferido se muestra el texto, salvo que no lo haya.
+            Some(b) => {
+                let text = b.text.unwrap_or_default();
+                let html = b.html.filter(|_| reading.prefer_html || text.trim().is_empty());
+                (text, html)
+            }
             None => ("(el cuerpo aún no se ha descargado)".into(), None),
         };
         *self.current_message.borrow_mut() = Some((m.clone(), text.clone()));
         self.reply_button.set_sensitive(true);
         self.actions.set_sensitive(true);
-        // Al abrirlo se marca como leído.
-        self.update_action_icons(&rustlook_core::Flags { seen: true, ..m.flags });
+        // Al abrirlo se marca como leído (si así está configurado).
+        let mark = reading.mark_read_on_open;
+        self.update_action_icons(&rustlook_core::Flags { seen: m.flags.seen || mark, ..m.flags });
         self.move_menu.set_popover(Some(&self.move_popover(m.folder_id)));
         let body_view: gtk::Widget = match html {
             Some(html) => {
                 let html = crate::attachments::inline_images(&html, &self.service, &atts);
-                crate::html_view::new(&html).upcast()
+                crate::html_view::new(&html, reading.remote_images).upcast()
             }
             None => {
                 let buffer = gtk::TextBuffer::new(None);
@@ -590,7 +608,7 @@ impl MailView {
         }
         self.reader.append(&body_view);
 
-        if !m.flags.seen {
+        if !m.flags.seen && mark {
             row.remove_css_class("unread");
             if let Some(child) = row.child() {
                 child.remove_css_class("unread");

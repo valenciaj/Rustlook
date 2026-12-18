@@ -15,7 +15,9 @@ pub fn default_config_path() -> Result<PathBuf> {
 /// Lee la configuración. Si el fichero no existe, devuelve la de por defecto.
 pub fn load(path: &Path) -> Result<Config> {
     match std::fs::read_to_string(path) {
-        Ok(text) => toml::from_str(&text).map_err(|e| Error::Config(path.into(), e.to_string())),
+        Ok(text) => toml::from_str::<Config>(&text)
+            .map(Config::clamped)
+            .map_err(|e| Error::Config(path.into(), e.to_string())),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Config::default()),
         Err(e) => Err(e.into()),
     }

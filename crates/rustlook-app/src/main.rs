@@ -96,7 +96,7 @@ async fn start(window: adw::ApplicationWindow) {
             Config::default()
         }
     };
-    service.set_oauth_config(&full.oauth);
+    service.set_settings(&full);
     let config = full.api;
     if config.network && service.store().api_tokens().map(|t| t.is_empty()).unwrap_or(true) {
         tracing::warn!("API en modo red sin tokens: crea uno con `rustlook token nuevo <nombre>`");

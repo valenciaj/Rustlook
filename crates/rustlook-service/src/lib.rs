@@ -73,6 +73,7 @@ pub struct Service {
     oauth_clients: RwLock<HashMap<OAuthProvider, rustlook_oauth::Client>>,
     oauth_refresh: tokio::sync::Mutex<()>,
     dav_sync: tokio::sync::Mutex<()>,
+    settings: RwLock<rustlook_core::config::Config>,
     cloud: RwLock<cloud::CloudEndpoints>,
 }
 
@@ -111,6 +112,7 @@ impl Service {
             oauth_clients: RwLock::default(),
             oauth_refresh: tokio::sync::Mutex::new(()),
             dav_sync: tokio::sync::Mutex::new(()),
+            settings: RwLock::default(),
             cloud: RwLock::default(),
         }
     }
@@ -137,6 +139,17 @@ impl Service {
             ImapClient::connect(&account.imap, &credential).await?
         };
         Ok(client)
+    }
+
+    /// Ajustes actuales (los de `config.toml`).
+    pub fn settings(&self) -> rustlook_core::config::Config {
+        self.settings.read().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// Cambia los ajustes al momento (la app llama a esto al cargar y al guardar).
+    pub fn set_settings(&self, c: &rustlook_core::config::Config) {
+        *self.settings.write().unwrap_or_else(|e| e.into_inner()) = c.clone().clamped();
+        self.set_oauth_config(&c.oauth);
     }
 
     pub fn store(&self) -> MutexGuard<'_, Store> {
