@@ -40,6 +40,10 @@ pub type Result<T> = std::result::Result<T, Error>;
 
 /// Gmail API: leer y cambiar la respuesta automática (vacaciones).
 pub const GOOGLE_SETTINGS_SCOPE: &str = "https://www.googleapis.com/auth/gmail.settings.basic";
+/// Calendario por CalDAV.
+pub const GOOGLE_CALENDAR_SCOPE: &str = "https://www.googleapis.com/auth/calendar";
+/// Contactos por CardDAV.
+pub const GOOGLE_CONTACTS_SCOPE: &str = "https://www.googleapis.com/auth/carddav";
 const MS_IMAP_SCOPE: &str = "https://outlook.office.com/IMAP.AccessAsUser.All";
 const MS_SMTP_SCOPE: &str = "https://outlook.office.com/SMTP.Send";
 /// Microsoft Graph: ajustes del buzón (respuestas automáticas).
@@ -80,7 +84,12 @@ impl Client {
             OAuthProvider::Google => (
                 "https://accounts.google.com/o/oauth2/v2/auth",
                 "https://oauth2.googleapis.com/token",
-                s(&["https://mail.google.com/", GOOGLE_SETTINGS_SCOPE]),
+                s(&[
+                    "https://mail.google.com/",
+                    GOOGLE_SETTINGS_SCOPE,
+                    GOOGLE_CALENDAR_SCOPE,
+                    GOOGLE_CONTACTS_SCOPE,
+                ]),
                 // Sin esto Google no devuelve token de refresco.
                 vec![("access_type".into(), "offline".into()), ("prompt".into(), "consent".into())],
                 "127.0.0.1",

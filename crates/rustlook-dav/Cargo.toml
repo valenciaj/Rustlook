@@ -19,3 +19,4 @@ url = "2"
 
 [dev-dependencies]
 tokio = { workspace = true }
+axum.workspace = true

@@ -6,8 +6,8 @@
 //! el servidor (la subida falla con 412 y en el paso 3 se baja su versión).
 
 use crate::{Result, Service};
-use rustlook_core::{DavAccount, NewContact, NewEvent};
-use rustlook_dav::{Client, Kind, ical, vcard};
+use rustlook_core::{AuthMethod, Credential, DavAccount, NewContact, NewEvent, OAuthProvider};
+use rustlook_dav::{Auth, Client, Kind, ical, vcard};
 use rustlook_secrets::SecretKind;
 use rustlook_store::{DavCollection, SyncItem};
 use serde::Serialize;
@@ -99,10 +99,45 @@ impl Service {
         Ok((self.store().dav_account(account.id)?, report))
     }
 
+    /// Enlaza el calendario y los contactos de una cuenta de Google ya añadida (entra con
+    /// su token OAuth) y los sincroniza. Si falta el permiso, pide volver a autorizar.
+    pub async fn link_google(&self, mail_account_id: i64) -> Result<(DavAccount, DavSyncReport)> {
+        let account = self.store().account(mail_account_id)?;
+        if account.auth != (AuthMethod::OAuth { provider: OAuthProvider::Google }) {
+            return Err(rustlook_core::Error::Invalid(
+                "solo las cuentas de Google con inicio de sesión en el navegador".into(),
+            )
+            .into());
+        }
+        if self.dav_accounts()?.iter().any(|a| a.mail_account_id == Some(mail_account_id)) {
+            return Err(rustlook_core::Error::Invalid(format!(
+                "el calendario de {} ya está enlazado",
+                account.email
+            ))
+            .into());
+        }
+        let dav = self.store().add_dav_account_for(
+            &format!("Google · {}", account.email),
+            &self.endpoints().google_caldav,
+            &account.email,
+            Some(mail_account_id),
+        )?;
+        match self.sync_dav(dav.id).await {
+            Ok(r) => Ok((self.store().dav_account(dav.id)?, r)),
+            Err(e) => {
+                let _ = self.store().delete_dav_account(dav.id);
+                Err(e)
+            }
+        }
+    }
+
     /// Borra la cuenta y sus datos de aquí (no toca el servidor).
     pub async fn remove_dav_account(&self, id: i64) -> Result<()> {
+        let linked = self.store().dav_account(id)?.mail_account_id.is_some();
         self.store().delete_dav_account(id)?;
-        self.secrets.delete(&SecretKind::DavPassword { dav_account_id: id }).await?;
+        if !linked {
+            self.secrets.delete(&SecretKind::DavPassword { dav_account_id: id }).await?;
+        }
         Ok(())
     }
 
@@ -120,13 +155,39 @@ impl Service {
     pub async fn sync_dav(&self, id: i64) -> Result<DavSyncReport> {
         let _guard = self.dav_sync.lock().await;
         let account = self.store().dav_account(id)?;
-        let password = self
-            .secrets
-            .get(&SecretKind::DavPassword { dav_account_id: id })
-            .await?
-            .ok_or(crate::Error::MissingPassword(id))?;
-        let client = Client::new(&account.url, &account.username, &password)?;
-        let remote = client.discover().await?;
+        let remote = match account.mail_account_id {
+            None => {
+                let password = self
+                    .secrets
+                    .get(&SecretKind::DavPassword { dav_account_id: id })
+                    .await?
+                    .ok_or(crate::Error::MissingPassword(id))?;
+                let client = Client::new(&account.url, &account.username, &password)?;
+                let found = client.discover().await?;
+                (client, found)
+            }
+            Some(mail) => {
+                let m = self.store().account(mail)?;
+                let Credential::OAuth2(token) = self.account_credential(&m).await? else {
+                    return Err(crate::Error::ReauthRequired(mail));
+                };
+                let ep = self.endpoints();
+                let roots = [
+                    format!("{}{}/user", ep.google_caldav, m.email),
+                    format!("{}{}/", ep.google_carddav, m.email),
+                ];
+                let client = Client::with_auth(&account.url, Auth::Bearer(token))?;
+                // Sin permiso de calendario o contactos (cuenta autorizada antes): reautorizar.
+                match client.discover_from(&[&roots[0], &roots[1]]).await {
+                    Ok(found) => (client, found),
+                    Err(rustlook_dav::Error::Auth) => {
+                        return Err(crate::Error::ReauthRequired(mail));
+                    }
+                    Err(e) => return Err(e.into()),
+                }
+            }
+        };
+        let (client, remote) = remote;
         let mut report = DavSyncReport::default();
 
         // Colecciones: crear las nuevas, quitar las que ya no están.

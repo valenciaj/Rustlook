@@ -159,3 +159,136 @@ async fn sync_both_ways() {
     );
     other.delete(&book_url, None).await.unwrap();
 }
+
+/// "Google" de pruebas: acepta `Bearer tok-g`, cambia `/{email}/…` por `/ana/` y
+/// reenvía a Radicale con usuario y contraseña.
+async fn fake_google(radicale: String) -> String {
+    use axum::{body::Bytes, extract::Request, http::StatusCode, response::IntoResponse};
+    let http = reqwest::Client::new();
+    let app = axum::Router::new().fallback(move |req: Request| {
+        let (http, radicale) = (http.clone(), radicale.clone());
+        async move {
+            let auth = req.headers().get("authorization").and_then(|v| v.to_str().ok());
+            if auth != Some("Bearer tok-g") {
+                return StatusCode::UNAUTHORIZED.into_response();
+            }
+            let path = req
+                .uri()
+                .path_and_query()
+                .map(|p| p.as_str().to_string())
+                .unwrap_or_default()
+                .replace("/carlos@gmail.com/user", "/ana/")
+                .replace("/carlos@gmail.com/", "/ana/");
+            let (parts, body) = req.into_parts();
+            let body = axum::body::to_bytes(body, usize::MAX).await.unwrap_or_default();
+            let mut fwd = http
+                .request(parts.method.clone(), format!("{radicale}{path}"))
+                .basic_auth("ana", Some("secreto"))
+                .body(body.to_vec());
+            for h in ["depth", "content-type", "if-match", "if-none-match"] {
+                if let Some(v) = parts.headers.get(h) {
+                    fwd = fwd.header(h, v);
+                }
+            }
+            let r = fwd.send().await.unwrap();
+            let status = StatusCode::from_u16(r.status().as_u16()).unwrap();
+            let etag = r.headers().get("etag").cloned();
+            let bytes: Bytes = r.bytes().await.unwrap_or_default();
+            let mut resp = (status, bytes).into_response();
+            if let Some(e) = etag {
+                resp.headers_mut().insert("etag", e);
+            }
+            resp
+        }
+    });
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = l.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+    format!("http://{addr}/")
+}
+
+#[tokio::test]
+async fn google_account_uses_its_token() {
+    // Usuario ana: así no se cruza con `sync_both_ways` (luis), que corre a la vez.
+    use chrono::Duration;
+    use rustlook_core::{AuthMethod, NewAccount, OAuthProvider, Security, ServerConfig};
+    use rustlook_oauth::Tokens;
+    use rustlook_service::{Error, cloud::CloudEndpoints};
+    let Ok(base) = std::env::var("RUSTLOOK_TEST_DAV") else {
+        eprintln!("RUSTLOOK_TEST_DAV no definido: prueba omitida");
+        return;
+    };
+    let tag = format!("g{}{}", std::process::id(), Utc::now().timestamp_subsec_nanos());
+    let other = Client::new(&base, "ana", "secreto").unwrap();
+    let cal_url = format!("{base}/ana/{tag}/");
+    other.create_collection(&cal_url, Kind::Calendar, "Google de pruebas").await.unwrap();
+
+    let google = fake_google(base.clone()).await;
+    let svc = Service::in_memory(Arc::new(MemorySecrets::default())).unwrap();
+    svc.set_cloud_endpoints(CloudEndpoints {
+        google_caldav: google.clone(),
+        google_carddav: google.clone(),
+        ..Default::default()
+    });
+    let server = |h: &str| ServerConfig {
+        host: h.into(),
+        port: 993,
+        security: Security::Tls,
+        username: "carlos@gmail.com".into(),
+    };
+    let new = NewAccount {
+        display_name: "Carlos".into(),
+        email: "carlos@gmail.com".into(),
+        imap: server("imap.gmail.com"),
+        smtp: server("smtp.gmail.com"),
+        auth: AuthMethod::OAuth { provider: OAuthProvider::Google },
+    };
+    let tokens = |t: &str| Tokens {
+        access_token: t.into(),
+        refresh_token: Some("r".into()),
+        expires_at: Utc::now() + Duration::hours(1),
+    };
+
+    // Token sin permiso de calendario: volver a autorizar, y no queda nada a medias.
+    let g = svc.add_oauth_account(&new, &tokens("sin-permiso")).await.unwrap();
+    let err = svc.link_google(g.id).await.unwrap_err();
+    assert!(matches!(err, Error::ReauthRequired(id) if id == g.id), "{err}");
+    assert!(svc.dav_accounts().unwrap().is_empty());
+
+    svc.save_tokens(&g, &tokens("tok-g")).await.unwrap();
+    let (dav, _) = svc.link_google(g.id).await.unwrap();
+    assert_eq!((dav.mail_account_id, dav.name.as_str()), (Some(g.id), "Google · carlos@gmail.com"));
+    let cal = svc
+        .store()
+        .calendars()
+        .unwrap()
+        .into_iter()
+        .find(|c| c.calendar.name == "Google de pruebas")
+        .expect("calendario de Google descubierto");
+    assert_eq!(cal.dav_account_id, Some(dav.id));
+    // Dos veces no.
+    assert!(svc.link_google(g.id).await.is_err());
+
+    // Un evento creado aquí sube con el token.
+    let start = Utc.with_ymd_and_hms(2026, 12, 20, 9, 0, 0).unwrap();
+    svc.store()
+        .add_event(&NewEvent {
+            calendar_id: cal.id,
+            uid: String::new(),
+            summary: "Desde Rustlook".into(),
+            description: String::new(),
+            location: String::new(),
+            start,
+            end: start + Duration::hours(1),
+            all_day: false,
+            rrule: None,
+        })
+        .unwrap();
+    assert_eq!(svc.sync_dav(dav.id).await.unwrap().uploaded, 1);
+    assert_eq!(other.list(&cal_url).await.unwrap().len(), 1);
+
+    // Borrar la cuenta de correo se lleva su calendario enlazado.
+    svc.remove_account(g.id).await.unwrap();
+    assert!(svc.dav_accounts().unwrap().is_empty());
+    other.delete(&cal_url, None).await.unwrap();
+}

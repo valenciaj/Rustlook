@@ -18,6 +18,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0005_oauth.sql"),
     include_str!("../migrations/0006_calendar_contacts.sql"),
     include_str!("../migrations/0007_dav.sql"),
+    include_str!("../migrations/0008_dav_google.sql"),
 ];
 
 #[derive(Debug, thiserror::Error)]

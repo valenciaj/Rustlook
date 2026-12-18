@@ -6,4 +6,4 @@ pub mod ical;
 mod text;
 pub mod vcard;
 
-pub use client::{Client, Collection, Error, Kind, Resource, Result};
+pub use client::{Auth, Client, Collection, Error, Kind, Resource, Result};
