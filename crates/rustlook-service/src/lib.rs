@@ -15,6 +15,7 @@ pub mod cloud;
 pub mod config;
 pub mod dav;
 pub mod drafts;
+pub mod graph;
 pub mod idle;
 mod oauth;
 pub mod send;
@@ -45,6 +46,8 @@ pub enum Error {
     Mail(#[from] rustlook_mail::Error),
     #[error("CalDAV/CardDAV: {0}")]
     Dav(#[from] rustlook_dav::Error),
+    #[error(transparent)]
+    Graph(#[from] graph::Error),
     #[error("no se pudo preparar el directorio de datos: {0}")]
     Io(#[from] std::io::Error),
     #[error("configuración no válida en {0}: {1}")]
