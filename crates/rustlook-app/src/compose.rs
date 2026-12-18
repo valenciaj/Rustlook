@@ -158,6 +158,13 @@ pub fn present(
         .tooltip_text("Plantillas")
         .build();
     header.pack_start(&templates);
+    // Firmar y cifrar (OpenPGP o S/MIME, según la cuenta).
+    let sign = gtk::ToggleButton::builder().icon_name("document-edit-symbolic").build();
+    let encrypt = gtk::ToggleButton::builder().icon_name("channel-secure-symbolic").build();
+    header.pack_end(&encrypt);
+    header.pack_end(&sign);
+    let method = Rc::new(Cell::new(rustlook_core::CryptoMethod::Pgp));
+    apply_crypto_defaults(service, account_id, &sign, &encrypt, &method);
     {
         let popover = gtk::Popover::new();
         templates.set_popover(Some(&popover));
@@ -207,6 +214,7 @@ pub fn present(
             attached.clone(),
         );
         let (in_reply_to, references) = (draft.in_reply_to.clone(), draft.references.clone());
+        let (sign, encrypt, method) = (sign.clone(), encrypt.clone(), method.clone());
         Rc::new(move |strict: bool| {
             let addr = |e: &adw::EntryRow| match parse_address_list(&e.text()) {
                 Ok(l) => Ok(l),
@@ -222,7 +230,11 @@ pub fn present(
                 in_reply_to: in_reply_to.clone(),
                 references: references.clone(),
                 attachments: attached.borrow().clone(),
-                security: Default::default(),
+                security: rustlook_core::SecurityRequest {
+                    sign: sign.is_active(),
+                    encrypt: encrypt.is_active(),
+                    method: method.get(),
+                },
             })
         })
     };
@@ -249,8 +261,10 @@ pub fn present(
         fields.prepend(&from);
         let (st, svc) = (state.clone(), service.clone());
         let buffer = buffer.clone();
+        let (sign, encrypt, method) = (sign.clone(), encrypt.clone(), method.clone());
         from.connect_selected_notify(move |row| {
             let Some(a) = accounts.get(row.selected() as usize) else { return };
+            apply_crypto_defaults(&svc, a.id, &sign, &encrypt, &method);
             let old = st.account.replace(a.id);
             swap_signature(&buffer, &accounts, old, a);
             // El borrador vive en la carpeta Borradores de la cuenta: se mueve a la nueva.
@@ -504,4 +518,38 @@ fn templates_menu(
     content.append(&name);
     content.append(&save);
     content
+}
+
+/// Pone los botones de firmar y cifrar como diga la cuenta. Sin clave propia
+/// para su sistema quedan desactivados.
+fn apply_crypto_defaults(
+    service: &Arc<Service>,
+    account_id: i64,
+    sign: &gtk::ToggleButton,
+    encrypt: &gtk::ToggleButton,
+    method: &Cell<rustlook_core::CryptoMethod>,
+) {
+    use rustlook_core::CryptoMethod;
+    let c = service.store().account_crypto(account_id).unwrap_or_default();
+    let has_key = match c.method {
+        CryptoMethod::Pgp => c.pgp_key_id.is_some(),
+        CryptoMethod::Smime => c.smime_key_id.is_some(),
+    };
+    let name = match c.method {
+        CryptoMethod::Pgp => "OpenPGP",
+        CryptoMethod::Smime => "S/MIME",
+    };
+    method.set(c.method);
+    sign.set_active(has_key && c.sign_by_default);
+    encrypt.set_active(has_key && c.encrypt_by_default);
+    sign.set_sensitive(has_key);
+    encrypt.set_sensitive(has_key);
+    let (st, et) = if has_key {
+        (format!("Firmar ({name})"), format!("Cifrar ({name})"))
+    } else {
+        let hint = "Crea o elige una clave en Preferencias → Cifrado";
+        (format!("Firmar: {hint}"), format!("Cifrar: {hint}"))
+    };
+    sign.set_tooltip_text(Some(&st));
+    encrypt.set_tooltip_text(Some(&et));
 }

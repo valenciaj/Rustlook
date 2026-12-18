@@ -11,6 +11,7 @@ mod calendar_view;
 mod cli;
 mod compose;
 mod contacts_view;
+mod crypto_prefs;
 mod dav_sync;
 mod event_dialog;
 mod html_view;
@@ -19,6 +20,7 @@ mod oauth_login;
 mod preferences;
 mod recipients;
 mod rules;
+mod secure_view;
 
 use adw::prelude::*;
 use rustlook_core::config::Config;

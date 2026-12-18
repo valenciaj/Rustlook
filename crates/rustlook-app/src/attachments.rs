@@ -35,6 +35,63 @@ pub fn inline_images(html: &str, service: &Service, list: &[Attachment]) -> Stri
     out
 }
 
+/// Como [`inline_images`], con adjuntos en memoria (mensajes descifrados).
+pub fn inline_images_data(html: &str, list: &[AttachmentData]) -> String {
+    let mut out = html.to_string();
+    for a in list.iter().filter(|a| a.content_type.starts_with("image/")) {
+        let Some(cid) = &a.content_id else { continue };
+        let uri = format!(
+            "data:{};base64,{}",
+            a.content_type,
+            base64::engine::general_purpose::STANDARD.encode(&a.data)
+        );
+        out = out.replace(&format!("cid:{cid}"), &uri);
+    }
+    out
+}
+
+/// Barra de adjuntos en memoria (mensajes descifrados): se guardan sin pasar por la BD.
+pub fn bar_data(list: &[AttachmentData]) -> Option<gtk::Widget> {
+    let files: Vec<_> = list.iter().filter(|a| a.content_id.is_none()).cloned().collect();
+    if files.is_empty() {
+        return None;
+    }
+    let flow = gtk::FlowBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .max_children_per_line(4)
+        .homogeneous(false)
+        .halign(gtk::Align::Start)
+        .column_spacing(6)
+        .row_spacing(6)
+        .build();
+    for a in files {
+        let name = a.filename.clone().unwrap_or_else(|| "adjunto".into());
+        let content = adw::ButtonContent::builder()
+            .icon_name("mail-attachment-symbolic")
+            .label(format!("{name} ({})", human_size(a.data.len() as i64)))
+            .build();
+        let button = gtk::Button::builder()
+            .child(&content)
+            .tooltip_text("Guardar adjunto")
+            .css_classes(["pill"])
+            .build();
+        button.connect_clicked(move |b| {
+            let dialog =
+                gtk::FileDialog::builder().title("Guardar adjunto").initial_name(&name).build();
+            let root = b.root().and_then(|r| r.downcast::<gtk::Window>().ok());
+            let data = a.data.clone();
+            dialog.save(root.as_ref(), gio::Cancellable::NONE, move |res| {
+                let Some(path) = res.ok().and_then(|f| f.path()) else { return };
+                if let Err(e) = std::fs::write(&path, &data) {
+                    tracing::error!(error = %e, path = %path.display(), "no se pudo guardar el adjunto");
+                }
+            });
+        });
+        flow.insert(&button, -1);
+    }
+    Some(flow.upcast())
+}
+
 /// Fila de botones con los adjuntos "de verdad" (no las imágenes incrustadas).
 pub fn bar(service: &Arc<Service>, list: &[Attachment]) -> Option<gtk::Widget> {
     let files: Vec<_> = list.iter().filter(|a| a.content_id.is_none()).cloned().collect();
