@@ -249,6 +249,11 @@ pub fn build(service: &Arc<Service>, compose: impl Fn(&str) + 'static) -> gtk::W
             }
         });
     }
+    {
+        let v = view.clone();
+        side_header
+            .pack_start(&crate::dav_sync::button(service, &view.toasts, move || v.refresh_list()));
+    }
     view.refresh_list();
     view.open(None);
     {

@@ -2090,6 +2090,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "roxmltree"
+version = "0.21.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4a9cd7b33b8883867a277a43930e18c9ba8a6e0c4950fddc95e4bab50609787a"
+dependencies = [
+ "memchr",
+]
+
+[[package]]
 name = "rrule"
 version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2187,6 +2196,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "rustlook-dav"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "chrono-tz",
+ "reqwest",
+ "roxmltree",
+ "rustlook-core",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "url",
+]
+
+[[package]]
 name = "rustlook-mail"
 version = "0.1.0"
 dependencies = [
@@ -2246,6 +2270,7 @@ dependencies = [
  "reqwest",
  "rrule",
  "rustlook-core",
+ "rustlook-dav",
  "rustlook-mail",
  "rustlook-oauth",
  "rustlook-secrets",

@@ -33,6 +33,8 @@ pub enum SecretKind {
     AccountPassword { account_id: i64 },
     /// Tokens OAuth 2.0 de una cuenta (JSON con acceso, refresco y caducidad).
     OAuthTokens { account_id: i64 },
+    /// Contraseña de una cuenta CalDAV/CardDAV.
+    DavPassword { dav_account_id: i64 },
 }
 
 impl SecretKind {
@@ -48,6 +50,10 @@ impl SecretKind {
             SecretKind::OAuthTokens { account_id } => {
                 a.push(("kind", "oauth-tokens".into()));
                 a.push(("account-id", account_id.to_string()));
+            }
+            SecretKind::DavPassword { dav_account_id } => {
+                a.push(("kind", "dav-password".into()));
+                a.push(("dav-account-id", dav_account_id.to_string()));
             }
         }
         a

@@ -11,6 +11,9 @@ pub struct Calendar {
     pub id: i64,
     #[serde(flatten)]
     pub calendar: NewCalendar,
+    /// Cuenta CalDAV con la que se sincroniza, si la hay.
+    #[serde(default)]
+    pub dav_account_id: Option<i64>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -82,11 +85,27 @@ pub struct Occurrence {
     pub end: DateTime<Utc>,
 }
 
+/// Cuenta CalDAV/CardDAV (Nextcloud, Radicale, iCloud, Fastmail...). La contraseña
+/// vive en el llavero.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DavAccount {
+    pub id: i64,
+    pub name: String,
+    pub url: String,
+    pub username: String,
+    /// Última sincronización correcta (RFC 3339).
+    #[serde(default)]
+    pub last_sync: Option<String>,
+}
+
 /// Libreta de direcciones. Sin `account_id` es local.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AddressBook {
     pub id: i64,
     pub name: String,
+    /// Cuenta CardDAV con la que se sincroniza, si la hay.
+    #[serde(default)]
+    pub dav_account_id: Option<i64>,
     #[serde(default)]
     pub account_id: Option<i64>,
     #[serde(default)]

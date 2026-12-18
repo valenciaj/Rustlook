@@ -406,3 +406,20 @@ async fn calendar_and_contacts() {
     let (_, none) = get(app.clone(), "/v1/contacts?q=zzz", None).await;
     assert!(none.as_array().unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn dav_accounts_api() {
+    let app = router(state(false));
+    let (s, list) = get(app.clone(), "/v1/dav-accounts", None).await;
+    assert_eq!((s, list), (StatusCode::OK, serde_json::json!([])));
+    let bad = serde_json::json!({"url": "no es una url", "username": "a", "password": "b"});
+    let (s, _) = send(app.clone(), "POST", "/v1/dav-accounts", None, Some(bad)).await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+    let (s, _) =
+        send(app.clone(), "POST", "/v1/dav-accounts", None, Some(serde_json::json!({}))).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let (s, _) = send(app.clone(), "POST", "/v1/dav-accounts/9/sync", None, None).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+    let (s, _) = send(app, "DELETE", "/v1/dav-accounts/9", None, None).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+}

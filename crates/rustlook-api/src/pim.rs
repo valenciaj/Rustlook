@@ -10,10 +10,12 @@ use axum::{
     routing::get,
 };
 use chrono::{DateTime, Utc};
+use rustlook_core::DavAccount;
 use rustlook_core::{
     AddressBook, Calendar, Contact, Event, NewCalendar, NewContact, NewEvent, Occurrence,
 };
-use serde::Deserialize;
+use rustlook_service::dav::DavSyncReport;
+use serde::{Deserialize, Serialize};
 
 /// Como mucho 366 días por consulta de agenda.
 const MAX_RANGE_DAYS: i64 = 366;
@@ -28,6 +30,9 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/address-books", get(list_address_books))
         .route("/contacts", get(search_contacts).post(add_contact))
         .route("/contacts/{id}", get(get_contact).put(update_contact).delete(delete_contact))
+        .route("/dav-accounts", get(list_dav_accounts).post(add_dav_account))
+        .route("/dav-accounts/{id}", axum::routing::delete(delete_dav_account))
+        .route("/dav-accounts/{id}/sync", axum::routing::post(sync_dav_account))
 }
 
 fn body<T>(b: Result<Json<T>, JsonRejection>) -> Result<T, ApiError> {
@@ -156,4 +161,50 @@ async fn delete_contact(
 ) -> Result<StatusCode, ApiError> {
     st.service.store().delete_contact(id)?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+// ---------- Cuentas CalDAV/CardDAV ----------
+
+async fn list_dav_accounts(State(st): State<AppState>) -> ApiResult<Vec<DavAccount>> {
+    Ok(Json(st.service.dav_accounts()?))
+}
+
+#[derive(Deserialize)]
+struct NewDavAccount {
+    #[serde(default)]
+    name: String,
+    url: String,
+    username: String,
+    password: String,
+}
+
+#[derive(Serialize)]
+struct DavAccountCreated {
+    account: DavAccount,
+    sync: DavSyncReport,
+}
+
+async fn add_dav_account(
+    State(st): State<AppState>,
+    b: Result<Json<NewDavAccount>, JsonRejection>,
+) -> Result<(StatusCode, Json<DavAccountCreated>), ApiError> {
+    let n = body(b)?;
+    let (account, sync) =
+        st.service.add_dav_account(&n.name, &n.url, &n.username, &n.password).await?;
+    Ok((StatusCode::CREATED, Json(DavAccountCreated { account, sync })))
+}
+
+async fn delete_dav_account(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+) -> Result<StatusCode, ApiError> {
+    st.service.remove_dav_account(id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn sync_dav_account(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+) -> ApiResult<DavSyncReport> {
+    Ok(Json(st.service.sync_dav(id).await?))
 }
