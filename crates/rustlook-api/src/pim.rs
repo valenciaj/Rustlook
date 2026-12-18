@@ -31,6 +31,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/contacts", get(search_contacts).post(add_contact))
         .route("/contacts/{id}", get(get_contact).put(update_contact).delete(delete_contact))
         .route("/dav-accounts", get(list_dav_accounts).post(add_dav_account))
+        .route("/dav-accounts/google", axum::routing::post(link_google))
         .route("/dav-accounts/{id}", axum::routing::delete(delete_dav_account))
         .route("/dav-accounts/{id}/sync", axum::routing::post(sync_dav_account))
 }
@@ -207,4 +208,18 @@ async fn sync_dav_account(
     Path(id): Path<i64>,
 ) -> ApiResult<DavSyncReport> {
     Ok(Json(st.service.sync_dav(id).await?))
+}
+
+#[derive(Deserialize)]
+struct LinkGoogle {
+    account_id: i64,
+}
+
+async fn link_google(
+    State(st): State<AppState>,
+    b: Result<Json<LinkGoogle>, JsonRejection>,
+) -> Result<(StatusCode, Json<DavAccountCreated>), ApiError> {
+    let n = body(b)?;
+    let (account, sync) = st.service.link_google(n.account_id).await?;
+    Ok((StatusCode::CREATED, Json(DavAccountCreated { account, sync })))
 }

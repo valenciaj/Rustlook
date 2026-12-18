@@ -134,7 +134,15 @@ fn providers() {
     let g = Client::for_provider(OAuthProvider::Google, " id ", Some("")).unwrap();
     assert_eq!(g.client_id, "id");
     assert_eq!(g.client_secret, None);
-    assert_eq!(g.scopes, ["https://mail.google.com/", GOOGLE_SETTINGS_SCOPE]);
+    assert_eq!(
+        g.scopes,
+        [
+            "https://mail.google.com/",
+            GOOGLE_SETTINGS_SCOPE,
+            crate::GOOGLE_CALENDAR_SCOPE,
+            crate::GOOGLE_CONTACTS_SCOPE
+        ]
+    );
     assert_eq!(g.mail_scope, None);
     let m = Client::for_provider(OAuthProvider::Microsoft, "id", None).unwrap();
     assert!(m.scopes.iter().any(|s| s == "offline_access"));
