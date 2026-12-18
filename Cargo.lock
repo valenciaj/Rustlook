@@ -3275,6 +3275,7 @@ dependencies = [
  "reqwest",
  "rrule",
  "rustlook-core",
+ "rustlook-crypto",
  "rustlook-dav",
  "rustlook-mail",
  "rustlook-oauth",

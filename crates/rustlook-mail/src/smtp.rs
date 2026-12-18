@@ -3,13 +3,14 @@
 
 use crate::secure::{self, Part, SecureKeys};
 use crate::{Credential, Error, Result};
+pub use lettre::Message;
 use lettre::message::{
     Attachment, Mailbox, MultiPart, SinglePart,
     header::{ContentTransferEncoding, ContentType},
 };
 use lettre::transport::smtp::authentication::{Credentials, Mechanism};
 use lettre::transport::smtp::client::{Tls, TlsParameters};
-use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
+use lettre::{AsyncSmtpTransport, AsyncTransport, Tokio1Executor};
 use rustlook_core::{Address, OutgoingMessage, Security, ServerConfig};
 
 fn mailbox(a: &Address) -> Result<Mailbox> {

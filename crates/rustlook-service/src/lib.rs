@@ -13,6 +13,7 @@ mod autoreply;
 pub mod calendar;
 pub mod cloud;
 pub mod config;
+pub mod crypto;
 pub mod dav;
 pub mod drafts;
 pub mod graph;

@@ -630,6 +630,15 @@ impl Store {
             .ok_or(Error::NotFound)
     }
 
+    /// Mensaje completo en bruto (RFC 5322), si se ha descargado.
+    pub fn message_raw(&self, id: i64) -> Result<Option<Vec<u8>>> {
+        Ok(self
+            .conn
+            .query_row("SELECT raw FROM message_bodies WHERE message_id = ?1", [id], |r| r.get(0))
+            .optional()?
+            .flatten())
+    }
+
     pub fn message_body(&self, id: i64) -> Result<Option<MessageBody>> {
         Ok(self
             .conn

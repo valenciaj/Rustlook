@@ -373,6 +373,42 @@ pub struct CryptoKey {
     pub expires_at: Option<String>,
 }
 
+/// Estado de la firma de un mensaje recibido.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "status", rename_all = "snake_case")]
+pub enum SignatureStatus {
+    /// Firma válida de una clave o certificado de confianza.
+    Good { signer: String, fingerprint: String },
+    /// La firma cuadra con el texto pero no tenemos la clave o el certificado
+    /// no es de una autoridad reconocida.
+    Unknown,
+    /// Se ha alterado el mensaje después de firmarlo o la firma no se puede leer.
+    Bad { reason: String },
+}
+
+/// Cómo venía protegido un mensaje recibido.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Protection {
+    pub method: CryptoMethod,
+    pub encrypted: bool,
+    /// `None` si no venía firmado.
+    #[serde(default)]
+    pub signature: Option<SignatureStatus>,
+    /// No se pudo descifrar (falta la clave, frase incorrecta...).
+    #[serde(default)]
+    pub error: Option<String>,
+}
+
+/// Mensaje protegido ya abierto (descifrado y con la firma comprobada).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OpenedMessage {
+    pub protection: Protection,
+    pub text: Option<String>,
+    pub html: Option<String>,
+    #[serde(default)]
+    pub attachments: Vec<AttachmentData>,
+}
+
 /// Cifrado y firma de una cuenta.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AccountCrypto {
