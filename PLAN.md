@@ -63,7 +63,7 @@ Ver `crates/rustlook-store/migrations/`. Tablas principales:
 - `messages_fts`: tabla virtual FTS5 (asunto, remitente, destinatarios, cuerpo) mantenida con triggers.
 - `api_tokens`: hash SHA-256 de tokens de la API, nombre, fecha de creación y último uso.
 
-Fases posteriores añaden `rules`, `signatures`, `templates`, `calendars`, `events`, `address_books`, `contacts`.
+Fases posteriores añaden `rules`, `signatures`, `templates`, `calendars`, `events`, `address_books`, `contacts` y `dav_accounts`. Estado: las cuatro fases están hechas (PRs #1–#15).
 
 ## Fases
 

@@ -7,13 +7,15 @@
   <summary>Correo, calendario y contactos para GNOME</summary>
   <description>
     <p>
-      Rustlook es un cliente de correo libre escrito en Rust con GTK4 y libadwaita.
-      Guarda el correo cifrado en el equipo y las contraseñas en el llavero de GNOME.
+      Rustlook es un cliente de correo, calendario y contactos libre escrito en Rust con
+      GTK4 y libadwaita. Guarda los datos cifrados en el equipo y las contraseñas en el
+      llavero de GNOME.
     </p>
     <ul>
-      <li>Cuentas IMAP/SMTP con sincronización incremental y avisos al instante (IDLE)</li>
-      <li>Búsqueda local de texto completo</li>
-      <li>Correo HTML sin contenido remoto, adjuntos y borradores</li>
+      <li>Varias cuentas IMAP/SMTP, Gmail y Microsoft 365 con bandeja unificada</li>
+      <li>Avisos al instante, búsqueda local y correo HTML sin contenido remoto</li>
+      <li>Firmas, plantillas, reglas y respuesta automática</li>
+      <li>Calendario y contactos sincronizados con CalDAV/CardDAV, Google y Microsoft 365</li>
       <li>API REST local documentada con OpenAPI</li>
     </ul>
   </description>
@@ -28,9 +30,10 @@
     <binary>rustlook</binary>
   </provides>
   <releases>
-    <release version="0.1.0" date="2026-12-17">
+    <release version="0.1.0" date="2026-12-18">
       <description>
-        <p>Primera versión: correo IMAP/SMTP, búsqueda, borradores, adjuntos y API REST.</p>
+        <p>Primera versión: correo (IMAP/SMTP, Gmail y Microsoft 365), calendario y contactos
+        sincronizados, y API REST.</p>
       </description>
     </release>
   </releases>

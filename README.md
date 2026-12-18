@@ -2,7 +2,26 @@
 
 Cliente de correo, calendario y contactos libre para Ubuntu, escrito en Rust con GTK4 + libadwaita.
 
-Estado: en desarrollo (Fase 1). Ver [PLAN.md](PLAN.md).
+Estado: las cuatro fases del [plan](PLAN.md) están hechas; a punto para la versión 0.1.0.
+
+## Qué hace
+
+- **Correo**: varias cuentas IMAP/SMTP, Gmail y Outlook/Microsoft 365 (OAuth, sin
+  guardar la contraseña), con bandeja unificada.
+  - Sincronización incremental y avisos al instante (IDLE).
+  - Búsqueda local de texto completo.
+  - Correo HTML sin contenido remoto, adjuntos y borradores.
+  - Firmas, plantillas y reglas.
+  - Respuesta automática, que en Google y Microsoft se aplica en el servidor.
+- **Calendario**: vista de mes y agenda, eventos de día completo y repeticiones.
+- **Contactos**: libreta con búsqueda y autocompletado al escribir destinatarios.
+- **Sincronización** de calendario y contactos en los dos sentidos con:
+  - CalDAV/CardDAV (Nextcloud, Radicale, Fastmail, iCloud…);
+  - Google Calendar y Contactos;
+  - Microsoft 365.
+- **Privacidad**: datos cifrados en el equipo (SQLCipher); contraseñas y tokens en el
+  llavero de GNOME. Funciona sin conexión.
+- **API REST** local documentada con OpenAPI 3.2 (correo, calendario y contactos).
 
 ## Instalar (Ubuntu 24.04 o posterior)
 
@@ -45,6 +64,18 @@ bind = "0.0.0.0"
 port = 8765
 ```
 
+### Calendarios y contactos
+
+En Preferencias > Calendarios y contactos:
+
+- **Cualquier servidor CalDAV/CardDAV**: dirección, usuario y contraseña (en iCloud,
+  una contraseña de aplicación).
+- **Google o Microsoft 365**: botón «Enlazar» junto a la cuenta de correo. Usa la misma
+  sesión, sin pedir nada más.
+
+Se sincroniza al abrir Rustlook, cada cinco minutos y con el botón de la vista. Si algo
+cambia aquí y en el servidor a la vez, se queda la versión del servidor.
+
 ### Cuentas de Google y Microsoft
 
 Gmail y Outlook/Microsoft 365 entran con OAuth 2.0 (inicio de sesión en el navegador,
@@ -53,12 +84,16 @@ proveedor, en Preferencias > Cuentas en la nube o en el fichero:
 
 ```toml
 [oauth.google]       # Google Cloud: "Aplicación de escritorio", API de Gmail activada
-client_id = "…apps.googleusercontent.com"
+client_id = "…apps.googleusercontent.com"   # API de Gmail, Calendar y CardDAV
 client_secret = "…"  # Google lo pide también en apps de escritorio
 [oauth.microsoft]    # Microsoft Entra: cliente público, redirección http://localhost
 client_id = "…"      # permisos IMAP.AccessAsUser.All, SMTP.Send, offline_access y
-                     # MailboxSettings.ReadWrite (Graph, respuesta automática)
+                     # MailboxSettings.ReadWrite, Calendars.ReadWrite y
+                     # Contacts.ReadWrite (Graph)
 ```
+
+Las cuentas autorizadas antes de que Rustlook pidiera calendario y contactos tienen que
+volver a autorizarse (Cuentas > editar > Volver a autorizar).
 
 Al compilar se pueden incluir unos por defecto con `RUSTLOOK_GOOGLE_CLIENT_ID`,
 `RUSTLOOK_GOOGLE_CLIENT_SECRET` y `RUSTLOOK_MICROSOFT_CLIENT_ID`.
