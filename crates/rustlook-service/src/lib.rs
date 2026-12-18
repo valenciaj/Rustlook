@@ -55,6 +55,9 @@ pub enum Error {
     Config(PathBuf, String),
     #[error("no se encontró el directorio de datos del usuario")]
     NoDataDir,
+    /// Claves, firmas y cifrado.
+    #[error("{0}")]
+    Crypto(String),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;

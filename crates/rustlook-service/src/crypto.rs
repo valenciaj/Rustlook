@@ -24,7 +24,7 @@ struct StoredSecret {
 }
 
 fn invalid(m: impl Into<String>) -> Error {
-    Error::Invalid(rustlook_core::Error::Invalid(m.into()))
+    Error::Crypto(m.into())
 }
 
 fn crypto(e: rustlook_crypto::Error) -> Error {

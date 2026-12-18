@@ -55,6 +55,9 @@ fn pgp_signed_and_encrypted_roundtrip() {
                 .unwrap()
                 .formatted();
         assert_eq!(detect(&raw), Some((CryptoMethod::Pgp, encrypt)), "{sign} {encrypt}");
+        // En la lista no cuentan la firma ni el envoltorio como adjuntos.
+        let listed = crate::parse::parse_message(1, Default::default(), 0, None, &raw);
+        assert_eq!(listed.attachments.len(), usize::from(attach && !encrypt));
         let opened = open(&raw, &reader).unwrap().unwrap();
         assert_eq!(opened.protection.encrypted, encrypt);
         if sign {

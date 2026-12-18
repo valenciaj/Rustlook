@@ -426,3 +426,90 @@ async fn dav_accounts_api() {
     let (s, _) = send(app, "DELETE", "/v1/dav-accounts/9", None, None).await;
     assert_eq!(s, StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn crypto_keys_and_account_settings() {
+    let st = state(false);
+    let app = || router(st.clone());
+    let acc = st.service.store().accounts().unwrap()[0].id;
+    let (s, k) = send(
+        app(),
+        "POST",
+        "/v1/crypto/keys/generate",
+        None,
+        Some(serde_json::json!({"method": "pgp", "name": "Ana", "email": "ana@example.com"})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CREATED, "{k}");
+    assert_eq!(k["has_secret"], true);
+    assert_eq!(k["emails"][0], "ana@example.com");
+    let id = k["id"].as_i64().unwrap();
+
+    // Importar una clave pública en base64.
+    let other = rustlook_crypto_public();
+    use base64::Engine;
+    let data = base64::engine::general_purpose::STANDARD.encode(other);
+    let (s, k2) = send(
+        app(),
+        "POST",
+        "/v1/crypto/keys/import",
+        None,
+        Some(serde_json::json!({"data": data})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CREATED, "{k2}");
+    assert_eq!(k2["has_secret"], false);
+    let (s, e) = send(
+        app(),
+        "POST",
+        "/v1/crypto/keys/import",
+        None,
+        Some(serde_json::json!({"data": "aG9sYQ=="})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY, "{e}");
+    let (_, list) = get(app(), "/v1/crypto/keys", None).await;
+    assert_eq!(list.as_array().unwrap().len(), 2);
+
+    // Ajustes de la cuenta: solo claves propias.
+    let put = |key: i64| serde_json::json!({"account_id": 0, "method": "pgp", "pgp_key_id": key, "sign_by_default": true});
+    let (s, _) = send(
+        app(),
+        "PUT",
+        &format!("/v1/accounts/{acc}/crypto"),
+        None,
+        Some(put(k2["id"].as_i64().unwrap())),
+    )
+    .await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+    let (s, c) =
+        send(app(), "PUT", &format!("/v1/accounts/{acc}/crypto"), None, Some(put(id))).await;
+    assert_eq!(s, StatusCode::OK, "{c}");
+    assert_eq!(c["account_id"], acc);
+    assert_eq!(c["sign_by_default"], true);
+    let (s, _) = get(app(), "/v1/accounts/999/crypto", None).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+
+    // Un mensaje normal no está protegido.
+    let msg = st.service.store().search("Hola", None, 10).unwrap()[0].id;
+    let (s, v) = get(app(), &format!("/v1/messages/{msg}/opened"), None).await;
+    assert_eq!((s, v), (StatusCode::OK, serde_json::Value::Null));
+
+    let (s, _) = send(app(), "DELETE", &format!("/v1/crypto/keys/{id}"), None, None).await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    let (s, _) = get(app(), &format!("/v1/crypto/keys/{id}"), None).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+}
+
+/// Clave pública OpenPGP de otra persona.
+fn rustlook_crypto_public() -> String {
+    let st = state(false);
+    let svc = st.service.clone();
+    std::thread::spawn(move || {
+        tokio::runtime::Runtime::new().unwrap().block_on(async move {
+            svc.generate_pgp_key("Luis", "luis@example.com").await.unwrap().public
+        })
+    })
+    .join()
+    .unwrap()
+}

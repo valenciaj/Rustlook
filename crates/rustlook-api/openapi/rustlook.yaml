@@ -24,6 +24,8 @@ tags:
   - name: reglas
   - name: calendario
   - name: contactos
+  - name: cifrado
+    description: Claves OpenPGP y certificados S/MIME, firmar y cifrar
 security:
   - {}
   - bearerAuth: []
@@ -960,6 +962,159 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '502': { $ref: '#/components/responses/DavServer' }
+  /v1/crypto/keys:
+    get:
+      tags: [cifrado]
+      operationId: listCryptoKeys
+      summary: Claves y certificados guardados (primero los propios)
+      responses:
+        '200':
+          description: Lista
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/CryptoKey' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /v1/crypto/keys/generate:
+    post:
+      tags: [cifrado]
+      operationId: generateCryptoKey
+      summary: Crea una clave OpenPGP o un certificado S/MIME autofirmado
+      description: >
+        OpenPGP: Ed25519 para firmar y Curve25519 para cifrar. S/MIME: RSA 2048,
+        válido 2 años, autofirmado (otros clientes lo verán como «no verificado»).
+        La parte secreta se guarda en el llavero.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [method, email]
+              properties:
+                method: { $ref: '#/components/schemas/CryptoMethod' }
+                name: { type: string }
+                email: { type: string, format: email }
+      responses:
+        '201':
+          description: Creada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CryptoKey' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /v1/crypto/keys/import:
+    post:
+      tags: [cifrado]
+      operationId: importCryptoKey
+      summary: Importa una clave o un certificado
+      description: >
+        Acepta claves OpenPGP en armadura (públicas o secretas), certificados PEM
+        (con o sin clave privada) y PKCS#12 (.p12/.pfx). Si la clave ya estaba
+        (misma huella) se actualiza.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data]
+              properties:
+                data:
+                  type: string
+                  contentEncoding: base64
+                  description: El archivo en base64
+                password:
+                  type: string
+                  description: Frase de paso de la clave OpenPGP o contraseña del PKCS#12
+      responses:
+        '201':
+          description: Importada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CryptoKey' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /v1/crypto/keys/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [cifrado]
+      operationId: getCryptoKey
+      summary: Una clave
+      responses:
+        '200':
+          description: Clave
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CryptoKey' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [cifrado]
+      operationId: deleteCryptoKey
+      summary: Borra la clave (y su parte secreta del llavero, si es propia)
+      responses:
+        '204': { description: Borrada }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/accounts/{id}/crypto:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [cifrado]
+      operationId: getAccountCrypto
+      summary: Clave de la cuenta y qué hacer por defecto al escribir
+      responses:
+        '200':
+          description: Ajustes
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AccountCrypto' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [cifrado]
+      operationId: setAccountCrypto
+      summary: Cambia la clave de la cuenta y los valores por defecto
+      description: Las claves tienen que ser propias (con parte secreta).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AccountCrypto' }
+      responses:
+        '200':
+          description: Guardados
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AccountCrypto' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /v1/messages/{id}/opened:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [cifrado]
+      operationId: openProtectedMessage
+      summary: Descifra el mensaje y comprueba su firma
+      description: >
+        Devuelve `null` si el mensaje no viene firmado ni cifrado. Si no se puede
+        descifrar, `protection.error` dice por qué y no hay cuerpo. Los certificados
+        S/MIME de quien firma se guardan para poder cifrarle después.
+      responses:
+        '200':
+          description: Mensaje abierto o null
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - { $ref: '#/components/schemas/OpenedMessage' }
+                  - { type: 'null' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
 components:
   securitySchemes:
     bearerAuth:
@@ -1298,6 +1453,81 @@ components:
         data:
           type: string
           contentEncoding: base64
+    CryptoMethod:
+      type: string
+      enum: [pgp, smime]
+      description: pgp = OpenPGP (PGP/MIME, RFC 3156); smime = S/MIME (RFC 8551)
+    SecurityRequest:
+      type: object
+      properties:
+        sign: { type: boolean, default: false }
+        encrypt:
+          type: boolean
+          default: false
+          description: Hace falta la clave de todos los destinatarios (Para, CC y CCO)
+        method: { $ref: '#/components/schemas/CryptoMethod' }
+    CryptoKey:
+      type: object
+      required: [id, method, fingerprint, label, emails, public, has_secret]
+      properties:
+        id: { type: integer }
+        method: { $ref: '#/components/schemas/CryptoMethod' }
+        fingerprint: { type: string }
+        label: { type: string }
+        emails:
+          type: array
+          items: { type: string }
+        public:
+          type: string
+          description: Clave pública en armadura o certificado PEM
+        has_secret:
+          type: boolean
+          description: Es propia (la parte secreta está en el llavero)
+        expires_at: { type: [string, 'null'], format: date-time }
+    AccountCrypto:
+      type: object
+      properties:
+        account_id: { type: integer, readOnly: true }
+        method: { $ref: '#/components/schemas/CryptoMethod' }
+        pgp_key_id: { type: [integer, 'null'] }
+        smime_key_id: { type: [integer, 'null'] }
+        sign_by_default: { type: boolean }
+        encrypt_by_default: { type: boolean }
+    SignatureStatus:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [good, unknown, bad]
+          description: >
+            good: firma válida de una clave conocida o certificado de confianza;
+            unknown: cuadra con el texto pero no se puede saber quién firma;
+            bad: el mensaje se alteró o la firma no se puede leer
+        signer: { type: string }
+        fingerprint: { type: string }
+        reason: { type: string }
+    Protection:
+      type: object
+      required: [method, encrypted]
+      properties:
+        method: { $ref: '#/components/schemas/CryptoMethod' }
+        encrypted: { type: boolean }
+        signature:
+          oneOf:
+            - { $ref: '#/components/schemas/SignatureStatus' }
+            - { type: 'null' }
+        error: { type: [string, 'null'] }
+    OpenedMessage:
+      type: object
+      required: [protection, text, html, attachments]
+      properties:
+        protection: { $ref: '#/components/schemas/Protection' }
+        text: { type: [string, 'null'] }
+        html: { type: [string, 'null'] }
+        attachments:
+          type: array
+          items: { $ref: '#/components/schemas/AttachmentData' }
     OutgoingMessage:
       type: object
       required: [to, subject, body_text]
@@ -1322,6 +1552,7 @@ components:
         attachments:
           type: array
           items: { $ref: '#/components/schemas/AttachmentData' }
+        security: { $ref: '#/components/schemas/SecurityRequest' }
     SyncResult:
       type: object
       required: [folders, new_messages, updated_flags, deleted]

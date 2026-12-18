@@ -261,7 +261,7 @@ pub struct AttachmentData {
     pub data: Vec<u8>,
 }
 
-mod base64_bytes {
+pub mod base64_bytes {
     use base64::Engine;
     use serde::{Deserialize, Deserializer, Serializer};
     pub fn serialize<S: Serializer>(v: &[u8], s: S) -> Result<S::Ok, S::Error> {

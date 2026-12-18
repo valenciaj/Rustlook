@@ -59,7 +59,7 @@ pub fn page(dialog: &adw::PreferencesDialog, service: &Arc<Service>) {
     own.add(&mine);
 
     // Crear clave para una cuenta.
-    let create = adw::PreferencesGroup::builder().title("Crear o importar").build();
+    let create = adw::PreferencesGroup::builder().title("Crear").build();
     page.add(&create);
     let emails: Vec<String> =
         service.store().accounts().unwrap_or_default().into_iter().map(|a| a.email).collect();
@@ -76,17 +76,19 @@ pub fn page(dialog: &adw::PreferencesDialog, service: &Arc<Service>) {
     buttons.append(&new_pgp);
     buttons.append(&new_smime);
     create.add(&buttons);
+    let importing = adw::PreferencesGroup::builder().title("Importar").build();
+    page.add(&importing);
     let password = adw::PasswordEntryRow::builder()
         .title("Contraseña o frase de paso del archivo (si la tiene)")
         .build();
-    create.add(&password);
+    importing.add(&password);
     let import = gtk::Button::builder()
         .label("Importar clave o certificado…")
         .tooltip_text("OpenPGP (.asc), certificado (.pem, .crt) o PKCS#12 (.p12, .pfx)")
         .margin_top(6)
         .halign(gtk::Align::Start)
         .build();
-    create.add(&import);
+    importing.add(&import);
 
     let others = adw::PreferencesGroup::builder()
         .title("Claves de contactos")
