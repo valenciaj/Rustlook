@@ -163,39 +163,51 @@ pub fn decrypt(id: &Identity, der: &[u8]) -> Result<Vec<u8>> {
     p7.decrypt(&k, &c, Pkcs7Flags::BINARY).map_err(|e| Error::Decrypt(e.to_string()))
 }
 
-#[cfg(test)]
-pub(crate) mod tests {
-    use super::*;
+/// Crea un certificado autofirmado (RSA 2048, SHA-256) para `email`. Sirve para
+/// cifrar entre personas que se intercambian el certificado a mano; los clientes
+/// lo mostrarán como «firmante no verificado».
+pub fn self_signed(name: &str, email: &str, days: u32) -> Result<Identity> {
     use openssl::asn1::Asn1Time;
     use openssl::bn::BigNum;
     use openssl::rsa::Rsa;
     use openssl::x509::X509NameBuilder;
     use openssl::x509::extension::SubjectAlternativeName;
+    let k = PKey::from_rsa(Rsa::generate(2048).map_err(err)?).map_err(err)?;
+    let mut n = X509NameBuilder::new().map_err(err)?;
+    n.append_entry_by_nid(Nid::COMMONNAME, name).map_err(err)?;
+    let n = n.build();
+    let mut b = X509::builder().map_err(err)?;
+    b.set_version(2).map_err(err)?;
+    let mut serial = BigNum::new().map_err(err)?;
+    serial.rand(64, openssl::bn::MsbOption::MAYBE_ZERO, false).map_err(err)?;
+    let serial = serial.to_asn1_integer().map_err(err)?;
+    b.set_serial_number(&serial).map_err(err)?;
+    b.set_subject_name(&n).map_err(err)?;
+    b.set_issuer_name(&n).map_err(err)?;
+    b.set_pubkey(&k).map_err(err)?;
+    let (start, end) =
+        (Asn1Time::days_from_now(0).map_err(err)?, Asn1Time::days_from_now(days).map_err(err)?);
+    b.set_not_before(&start).map_err(err)?;
+    b.set_not_after(&end).map_err(err)?;
+    let san = SubjectAlternativeName::new()
+        .email(email)
+        .build(&b.x509v3_context(None, None))
+        .map_err(err)?;
+    b.append_extension(san).map_err(err)?;
+    b.sign(&k, MessageDigest::sha256()).map_err(err)?;
+    Ok(Identity {
+        cert_pem: String::from_utf8(b.build().to_pem().map_err(err)?).unwrap_or_default(),
+        key_pem: String::from_utf8(k.private_key_to_pem_pkcs8().map_err(err)?).unwrap_or_default(),
+    })
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
 
     /// Certificado autofirmado para pruebas.
     pub fn identity(name: &str, email: &str) -> Identity {
-        let k = PKey::from_rsa(Rsa::generate(2048).unwrap()).unwrap();
-        let mut n = X509NameBuilder::new().unwrap();
-        n.append_entry_by_nid(Nid::COMMONNAME, name).unwrap();
-        let n = n.build();
-        let mut b = X509::builder().unwrap();
-        b.set_version(2).unwrap();
-        b.set_serial_number(&BigNum::from_u32(1).unwrap().to_asn1_integer().unwrap()).unwrap();
-        b.set_subject_name(&n).unwrap();
-        b.set_issuer_name(&n).unwrap();
-        b.set_pubkey(&k).unwrap();
-        b.set_not_before(&Asn1Time::days_from_now(0).unwrap()).unwrap();
-        b.set_not_after(&Asn1Time::days_from_now(30).unwrap()).unwrap();
-        let san = SubjectAlternativeName::new()
-            .email(email)
-            .build(&b.x509v3_context(None, None))
-            .unwrap();
-        b.append_extension(san).unwrap();
-        b.sign(&k, MessageDigest::sha256()).unwrap();
-        Identity {
-            cert_pem: String::from_utf8(b.build().to_pem().unwrap()).unwrap(),
-            key_pem: String::from_utf8(k.private_key_to_pem_pkcs8().unwrap()).unwrap(),
-        }
+        self_signed(name, email, 30).unwrap()
     }
 
     #[test]
@@ -215,7 +227,7 @@ pub(crate) mod tests {
         assert_eq!(signer_cert(&sig).as_deref(), Some(ana.cert_pem.as_str()));
 
         let luis = identity("Luis", "luis@example.org");
-        let enc = encrypt(&[luis.cert_pem.clone()], b"secreto").unwrap();
+        let enc = encrypt(std::slice::from_ref(&luis.cert_pem), b"secreto").unwrap();
         assert_eq!(decrypt(&luis, &enc).unwrap(), b"secreto");
         assert!(matches!(decrypt(&ana, &enc), Err(Error::Decrypt(_))));
 

@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Envío por SMTP (TLS implícito o STARTTLS, nunca en claro).
 
+use crate::secure::{self, Part, SecureKeys};
 use crate::{Credential, Error, Result};
-use lettre::message::{Attachment, Mailbox, MultiPart, SinglePart, header::ContentType};
+use lettre::message::{
+    Attachment, Mailbox, MultiPart, SinglePart,
+    header::{ContentTransferEncoding, ContentType},
+};
 use lettre::transport::smtp::authentication::{Credentials, Mechanism};
 use lettre::transport::smtp::client::{Tls, TlsParameters};
 use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
@@ -15,13 +19,18 @@ fn mailbox(a: &Address) -> Result<Mailbox> {
 
 /// Construye el mensaje RFC 5322. Devuelve el mensaje listo para enviar.
 pub fn build(from: &Address, m: &OutgoingMessage) -> Result<Message> {
-    build_with(from, m, None, false, false)
+    build_with(from, m, None, false, false, None)
+}
+
+/// Como [`build`], pero firma o cifra según `m.security` con las claves dadas.
+pub fn build_secure(from: &Address, m: &OutgoingMessage, keys: &SecureKeys) -> Result<Message> {
+    build_with(from, m, None, false, false, Some(keys))
 }
 
 /// Respuesta automática: lleva `Auto-Submitted: auto-replied` (RFC 3834) para
 /// que otros sistemas no contesten a su vez.
 pub fn build_auto_reply(from: &Address, m: &OutgoingMessage) -> Result<Message> {
-    build_with(from, m, None, false, true)
+    build_with(from, m, None, false, true, None)
 }
 
 #[derive(Clone)]
@@ -41,7 +50,7 @@ impl lettre::message::header::Header for AutoSubmitted {
 /// Construye un borrador: conserva el CCO, admite no tener destinatarios y
 /// usa `message_id` para poder localizarlo y sustituirlo al volver a guardarlo.
 pub fn build_draft(from: &Address, m: &OutgoingMessage, message_id: &str) -> Result<Message> {
-    build_with(from, m, Some(message_id.to_string()), true, false)
+    build_with(from, m, Some(message_id.to_string()), true, false, None)
 }
 
 /// Genera un Message-ID nuevo para el dominio del remitente.
@@ -56,6 +65,7 @@ fn build_with(
     message_id: Option<String>,
     draft: bool,
     auto_reply: bool,
+    keys: Option<&SecureKeys>,
 ) -> Result<Message> {
     let mut b = Message::builder().from(mailbox(from)?).subject(m.subject.clone());
     if auto_reply {
@@ -84,20 +94,43 @@ fn build_with(
         b = b.references(r.clone());
     }
     b = b.message_id(Some(message_id.unwrap_or_else(|| new_message_id(from))));
-    if m.attachments.is_empty() {
-        return b
+    let secure = keys.filter(|_| !m.security.is_plain());
+    let text = if secure.is_some() {
+        // Texto en quoted-printable: ningún servidor lo toca y la firma sigue valiendo.
+        SinglePart::builder()
             .header(ContentType::TEXT_PLAIN)
+            .header(ContentTransferEncoding::QuotedPrintable)
             .body(m.body_text.clone())
-            .map_err(|e| Error::Build(e.to_string()));
+    } else {
+        SinglePart::plain(m.body_text.clone())
+    };
+    let inner = if m.attachments.is_empty() {
+        if secure.is_none() {
+            return b
+                .header(ContentType::TEXT_PLAIN)
+                .body(m.body_text.clone())
+                .map_err(|e| Error::Build(e.to_string()));
+        }
+        Part::Single(text)
+    } else {
+        let mut mixed = MultiPart::mixed().singlepart(text);
+        for a in &m.attachments {
+            let ct = ContentType::parse(&a.content_type)
+                .unwrap_or_else(|_| ContentType::parse("application/octet-stream").unwrap());
+            let name = a.filename.clone().unwrap_or_else(|| "adjunto".into());
+            mixed = mixed.singlepart(Attachment::new(name).body(a.data.clone(), ct));
+        }
+        Part::Multi(mixed)
+    };
+    let part = match secure {
+        Some(keys) => secure::protect(inner, &m.security, keys)?,
+        None => inner,
+    };
+    match part {
+        Part::Single(p) => b.singlepart(p),
+        Part::Multi(p) => b.multipart(p),
     }
-    let mut mixed = MultiPart::mixed().singlepart(SinglePart::plain(m.body_text.clone()));
-    for a in &m.attachments {
-        let ct = ContentType::parse(&a.content_type)
-            .unwrap_or_else(|_| ContentType::parse("application/octet-stream").unwrap());
-        let name = a.filename.clone().unwrap_or_else(|| "adjunto".into());
-        mixed = mixed.singlepart(Attachment::new(name).body(a.data.clone(), ct));
-    }
-    b.multipart(mixed).map_err(|e| Error::Build(e.to_string()))
+    .map_err(|e| Error::Build(e.to_string()))
 }
 
 /// Envía el mensaje. `tls` permite cambiar la verificación (solo para tests).

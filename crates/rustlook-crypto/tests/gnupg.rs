@@ -34,7 +34,12 @@ fn interoperates_with_gnupg() {
     assert!(gpg(dir, &["--import"], ours_pub.as_bytes()).0);
     // gpg crea su clave (la de «Luis») con subclave de cifrado.
     assert!(
-        gpg(dir, &["--quick-gen-key", "Luis <luis@example.org>", "ed25519", "default", "never"], b"").0
+        gpg(
+            dir,
+            &["--quick-gen-key", "Luis <luis@example.org>", "ed25519", "default", "never"],
+            b""
+        )
+        .0
     );
     let fpr = {
         let o = Command::new("gpg")
@@ -66,7 +71,7 @@ fn interoperates_with_gnupg() {
     assert!(ok.success());
 
     // Lo que ciframos para Luis lo descifra gpg.
-    let enc = pgp::encrypt(&[luis_pub.clone()], Some((&ours, "")), b"secreto").unwrap();
+    let enc = pgp::encrypt(std::slice::from_ref(&luis_pub), Some((&ours, "")), b"secreto").unwrap();
     let (ok, out) = gpg(dir, &["--decrypt"], enc.as_bytes());
     assert!(ok);
     assert_eq!(out, b"secreto");
@@ -89,7 +94,7 @@ fn interoperates_with_gnupg() {
     );
     assert!(ok);
     let d =
-        pgp::decrypt(&ours, "", &[luis_pub.clone()], std::str::from_utf8(&enc).unwrap()).unwrap();
+        pgp::decrypt(&ours, "", std::slice::from_ref(&luis_pub), std::str::from_utf8(&enc).unwrap()).unwrap();
     assert_eq!(d.data, b"de gpg");
     assert!(matches!(d.signature, Some(Verification::Good { .. })), "{:?}", d.signature);
     // Y su firma separada.

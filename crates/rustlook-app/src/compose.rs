@@ -222,6 +222,7 @@ pub fn present(
                 in_reply_to: in_reply_to.clone(),
                 references: references.clone(),
                 attachments: attached.borrow().clone(),
+                security: Default::default(),
             })
         })
     };

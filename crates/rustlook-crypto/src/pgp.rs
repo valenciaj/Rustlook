@@ -117,6 +117,8 @@ fn self_sigs_encrypt(sigs: &[Signature]) -> bool {
 }
 
 /// La clave que firma: la principal si puede, si no la primera subclave de firma.
+// rpgp acepta `&K` con `K: SigningKey` y `Box<&dyn SigningKey>` lo es; `&dyn` no.
+#[allow(clippy::redundant_allocation)]
 fn signer(k: &SignedSecretKey) -> Result<Box<&dyn SigningKey>> {
     let primary_sigs: Vec<Signature> = k
         .details
@@ -279,16 +281,19 @@ mod tests {
             v => panic!("{v:?}"),
         }
         assert!(matches!(
-            verify_detached(&[ana_pub.clone()], b"otra cosa", &sig),
+            verify_detached(std::slice::from_ref(&ana_pub), b"otra cosa", &sig),
             Verification::Bad(_)
         ));
-        assert_eq!(verify_detached(&[luis_pub.clone()], data, &sig), Verification::UnknownKey);
+        assert_eq!(
+            verify_detached(std::slice::from_ref(&luis_pub), data, &sig),
+            Verification::UnknownKey
+        );
 
         // Cifrado y firmado para Luis (y Ana); Luis lo lee y ve la firma de Ana.
         let enc =
             encrypt(&[luis_pub.clone(), ana_pub.clone()], Some((&ana, "")), b"secreto").unwrap();
         assert!(enc.contains("BEGIN PGP MESSAGE"));
-        let d = decrypt(&luis, "", &[ana_pub.clone()], &enc).unwrap();
+        let d = decrypt(&luis, "", std::slice::from_ref(&ana_pub), &enc).unwrap();
         assert_eq!(d.data, b"secreto");
         assert!(matches!(d.signature, Some(Verification::Good { .. })));
         let d = decrypt(&ana, "", &[], &enc).unwrap();

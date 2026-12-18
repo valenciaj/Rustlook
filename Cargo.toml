@@ -18,6 +18,7 @@ rustlook-mail = { path = "crates/rustlook-mail" }
 rustlook-service = { path = "crates/rustlook-service" }
 rustlook-oauth = { path = "crates/rustlook-oauth" }
 rustlook-dav = { path = "crates/rustlook-dav" }
+rustlook-crypto = { path = "crates/rustlook-crypto" }
 anyhow = "1"
 thiserror = "2"
 serde = { version = "1", features = ["derive"] }

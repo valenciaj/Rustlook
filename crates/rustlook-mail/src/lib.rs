@@ -4,6 +4,7 @@
 
 pub mod imap;
 pub mod parse;
+pub mod secure;
 pub mod smtp;
 
 #[derive(Debug, thiserror::Error)]

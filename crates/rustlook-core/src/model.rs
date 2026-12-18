@@ -310,6 +310,37 @@ pub struct OutgoingMessage {
     pub references: Vec<String>,
     #[serde(default)]
     pub attachments: Vec<AttachmentData>,
+    /// Firma y cifrado al enviar.
+    #[serde(default)]
+    pub security: SecurityRequest,
+}
+
+/// Sistema de cifrado y firma.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CryptoMethod {
+    /// OpenPGP (PGP/MIME, RFC 3156).
+    #[default]
+    Pgp,
+    /// S/MIME (RFC 8551), con certificados X.509.
+    Smime,
+}
+
+/// Qué hacer con un mensaje al enviarlo.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SecurityRequest {
+    #[serde(default)]
+    pub sign: bool,
+    #[serde(default)]
+    pub encrypt: bool,
+    #[serde(default)]
+    pub method: CryptoMethod,
+}
+
+impl SecurityRequest {
+    pub fn is_plain(&self) -> bool {
+        !self.sign && !self.encrypt
+    }
 }
 
 impl OutgoingMessage {

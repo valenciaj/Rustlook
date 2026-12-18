@@ -3225,6 +3225,7 @@ dependencies = [
  "mail-parser",
  "native-tls",
  "rustlook-core",
+ "rustlook-crypto",
  "thiserror 2.0.21",
  "tokio",
  "tokio-native-tls",
