@@ -900,15 +900,15 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '422': { $ref: '#/components/responses/Unprocessable' }
         '502': { $ref: '#/components/responses/DavServer' }
-  /v1/dav-accounts/google:
+  /v1/dav-accounts/cloud:
     post:
       tags: [contactos]
-      operationId: linkGoogleCalendar
-      summary: Enlaza el calendario y los contactos de una cuenta de Google ya añadida
+      operationId: linkCloudCalendar
+      summary: Enlaza el calendario y los contactos de una cuenta de Google o Microsoft 365
       description: >-
-        Entra en Google Calendar (CalDAV) y Google Contacts (CardDAV) con el token OAuth de
-        la cuenta de correo y sincroniza. Si la cuenta se autorizó sin esos permisos,
-        responde 502 y hay que volver a autorizarla desde la aplicación.
+        Entra con el token OAuth de la cuenta de correo (Google Calendar y Contacts por
+        CalDAV/CardDAV; Microsoft 365 por Graph) y sincroniza. Si la cuenta se autorizó sin
+        esos permisos, responde 502 y hay que volver a autorizarla desde la aplicación.
       requestBody:
         required: true
         content:
@@ -917,7 +917,7 @@ paths:
               type: object
               required: [account_id]
               properties:
-                account_id: { type: integer, format: int64, description: Cuenta de correo de Google }
+                account_id: { type: integer, format: int64, description: Cuenta de correo de Google o Microsoft }
       responses:
         '201':
           description: Enlazada y sincronizada
@@ -1020,7 +1020,7 @@ components:
         mail_account_id:
           type: [integer, 'null']
           format: int64
-          description: Cuenta de correo de Google cuyo token se usa (sin contraseña)
+          description: Cuenta de correo de Google o Microsoft cuyo token se usa (sin contraseña)
     NewDavAccount:
       type: object
       required: [url, username, password]

@@ -1,0 +1,330 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Calendario y contactos de Microsoft 365 contra un Graph falso en memoria.
+
+use axum::extract::{Path, State};
+use axum::http::{HeaderMap, StatusCode};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, patch, post};
+use axum::{Form, Json, Router};
+use chrono::{Duration, TimeZone, Utc};
+use rustlook_core::{AuthMethod, NewAccount, NewEvent, OAuthProvider, Security, ServerConfig};
+use rustlook_oauth::{Client, Tokens};
+use rustlook_secrets::MemorySecrets;
+use rustlook_service::cloud::CloudEndpoints;
+use rustlook_service::{Error, Service};
+use serde_json::{Value, json};
+use std::collections::{BTreeMap, HashMap};
+use std::sync::{Arc, Mutex};
+
+#[derive(Default)]
+struct Db {
+    events: BTreeMap<String, Value>,
+    contacts: BTreeMap<String, Value>,
+    n: u64,
+}
+type St = Arc<Mutex<Db>>;
+
+fn authed(h: &HeaderMap) -> bool {
+    h.get("authorization").and_then(|v| v.to_str().ok()) == Some("Bearer graph-1")
+}
+
+fn bump(db: &mut Db, v: &mut Value) {
+    db.n += 1;
+    v["@odata.etag"] = json!(format!("W/\"{}\"", db.n));
+}
+
+fn if_match(h: &HeaderMap, cur: &Value) -> bool {
+    match h.get("if-match").and_then(|v| v.to_str().ok()) {
+        Some(e) => cur["@odata.etag"].as_str() == Some(e),
+        None => true,
+    }
+}
+
+fn table<'a>(db: &'a mut Db, what: &str) -> &'a mut BTreeMap<String, Value> {
+    if what == "events" { &mut db.events } else { &mut db.contacts }
+}
+
+async fn create(st: St, h: HeaderMap, what: &str, mut body: Value) -> Response {
+    if !authed(&h) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    let mut db = st.lock().unwrap();
+    let id = format!("{what}-{}", db.n + 1);
+    body["id"] = json!(id);
+    if what == "events" {
+        body["iCalUId"] = json!(format!("ical-{id}"));
+        body["type"] =
+            json!(if body["recurrence"].is_null() { "singleInstance" } else { "seriesMaster" });
+    }
+    bump(&mut db, &mut body);
+    table(&mut db, what).insert(id, body.clone());
+    (StatusCode::CREATED, Json(body)).into_response()
+}
+
+async fn change(st: St, h: HeaderMap, what: &str, id: String, body: Option<Value>) -> Response {
+    if !authed(&h) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    let mut db = st.lock().unwrap();
+    let Some(cur) = table(&mut db, what).get(&id).cloned() else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    if !if_match(&h, &cur) {
+        return StatusCode::PRECONDITION_FAILED.into_response();
+    }
+    match body {
+        None => {
+            table(&mut db, what).remove(&id);
+            StatusCode::NO_CONTENT.into_response()
+        }
+        Some(b) => {
+            let mut new = cur;
+            for (k, v) in b.as_object().unwrap() {
+                new[k] = v.clone();
+            }
+            bump(&mut db, &mut new);
+            table(&mut db, what).insert(id, new.clone());
+            Json(new).into_response()
+        }
+    }
+}
+
+async fn fake_graph(st: St) -> String {
+    let list = |what: &'static str| {
+        move |State(st): State<St>, h: HeaderMap| async move {
+            if !authed(&h) {
+                return StatusCode::UNAUTHORIZED.into_response();
+            }
+            let mut db = st.lock().unwrap();
+            let v: Vec<Value> = table(&mut db, what).values().cloned().collect();
+            Json(json!({"value": v})).into_response()
+        }
+    };
+    let app = Router::new()
+        .route(
+            "/v1.0/me/calendars",
+            get(|h: HeaderMap| async move {
+                if !authed(&h) {
+                    return StatusCode::UNAUTHORIZED.into_response();
+                }
+                Json(
+                    json!({"value": [{"id": "cal1", "name": "Calendario", "hexColor": "#0078d4"}]}),
+                )
+                .into_response()
+            }),
+        )
+        .route(
+            "/v1.0/me/calendars/cal1/events",
+            get(list("events")).post(|State(st): State<St>, h: HeaderMap, Json(b): Json<Value>| {
+                create(st, h, "events", b)
+            }),
+        )
+        .route(
+            "/v1.0/me/events/{id}",
+            patch(
+                |State(st): State<St>,
+                 h: HeaderMap,
+                 Path(id): Path<String>,
+                 Json(b): Json<Value>| { change(st, h, "events", id, Some(b)) },
+            )
+            .delete(|State(st): State<St>, h: HeaderMap, Path(id): Path<String>| {
+                change(st, h, "events", id, None)
+            }),
+        )
+        .route(
+            "/v1.0/me/contacts",
+            get(list("contacts")).post(
+                |State(st): State<St>, h: HeaderMap, Json(b): Json<Value>| {
+                    create(st, h, "contacts", b)
+                },
+            ),
+        )
+        .route(
+            "/v1.0/me/contacts/{id}",
+            patch(
+                |State(st): State<St>,
+                 h: HeaderMap,
+                 Path(id): Path<String>,
+                 Json(b): Json<Value>| { change(st, h, "contacts", id, Some(b)) },
+            )
+            .delete(|State(st): State<St>, h: HeaderMap, Path(id): Path<String>| {
+                change(st, h, "contacts", id, None)
+            }),
+        )
+        .with_state(st);
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = l.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+    format!("http://{addr}")
+}
+
+/// Tokens: el refresco "r1" da "graph-1" para Graph; "viejo" no tiene el permiso.
+async fn fake_tokens(scopes: Arc<Mutex<Vec<String>>>) -> Client {
+    let app = Router::new().route(
+        "/token",
+        post(move |Form(f): Form<HashMap<String, String>>| {
+            let scopes = scopes.clone();
+            async move {
+                scopes.lock().unwrap().push(f.get("scope").cloned().unwrap_or_default());
+                if f["refresh_token"] == "viejo" {
+                    return Json(
+                        json!({"error": "invalid_grant", "error_description": "AADSTS65001"}),
+                    );
+                }
+                Json(json!({"access_token": "graph-1", "refresh_token": "r1", "expires_in": 3600}))
+            }
+        }),
+    );
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = l.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+    Client {
+        token_url: format!("http://{addr}/token"),
+        ..Client::for_provider(OAuthProvider::Microsoft, "cid", None).unwrap()
+    }
+}
+
+fn ms_account() -> NewAccount {
+    let s = |h: &str| ServerConfig {
+        host: h.into(),
+        port: 993,
+        security: Security::Tls,
+        username: "ana@empresa.es".into(),
+    };
+    NewAccount {
+        display_name: "Ana".into(),
+        email: "ana@empresa.es".into(),
+        imap: s("outlook.office365.com"),
+        smtp: s("smtp.office365.com"),
+        auth: AuthMethod::OAuth { provider: OAuthProvider::Microsoft },
+    }
+}
+
+fn tokens(refresh: &str) -> Tokens {
+    Tokens {
+        access_token: "tok-m".into(),
+        refresh_token: Some(refresh.into()),
+        expires_at: Utc::now() + Duration::hours(1),
+    }
+}
+
+#[tokio::test]
+async fn microsoft_calendar_and_contacts() {
+    let st: St = Arc::default();
+    {
+        let mut db = st.lock().unwrap();
+        let mut ev = json!({
+            "id": "ev-srv", "iCalUId": "ical-srv", "subject": "Daily de equipo", "type": "seriesMaster",
+            "body": {"contentType": "html", "content": "<p>Enlace</p>"},
+            "location": {"displayName": "Teams"},
+            "start": {"dateTime": "2026-12-18T08:30:00.0000000", "timeZone": "UTC"},
+            "end": {"dateTime": "2026-12-18T08:45:00.0000000", "timeZone": "UTC"},
+            "isAllDay": false,
+            "recurrence": {"pattern": {"type": "weekly", "interval": 1, "daysOfWeek": ["friday"]},
+                "range": {"type": "noEnd", "startDate": "2026-12-18"}}
+        });
+        bump(&mut db, &mut ev);
+        db.events.insert("ev-srv".into(), ev);
+        let mut c = json!({"id": "c-srv", "displayName": "Luis Gil",
+            "emailAddresses": [{"address": "luis@empresa.es", "name": "Luis Gil"}],
+            "businessPhones": [], "homePhones": [], "mobilePhone": "+34 600 000 000",
+            "companyName": "Empresa", "personalNotes": ""});
+        bump(&mut db, &mut c);
+        db.contacts.insert("c-srv".into(), c);
+    }
+    let base = fake_graph(st.clone()).await;
+    let scopes = Arc::new(Mutex::new(Vec::new()));
+    let svc = Service::in_memory(Arc::new(MemorySecrets::default())).unwrap();
+    svc.set_cloud_endpoints(CloudEndpoints { graph: base, ..Default::default() });
+    svc.set_oauth_client(OAuthProvider::Microsoft, fake_tokens(scopes.clone()).await);
+
+    // Autorizada antes de pedir calendario: volver a autorizar, sin dejar nada a medias.
+    let m = svc.add_oauth_account(&ms_account(), &tokens("viejo")).await.unwrap();
+    let err = svc.link_cloud(m.id).await.unwrap_err();
+    assert!(matches!(err, Error::ReauthRequired(id) if id == m.id), "{err}");
+    assert!(svc.dav_accounts().unwrap().is_empty());
+
+    svc.save_tokens(&m, &tokens("r1")).await.unwrap();
+    let (dav, r) = svc.link_cloud(m.id).await.unwrap();
+    assert_eq!(dav.name, "Microsoft · ana@empresa.es");
+    assert_eq!(r.downloaded, 2, "{r:?}");
+    let last = scopes.lock().unwrap().last().cloned().unwrap();
+    assert!(last.contains("Calendars.ReadWrite") && last.contains("Contacts.ReadWrite"), "{last}");
+
+    let cal = svc
+        .store()
+        .calendars()
+        .unwrap()
+        .into_iter()
+        .find(|c| c.dav_account_id == Some(dav.id))
+        .unwrap();
+    assert_eq!(cal.calendar.color.as_deref(), Some("#0078d4"));
+    let ev_id =
+        svc.store().sync_items(rustlook_store::DavCollection::Calendar, cal.id).unwrap()[0].id;
+    let ev = svc.store().event(ev_id).unwrap().event;
+    assert_eq!(
+        (ev.summary.as_str(), ev.description.as_str(), ev.rrule.as_deref()),
+        ("Daily de equipo", "Enlace", Some("FREQ=WEEKLY;BYDAY=FR"))
+    );
+    let book = svc
+        .store()
+        .address_books()
+        .unwrap()
+        .into_iter()
+        .find(|b| b.dav_account_id == Some(dav.id))
+        .unwrap();
+    let luis =
+        svc.store().sync_items(rustlook_store::DavCollection::AddressBook, book.id).unwrap()[0].id;
+    assert_eq!(svc.store().contact(luis).unwrap().contact.phones, ["+34 600 000 000"]);
+
+    // Cambios aquí: evento nuevo (mensual) y contacto editado.
+    let start = Utc.with_ymd_and_hms(2026, 12, 21, 10, 0, 0).unwrap();
+    svc.store()
+        .add_event(&NewEvent {
+            calendar_id: cal.id,
+            uid: String::new(),
+            summary: "Cierre de mes".into(),
+            description: String::new(),
+            location: String::new(),
+            start,
+            end: start + Duration::hours(1),
+            all_day: false,
+            rrule: Some("FREQ=MONTHLY;BYMONTHDAY=21".into()),
+        })
+        .unwrap();
+    let mut c = svc.store().contact(luis).unwrap().contact;
+    c.organization = "Empresa S.A.".into();
+    svc.store().update_contact(luis, &c).unwrap();
+    let r = svc.sync_dav(dav.id).await.unwrap();
+    assert_eq!((r.uploaded, r.downloaded, r.deleted), (2, 0, 0), "{r:?}");
+    {
+        let db = st.lock().unwrap();
+        let new = db.events.values().find(|e| e["subject"] == "Cierre de mes").unwrap();
+        assert_eq!(new["recurrence"]["pattern"]["type"], "absoluteMonthly");
+        assert_eq!(db.contacts["c-srv"]["companyName"], "Empresa S.A.");
+    }
+    let r = svc.sync_dav(dav.id).await.unwrap();
+    assert_eq!((r.uploaded, r.downloaded, r.deleted), (0, 0, 0), "{r:?}");
+
+    // Los dos cambian a Luis: gana el servidor.
+    {
+        let mut db = st.lock().unwrap();
+        let mut v = db.contacts["c-srv"].clone();
+        v["displayName"] = json!("Luis (servidor)");
+        bump(&mut db, &mut v);
+        db.contacts.insert("c-srv".into(), v);
+    }
+    let mut c = svc.store().contact(luis).unwrap().contact;
+    c.full_name = "Luis (aquí)".into();
+    svc.store().update_contact(luis, &c).unwrap();
+    svc.sync_dav(dav.id).await.unwrap();
+    assert_eq!(svc.store().contact(luis).unwrap().contact.full_name, "Luis (servidor)");
+
+    // Borrar aquí lo borra allí; borrar allí lo borra aquí.
+    svc.store().delete_event(ev_id).unwrap();
+    st.lock().unwrap().contacts.remove("c-srv");
+    let r = svc.sync_dav(dav.id).await.unwrap();
+    assert_eq!(r.deleted, 2, "{r:?}");
+    assert!(!st.lock().unwrap().events.contains_key("ev-srv"));
+    assert!(svc.store().contact(luis).is_err());
+}
