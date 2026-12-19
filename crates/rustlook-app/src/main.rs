@@ -6,6 +6,7 @@
 
 mod account_dialog;
 mod accounts;
+mod archive_prefs;
 mod attachments;
 mod calendar_view;
 mod cli;

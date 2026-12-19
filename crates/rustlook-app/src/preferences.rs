@@ -450,6 +450,7 @@ struct General {
     spam_min: adw::SpinRow,
     spam_server: adw::SwitchRow,
     spam_read: adw::SwitchRow,
+    archive: crate::archive_prefs::ArchivePrefs,
 }
 
 fn spin(title: &str, subtitle: &str, min: f64, max: f64, step: f64, value: u32) -> adw::SpinRow {
@@ -577,6 +578,7 @@ impl General {
                 c.spam.trust_server,
             ),
             spam_read: switch("Marcarlo como leído", "", c.spam.mark_read),
+            archive: crate::archive_prefs::ArchivePrefs::new(&c.archive, service),
         };
         let group = |title: &str, rows: &[&gtk::Widget]| {
             let gr = adw::PreferencesGroup::builder().title(title).build();
@@ -652,6 +654,7 @@ impl General {
                 }
             });
         }
+        g.archive.attach(&page, service);
         {
             let dep = g.notify_inactive.clone();
             g.notify.connect_active_notify(move |s| dep.set_sensitive(s.is_active()));
@@ -680,6 +683,7 @@ impl General {
         c.spam.min_trained = n(&self.spam_min);
         c.spam.trust_server = self.spam_server.is_active();
         c.spam.mark_read = self.spam_read.is_active();
+        self.archive.apply(c);
     }
 }
 

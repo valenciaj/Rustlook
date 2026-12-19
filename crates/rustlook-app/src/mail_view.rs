@@ -502,20 +502,30 @@ impl MailView {
         glib::spawn_future_local(async move {
             // Una cuenta que falla no impide sincronizar las demás.
             let res = run_bg(async move {
-                let (mut new_messages, mut errors) = (0, Vec::new());
+                let (mut new_messages, mut archived, mut errors) = (0, 0, Vec::new());
                 for (id, email) in accounts {
                     match svc.sync_account(id).await {
-                        Ok(r) => new_messages += r.new_messages,
+                        Ok(r) => {
+                            new_messages += r.new_messages;
+                            archived += r.archived;
+                        }
                         Err(e) => errors.push(format!("{email}: {e}")),
                     }
                 }
-                (new_messages, errors)
+                (new_messages, archived, errors)
             })
             .await;
             self.sync_button.set_sensitive(true);
             self.spinner.set_visible(false);
-            let (new_messages, errors) = res;
+            let (new_messages, archived, errors) = res;
             self.load_folders();
+            if archived > 0 {
+                self.load_messages();
+                self.toasts.add_toast(adw::Toast::new(&match archived {
+                    1 => "1 mensaje antiguo archivado".to_string(),
+                    n => format!("{n} mensajes antiguos archivados"),
+                }));
+            }
             if new_messages > 0 {
                 let msg = match new_messages {
                     1 => "1 mensaje nuevo".to_string(),
