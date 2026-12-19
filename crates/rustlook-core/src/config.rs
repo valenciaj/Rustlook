@@ -19,6 +19,81 @@ pub struct Config {
     pub autoreply: AutoReplyConfig,
     pub labels: LabelsConfig,
     pub spam: SpamConfig,
+    pub appearance: AppearanceConfig,
+}
+
+/// Aspecto: tema, densidad y letra (Preferencias → Apariencia).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AppearanceConfig {
+    pub theme: Theme,
+    pub density: Density,
+    /// Familia de la letra de la interfaz. Vacía: la del sistema.
+    pub font_family: String,
+    /// Tamaño de la letra, en % del tamaño del sistema.
+    pub font_scale: u32,
+    /// Texto plano de los mensajes con letra de ancho fijo.
+    pub monospace_plain: bool,
+    /// Oscurecer los mensajes HTML cuando el tema es oscuro.
+    pub dark_messages: bool,
+}
+
+impl Default for AppearanceConfig {
+    fn default() -> Self {
+        Self {
+            theme: Theme::System,
+            density: Density::Normal,
+            font_family: String::new(),
+            font_scale: 100,
+            monospace_plain: false,
+            dark_messages: true,
+        }
+    }
+}
+
+/// Tema de colores.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Theme {
+    /// El que diga el escritorio (GNOME: estilo claro u oscuro).
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+impl Theme {
+    pub const ALL: [Theme; 3] = [Theme::System, Theme::Light, Theme::Dark];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Theme::System => "Del sistema",
+            Theme::Light => "Claro",
+            Theme::Dark => "Oscuro",
+        }
+    }
+}
+
+/// Espacio entre filas y controles (como la densidad de Thunderbird).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Density {
+    Compact,
+    #[default]
+    Normal,
+    Touch,
+}
+
+impl Density {
+    pub const ALL: [Density; 3] = [Density::Compact, Density::Normal, Density::Touch];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Density::Compact => "Compacta",
+            Density::Normal => "Normal",
+            Density::Touch => "Táctil (amplia)",
+        }
+    }
 }
 
 /// Sincronización del correo.
@@ -178,6 +253,8 @@ impl Config {
         self.autoreply.repeat_days = self.autoreply.repeat_days.clamp(1, 60);
         self.spam.threshold = self.spam.threshold.clamp(50, 99);
         self.spam.min_trained = self.spam.min_trained.clamp(1, 1000);
+        self.appearance.font_scale = self.appearance.font_scale.clamp(75, 200);
+        self.appearance.font_family = self.appearance.font_family.trim().to_string();
         self
     }
 }
@@ -287,6 +364,20 @@ mod tests {
         let mut c = Config::default();
         c.spam.threshold = 10;
         assert_eq!(c.clamped().spam.threshold, 50);
+    }
+
+    #[test]
+    fn appearance_in_toml() {
+        let c: Config = serde_json::from_value(serde_json::json!({
+            "appearance": {"theme": "dark", "density": "compact", "font_scale": 500}
+        }))
+        .unwrap();
+        let a = c.clamped().appearance;
+        assert_eq!((a.theme, a.density, a.font_scale), (Theme::Dark, Density::Compact, 200));
+        assert!(a.dark_messages && a.font_family.is_empty());
+        let d = serde_json::to_value(Config::default()).unwrap();
+        assert_eq!(d["appearance"]["theme"], "system");
+        assert_eq!(d["appearance"]["density"], "normal");
     }
 
     #[test]
