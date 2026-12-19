@@ -17,6 +17,7 @@ pub fn parse_message(
             uid,
             message_id: None,
             in_reply_to: None,
+            references: vec![],
             subject: String::new(),
             from: None,
             to: vec![],
@@ -94,6 +95,11 @@ pub fn parse_message(
         uid,
         message_id: msg.message_id().map(|s| format!("<{s}>")),
         in_reply_to: msg.in_reply_to().as_text().map(|s| format!("<{s}>")),
+        references: match msg.references() {
+            mail_parser::HeaderValue::TextList(l) => l.iter().map(|s| format!("<{s}>")).collect(),
+            mail_parser::HeaderValue::Text(s) => vec![format!("<{s}>")],
+            _ => vec![],
+        },
         subject: msg.subject().unwrap_or_default().to_string(),
         from: addrs(msg.from()).into_iter().next(),
         to: addrs(msg.to()),
@@ -119,6 +125,7 @@ Subject: =?UTF-8?Q?Reuni=C3=B3n?=\r\n\
 Date: Tue, 15 Dec 2026 10:30:00 +0100\r\n\
 Message-ID: <abc@example.org>\r\n\
 In-Reply-To: <prev@example.org>\r\n\
+References: <root@example.org>\r\n <prev@example.org>\r\n\
 Content-Type: text/plain; charset=utf-8\r\n\
 \r\n\
 Hola, nos vemos ma\xc3\xb1ana.\r\n";
@@ -135,6 +142,7 @@ Hola, nos vemos ma\xc3\xb1ana.\r\n";
         assert_eq!(m.cc[0].email, "carlos@example.com");
         assert_eq!(m.message_id.as_deref(), Some("<abc@example.org>"));
         assert_eq!(m.in_reply_to.as_deref(), Some("<prev@example.org>"));
+        assert_eq!(m.references, ["<root@example.org>", "<prev@example.org>"]);
         assert_eq!(m.date.to_rfc3339(), "2026-12-15T09:30:00+00:00");
         assert!(m.body_text.unwrap().contains("mañana"));
         assert!(m.body_html.is_none());

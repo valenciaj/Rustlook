@@ -20,6 +20,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0007_dav.sql"),
     include_str!("../migrations/0008_dav_google.sql"),
     include_str!("../migrations/0009_crypto.sql"),
+    include_str!("../migrations/0012_threads.sql"),
 ];
 
 #[derive(Debug, thiserror::Error)]
@@ -479,8 +480,8 @@ impl Store {
         )?;
         tx.execute(
             "INSERT INTO messages (folder_id, uid, message_id, in_reply_to, subject,
-                from_name, from_email, date, seen, flagged, answered, draft, size, snippet)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+                from_name, from_email, date, seen, flagged, answered, draft, size, snippet, refs)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
             params![
                 folder_id,
                 m.uid,
@@ -496,9 +497,16 @@ impl Store {
                 m.flags.draft,
                 m.size,
                 snippet,
+                m.references.join(" "),
             ],
         )?;
         let id = tx.last_insert_rowid();
+        for r in m.references.iter().chain(&m.in_reply_to).filter(|r| !r.is_empty()) {
+            tx.execute(
+                "INSERT OR IGNORE INTO message_refs (message_id, ref) VALUES (?1, ?2)",
+                params![id, r],
+            )?;
+        }
         for (kind, list) in [("to", &m.to), ("cc", &m.cc)] {
             for (pos, a) in list.iter().enumerate() {
                 tx.execute(
@@ -762,7 +770,8 @@ const FOLDER_SELECT: &str = "SELECT f.id, f.account_id, f.path, f.name, f.role,
 
 const MESSAGE_SELECT: &str = "SELECT m.id, m.folder_id, m.uid, m.message_id, m.subject,
     m.from_name, m.from_email, m.date, m.seen, m.flagged, m.answered, m.draft, m.size, m.snippet,
-    EXISTS (SELECT 1 FROM attachments a WHERE a.message_id = m.id AND a.content_id IS NULL)
+    EXISTS (SELECT 1 FROM attachments a WHERE a.message_id = m.id AND a.content_id IS NULL),
+    m.in_reply_to, m.refs
     FROM messages m";
 
 fn row_to_account(r: &Row) -> rusqlite::Result<Result<Account>> {
@@ -826,6 +835,8 @@ fn row_to_summary(r: &Row) -> rusqlite::Result<Result<MessageSummary>> {
         folder_id: r.get(1)?,
         uid: r.get(2)?,
         message_id: r.get(3)?,
+        in_reply_to: r.get(15)?,
+        references: r.get::<_, String>(16)?.split_whitespace().map(str::to_string).collect(),
         subject: r.get(4)?,
         from: from_email.map(|email| Address { name: from_name, email }),
         to: Vec::new(),
@@ -887,6 +898,7 @@ pub use crypto::NewCryptoKey;
 pub use dav::{DavCollection, SyncItem, Tombstone};
 mod crypto;
 mod pim;
+mod threads;
 
 #[cfg(test)]
 mod tests;

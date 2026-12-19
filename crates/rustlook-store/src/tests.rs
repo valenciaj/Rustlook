@@ -23,6 +23,7 @@ fn msg(uid: u32, subject: &str, body: &str, day: u32) -> NewMessage {
         uid,
         message_id: Some(format!("<{uid}@example.com>")),
         in_reply_to: None,
+        references: vec![],
         subject: subject.into(),
         from: Some(Address { name: Some("José Pérez".into()), email: "jose@example.org".into() }),
         to: vec![Address { name: None, email: "ana@example.com".into() }],
@@ -509,4 +510,31 @@ fn crypto_keys_and_account_settings() {
     s.delete_crypto_key(mine.id).unwrap();
     assert_eq!(s.account_crypto(acc).unwrap().pgp_key_id, None);
     assert!(matches!(s.delete_crypto_key(mine.id), Err(Error::NotFound)));
+}
+
+#[test]
+fn thread_across_folders() {
+    let (mut s, inbox) = setup();
+    let acc = s.folder(inbox).unwrap().account_id;
+    let sent = s.upsert_folder(acc, "Sent", "Enviados", Some(FolderRole::Sent)).unwrap();
+    let reply = |uid, irt: &str, refs: &[&str], day| NewMessage {
+        in_reply_to: Some(irt.into()),
+        references: refs.iter().map(|r| r.to_string()).collect(),
+        ..msg(uid, "Re: Factura de diciembre", "ok", day)
+    };
+    // 1 (bandeja) <- 50 (enviados) <- 51 (bandeja, solo References).
+    s.upsert_message(sent, &reply(50, "<1@example.com>", &["<1@example.com>"], 2)).unwrap();
+    s.upsert_message(inbox, &NewMessage {
+        in_reply_to: None,
+        ..reply(51, "", &["<1@example.com>", "<50@example.com>"], 3)
+    })
+    .unwrap();
+    let first = s.messages(inbox, 50, 0).unwrap().into_iter().find(|m| m.uid == 1).unwrap();
+    let all = s.thread_of(first.id, true).unwrap();
+    assert_eq!(all.iter().map(|m| m.uid).collect::<Vec<_>>(), vec![1, 50, 51]);
+    assert_eq!(all[2].references, ["<1@example.com>", "<50@example.com>"]);
+    let here = s.thread_of(first.id, false).unwrap();
+    assert_eq!(here.iter().map(|m| m.uid).collect::<Vec<_>>(), vec![1, 51]);
+    // Desde la respuesta también se llega al original.
+    assert_eq!(s.thread_of(all[2].id, true).unwrap().len(), 3);
 }

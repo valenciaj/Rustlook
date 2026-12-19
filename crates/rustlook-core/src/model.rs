@@ -226,6 +226,12 @@ pub struct MessageSummary {
     pub folder_id: i64,
     pub uid: u32,
     pub message_id: Option<String>,
+    /// Message-ID al que responde, con `<>`.
+    #[serde(default)]
+    pub in_reply_to: Option<String>,
+    /// Cabecera References: Message-ID anteriores de la conversación, con `<>`.
+    #[serde(default)]
+    pub references: Vec<String>,
     pub subject: String,
     pub from: Option<Address>,
     pub to: Vec<Address>,
@@ -279,6 +285,8 @@ pub struct NewMessage {
     pub uid: u32,
     pub message_id: Option<String>,
     pub in_reply_to: Option<String>,
+    /// Cabecera References, con `<>`.
+    pub references: Vec<String>,
     pub subject: String,
     pub from: Option<Address>,
     pub to: Vec<Address>,

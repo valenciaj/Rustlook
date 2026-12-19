@@ -31,6 +31,7 @@ fn state(require_token: bool) -> AppState {
             uid: 1,
             message_id: None,
             in_reply_to: None,
+            references: vec![],
             subject: "Hola mundo".into(),
             from: Some(Address { name: None, email: "x@example.org".into() }),
             to: vec![],
