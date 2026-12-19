@@ -196,11 +196,12 @@ impl Service {
                     report.deleted += 1;
                     continue;
                 }
-                if let Some(id) = &m.message_id {
-                    if cfg.skip_duplicates && !known.insert(id.clone()) {
-                        report.duplicates += 1;
-                        continue;
-                    }
+                if let Some(id) = &m.message_id
+                    && cfg.skip_duplicates
+                    && !known.insert(id.clone())
+                {
+                    report.duplicates += 1;
+                    continue;
                 }
                 let flags = if cfg.keep_flags { imap_flags(&m) } else { None };
                 match client.append_dated(&target, flags.as_deref(), m.date, &m.raw).await {
