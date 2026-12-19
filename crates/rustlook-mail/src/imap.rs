@@ -213,24 +213,24 @@ impl ImapClient {
         Ok(())
     }
 
-    /// Cambia las flags \Seen y \Flagged de un mensaje en la carpeta seleccionada.
+    /// Cambia \Seen, \Flagged, \Answered y \Draft de un mensaje en la carpeta
+    /// seleccionada. Con +FLAGS/-FLAGS, para no borrar las palabras clave (etiquetas).
     pub async fn store_flags(&mut self, uid: u32, flags: Flags) -> Result<()> {
-        let mut list = Vec::new();
-        if flags.seen {
-            list.push("\\Seen");
+        let all = [
+            ("\\Seen", flags.seen),
+            ("\\Flagged", flags.flagged),
+            ("\\Answered", flags.answered),
+            ("\\Draft", flags.draft),
+        ];
+        for (op, on) in [("+", true), ("-", false)] {
+            let list: Vec<&str> = all.iter().filter(|(_, v)| *v == on).map(|(f, _)| *f).collect();
+            if list.is_empty() {
+                continue;
+            }
+            let cmd = format!("{op}FLAGS.SILENT ({})", list.join(" "));
+            let _: Vec<Fetch> =
+                self.session.uid_store(uid.to_string(), cmd).await?.try_collect().await?;
         }
-        if flags.flagged {
-            list.push("\\Flagged");
-        }
-        if flags.answered {
-            list.push("\\Answered");
-        }
-        if flags.draft {
-            list.push("\\Draft");
-        }
-        let cmd = format!("FLAGS.SILENT ({})", list.join(" "));
-        let _: Vec<Fetch> =
-            self.session.uid_store(uid.to_string(), cmd).await?.try_collect().await?;
         Ok(())
     }
 

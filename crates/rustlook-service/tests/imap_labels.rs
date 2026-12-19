@@ -83,6 +83,16 @@ async fn labels_travel_as_imap_keywords() {
     svc.sync_account(acc.id).await.unwrap();
     assert!(find(&svc).labels.is_empty());
 
+    // Marcar como leído no borra las etiquetas del servidor.
+    svc.set_message_labels(m.id, &[id_of("Trabajo")]).await.unwrap();
+    let flags = rustlook_core::Flags { seen: true, ..find(&svc).flags };
+    svc.set_message_flags(m.id, flags).await.unwrap();
+    other.sync_account(acc2.id).await.unwrap();
+    assert_eq!(find(&other).labels, vec![id_of("Trabajo")]);
+    assert!(find(&other).flags.seen);
+    svc.set_message_labels(m.id, &[]).await.unwrap();
+    other.sync_account(acc2.id).await.unwrap();
+
     // Solo en local: el servidor no se entera y la sincronización no lo borra.
     let mut conf = svc.settings();
     conf.labels.sync_to_server = false;
