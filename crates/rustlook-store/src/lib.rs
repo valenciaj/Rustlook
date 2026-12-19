@@ -887,8 +887,8 @@ mod dav;
 pub use crypto::NewCryptoKey;
 pub use dav::{DavCollection, SyncItem, Tombstone};
 mod crypto;
-mod spam;
 mod pim;
+mod spam;
 
 #[cfg(test)]
 mod tests;

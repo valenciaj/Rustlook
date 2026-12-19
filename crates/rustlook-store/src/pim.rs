@@ -344,6 +344,21 @@ impl Store {
         }
     }
 
+    /// ¿Hay algún contacto con esta dirección?
+    pub fn contact_exists(&self, email: &str) -> Result<bool> {
+        let email = email.trim().to_lowercase();
+        if email.is_empty() {
+            return Ok(false);
+        }
+        let n: i64 = self.conn.query_row(
+            "SELECT COUNT(*) FROM contacts
+             WHERE instr(char(10) || lower(emails) || char(10), char(10) || ?1 || char(10)) > 0",
+            [email],
+            |r| r.get(0),
+        )?;
+        Ok(n > 0)
+    }
+
     /// Contactos cuyo nombre, email u organización contienen `query` (sin distinguir
     /// mayúsculas). Vacío: todos. Ordenados por nombre; como mucho `limit`.
     pub fn search_contacts(&self, query: &str, limit: usize) -> Result<Vec<Contact>> {

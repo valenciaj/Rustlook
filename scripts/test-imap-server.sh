@@ -53,6 +53,10 @@ namespace inbox {
     special_use = \Archive
     auto = create
   }
+  mailbox Junk {
+    special_use = \Junk
+    auto = create
+  }
 }
 service imap-login {
   inet_listener imap {

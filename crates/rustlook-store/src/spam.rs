@@ -6,7 +6,6 @@ use rusqlite::{OptionalExtension, params};
 use rustlook_core::SpamTotals;
 use std::collections::HashMap;
 
-
 impl Store {
     pub fn spam_totals(&self) -> Result<SpamTotals> {
         Ok(self.conn.query_row("SELECT spam, ham FROM spam_totals WHERE id = 1", [], |r| {
@@ -19,7 +18,8 @@ impl Store {
         &self,
         tokens: impl IntoIterator<Item = &'a str>,
     ) -> Result<HashMap<String, (u32, u32)>> {
-        let mut st = self.conn.prepare_cached("SELECT spam, ham FROM spam_tokens WHERE token = ?1")?;
+        let mut st =
+            self.conn.prepare_cached("SELECT spam, ham FROM spam_tokens WHERE token = ?1")?;
         let mut out = HashMap::new();
         for t in tokens {
             if let Some(c) =
@@ -111,7 +111,10 @@ fn adjust<'a>(
             up.execute(params![t, delta])?;
         }
     }
-    tx.execute(&format!("UPDATE spam_totals SET {col} = MAX({col} + ?1, 0) WHERE id = 1"), [delta])?;
+    tx.execute(
+        &format!("UPDATE spam_totals SET {col} = MAX({col} + ?1, 0) WHERE id = 1"),
+        [delta],
+    )?;
     tx.execute("DELETE FROM spam_tokens WHERE spam = 0 AND ham = 0", [])?;
     Ok(())
 }

@@ -20,6 +20,7 @@ pub mod graph;
 pub mod idle;
 mod oauth;
 pub mod send;
+pub mod spam;
 pub mod sync;
 
 const DB_FILE: &str = "rustlook.db";
