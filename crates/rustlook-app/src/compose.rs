@@ -54,7 +54,8 @@ pub fn reply_to(m: &MessageSummary, body: &str) -> OutgoingMessage {
         subject,
         body_text: format!("\n\nEl {date}, {who} escribió:\n{quoted}\n"),
         in_reply_to: m.message_id.clone(),
-        references: m.message_id.clone().into_iter().collect(),
+        // RFC 5322: References del original más su Message-ID, para mantener el hilo.
+        references: m.references.iter().cloned().chain(m.message_id.clone()).collect(),
         ..Default::default()
     }
 }

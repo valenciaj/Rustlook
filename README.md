@@ -14,6 +14,7 @@ Estado: las cuatro fases del [plan](PLAN.md) están hechas; a punto para la vers
   - Firmas, plantillas y reglas.
   - Respuesta automática, que en Google y Microsoft se aplica en el servidor.
   - Firma y cifrado con OpenPGP (PGP/MIME) y S/MIME.
+  - Conversaciones: lista agrupada por hilos, con vista anidada desplegable.
   - Etiquetas de colores (compatibles con Thunderbird) y carpetas virtuales.
   - Filtro de correo no deseado que aprende de lo que marcas.
   - Enviar más tarde, deshacer el envío y «recordarme si no contestan».
@@ -139,6 +140,17 @@ Al redactar, los botones del lápiz y del candado firman y cifran. Para cifrar h
 la clave de todos los destinatarios. Al leer, una franja dice si el mensaje venía
 cifrado y si la firma es válida. Interopera con GnuPG/Thunderbird y con OpenSSL.
 
+### Conversaciones
+
+La lista muestra una fila por hilo, con el número de mensajes; al pulsarla se abre el
+primero sin leer. La flecha de la izquierda despliega el hilo como árbol de respuestas
+(vista anidada). En el lector, una tira con toda la conversación, incluidas tus
+respuestas de Enviados, permite saltar de un mensaje a otro.
+
+En Preferencias > General > Conversaciones: agrupar o no, vista anidada, hilos
+desplegados al abrir, agrupar también por asunto («Re: Informe» con «Informe»), incluir
+otras carpetas y el orden. En la API: `GET /v1/folders/{id}/threads` y
+`GET /v1/messages/{id}/thread`.
 ### Etiquetas y carpetas virtuales
 
 - **Etiquetas**: el botón del marcador en un mensaje abierto, o las teclas 1 a 9 (0 las

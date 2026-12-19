@@ -31,6 +31,7 @@ fn state(require_token: bool) -> AppState {
             uid: 1,
             message_id: None,
             in_reply_to: None,
+            references: vec![],
             subject: "Hola mundo".into(),
             from: Some(Address { name: None, email: "x@example.org".into() }),
             to: vec![],
@@ -513,6 +514,46 @@ fn rustlook_crypto_public() -> String {
     })
     .join()
     .unwrap()
+}
+
+#[tokio::test]
+async fn threads() {
+    let st = state(false);
+    {
+        let mut s = st.service.store();
+        let m = |uid, mid: &str, irt: Option<&str>, day| NewMessage {
+            uid,
+            message_id: Some(mid.into()),
+            in_reply_to: irt.map(str::to_string),
+            references: irt.into_iter().map(str::to_string).collect(),
+            subject: "Re: Cena".into(),
+            from: None,
+            to: vec![],
+            cc: vec![],
+            date: Utc.with_ymd_and_hms(2026, 12, day, 0, 0, 0).unwrap(),
+            flags: Flags::default(),
+            size: 1,
+            body_text: None,
+            body_html: None,
+            raw: None,
+            attachments: vec![],
+            keywords: vec![],
+        };
+        s.upsert_message(1, &m(2, "<a@x>", None, 2)).unwrap();
+        s.upsert_message(1, &m(3, "<b@x>", Some("<a@x>"), 3)).unwrap();
+    }
+    let app = router(st);
+    let (s, v) = get(app.clone(), "/v1/folders/1/threads", None).await;
+    assert_eq!(s, StatusCode::OK);
+    let v = v.as_array().unwrap();
+    assert_eq!(v.len(), 2);
+    assert_eq!(v[0]["subject"], "Cena");
+    assert_eq!(v[0]["messages"].as_array().unwrap().len(), 2);
+    assert_eq!(v[0]["messages"][1]["in_reply_to"], "<a@x>");
+    let (s, v) = get(app.clone(), "/v1/messages/3/thread", None).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(v.as_array().unwrap().len(), 2);
+    assert_eq!(get(app, "/v1/folders/9/threads", None).await.0, StatusCode::NOT_FOUND);
 }
 
 #[tokio::test]
