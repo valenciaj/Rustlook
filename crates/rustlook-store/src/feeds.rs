@@ -238,6 +238,15 @@ impl Store {
         Ok(new)
     }
 
+    /// Apunta que se comprobó sin cambios.
+    pub fn touch_feed(&self, id: i64, now: DateTime<Utc>) -> Result<()> {
+        self.conn.execute(
+            "UPDATE feeds SET last_checked = ?2, last_error = NULL WHERE id = ?1",
+            params![id, ts(now)],
+        )?;
+        Ok(())
+    }
+
     /// Apunta un fallo al comprobar el canal.
     pub fn set_feed_error(&self, id: i64, error: &str, now: DateTime<Utc>) -> Result<()> {
         self.conn.execute(
