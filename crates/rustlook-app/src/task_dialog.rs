@@ -1,0 +1,277 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Diálogo para crear o editar una tarea.
+
+use adw::prelude::*;
+use chrono::{Local, NaiveDate, NaiveTime, TimeZone};
+use rustlook_core::{NewTask, Task, TaskStatus};
+use rustlook_service::Service;
+use std::sync::Arc;
+
+/// Prioridades que se ofrecen (etiqueta, valor de iCalendar).
+pub const PRIORITIES: [(&str, u8); 4] =
+    [("Sin prioridad", 0), ("Alta", 1), ("Media", 5), ("Baja", 9)];
+
+const STATUSES: [(&str, TaskStatus); 4] = [
+    ("Pendiente", TaskStatus::NeedsAction),
+    ("En curso", TaskStatus::InProcess),
+    ("Hecha", TaskStatus::Completed),
+    ("Cancelada", TaskStatus::Cancelled),
+];
+
+/// Posición en [`PRIORITIES`] de una prioridad de iCalendar (1-4 alta, 5 media, 6-9 baja).
+pub fn priority_index(p: u8) -> usize {
+    match p {
+        0 => 0,
+        1..=4 => 1,
+        5 => 2,
+        _ => 3,
+    }
+}
+
+/// Abre el diálogo. `existing` = editar; si no, crea una (con fecha `due` si se da).
+/// `on_saved` se llama tras guardar o borrar.
+pub fn present(
+    parent: &impl IsA<gtk::Widget>,
+    service: &Arc<Service>,
+    existing: Option<Task>,
+    due: Option<NaiveDate>,
+    on_saved: impl Fn() + 'static,
+) {
+    let calendars: Vec<_> = service
+        .store()
+        .calendars()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|c| c.tasks || existing.as_ref().is_some_and(|t| t.task.calendar_id == c.id))
+        .collect();
+    let page = adw::PreferencesPage::new();
+    let main = adw::PreferencesGroup::new();
+    let title = adw::EntryRow::builder().title("Título").build();
+    let calendar = adw::ComboRow::builder()
+        .title("Lista")
+        .subtitle("Calendario donde se guarda")
+        .model(&gtk::StringList::new(
+            &calendars.iter().map(|c| c.calendar.name.as_str()).collect::<Vec<_>>(),
+        ))
+        .visible(calendars.len() > 1)
+        .build();
+    let priority = adw::ComboRow::builder()
+        .title("Prioridad")
+        .model(&gtk::StringList::new(&PRIORITIES.map(|p| p.0)))
+        .build();
+    let status = adw::ComboRow::builder()
+        .title("Estado")
+        .model(&gtk::StringList::new(&STATUSES.map(|s| s.0)))
+        .build();
+    let percent = adw::SpinRow::with_range(0.0, 100.0, 10.0);
+    percent.set_title("Hecho (%)");
+    for w in [
+        title.upcast_ref::<gtk::Widget>(),
+        calendar.upcast_ref(),
+        priority.upcast_ref(),
+        status.upcast_ref(),
+        percent.upcast_ref(),
+    ] {
+        main.add(w);
+    }
+    page.add(&main);
+
+    let when = adw::PreferencesGroup::builder().title("Fecha límite").build();
+    let has_due = adw::SwitchRow::builder().title("Con fecha límite").build();
+    let date = adw::EntryRow::builder().title("Día (AAAA-MM-DD)").build();
+    let all_day = adw::SwitchRow::builder().title("Sin hora").active(true).build();
+    let time = adw::EntryRow::builder().title("Hora (HH:MM)").text("09:00").build();
+    for w in [
+        has_due.upcast_ref::<gtk::Widget>(),
+        date.upcast_ref(),
+        all_day.upcast_ref(),
+        time.upcast_ref(),
+    ] {
+        when.add(w);
+    }
+    page.add(&when);
+    has_due.bind_property("active", &date, "visible").sync_create().build();
+    has_due.bind_property("active", &all_day, "visible").sync_create().build();
+    {
+        let (t, d) = (time.clone(), has_due.clone());
+        let sync = move |a: &adw::SwitchRow| t.set_visible(d.is_active() && !a.is_active());
+        sync(&all_day);
+        all_day.connect_active_notify(sync.clone());
+        let a = all_day.clone();
+        has_due.connect_active_notify(move |_| sync(&a));
+    }
+    // Hecha → 100 %; al bajar del 100 % deja de estar hecha.
+    {
+        let p = percent.clone();
+        status.connect_selected_notify(move |s| {
+            if STATUSES[s.selected() as usize].1 == TaskStatus::Completed {
+                p.set_value(100.0);
+            }
+        });
+    }
+
+    let notes = adw::PreferencesGroup::builder().title("Notas").build();
+    let buffer = gtk::TextBuffer::new(None);
+    notes.add(
+        &gtk::TextView::builder()
+            .buffer(&buffer)
+            .wrap_mode(gtk::WrapMode::WordChar)
+            .height_request(80)
+            .top_margin(8)
+            .bottom_margin(8)
+            .left_margin(8)
+            .right_margin(8)
+            .css_classes(["card"])
+            .build(),
+    );
+    page.add(&notes);
+
+    // Valores iniciales.
+    match &existing {
+        Some(t) => {
+            let t = &t.task;
+            title.set_text(&t.summary);
+            buffer.set_text(&t.description);
+            priority.set_selected(priority_index(t.priority) as u32);
+            let s = STATUSES.iter().position(|s| s.1 == t.status).unwrap_or(0);
+            status.set_selected(s as u32);
+            percent.set_value(t.percent.into());
+            if let Some(d) = t.due {
+                has_due.set_active(true);
+                all_day.set_active(t.all_day);
+                if t.all_day {
+                    date.set_text(&d.date_naive().to_string());
+                } else {
+                    let l = d.with_timezone(&Local);
+                    date.set_text(&l.date_naive().to_string());
+                    time.set_text(&l.format("%H:%M").to_string());
+                }
+            }
+            if let Some(i) = calendars.iter().position(|c| c.id == t.calendar_id) {
+                calendar.set_selected(i as u32);
+            }
+        }
+        None => {
+            let p = service.settings().tasks.default_priority;
+            priority.set_selected(priority_index(p) as u32);
+            has_due.set_active(due.is_some());
+            date.set_text(&due.unwrap_or_else(|| Local::now().date_naive()).to_string());
+        }
+    }
+
+    let error = gtk::Label::builder()
+        .wrap(true)
+        .css_classes(["error"])
+        .visible(false)
+        .margin_bottom(12)
+        .build();
+    let save = gtk::Button::builder()
+        .label(if existing.is_some() { "Guardar" } else { "Crear" })
+        .css_classes(["suggested-action"])
+        .build();
+    let header = adw::HeaderBar::new();
+    header.pack_end(&save);
+    let delete = gtk::Button::builder()
+        .icon_name("user-trash-symbolic")
+        .tooltip_text("Borrar tarea")
+        .visible(existing.is_some())
+        .css_classes(["destructive-action"])
+        .build();
+    header.pack_start(&delete);
+    let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    content.append(&page);
+    content.append(&error);
+    page.set_vexpand(true);
+    let view = adw::ToolbarView::new();
+    view.add_top_bar(&header);
+    view.set_content(Some(&content));
+    let dialog = adw::Dialog::builder()
+        .title(if existing.is_some() { "Editar tarea" } else { "Tarea nueva" })
+        .content_width(460)
+        .content_height(640)
+        .child(&view)
+        .build();
+
+    let on_saved = std::rc::Rc::new(on_saved);
+    {
+        let (svc, d, id, on_saved) =
+            (service.clone(), dialog.clone(), existing.as_ref().map(|t| t.id), on_saved.clone());
+        delete.connect_clicked(move |_| {
+            if let Some(id) = id {
+                let _ = svc.store().delete_task(id);
+            }
+            d.close();
+            on_saved();
+        });
+    }
+    let focus = title.clone();
+    let (svc, d) = (service.clone(), dialog.clone());
+    let old = existing.as_ref().map(|t| t.task.clone()).unwrap_or_default();
+    save.connect_clicked(move |_| {
+        let fail = |m: &str| {
+            error.set_label(m);
+            error.set_visible(true);
+        };
+        let due = if has_due.is_active() {
+            let Ok(day) = date.text().trim().parse::<NaiveDate>() else {
+                return fail("El día debe ser AAAA-MM-DD.");
+            };
+            if all_day.is_active() {
+                Some(day.and_time(NaiveTime::MIN).and_utc())
+            } else {
+                let Ok(t) = NaiveTime::parse_from_str(time.text().trim(), "%H:%M") else {
+                    return fail("La hora debe ser HH:MM.");
+                };
+                let naive = day.and_time(t);
+                Some(
+                    Local
+                        .from_local_datetime(&naive)
+                        .earliest()
+                        .map(|d| d.to_utc())
+                        .unwrap_or_else(|| naive.and_utc()),
+                )
+            }
+        } else {
+            None
+        };
+        let Some(cal) = calendars.get(calendar.selected() as usize) else {
+            return fail("No hay ningún calendario que admita tareas.");
+        };
+        let mut st = STATUSES[status.selected() as usize].1;
+        let pct = percent.value() as u8;
+        // Bajar del 100 % reabre una tarea hecha.
+        if st == TaskStatus::Completed && pct < 100 {
+            st = TaskStatus::InProcess;
+        }
+        let new = NewTask {
+            calendar_id: cal.id,
+            summary: title.text().trim().to_string(),
+            description: buffer.text(&buffer.start_iter(), &buffer.end_iter(), false).to_string(),
+            due,
+            all_day: due.is_some() && all_day.is_active(),
+            // Si no se toca, se conserva tal cual (p. ej. un 3 de otro programa).
+            priority: match priority.selected() as usize {
+                i if i == priority_index(old.priority) && existing.is_some() => old.priority,
+                i => PRIORITIES[i].1,
+            },
+            status: st,
+            percent: pct,
+            completed: if st == old.status { old.completed } else { None },
+            ..old.clone()
+        };
+        let res = match existing.as_ref() {
+            Some(t) => svc.store().update_task(t.id, &new).map(|_| ()),
+            None => svc.store().add_task(&new).map(|_| ()),
+        };
+        match res {
+            Ok(()) => {
+                d.close();
+                on_saved();
+            }
+            Err(e) => fail(&e.to_string()),
+        }
+    });
+    dialog.present(Some(parent));
+    // Que el foco no empiece en «Borrar» (Intro la borraría).
+    dialog.set_focus(Some(&focus));
+}

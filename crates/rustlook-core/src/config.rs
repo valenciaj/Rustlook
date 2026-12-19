@@ -13,9 +13,11 @@ pub struct Config {
     pub oauth: OAuthConfig,
     pub mail: MailConfig,
     pub reading: ReadingConfig,
+    pub threads: ThreadsConfig,
     pub compose: ComposeConfig,
     pub notifications: NotificationConfig,
     pub calendar: CalendarConfig,
+    pub tasks: TasksConfig,
     pub autoreply: AutoReplyConfig,
     pub labels: LabelsConfig,
     pub spam: SpamConfig,
@@ -55,6 +57,37 @@ pub struct ReadingConfig {
 impl Default for ReadingConfig {
     fn default() -> Self {
         Self { mark_read_on_open: true, prefer_html: true, remote_images: false }
+    }
+}
+
+/// Hilos de conversación.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ThreadsConfig {
+    /// Agrupar la lista de mensajes por conversación.
+    pub enabled: bool,
+    /// Unir también los mensajes con el mismo asunto aunque no traigan cabeceras de hilo.
+    pub by_subject: bool,
+    /// Mostrar en la conversación los mensajes de otras carpetas (p. ej. Enviados).
+    pub other_folders: bool,
+    /// Orden de la conversación en el lector: el más reciente arriba.
+    pub newest_first: bool,
+    /// Vista anidada: cada hilo se despliega en la lista como árbol de respuestas.
+    pub nested: bool,
+    /// Hilos desplegados al abrir la carpeta.
+    pub expanded: bool,
+}
+
+impl Default for ThreadsConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            by_subject: false,
+            other_folders: true,
+            newest_first: false,
+            nested: true,
+            expanded: false,
+        }
     }
 }
 
@@ -102,6 +135,49 @@ pub struct CalendarConfig {
 impl Default for CalendarConfig {
     fn default() -> Self {
         Self { sync_minutes: 5, agenda_days: 7 }
+    }
+}
+
+/// Orden de la lista de tareas.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TaskSort {
+    /// Primero las que vencen antes; las que no tienen fecha, al final.
+    #[default]
+    Due,
+    /// Primero las de prioridad alta.
+    Priority,
+    /// Por título.
+    Title,
+}
+
+/// Tareas.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TasksConfig {
+    /// Mostrar también las tareas hechas o canceladas.
+    pub show_completed: bool,
+    /// Mostrar en la agenda las tareas con fecha límite.
+    pub show_in_calendar: bool,
+    pub sort: TaskSort,
+    /// Prioridad de las tareas nuevas (0 sin prioridad, 1 alta, 5 media, 9 baja).
+    pub default_priority: u8,
+    /// Avisar cuando vence una tarea.
+    pub notify_due: bool,
+    /// Borrar las tareas hechas hace más de estos días (0 = no borrarlas nunca).
+    pub purge_completed_days: u32,
+}
+
+impl Default for TasksConfig {
+    fn default() -> Self {
+        Self {
+            show_completed: false,
+            show_in_calendar: true,
+            sort: TaskSort::Due,
+            default_priority: 0,
+            notify_due: true,
+            purge_completed_days: 0,
+        }
     }
 }
 
@@ -226,6 +302,8 @@ impl Config {
         self.compose.suggestions = self.compose.suggestions.clamp(1, 20);
         self.calendar.sync_minutes = self.calendar.sync_minutes.min(24 * 60);
         self.calendar.agenda_days = self.calendar.agenda_days.clamp(1, 60);
+        self.tasks.default_priority = self.tasks.default_priority.min(9);
+        self.tasks.purge_completed_days = self.tasks.purge_completed_days.min(3650);
         self.autoreply.repeat_days = self.autoreply.repeat_days.clamp(1, 60);
         self.spam.threshold = self.spam.threshold.clamp(50, 99);
         self.spam.min_trained = self.spam.min_trained.clamp(1, 1000);
@@ -343,6 +421,12 @@ mod tests {
         let mut c = Config::default();
         c.spam.threshold = 10;
         assert_eq!(c.clamped().spam.threshold, 50);
+        assert_eq!(Config::default().tasks, TasksConfig::default());
+        let t: TasksConfig =
+            serde_json::from_value(serde_json::json!({"sort": "priority", "default_priority": 42}))
+                .unwrap();
+        let c = Config { tasks: t, ..Default::default() }.clamped();
+        assert_eq!((c.tasks.sort, c.tasks.default_priority), (TaskSort::Priority, 9));
         let mut c = Config::default();
         c.feeds.update_minutes = 1;
         assert_eq!(c.clamped().feeds.update_minutes, 5);

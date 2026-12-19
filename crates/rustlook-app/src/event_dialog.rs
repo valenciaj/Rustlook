@@ -39,7 +39,14 @@ pub fn present(
     day: NaiveDate,
     on_saved: impl Fn() + 'static,
 ) {
-    let calendars = service.store().calendars().unwrap_or_default();
+    // Solo calendarios con eventos (no listas de tareas), salvo el del propio evento.
+    let calendars: Vec<_> = service
+        .store()
+        .calendars()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|c| c.events || existing.as_ref().is_some_and(|e| e.event.calendar_id == c.id))
+        .collect();
     let page = adw::PreferencesPage::new();
     let main = adw::PreferencesGroup::new();
     let title = adw::EntryRow::builder().title("Título").build();

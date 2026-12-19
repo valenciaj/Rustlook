@@ -24,6 +24,11 @@ mod preferences;
 mod recipients;
 mod rules;
 mod secure_view;
+mod task_dialog;
+mod task_prefs;
+mod tasks_view;
+mod thread_prefs;
+mod thread_view;
 
 use adw::prelude::*;
 use rustlook_core::config::Config;
@@ -184,7 +189,7 @@ pub fn show_main(window: &adw::ApplicationWindow, service: &Arc<Service>) {
     window.set_content(Some(&modules(window, service, accounts[0].id)));
 }
 
-/// Correo, Calendario, Contactos y Noticias, con el selector abajo (Ctrl+1 a Ctrl+4).
+/// Correo, Calendario, Contactos, Tareas y Noticias, con el selector abajo (Ctrl+1 a Ctrl+5).
 fn modules(window: &adw::ApplicationWindow, service: &Arc<Service>, account: i64) -> gtk::Widget {
     let stack = adw::ViewStack::new();
     stack.add_titled_with_icon(
@@ -214,16 +219,23 @@ fn modules(window: &adw::ApplicationWindow, service: &Arc<Service>, account: i64
         "x-office-address-book-symbolic",
     );
     stack.add_titled_with_icon(
+        &tasks_view::build(service),
+        Some("tasks"),
+        "Tareas",
+        "object-select-symbolic",
+    );
+    stack.add_titled_with_icon(
         &feeds_view::build(service),
         Some("feeds"),
         "Noticias",
         "application-rss+xml-symbolic",
     );
     dav_sync::start_auto(service);
+    tasks_view::start_reminders(service);
     let bar = adw::ViewSwitcherBar::builder().stack(&stack).reveal(true).build();
     let shortcuts = gtk::ShortcutController::new();
     shortcuts.set_scope(gtk::ShortcutScope::Global);
-    for (i, name) in ["mail", "calendar", "contacts", "feeds"].into_iter().enumerate() {
+    for (i, name) in ["mail", "calendar", "contacts", "tasks", "feeds"].into_iter().enumerate() {
         let st = stack.clone();
         shortcuts.add_shortcut(gtk::Shortcut::new(
             gtk::ShortcutTrigger::parse_string(&format!("<Control>{}", i + 1)),
