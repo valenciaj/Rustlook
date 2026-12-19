@@ -5,7 +5,7 @@
 //! `@odata.etag`. Los contactos van a la carpeta principal («Contactos»).
 
 use chrono::{DateTime, Datelike, Duration, NaiveDate, NaiveDateTime, Utc};
-use rustlook_dav::ical::IcalEvent;
+use rustlook_dav::ical::{IcalEvent, IcalTodo};
 use rustlook_dav::vcard::Card;
 use rustlook_dav::{Collection, Kind};
 use serde_json::{Value, json};
@@ -108,6 +108,9 @@ impl Graph {
                     kind: Kind::Calendar,
                     name: c["name"].as_str().unwrap_or("Calendario").to_string(),
                     color: c["hexColor"].as_str().filter(|h| h.len() == 7).map(str::to_string),
+                    events: true,
+                    // Las tareas de Microsoft van en To Do, no en el calendario.
+                    tasks: false,
                 })
             })
             .collect();
@@ -116,6 +119,8 @@ impl Graph {
             kind: Kind::AddressBook,
             name: "Contactos".into(),
             color: None,
+            events: false,
+            tasks: false,
         });
         Ok(out)
     }
@@ -164,6 +169,7 @@ impl Graph {
                 (event_to_graph(e), format!("/me/calendars/{collection}/events"), "/me/events")
             }
             Item::Card(c) => (card_to_graph(c), "/me/contacts".to_string(), "/me/contacts"),
+            Item::Todo(_) => return Err(Error::Other("las tareas no van al calendario".into())),
         };
         let req = match id {
             None => self.req(reqwest::Method::POST, &coll_path),
@@ -203,6 +209,8 @@ impl Graph {
 pub enum Item {
     Event(IcalEvent),
     Card(Card),
+    /// Solo CalDAV: Graph no guarda tareas en el calendario.
+    Todo(IcalTodo),
 }
 
 fn parse_graph_time(v: &Value) -> Option<DateTime<Utc>> {

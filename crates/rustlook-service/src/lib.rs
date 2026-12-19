@@ -21,6 +21,7 @@ pub mod idle;
 mod oauth;
 pub mod send;
 pub mod sync;
+pub mod tasks;
 
 const DB_FILE: &str = "rustlook.db";
 
