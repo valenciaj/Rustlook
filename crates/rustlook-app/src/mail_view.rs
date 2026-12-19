@@ -4,7 +4,7 @@
 use crate::run_bg;
 use adw::prelude::*;
 use gtk::glib;
-use rustlook_core::{Account, Folder, FolderRole, MessageSummary};
+use rustlook_core::{Account, Folder, FolderRole, Label, MessageSummary};
 
 /// Entrada seleccionable de la barra lateral.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -12,6 +12,10 @@ enum Entry {
     /// Bandejas de entrada de todas las cuentas.
     Unified,
     Folder(i64),
+    /// Mensajes con una etiqueta, en todas las cuentas.
+    Label(i64),
+    /// Carpeta virtual (búsqueda guardada).
+    Virtual(i64),
 }
 use rustlook_service::Service;
 use std::cell::{Cell, RefCell};
@@ -48,6 +52,11 @@ struct MailView {
     star_button: gtk::Button,
     spam_button: gtk::Button,
     move_menu: gtk::MenuButton,
+    label_menu: gtk::MenuButton,
+    /// Etiquetas del mensaje abierto, bajo la cabecera.
+    reader_labels: gtk::Box,
+    /// Etiquetas conocidas (para pintar la lista sin consultar por fila).
+    labels: RefCell<Vec<Label>>,
     search: gtk::SearchEntry,
     current_message: RefCell<Option<(MessageSummary, String)>>,
 }
@@ -89,6 +98,10 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         gtk::Button::builder().icon_name("non-starred-symbolic").tooltip_text("Destacar").build();
     let move_menu =
         gtk::MenuButton::builder().icon_name("folder-symbolic").tooltip_text("Mover a…").build();
+    let label_menu = gtk::MenuButton::builder()
+        .icon_name("user-bookmarks-symbolic")
+        .tooltip_text("Etiquetas (teclas 1 a 9)")
+        .build();
     let spam_button = gtk::Button::builder()
         .icon_name("mail-mark-junk-symbolic")
         .tooltip_text("Es spam (J)")
@@ -98,6 +111,7 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         delete_button.upcast_ref(),
         spam_button.upcast_ref(),
         move_menu.upcast_ref(),
+        label_menu.upcast_ref(),
         unread_button.upcast_ref(),
         star_button.upcast_ref(),
     ] {
@@ -130,7 +144,15 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         .placeholder_text("Buscar en todo el correo")
         .hexpand(true)
         .build();
-    let search_bar = gtk::SearchBar::builder().child(&search).build();
+    let save_search = gtk::Button::builder()
+        .icon_name("folder-saved-search-symbolic")
+        .tooltip_text("Guardar como carpeta virtual")
+        .css_classes(["flat"])
+        .build();
+    let search_box = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    search_box.append(&search);
+    search_box.append(&save_search);
+    let search_bar = gtk::SearchBar::builder().child(&search_box).build();
     search_bar.connect_entry(&search);
     let search_toggle = gtk::ToggleButton::builder()
         .icon_name("system-search-symbolic")
@@ -210,6 +232,9 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         star_button,
         spam_button,
         move_menu,
+        label_menu,
+        reader_labels: gtk::Box::new(gtk::Orientation::Horizontal, 6),
+        labels: RefCell::default(),
         search,
         current_message: RefCell::default(),
         idle_tasks: RefCell::default(),
@@ -284,6 +309,18 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
                 v.clone().act(Action::Delete);
                 return glib::Propagation::Stop;
             }
+            // 1…9 ponen o quitan la etiqueta N; 0 las quita todas (como Thunderbird).
+            let digit = key.to_unicode().and_then(|c| c.to_digit(10));
+            if let Some(d) = digit.filter(|_| v.current_message.borrow().is_some()) {
+                let action = match d {
+                    0 => Some(Action::ClearLabels),
+                    n => v.labels.borrow().get(n as usize - 1).map(|l| Action::ToggleLabel(l.id)),
+                };
+                if let Some(a) = action {
+                    v.clone().act(a);
+                    return glib::Propagation::Stop;
+                }
+            }
             // J: es spam; Mayús+J: no es spam.
             let open = v.current_message.borrow().is_some();
             if open && key == gtk::gdk::Key::j {
@@ -301,6 +338,22 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
     {
         let v = view.clone();
         view.search.connect_search_changed(move |_| v.load_messages());
+        let v = view.clone();
+        save_search.connect_clicked(move |b| {
+            let query = v.search.text().trim().to_string();
+            crate::labels::folder_editor(b, &v.service, None, &query, || {});
+        });
+    }
+    // Preferencias → Etiquetas pide recargar al cambiar etiquetas o carpetas virtuales.
+    if let Some(app) = gtk::gio::Application::default() {
+        let action = gtk::gio::SimpleAction::new(crate::labels::REFRESH_ACTION, None);
+        let weak = Rc::downgrade(&view);
+        action.connect_activate(move |_, _| {
+            if let Some(v) = weak.upgrade() {
+                v.load_folders();
+            }
+        });
+        app.add_action(&action);
     }
     {
         let v = view.clone();
@@ -406,14 +459,11 @@ impl MailView {
 
     /// Cuenta de la carpeta abierta, o la primera.
     fn default_account(&self) -> i64 {
-        match self.current.get() {
-            Some(Entry::Folder(id)) => {
-                let folder = self.service.store().folder(id);
-                if let Ok(f) = folder {
-                    return f.account_id;
-                }
+        if let Some(Entry::Folder(id)) = self.current.get() {
+            let folder = self.service.store().folder(id);
+            if let Ok(f) = folder {
+                return f.account_id;
             }
-            Some(Entry::Unified) | None => {}
         }
         self.accounts.borrow().first().map(|a| a.id).unwrap_or_default()
     }
@@ -507,7 +557,7 @@ impl MailView {
         }
         for a in &accounts {
             if multi {
-                self.folders.append(&account_header(a));
+                self.folders.append(&section_header(&a.email));
                 entries.push(None);
             }
             for f in self.service.store().folders(a.id).unwrap_or_default() {
@@ -515,8 +565,33 @@ impl MailView {
                 entries.push(Some(Entry::Folder(f.id)));
             }
         }
+        let labels = self.service.store().labels().unwrap_or_default();
+        if !labels.is_empty() {
+            self.folders.append(&section_header("Etiquetas"));
+            entries.push(None);
+            for l in &labels {
+                self.folders.append(&gtk::ListBoxRow::builder().child(&label_content(l)).build());
+                entries.push(Some(Entry::Label(l.id)));
+            }
+        }
+        *self.labels.borrow_mut() = labels;
+        let settings = self.service.settings().labels;
+        let virtual_folders = self.service.store().saved_searches().unwrap_or_default();
+        if settings.show_virtual_folders && !virtual_folders.is_empty() {
+            self.folders.append(&section_header("Carpetas virtuales"));
+            entries.push(None);
+            for f in &virtual_folders {
+                let content = virtual_content(&self.service, f, settings.virtual_unread_counts);
+                self.folders.append(&gtk::ListBoxRow::builder().child(&content).build());
+                entries.push(Some(Entry::Virtual(f.id)));
+            }
+        }
         *self.accounts.borrow_mut() = accounts;
-        let selected = self.current.get().or_else(|| entries.iter().flatten().next().copied());
+        let selected = self
+            .current
+            .get()
+            .filter(|c| entries.contains(&Some(*c)))
+            .or_else(|| entries.iter().flatten().next().copied());
         let pos = selected.and_then(|s| entries.iter().position(|e| *e == Some(s)));
         *self.entries.borrow_mut() = entries;
         match pos {
@@ -547,11 +622,30 @@ impl MailView {
                 self.list_page.set_title(&display_name(&f));
             }
             (store.messages(folder_id, page, 0).unwrap_or_default(), "Carpeta vacía")
+        } else if let Some(Entry::Label(id)) = self.current.get() {
+            if let Ok(l) = store.label(id) {
+                self.list_page.set_title(&l.name);
+            }
+            (
+                store.messages_with_label(id, page).unwrap_or_default(),
+                "Sin mensajes con esta etiqueta",
+            )
+        } else if let Some(Entry::Virtual(id)) = self.current.get() {
+            match store.saved_search(id) {
+                Ok(f) => {
+                    self.list_page.set_title(&f.name);
+                    (store.find_messages(&f.criteria, page).unwrap_or_default(), "Sin mensajes")
+                }
+                Err(_) => (Vec::new(), "Sin mensajes"),
+            }
         } else {
             (Vec::new(), "Carpeta vacía")
         };
         drop(store);
         self.messages.remove_all();
+        let labels = self.labels.borrow();
+        let shown: &[Label] =
+            if self.service.settings().labels.show_in_list { &labels } else { &[] };
         // Las búsquedas y los borradores no se agrupan en conversaciones.
         let threads = if query.is_empty() && !self.in_drafts() {
             crate::thread_view::group(&self.service, list)
@@ -560,7 +654,7 @@ impl MailView {
         };
         let mut expanders = Vec::new();
         for t in &threads {
-            let row = message_row(&crate::thread_view::row_summary(t));
+            let row = message_row(&crate::thread_view::row_summary(t), shown);
             crate::thread_view::add_badge(&row, t);
             if let Some(b) = crate::thread_view::add_expander(&self.service, &row, t) {
                 let (weak, r) = (self.this.borrow().clone(), row.clone());
@@ -575,6 +669,7 @@ impl MailView {
         }
         let list = threads.iter().map(crate::thread_view::to_open).collect();
         *self.thread_rows.borrow_mut() = threads;
+        drop(labels);
         self.messages.set_placeholder(Some(
             &adw::StatusPage::builder().title(empty).icon_name("folder-symbolic").build(),
         ));
@@ -689,6 +784,7 @@ impl MailView {
         let mark = reading.mark_read_on_open;
         self.update_action_icons(&rustlook_core::Flags { seen: m.flags.seen || mark, ..m.flags });
         self.move_menu.set_popover(Some(&self.move_popover(m.folder_id)));
+        self.label_menu.set_popover(Some(&self.label_popover(&m.labels)));
         let body_view: gtk::Widget = match html {
             Some(html) => {
                 let html = crate::attachments::inline_images(&html, &self.service, &atts);
@@ -708,6 +804,8 @@ impl MailView {
         };
         self.reader.append(&subject);
         self.reader.append(&meta);
+        self.show_reader_labels(&m.labels);
+        self.reader.append(&self.reader_labels);
         let listed = self
             .thread_rows
             .borrow()
@@ -934,7 +1032,10 @@ impl MailView {
             Action::Spam(false) => {
                 ("Devuelto a la bandeja de entrada. El filtro ha aprendido.", true)
             }
-            Action::ToggleSeen | Action::ToggleFlag => ("", false),
+            Action::ToggleSeen
+            | Action::ToggleFlag
+            | Action::ToggleLabel(_)
+            | Action::ClearLabels => ("", false),
         };
         glib::spawn_future_local(async move {
             let res = run_bg(async move {
@@ -957,6 +1058,8 @@ impl MailView {
                         )
                         .await
                     }
+                    Action::ToggleLabel(l) => svc.toggle_message_label(id, l).await.map(|_| ()),
+                    Action::ClearLabels => svc.set_message_labels(id, &[]).await,
                 }
                 .map_err(|e| e.to_string())
             })
@@ -976,6 +1079,8 @@ impl MailView {
                     let updated = self.service.store().message(id);
                     if let Ok(updated) = updated {
                         self.update_action_icons(&updated.flags);
+                        self.show_reader_labels(&updated.labels);
+                        self.label_menu.set_popover(Some(&self.label_popover(&updated.labels)));
                         let body = self
                             .service
                             .store()
@@ -987,10 +1092,62 @@ impl MailView {
                         *self.current_message.borrow_mut() = Some((updated, body));
                     }
                     self.load_messages();
+                    // La lista se ha rehecho: vuelve a marcar el mensaje abierto.
+                    let pos = self.message_rows.borrow().iter().position(|m| m.id == id);
+                    if let Some(row) = pos.and_then(|p| self.messages.row_at_index(p as i32)) {
+                        self.messages.select_row(Some(&row));
+                    }
                     self.refresh_folder_counts();
                 }
             }
         });
+    }
+
+    /// Etiquetas del mensaje abierto bajo la cabecera.
+    fn show_reader_labels(&self, ids: &[i64]) {
+        while let Some(c) = self.reader_labels.first_child() {
+            self.reader_labels.remove(&c);
+        }
+        let chips = crate::labels::chips(&self.labels.borrow(), ids, false);
+        self.reader_labels.set_visible(chips.is_some());
+        if let Some(c) = chips {
+            self.reader_labels.append(&c);
+        }
+    }
+
+    /// Menú de etiquetas del mensaje abierto: una casilla por etiqueta.
+    fn label_popover(self: &Rc<Self>, current: &[i64]) -> gtk::Popover {
+        let list = gtk::Box::new(gtk::Orientation::Vertical, 2);
+        let popover = gtk::Popover::builder().child(&list).build();
+        for (i, l) in self.labels.borrow().iter().enumerate() {
+            let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+            row.append(&crate::labels::dot(&l.color));
+            row.append(&gtk::Label::builder().label(&l.name).xalign(0.0).hexpand(true).build());
+            if i < 9 {
+                row.append(
+                    &gtk::Label::builder()
+                        .label((i + 1).to_string())
+                        .css_classes(["dim-label", "caption"])
+                        .build(),
+                );
+            }
+            let check =
+                gtk::CheckButton::builder().child(&row).active(current.contains(&l.id)).build();
+            let (v, id, p) = (self.clone(), l.id, popover.clone());
+            check.connect_toggled(move |_| {
+                p.popdown();
+                v.clone().act(Action::ToggleLabel(id));
+            });
+            list.append(&check);
+        }
+        list.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+        let manage = gtk::Button::builder()
+            .label("Gestionar etiquetas…")
+            .css_classes(["flat"])
+            .action_name("app.preferences")
+            .build();
+        list.append(&manage);
+        popover
     }
 
     fn clear_reader(&self) {
@@ -1016,7 +1173,14 @@ impl MailView {
                         row.set_child(Some(&folder_content(&f)));
                     }
                 }
-                None => {}
+                Some(Entry::Virtual(id)) => {
+                    let counts = self.service.settings().labels.virtual_unread_counts;
+                    let f = self.service.store().saved_search(*id);
+                    if let Ok(f) = f {
+                        row.set_child(Some(&virtual_content(&self.service, &f, counts)));
+                    }
+                }
+                Some(Entry::Label(_)) | None => {}
             }
         }
     }
@@ -1031,6 +1195,8 @@ enum Action {
     Move(i64),
     ToggleSeen,
     ToggleFlag,
+    ToggleLabel(i64),
+    ClearLabels,
 }
 
 const UNIFIED_TITLE: &str = "Todas las bandejas";
@@ -1044,10 +1210,10 @@ fn unified_content(service: &Service) -> gtk::Box {
     sidebar_content("mail-send-receive-symbolic", UNIFIED_TITLE, unread)
 }
 
-/// Cabecera no seleccionable con el email de la cuenta.
-fn account_header(a: &Account) -> gtk::ListBoxRow {
+/// Cabecera no seleccionable (email de la cuenta, «Etiquetas»…).
+fn section_header(text: &str) -> gtk::ListBoxRow {
     let label = gtk::Label::builder()
-        .label(&a.email)
+        .label(text)
         .xalign(0.0)
         .ellipsize(gtk::pango::EllipsizeMode::End)
         .margin_top(12)
@@ -1071,6 +1237,25 @@ fn folder_content(f: &Folder) -> gtk::Box {
         None => "folder-symbolic",
     };
     sidebar_content(icon, &display_name(f), f.unread_count)
+}
+
+fn label_content(l: &Label) -> gtk::Box {
+    let b = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    b.append(&crate::labels::dot(&l.color));
+    b.append(
+        &gtk::Label::builder()
+            .label(&l.name)
+            .xalign(0.0)
+            .hexpand(true)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .build(),
+    );
+    b
+}
+
+fn virtual_content(service: &Service, f: &rustlook_core::SavedSearch, counts: bool) -> gtk::Box {
+    let unread = if counts { service.store().count_unread(&f.criteria).unwrap_or(0) } else { 0 };
+    sidebar_content("folder-saved-search-symbolic", &f.name, unread)
 }
 
 fn sidebar_content(icon: &str, name: &str, unread: i64) -> gtk::Box {
@@ -1108,7 +1293,7 @@ fn display_name(f: &Folder) -> String {
     }
 }
 
-fn message_row(m: &MessageSummary) -> gtk::ListBoxRow {
+fn message_row(m: &MessageSummary, labels: &[Label]) -> gtk::ListBoxRow {
     let sender = m
         .from
         .as_ref()
@@ -1138,6 +1323,9 @@ fn message_row(m: &MessageSummary) -> gtk::ListBoxRow {
     b.append(&top);
     b.append(&label(subject, false, &[]));
     b.append(&label(&m.snippet, false, &["dim-label", "caption"]));
+    if let Some(chips) = crate::labels::chips(labels, &m.labels, true) {
+        b.append(&chips);
+    }
     set_bold(b.upcast_ref(), !m.flags.seen);
     gtk::ListBoxRow::builder().child(&b).build()
 }

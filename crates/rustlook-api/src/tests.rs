@@ -48,6 +48,7 @@ fn state(require_token: bool) -> AppState {
                 content_id: None,
                 data: b"%PDF".to_vec(),
             }],
+            keywords: vec![],
         },
     )
     .unwrap();
@@ -536,6 +537,7 @@ async fn threads() {
             body_html: None,
             raw: None,
             attachments: vec![],
+            keywords: vec![],
         };
         s.upsert_message(1, &m(2, "<a@x>", None, 2)).unwrap();
         s.upsert_message(1, &m(3, "<b@x>", Some("<a@x>"), 3)).unwrap();
@@ -552,6 +554,66 @@ async fn threads() {
     assert_eq!(s, StatusCode::OK);
     assert_eq!(v.as_array().unwrap().len(), 2);
     assert_eq!(get(app, "/v1/folders/9/threads", None).await.0, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn labels_and_virtual_folders() {
+    let st = state(false);
+    // Sin servidor IMAP de verdad: etiquetas solo en local.
+    let mut conf = st.service.settings();
+    conf.labels.sync_to_server = false;
+    st.service.set_settings(&conf);
+    let app = || router(st.clone());
+
+    let (s, v) = get(app(), "/v1/labels", None).await;
+    assert_eq!((s, v.as_array().unwrap().len()), (StatusCode::OK, 5));
+    let label = serde_json::json!({"name": "Viajes", "color": "#3584e4"});
+    let (s, v) = send(app(), "POST", "/v1/labels", None, Some(label.clone())).await;
+    assert_eq!((s, &v["keyword"]), (StatusCode::CREATED, &serde_json::json!("viajes")));
+    let viajes = v["id"].as_i64().unwrap();
+    assert_eq!(send(app(), "POST", "/v1/labels", None, Some(label)).await.0, StatusCode::CONFLICT);
+    let bad = serde_json::json!({"name": "X", "color": "azul"});
+    let (s, _) = send(app(), "PUT", &format!("/v1/labels/{viajes}"), None, Some(bad)).await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+
+    let (s, v) = send(
+        app(),
+        "PUT",
+        "/v1/messages/1/labels",
+        None,
+        Some(serde_json::json!({"labels": [viajes, 1]})),
+    )
+    .await;
+    assert_eq!((s, &v["labels"]), (StatusCode::OK, &serde_json::json!([1, viajes])));
+    let (_, v) = get(app(), &format!("/v1/labels/{viajes}/messages"), None).await;
+    assert_eq!(v[0]["subject"], "Hola mundo");
+    let (s, _) = send(
+        app(),
+        "PUT",
+        "/v1/messages/1/labels",
+        None,
+        Some(serde_json::json!({"labels": [999]})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+
+    let folder =
+        serde_json::json!({"name": "Viajes sin leer", "label_id": viajes, "unread_only": true});
+    let (s, v) = send(app(), "POST", "/v1/virtual-folders", None, Some(folder)).await;
+    assert_eq!((s, &v["unread_only"]), (StatusCode::CREATED, &serde_json::json!(true)));
+    let id = v["id"].as_i64().unwrap();
+    let (_, v) = get(app(), &format!("/v1/virtual-folders/{id}/messages"), None).await;
+    assert_eq!(v.as_array().unwrap().len(), 1);
+    let upd = serde_json::json!({"name": "Nada", "query": "asunto:inexistente"});
+    let (s, v) = send(app(), "PUT", &format!("/v1/virtual-folders/{id}"), None, Some(upd)).await;
+    assert_eq!((s, &v["label_id"]), (StatusCode::OK, &serde_json::Value::Null));
+    let (_, v) = get(app(), &format!("/v1/virtual-folders/{id}/messages"), None).await;
+    assert!(v.as_array().unwrap().is_empty());
+    let (s, _) = send(app(), "DELETE", &format!("/v1/virtual-folders/{id}"), None, None).await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    let (s, _) = send(app(), "DELETE", &format!("/v1/labels/{viajes}"), None, None).await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    assert_eq!(get(app(), "/v1/virtual-folders/1", None).await.0, StatusCode::NOT_FOUND);
 }
 
 #[tokio::test]

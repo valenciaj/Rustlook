@@ -21,6 +21,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
 mod crypto;
+mod labels;
 mod pim;
 mod spam;
 mod threads;
@@ -62,6 +63,7 @@ pub fn router(state: AppState) -> Router {
         .merge(pim::routes())
         .merge(crypto::routes())
         .merge(threads::routes())
+        .merge(labels::routes())
         .merge(spam::routes())
         .route_layer(middleware::from_fn_with_state(state.clone(), auth));
 
@@ -310,7 +312,7 @@ struct Page {
     offset: Option<i64>,
 }
 
-const MAX_LIMIT: i64 = 500;
+pub(crate) const MAX_LIMIT: i64 = 500;
 
 async fn list_messages(
     State(st): State<AppState>,

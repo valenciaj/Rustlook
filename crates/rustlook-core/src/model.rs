@@ -241,6 +241,9 @@ pub struct MessageSummary {
     pub size: i64,
     pub snippet: String,
     pub has_attachments: bool,
+    /// Etiquetas del mensaje (id de `Label`).
+    #[serde(default)]
+    pub labels: Vec<i64>,
 }
 
 /// Adjunto guardado (sin contenido).
@@ -299,6 +302,8 @@ pub struct NewMessage {
     /// Mensaje completo en bruto (RFC 5322), si se ha descargado.
     pub raw: Option<Vec<u8>>,
     pub attachments: Vec<AttachmentData>,
+    /// Palabras clave IMAP (etiquetas), sin las flags del sistema.
+    pub keywords: Vec<String>,
 }
 
 /// Mensaje que se va a enviar.

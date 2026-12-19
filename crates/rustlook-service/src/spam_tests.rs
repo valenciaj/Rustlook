@@ -21,6 +21,7 @@ fn new_msg(uid: u32, from: &str, subject: &str, body: &str, raw: Option<&str>) -
         body_html: None,
         raw: raw.map(|r| r.as_bytes().to_vec()),
         attachments: vec![],
+        keywords: vec![],
     }
 }
 

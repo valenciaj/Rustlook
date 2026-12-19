@@ -216,6 +216,7 @@ mod tests {
             size: 0,
             snippet: String::new(),
             has_attachments: false,
+            labels: vec![],
         }
     }
 
