@@ -158,6 +158,7 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>) {
     cloud.add(&microsoft);
 
     dav_page(&dialog, service);
+    crate::crypto_prefs::page(&dialog, service);
 
     // Guardar al cerrar, solo si algo cambió.
     {

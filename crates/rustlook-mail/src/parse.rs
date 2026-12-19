@@ -82,7 +82,13 @@ pub fn parse_message(
                 };
                 AttachmentData { filename, content_type, content_id: cid, data }
             })
+            .filter(|a| !is_crypto_part(&a.content_type))
             .collect();
+    // Cifrado: lo que hay dentro solo se ve al abrirlo; no son adjuntos.
+    let attachments = match crate::secure::detect(raw) {
+        Some((_, true)) => Vec::new(),
+        _ => attachments,
+    };
 
     NewMessage {
         uid,
@@ -167,6 +173,19 @@ Content-ID: <otro>\r\nContent-Transfer-Encoding: base64\r\n\r\nJVBERi0xLjQ=\r\n\
 
 /// ¿Es un mensaje automático o de lista? (No se le contesta automáticamente.)
 /// Mira Auto-Submitted, Precedence, List-Id, X-Autoreply y Return-Path vacío.
+/// Firmas y envoltorios de PGP/MIME y S/MIME: no se muestran como adjuntos.
+fn is_crypto_part(content_type: &str) -> bool {
+    matches!(
+        content_type,
+        "application/pgp-signature"
+            | "application/pgp-encrypted"
+            | "application/pkcs7-signature"
+            | "application/x-pkcs7-signature"
+            | "application/pkcs7-mime"
+            | "application/x-pkcs7-mime"
+    )
+}
+
 pub fn is_automated(raw: &[u8]) -> bool {
     let Some(msg) = MessageParser::default().parse_headers(raw) else { return true };
     let text = |name: &str| msg.header_raw(name).map(|v| v.trim().to_ascii_lowercase());

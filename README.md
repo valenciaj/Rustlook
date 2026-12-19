@@ -13,6 +13,7 @@ Estado: las cuatro fases del [plan](PLAN.md) están hechas; a punto para la vers
   - Correo HTML sin contenido remoto, adjuntos y borradores.
   - Firmas, plantillas y reglas.
   - Respuesta automática, que en Google y Microsoft se aplica en el servidor.
+  - Firma y cifrado con OpenPGP (PGP/MIME) y S/MIME.
 - **Calendario**: vista de mes y agenda, eventos de día completo y repeticiones.
 - **Contactos**: libreta con búsqueda y autocompletado al escribir destinatarios.
 - **Sincronización** de calendario y contactos en los dos sentidos con:
@@ -98,6 +99,22 @@ En Preferencias > Calendarios y contactos:
 
 Se sincroniza al abrir Rustlook, cada cinco minutos y con el botón de la vista. Si algo
 cambia aquí y en el servidor a la vez, se queda la versión del servidor.
+
+### Firmar y cifrar (OpenPGP y S/MIME)
+
+En Preferencias > Cifrado:
+
+- **Crear** una clave OpenPGP o un certificado S/MIME autofirmado para cada cuenta, o
+  **importar** los que ya tengas (`.asc`, `.pem`, `.p12`/`.pfx`). La parte secreta se
+  guarda en el llavero de GNOME.
+- **Claves de contactos**: importa su clave pública para poder cifrarles. Los
+  certificados S/MIME se guardan solos al recibir un correo firmado.
+- **Por cuenta**: sistema (OpenPGP o S/MIME), qué clave usar y si se firma o cifra
+  siempre.
+
+Al redactar, los botones del lápiz y del candado firman y cifran. Para cifrar hace falta
+la clave de todos los destinatarios. Al leer, una franja dice si el mensaje venía
+cifrado y si la firma es válida. Interopera con GnuPG/Thunderbird y con OpenSSL.
 
 ### Cuentas de Google y Microsoft
 

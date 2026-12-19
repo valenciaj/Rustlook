@@ -13,6 +13,7 @@ mod autoreply;
 pub mod calendar;
 pub mod cloud;
 pub mod config;
+pub mod crypto;
 pub mod dav;
 pub mod drafts;
 pub mod graph;
@@ -54,6 +55,9 @@ pub enum Error {
     Config(PathBuf, String),
     #[error("no se encontró el directorio de datos del usuario")]
     NoDataDir,
+    /// Claves, firmas y cifrado.
+    #[error("{0}")]
+    Crypto(String),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;

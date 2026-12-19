@@ -261,7 +261,7 @@ pub struct AttachmentData {
     pub data: Vec<u8>,
 }
 
-mod base64_bytes {
+pub mod base64_bytes {
     use base64::Engine;
     use serde::{Deserialize, Deserializer, Serializer};
     pub fn serialize<S: Serializer>(v: &[u8], s: S) -> Result<S::Ok, S::Error> {
@@ -310,6 +310,125 @@ pub struct OutgoingMessage {
     pub references: Vec<String>,
     #[serde(default)]
     pub attachments: Vec<AttachmentData>,
+    /// Firma y cifrado al enviar.
+    #[serde(default)]
+    pub security: SecurityRequest,
+}
+
+/// Sistema de cifrado y firma.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CryptoMethod {
+    /// OpenPGP (PGP/MIME, RFC 3156).
+    #[default]
+    Pgp,
+    /// S/MIME (RFC 8551), con certificados X.509.
+    Smime,
+}
+
+/// Qué hacer con un mensaje al enviarlo.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SecurityRequest {
+    #[serde(default)]
+    pub sign: bool,
+    #[serde(default)]
+    pub encrypt: bool,
+    #[serde(default)]
+    pub method: CryptoMethod,
+}
+
+impl CryptoMethod {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Pgp => "pgp",
+            Self::Smime => "smime",
+        }
+    }
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "pgp" => Some(Self::Pgp),
+            "smime" => Some(Self::Smime),
+            _ => None,
+        }
+    }
+}
+
+/// Clave OpenPGP o certificado S/MIME guardado. La parte secreta, si la hay,
+/// vive en el llavero.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CryptoKey {
+    pub id: i64,
+    pub method: CryptoMethod,
+    /// Huella en hexadecimal (OpenPGP) o SHA-256 del certificado (S/MIME).
+    pub fingerprint: String,
+    /// Nombre para mostrar (usuario de la clave o sujeto del certificado).
+    pub label: String,
+    pub emails: Vec<String>,
+    /// Clave pública en armadura ASCII o certificado en PEM.
+    pub public: String,
+    /// Es nuestra: tenemos la parte secreta.
+    pub has_secret: bool,
+    /// Caducidad (RFC 3339), si la tiene.
+    #[serde(default)]
+    pub expires_at: Option<String>,
+}
+
+/// Estado de la firma de un mensaje recibido.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "status", rename_all = "snake_case")]
+pub enum SignatureStatus {
+    /// Firma válida de una clave o certificado de confianza.
+    Good { signer: String, fingerprint: String },
+    /// La firma cuadra con el texto pero no tenemos la clave o el certificado
+    /// no es de una autoridad reconocida.
+    Unknown,
+    /// Se ha alterado el mensaje después de firmarlo o la firma no se puede leer.
+    Bad { reason: String },
+}
+
+/// Cómo venía protegido un mensaje recibido.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Protection {
+    pub method: CryptoMethod,
+    pub encrypted: bool,
+    /// `None` si no venía firmado.
+    #[serde(default)]
+    pub signature: Option<SignatureStatus>,
+    /// No se pudo descifrar (falta la clave, frase incorrecta...).
+    #[serde(default)]
+    pub error: Option<String>,
+}
+
+/// Mensaje protegido ya abierto (descifrado y con la firma comprobada).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OpenedMessage {
+    pub protection: Protection,
+    pub text: Option<String>,
+    pub html: Option<String>,
+    #[serde(default)]
+    pub attachments: Vec<AttachmentData>,
+}
+
+/// Cifrado y firma de una cuenta.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AccountCrypto {
+    pub account_id: i64,
+    #[serde(default)]
+    pub method: CryptoMethod,
+    #[serde(default)]
+    pub pgp_key_id: Option<i64>,
+    #[serde(default)]
+    pub smime_key_id: Option<i64>,
+    #[serde(default)]
+    pub sign_by_default: bool,
+    #[serde(default)]
+    pub encrypt_by_default: bool,
+}
+
+impl SecurityRequest {
+    pub fn is_plain(&self) -> bool {
+        !self.sign && !self.encrypt
+    }
 }
 
 impl OutgoingMessage {

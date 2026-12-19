@@ -19,7 +19,11 @@ impl Service {
         let account = self.store().account(account_id)?;
         let from =
             Address { name: Some(account.display_name.clone()), email: account.email.clone() };
-        let message = smtp::build(&from, out)?;
+        let message = if out.security.is_plain() {
+            smtp::build(&from, out)?
+        } else {
+            self.build_secure(&account, &from, out).await?
+        };
         let raw = message.formatted();
         let credential = self.account_credential(&account).await?;
         let tls = if self.insecure_tls {

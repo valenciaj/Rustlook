@@ -462,3 +462,51 @@ fn dav_state() {
     assert!(s.calendar(cal).is_err());
     assert!(s.dav_accounts().unwrap().is_empty());
 }
+
+#[test]
+fn crypto_keys_and_account_settings() {
+    use rustlook_core::{AccountCrypto, CryptoMethod};
+    let (s, _) = setup();
+    let acc = s.accounts().unwrap()[0].id;
+    let key = |fpr: &str, emails: &[&str], secret: bool, expires: Option<&str>| NewCryptoKey {
+        method: CryptoMethod::Pgp,
+        fingerprint: fpr.into(),
+        label: format!("clave {fpr}"),
+        emails: emails.iter().map(|e| e.to_string()).collect(),
+        public: format!("-----BEGIN PGP PUBLIC KEY BLOCK----- {fpr}"),
+        has_secret: secret,
+        expires_at: expires.map(Into::into),
+    };
+    let mine = s.add_crypto_key(&key("AA", &["Ana@Example.com"], true, None)).unwrap();
+    assert_eq!(mine.emails, ["ana@example.com"]);
+    let luis = s.add_crypto_key(&key("BB", &["luis@example.com"], false, None)).unwrap();
+    s.add_crypto_key(&key("CC", &["luis@example.com"], false, Some("2000-01-01T00:00:00Z")))
+        .unwrap();
+    // Reimportar la pública de una clave propia no le quita el secreto.
+    let again =
+        s.add_crypto_key(&key("AA", &["ana@example.com", "ana@casa.es"], false, None)).unwrap();
+    assert_eq!(again.id, mine.id);
+    assert!(again.has_secret);
+    assert_eq!(again.emails, ["ana@casa.es", "ana@example.com"]);
+    assert_eq!(s.crypto_keys().unwrap().len(), 3);
+    assert_eq!(s.crypto_keys().unwrap()[0].id, mine.id);
+    // La caducada no sirve para cifrar.
+    let found = s.crypto_keys_for(CryptoMethod::Pgp, "LUIS@example.com").unwrap();
+    assert_eq!(found.iter().map(|k| k.id).collect::<Vec<_>>(), [luis.id]);
+    assert!(s.crypto_keys_for(CryptoMethod::Smime, "luis@example.com").unwrap().is_empty());
+
+    assert_eq!(
+        s.account_crypto(acc).unwrap(),
+        AccountCrypto { account_id: acc, ..Default::default() }
+    );
+    let mut c = AccountCrypto { account_id: acc, pgp_key_id: Some(luis.id), ..Default::default() };
+    assert!(matches!(s.set_account_crypto(&c), Err(Error::Invalid(_))));
+    c.pgp_key_id = Some(mine.id);
+    c.sign_by_default = true;
+    s.set_account_crypto(&c).unwrap();
+    assert_eq!(s.account_crypto(acc).unwrap(), c);
+    // Borrar la clave la quita de la cuenta.
+    s.delete_crypto_key(mine.id).unwrap();
+    assert_eq!(s.account_crypto(acc).unwrap().pgp_key_id, None);
+    assert!(matches!(s.delete_crypto_key(mine.id), Err(Error::NotFound)));
+}

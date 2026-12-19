@@ -603,10 +603,18 @@ impl MailView {
         self.reader.append(&subject);
         self.reader.append(&meta);
         self.reader.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+        // Lo que sigue se sustituye si el mensaje viene firmado o cifrado.
+        let slot = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(12)
+            .vexpand(true)
+            .build();
         if let Some(bar) = crate::attachments::bar(&self.service, &atts) {
-            self.reader.append(&bar);
+            slot.append(&bar);
         }
-        self.reader.append(&body_view);
+        slot.append(&body_view);
+        self.reader.append(&slot);
+        self.open_protected(m.id, &slot, reading.prefer_html, reading.remote_images);
 
         if !m.flags.seen && mark {
             row.remove_css_class("unread");
@@ -628,6 +636,65 @@ impl MailView {
                 v.refresh_folder_counts();
             });
         }
+    }
+
+    /// Si el mensaje viene firmado o cifrado, lo abre en segundo plano y pone
+    /// el estado y el contenido descifrado en `slot`.
+    fn open_protected(self: &Rc<Self>, id: i64, slot: &gtk::Box, prefer_html: bool, remote: bool) {
+        let (svc, v, slot) = (self.service.clone(), self.clone(), slot.clone());
+        glib::spawn_future_local(async move {
+            let s2 = svc.clone();
+            let r =
+                run_bg(async move { s2.open_protected(id).await.map_err(|e| e.to_string()) }).await;
+            // ¿Sigue abierto el mismo mensaje?
+            if v.current_message.borrow().as_ref().map(|(m, _)| m.id) != Some(id) {
+                return;
+            }
+            let opened = match r {
+                Ok(Some(o)) => o,
+                Ok(None) => return,
+                Err(e) => {
+                    tracing::warn!(error = %e, "no se pudo abrir el mensaje protegido");
+                    return;
+                }
+            };
+            let banner = crate::secure_view::banner(&opened.protection);
+            if opened.protection.error.is_some() {
+                slot.prepend(&banner);
+                return;
+            }
+            while let Some(c) = slot.first_child() {
+                slot.remove(&c);
+            }
+            slot.append(&banner);
+            if let Some(bar) = crate::attachments::bar_data(&opened.attachments) {
+                slot.append(&bar);
+            }
+            let text = opened.text.clone().unwrap_or_default();
+            let html = opened.html.filter(|_| prefer_html || text.trim().is_empty());
+            let body: gtk::Widget = match html {
+                Some(h) => {
+                    let h = crate::attachments::inline_images_data(&h, &opened.attachments);
+                    crate::html_view::new(&h, remote).upcast()
+                }
+                None => {
+                    let buffer = gtk::TextBuffer::new(None);
+                    buffer.set_text(&text);
+                    let tv = gtk::TextView::builder()
+                        .buffer(&buffer)
+                        .editable(false)
+                        .cursor_visible(false)
+                        .wrap_mode(gtk::WrapMode::WordChar)
+                        .build();
+                    scrolled(&tv).upcast()
+                }
+            };
+            slot.append(&body);
+            // Responder cita el texto descifrado.
+            if let Some((_, t)) = v.current_message.borrow_mut().as_mut() {
+                *t = text;
+            }
+        });
     }
 
     fn update_action_icons(&self, f: &rustlook_core::Flags) {
