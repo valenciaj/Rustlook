@@ -99,20 +99,29 @@ impl ImapClient {
     /// Lista todas las carpetas, con su rol especial (RFC 6154) o deducido del nombre.
     pub async fn list_folders(&mut self) -> Result<Vec<RemoteFolder>> {
         let names: Vec<_> = self.session.list(Some(""), Some("*")).await?.try_collect().await?;
-        let mut out: Vec<RemoteFolder> = names
+        // (carpeta, rol declarado por el servidor con SPECIAL-USE)
+        let mut out: Vec<(RemoteFolder, bool)> = names
             .iter()
             .map(|n| {
                 let path = n.name().to_string();
                 let decoded = utf7_imap::decode_utf7_imap(path.clone());
-                let name = match n.delimiter() {
-                    Some(d) if !d.is_empty() => decoded.rsplit(d).next().unwrap_or(&decoded).into(),
-                    _ => decoded.clone(),
+                let (parent, name) = match n.delimiter() {
+                    Some(d) if !d.is_empty() => match decoded.rsplit_once(d) {
+                        Some((p, l)) => (p.to_string(), l.to_string()),
+                        None => (String::new(), decoded.clone()),
+                    },
+                    _ => (String::new(), decoded.clone()),
                 };
-                let role = n.attributes().iter().find_map(role_from_attr).or_else(|| {
+                let by_attr = n.attributes().iter().find_map(role_from_attr);
+                let role = by_attr.or_else(|| {
                     if path.eq_ignore_ascii_case("INBOX") {
                         Some(FolderRole::Inbox)
-                    } else {
+                    } else if parent.is_empty() || parent.eq_ignore_ascii_case("INBOX") {
+                        // Por el nombre solo en el primer nivel (o bajo INBOX, como en
+                        // Courier): «Importado/Sent» no es la carpeta de Enviados.
                         role_from_name(&name)
+                    } else {
+                        None
                     }
                 });
                 let selectable = !n.attributes().iter().any(|a| match a {
@@ -120,20 +129,27 @@ impl ImapClient {
                     NameAttribute::Extension(e) => e.eq_ignore_ascii_case("\\NonExistent"),
                     _ => false,
                 });
-                RemoteFolder { path, name, role, selectable }
+                (RemoteFolder { path, name, role, selectable }, by_attr.is_some())
             })
             .collect();
-        // Un rol solo puede tenerlo una carpeta: la primera que lo declare.
+        // Un rol solo puede tenerlo una carpeta: antes la que lo declara el
+        // servidor y, si no, la primera por el nombre.
         let mut seen = Vec::new();
-        for f in &mut out {
-            if let Some(r) = f.role {
-                if seen.contains(&r) {
-                    f.role = None;
-                } else {
-                    seen.push(r);
+        for declared in [true, false] {
+            for (f, by_attr) in &mut out {
+                if *by_attr != declared {
+                    continue;
+                }
+                if let Some(r) = f.role {
+                    if seen.contains(&r) {
+                        f.role = None;
+                    } else {
+                        seen.push(r);
+                    }
                 }
             }
         }
+        let out: Vec<RemoteFolder> = out.into_iter().map(|(f, _)| f).collect();
         Ok(out)
     }
 
