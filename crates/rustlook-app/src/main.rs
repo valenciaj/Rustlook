@@ -6,6 +6,7 @@
 
 mod account_dialog;
 mod accounts;
+mod appearance;
 mod attachments;
 mod calendar_view;
 mod cli;
@@ -23,6 +24,7 @@ mod preferences;
 mod recipients;
 mod rules;
 mod secure_view;
+mod send_later;
 mod task_dialog;
 mod task_prefs;
 mod tasks_view;
@@ -62,7 +64,15 @@ fn main() -> gtk::glib::ExitCode {
     }
     let app = adw::Application::builder().application_id(APP_ID).build();
     // Necesita GTK ya iniciado: hacerlo antes de `startup` hace que la app se cierre.
-    app.connect_startup(|_| gtk::Window::set_default_icon_name(APP_ID));
+    app.connect_startup(|_| {
+        gtk::Window::set_default_icon_name(APP_ID);
+        // Tema y letra antes de abrir la ventana, para que no parpadee.
+        if let Ok(c) = rustlook_service::config::default_config_path()
+            .and_then(|p| rustlook_service::config::load(&p))
+        {
+            appearance::apply(&c.appearance);
+        }
+    });
     app.connect_activate(|app| {
         let window = adw::ApplicationWindow::builder()
             .application(app)
@@ -149,6 +159,14 @@ fn install_actions(window: &adw::ApplicationWindow, service: &Arc<Service>) {
     rules.connect_activate(move |_, _| rules::present(&w, &s));
     app.add_action(&rules);
 
+    let scheduled = gtk::gio::SimpleAction::new("scheduled", None);
+    let (w, s) = (window.clone(), service.clone());
+    scheduled.connect_activate(move |_, _| {
+        w.present();
+        send_later::present_list(&w, &s);
+    });
+    app.add_action(&scheduled);
+
     let about = gtk::gio::SimpleAction::new("about", None);
     let w = window.clone();
     about.connect_activate(move |_, _| {
@@ -232,6 +250,7 @@ fn modules(window: &adw::ApplicationWindow, service: &Arc<Service>, account: i64
     );
     dav_sync::start_auto(service);
     tasks_view::start_reminders(service);
+    send_later::start_auto(service);
     let bar = adw::ViewSwitcherBar::builder().stack(&stack).reveal(true).build();
     let shortcuts = gtk::ShortcutController::new();
     shortcuts.set_scope(gtk::ShortcutScope::Global);

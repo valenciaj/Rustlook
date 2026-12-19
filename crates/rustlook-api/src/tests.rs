@@ -741,3 +741,92 @@ async fn tasks_api() {
     let (s, _) = get(app, &uri, None).await;
     assert_eq!(s, StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn scheduled_and_follow_up_endpoints() {
+    let st = state(false);
+    let app = || router(st.clone());
+    let acc = st.service.store().accounts().unwrap()[0].id;
+    let msg = serde_json::json!({
+        "to": [{"email": "pepe@example.org"}], "subject": "Luego", "body_text": "hola"
+    });
+    // Sin destinatarios → 422; JSON roto → 400.
+    let (s, _) = send(
+        app(),
+        "POST",
+        &format!("/v1/accounts/{acc}/scheduled"),
+        None,
+        Some(serde_json::json!({"send_at": "2030-01-01T08:00:00Z",
+            "message": {"to": [], "subject": "x", "body_text": ""}})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+    let (s, _) =
+        send(app(), "POST", &format!("/v1/accounts/{acc}/scheduled"), None, Some(msg.clone()))
+            .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let (s, v) = send(
+        app(),
+        "POST",
+        &format!("/v1/accounts/{acc}/scheduled"),
+        None,
+        Some(serde_json::json!({"send_at": "2030-01-01T08:00:00Z", "message": msg,
+            "follow_up_days": 3})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CREATED, "{v}");
+    let id = v["id"].as_i64().unwrap();
+    assert_eq!((v["status"].as_str(), v["follow_up_days"].as_u64()), (Some("pending"), Some(3)));
+    let (s, v) = get(app(), "/v1/scheduled", None).await;
+    assert_eq!((s, v.as_array().unwrap().len()), (StatusCode::OK, 1));
+    let (s, v) = send(
+        app(),
+        "PATCH",
+        &format!("/v1/scheduled/{id}"),
+        None,
+        Some(serde_json::json!({"send_at": "2030-01-02T09:30:00Z"})),
+    )
+    .await;
+    assert_eq!((s, v["send_at"].as_str()), (StatusCode::OK, Some("2030-01-02T09:30:00Z")));
+    let (s, v) = send(app(), "DELETE", &format!("/v1/scheduled/{id}"), None, None).await;
+    assert_eq!((s, v["subject"].as_str()), (StatusCode::OK, Some("Luego")));
+    let (s, _) = get(app(), &format!("/v1/scheduled/{id}"), None).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+    // Días de seguimiento fuera de rango al enviar.
+    let (s, _) = send(
+        app(),
+        "POST",
+        &format!("/v1/accounts/{acc}/send?follow_up_days=0"),
+        None,
+        Some(serde_json::json!({"to": [{"email": "pepe@example.org"}], "subject": "x",
+            "body_text": ""})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+
+    let out = OutgoingMessage {
+        to: vec![Address { name: None, email: "pepe@example.org".into() }],
+        subject: "Presupuesto".into(),
+        ..Default::default()
+    };
+    let f = st.service.track_follow_up(acc, "<p@ana>", &out, 2).unwrap();
+    let (s, v) = get(app(), "/v1/follow-ups", None).await;
+    assert_eq!((s, v[0]["status"].as_str()), (StatusCode::OK, Some("waiting")));
+    let (s, v) = send(
+        app(),
+        "POST",
+        &format!("/v1/follow-ups/{}/snooze", f.id),
+        None,
+        Some(serde_json::json!({"days": 5})),
+    )
+    .await;
+    assert_eq!((s, v["subject"].as_str()), (StatusCode::OK, Some("Presupuesto")));
+    let (s, _) = send(app(), "DELETE", &format!("/v1/follow-ups/{}", f.id), None, None).await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    let (_, v) = get(app(), "/v1/follow-ups", None).await;
+    assert!(v.as_array().unwrap().is_empty());
+    let (_, v) = get(app(), "/v1/follow-ups?all=true", None).await;
+    assert_eq!(v[0]["status"].as_str(), Some("dismissed"));
+    let (s, _) = send(app(), "DELETE", "/v1/follow-ups/999", None, None).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+}

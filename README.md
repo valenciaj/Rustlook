@@ -18,6 +18,7 @@ Estado: las cuatro fases del [plan](PLAN.md) están hechas; a punto para la vers
   - Etiquetas de colores (compatibles con Thunderbird) y carpetas virtuales.
   - Filtro de correo no deseado que aprende de lo que marcas.
   - Importar correo de Thunderbird (perfiles y mbox), Maildir y Outlook (PST).
+  - Enviar más tarde, deshacer el envío y «recordarme si no contestan».
 - **Calendario**: vista de mes y agenda, eventos de día completo y repeticiones.
 - **Contactos**: libreta con búsqueda y autocompletado al escribir destinatarios.
 - **Tareas**: lista con fecha límite, prioridad y avisos; las que vencen salen en la
@@ -92,6 +93,17 @@ sync_minutes = 5
 agenda_days = 7
 [autoreply]
 repeat_days = 4
+[send_later]
+undo_seconds = 0     # segundos para deshacer un envío (0: sale al momento)
+morning_hour = 8     # «mañana por la mañana» y «el lunes»
+afternoon_hour = 16  # «esta tarde»
+max_attempts = 5
+notify = true
+[follow_up]
+default_days = 3
+flag_when_due = true # estrella en Enviados al vencer sin respuesta
+notify = true
+keep_done_days = 30
 ```
 
 Todo se puede cambiar desde Preferencias > General y se aplica al momento, salvo la API
@@ -181,6 +193,20 @@ no se duplica, así que se puede repetir. Para PST hace falta `readpst`
 rustlook importar thunderbird ~/.thunderbird/abcd.default-release ana@ejemplo.es
 rustlook importar pst ~/Documentos/Outlook.pst ana@ejemplo.es
 ```
+
+### Enviar más tarde y seguimiento
+
+- En el redactor, el **botón del reloj**: atajos («Dentro de una hora», «Esta tarde»,
+  «Mañana por la mañana», «El lunes por la mañana») o fecha y hora a mano. «Enviar» pasa
+  a «Programar».
+- **Recordarme si no contestan**: si en N días no llega respuesta, avisa y marca con
+  estrella el mensaje en Enviados. Se quita solo al llegar la respuesta.
+- **Deshacer el envío**: con Preferencias > Envío > «Deshacer el envío» a más de 0 s, el
+  mensaje espera esos segundos y el aviso trae un botón «Deshacer».
+- Menú > **Programados y seguimiento**: enviar ya, editar o cancelar lo programado, y
+  posponer o quitar recordatorios.
+- Los programados salen **con Rustlook abierto**; si estaba cerrado a esa hora, salen al
+  abrirlo. Si falla, se reintenta a los 1, 2, 4… minutos y después avisa.
 
 ### Cuentas de Google y Microsoft
 

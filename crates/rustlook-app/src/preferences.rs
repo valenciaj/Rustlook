@@ -29,6 +29,7 @@ pub fn present_at(window: &adw::ApplicationWindow, service: &Arc<Service>, open:
 
     let dialog = adw::PreferencesDialog::builder().title("Preferencias").build();
     let general = General::build(&dialog, &loaded, service);
+    let appearance = crate::appearance::page(&dialog, &loaded);
     let task_prefs = crate::task_prefs::TaskPrefs::build(&dialog, &loaded);
     let page = adw::PreferencesPage::builder()
         .title("API REST")
@@ -170,6 +171,7 @@ pub fn present_at(window: &adw::ApplicationWindow, service: &Arc<Service>, open:
     if let Some(name) = open {
         dialog.set_visible_page_name(name);
     }
+    let sending = crate::send_later::page(&dialog, service, &loaded);
 
     // Guardar al cerrar, solo si algo cambió.
     {
@@ -194,7 +196,9 @@ pub fn present_at(window: &adw::ApplicationWindow, service: &Arc<Service>, open:
             general.apply(&mut c);
             labels.apply(&mut c);
             import.apply(&mut c);
+            appearance.apply(&mut c);
             task_prefs.apply(&mut c);
+            sending.apply(&mut c);
             if c == loaded {
                 return;
             }

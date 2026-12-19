@@ -24,6 +24,7 @@ mod crypto;
 mod import;
 mod labels;
 mod pim;
+mod schedule;
 mod spam;
 mod tasks;
 mod threads;
@@ -69,6 +70,7 @@ pub fn router(state: AppState) -> Router {
         .merge(labels::routes())
         .merge(spam::routes())
         .merge(import::routes())
+        .merge(schedule::routes())
         .route_layer(middleware::from_fn_with_state(state.clone(), auth));
 
     Router::new()
@@ -235,13 +237,20 @@ struct SendResult {
     saved_to_sent: bool,
 }
 
+#[derive(Deserialize)]
+struct SendQuery {
+    /// Recordar a los N días si nadie contesta.
+    follow_up_days: Option<u32>,
+}
+
 async fn send_message(
     State(st): State<AppState>,
     Path(id): Path<i64>,
+    Query(q): Query<SendQuery>,
     body: Result<Json<rustlook_core::OutgoingMessage>, JsonRejection>,
 ) -> Result<Json<SendResult>, ApiError> {
     let Json(out) = body.map_err(|e| ApiError(StatusCode::BAD_REQUEST, e.body_text()))?;
-    let r = st.service.send_message(id, &out).await?;
+    let r = st.service.send_tracked(id, &out, q.follow_up_days).await?;
     Ok(Json(SendResult { message_id: r.message_id, saved_to_sent: r.saved_to_sent }))
 }
 
