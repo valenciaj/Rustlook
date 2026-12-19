@@ -68,6 +68,8 @@ port = 8765
 sync_minutes = 5     # 0: solo a mano
 idle = true          # correo nuevo al instante
 page_size = 200
+[view]
+layout = "vertical" # classic (lista arriba, mensaje debajo), wide o vertical (3 columnas)
 [reading]
 mark_read_on_open = true
 prefer_html = true

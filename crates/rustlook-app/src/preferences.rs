@@ -6,7 +6,7 @@
 //! reiniciar Rustlook; los tokens valen al momento.
 
 use adw::prelude::*;
-use rustlook_core::config::Config;
+use rustlook_core::config::{Config, Layout};
 use rustlook_core::{AuthMethod, OAuthProvider};
 use rustlook_service::{Service, config};
 use std::net::IpAddr;
@@ -186,6 +186,7 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>) {
             }
             // Todo vale al momento salvo la API, que se aplica al reiniciar.
             svc.set_settings(&c);
+            crate::mail_view::refresh_layout();
             if let Err(e) = config::save(&path, &c) {
                 error_dialog(&w, &format!("No se pudo guardar la configuración: {e}"));
             }
@@ -441,6 +442,7 @@ struct General {
     cal_sync: adw::SpinRow,
     agenda_days: adw::SpinRow,
     repeat_days: adw::SpinRow,
+    layout: adw::ComboRow,
 }
 
 fn spin(title: &str, subtitle: &str, min: f64, max: f64, step: f64, value: u32) -> adw::SpinRow {
@@ -541,6 +543,17 @@ impl General {
                 1.0,
                 c.autoreply.repeat_days,
             ),
+            layout: {
+                let names: Vec<&str> = Layout::ALL.iter().map(|l| l.label()).collect();
+                let row = adw::ComboRow::builder()
+                    .title("Distribución de los paneles")
+                    .subtitle("Clásica: lista arriba y mensaje debajo. Ancha: mensaje a todo lo ancho, debajo de carpetas y lista. Vertical: tres columnas.")
+                    .model(&gtk::StringList::new(&names))
+                    .build();
+                let pos = Layout::ALL.iter().position(|l| *l == c.view.layout).unwrap_or(0);
+                row.set_selected(pos as u32);
+                row
+            },
         };
         let group = |title: &str, rows: &[&gtk::Widget]| {
             let gr = adw::PreferencesGroup::builder().title(title).build();
@@ -549,6 +562,7 @@ impl General {
             }
             page.add(&gr);
         };
+        group("Vista", &[g.layout.upcast_ref()]);
         group("Correo", &[g.mail_sync.upcast_ref(), g.idle.upcast_ref(), g.page_size.upcast_ref()]);
         group(
             "Lectura",
@@ -581,6 +595,9 @@ impl General {
         c.calendar.sync_minutes = n(&self.cal_sync);
         c.calendar.agenda_days = n(&self.agenda_days);
         c.autoreply.repeat_days = n(&self.repeat_days);
+        if let Some(l) = Layout::ALL.get(self.layout.selected() as usize) {
+            c.view.layout = *l;
+        }
     }
 }
 
