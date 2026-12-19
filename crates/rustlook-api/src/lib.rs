@@ -21,6 +21,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
 mod crypto;
+mod feeds;
 mod labels;
 mod pim;
 mod spam;
@@ -63,6 +64,7 @@ pub fn router(state: AppState) -> Router {
         .merge(crypto::routes())
         .merge(labels::routes())
         .merge(spam::routes())
+        .merge(feeds::routes())
         .route_layer(middleware::from_fn_with_state(state.clone(), auth));
 
     Router::new()
