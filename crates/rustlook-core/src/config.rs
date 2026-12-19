@@ -17,6 +17,7 @@ pub struct Config {
     pub notifications: NotificationConfig,
     pub calendar: CalendarConfig,
     pub autoreply: AutoReplyConfig,
+    pub spam: SpamConfig,
 }
 
 /// Sincronización del correo.
@@ -116,6 +117,28 @@ impl Default for AutoReplyConfig {
     }
 }
 
+/// Filtro de correo no deseado.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SpamConfig {
+    /// Mirar el correo nuevo de la bandeja de entrada.
+    pub enabled: bool,
+    /// Puntuación (0-100) a partir de la que es spam.
+    pub threshold: u32,
+    /// Mensajes de cada clase que hay que marcar antes de que el filtro decida.
+    pub min_trained: u32,
+    /// Hacer caso a la marca del servidor (`X-Spam-Flag: YES`).
+    pub trust_server: bool,
+    /// Marcar como leído lo que se aparta a Correo no deseado.
+    pub mark_read: bool,
+}
+
+impl Default for SpamConfig {
+    fn default() -> Self {
+        Self { enabled: true, threshold: 90, min_trained: 10, trust_server: true, mark_read: false }
+    }
+}
+
 impl Config {
     /// Corrige valores fuera de rango (p. ej. editados a mano).
     pub fn clamped(mut self) -> Self {
@@ -126,6 +149,8 @@ impl Config {
         self.calendar.sync_minutes = self.calendar.sync_minutes.min(24 * 60);
         self.calendar.agenda_days = self.calendar.agenda_days.clamp(1, 60);
         self.autoreply.repeat_days = self.autoreply.repeat_days.clamp(1, 60);
+        self.spam.threshold = self.spam.threshold.clamp(50, 99);
+        self.spam.min_trained = self.spam.min_trained.clamp(1, 1000);
         self
     }
 }
@@ -231,6 +256,10 @@ mod tests {
         c.calendar.agenda_days = 999;
         let c = c.clamped();
         assert_eq!((c.mail.page_size, c.calendar.agenda_days), (50, 60));
+        assert_eq!(c.spam, SpamConfig::default());
+        let mut c = Config::default();
+        c.spam.threshold = 10;
+        assert_eq!(c.clamped().spam.threshold, 50);
     }
 
     #[test]

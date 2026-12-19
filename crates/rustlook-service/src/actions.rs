@@ -6,8 +6,35 @@ use crate::{Error, Result, Service};
 use rustlook_core::{Folder, FolderRole};
 
 impl Service {
-    /// Mueve un mensaje a otra carpeta de la misma cuenta.
+    /// Mueve un mensaje a otra carpeta de la misma cuenta. Llevarlo a Correo no
+    /// deseado enseña al filtro que es spam; sacarlo de allí, que no lo es.
     pub async fn move_message(&self, message_id: i64, target_folder: i64) -> Result<()> {
+        let learn = {
+            let store = self.store();
+            let src = store.folder(store.message(message_id)?.folder_id)?.role;
+            let dst = store.folder(target_folder)?.role;
+            match (src, dst) {
+                (Some(FolderRole::Junk), Some(FolderRole::Junk)) => None,
+                (_, Some(FolderRole::Junk)) => Some(true),
+                (Some(FolderRole::Junk), Some(FolderRole::Trash)) => None,
+                (Some(FolderRole::Junk), _) => Some(false),
+                _ => None,
+            }
+        };
+        if let Some(is_spam) = learn
+            && let Err(e) = self.train_spam(message_id, is_spam)
+        {
+            tracing::warn!(error = %e, "el filtro de spam no pudo aprender");
+        }
+        self.move_message_untrained(message_id, target_folder).await
+    }
+
+    /// Mueve sin enseñar nada al filtro de spam.
+    pub(crate) async fn move_message_untrained(
+        &self,
+        message_id: i64,
+        target_folder: i64,
+    ) -> Result<()> {
         let (account, src, target, uid) = {
             let store = self.store();
             let m = store.message(message_id)?;

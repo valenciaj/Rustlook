@@ -14,6 +14,7 @@ Estado: las cuatro fases del [plan](PLAN.md) están hechas; a punto para la vers
   - Firmas, plantillas y reglas.
   - Respuesta automática, que en Google y Microsoft se aplica en el servidor.
   - Firma y cifrado con OpenPGP (PGP/MIME) y S/MIME.
+  - Filtro de correo no deseado que aprende de lo que marcas.
 - **Calendario**: vista de mes y agenda, eventos de día completo y repeticiones.
 - **Contactos**: libreta con búsqueda y autocompletado al escribir destinatarios.
 - **Sincronización** de calendario y contactos en los dos sentidos con:
@@ -99,6 +100,15 @@ En Preferencias > Calendarios y contactos:
 
 Se sincroniza al abrir Rustlook, cada cinco minutos y con el botón de la vista. Si algo
 cambia aquí y en el servidor a la vez, se queda la versión del servidor.
+
+### Correo no deseado
+
+El filtro aprende de lo que marcas: «Es spam» (botón o tecla J) lo lleva a Correo no
+deseado y «No es spam» (Mayús+J) lo devuelve a la bandeja de entrada. Mover mensajes a
+mano a o desde esa carpeta también le enseña. Cuando ha visto bastantes de cada tipo
+(10 por defecto), aparta solo el correo nuevo que lo parece. Nunca aparta lo que llega
+de tus contactos y respeta lo que ya marcaste. Los ajustes están en Preferencias >
+General > Correo no deseado.
 
 ### Firmar y cifrar (OpenPGP y S/MIME)
 

@@ -22,6 +22,7 @@ use std::sync::Arc;
 
 mod crypto;
 mod pim;
+mod spam;
 
 pub const OPENAPI_YAML: &str = include_str!("../openapi/rustlook.yaml");
 
@@ -59,6 +60,7 @@ pub fn router(state: AppState) -> Router {
         .route("/search", get(search))
         .merge(pim::routes())
         .merge(crypto::routes())
+        .merge(spam::routes())
         .route_layer(middleware::from_fn_with_state(state.clone(), auth));
 
     Router::new()
@@ -150,7 +152,7 @@ impl From<rustlook_service::Error> for ApiError {
         match e {
             E::Store(e) => e.into(),
             E::Invalid(e) => ApiError(StatusCode::UNPROCESSABLE_ENTITY, e.to_string()),
-            E::Crypto(m) => ApiError(StatusCode::UNPROCESSABLE_ENTITY, m),
+            E::Action(m) => ApiError(StatusCode::UNPROCESSABLE_ENTITY, m),
             E::Mail(e) => ApiError(StatusCode::BAD_GATEWAY, e.to_string()),
             // El proveedor OAuth falló o hay que volver a autorizar desde la app.
             e @ (E::OAuth(_) | E::ReauthRequired(_) | E::Dav(_)) => {
