@@ -611,3 +611,31 @@ async fn spam_endpoints() {
     let (_, v) = get(app(), "/v1/spam", None).await;
     assert_eq!(v["learned"]["spam"], 0);
 }
+
+#[tokio::test]
+async fn archive_status_and_errors() {
+    let app = router(state(false));
+    let (s, v) = send(app.clone(), "GET", "/v1/archive", None, None).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!((v["auto"].as_bool(), v["older_than_days"].as_u64()), (Some(false), Some(180)));
+    // La cuenta de prueba no tiene carpeta de archivo: no hay nada pendiente.
+    assert_eq!(v["pending"], 0);
+    let (s, v) = send(app.clone(), "POST", "/v1/archive/run", None, None).await;
+    assert_eq!((s, v["archived"].as_u64()), (StatusCode::OK, Some(0)));
+    let (s, _) = send(
+        app.clone(),
+        "POST",
+        "/v1/messages/archive",
+        None,
+        Some(serde_json::json!({"ids": [1]})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+    let (s, _) =
+        send(app.clone(), "POST", "/v1/messages/archive", None, Some(serde_json::json!({}))).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let (s, _) =
+        send(app, "POST", "/v1/messages/archive", None, Some(serde_json::json!({"ids": [999]})))
+            .await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+}
