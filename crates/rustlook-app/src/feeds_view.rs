@@ -217,7 +217,7 @@ impl FeedsView {
         }
         let mut sources = vec![];
         let unread: u32 = feeds.iter().map(|f| f.unread).sum();
-        self.sidebar.append(&source_row("mail-inbox-symbolic", "Todas las noticias", unread, None));
+        self.sidebar.append(&source_row("view-list-symbolic", "Todas las noticias", unread, None));
         sources.push(Some(Source::All));
         self.sidebar.append(&source_row("starred-symbolic", "Destacadas", 0, None));
         sources.push(Some(Source::Starred));
@@ -280,11 +280,9 @@ impl FeedsView {
         match keep {
             // Volver a seleccionar sin abrir de nuevo (ni marcar como leída).
             Some(i) => {
-                let cur = self.current.take();
                 if let Some(r) = self.list.row_at_index(i as i32) {
                     self.list.select_row(Some(&r));
                 }
-                self.current.set(cur);
             }
             None => self.show_empty(),
         }
@@ -368,23 +366,27 @@ impl FeedsView {
     }
 
     fn mark_row(&self, id: i64, f: impl FnOnce(&mut FeedItem)) {
-        let mut items = self.items.borrow_mut();
-        let Some(pos) = items.iter().position(|i| i.id == id) else { return };
-        f(&mut items[pos]);
+        // Sin préstamo activo al tocar la lista: seleccionar una fila llama a
+        // `connect_row_selected`, que vuelve a leer `items`.
+        let (pos, item) = {
+            let mut items = self.items.borrow_mut();
+            let Some(pos) = items.iter().position(|i| i.id == id) else { return };
+            f(&mut items[pos]);
+            (pos, items[pos].clone())
+        };
         let name = match self.source.get() {
             Source::Feed(_) => None,
-            _ => self.service.store().feed(items[pos].feed_id).ok().map(|f| f.title),
+            _ => self.service.store().feed(item.feed_id).ok().map(|f| f.title),
         };
-        let row = item_row(&items[pos], name.as_deref());
+        let row = item_row(&item, name.as_deref());
         if let Some(old) = self.list.row_at_index(pos as i32) {
             let selected = old.is_selected();
-            let cur = self.current.take();
             self.list.remove(&old);
             self.list.insert(&row, pos as i32);
+            // `current` sigue apuntando a esta noticia: no se vuelve a abrir.
             if selected {
                 self.list.select_row(Some(&row));
             }
-            self.current.set(cur);
         }
     }
 
