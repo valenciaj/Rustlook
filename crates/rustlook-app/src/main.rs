@@ -15,6 +15,7 @@ mod crypto_prefs;
 mod dav_sync;
 mod event_dialog;
 mod html_view;
+mod labels;
 mod mail_view;
 mod oauth_login;
 mod preferences;

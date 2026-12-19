@@ -15,6 +15,7 @@ path = "src/main.rs"
 rustlook-core.workspace = true
 rustlook-secrets.workspace = true
 rustlook-service.workspace = true
+rustlook-store.workspace = true
 rustlook-api.workspace = true
 rustlook-oauth.workspace = true
 gtk.workspace = true
