@@ -270,8 +270,20 @@ impl ImapClient {
         Ok(found.into_iter().collect())
     }
 
+    /// Separador de jerarquía del servidor (`/` o `.`); `None` si es plano.
+    pub async fn delimiter(&mut self) -> Result<Option<String>> {
+        let names: Vec<_> = self.session.list(Some(""), None).await?.try_collect().await?;
+        Ok(names.first().and_then(|n| n.delimiter()).filter(|d| !d.is_empty()).map(Into::into))
+    }
+
     pub async fn create_folder(&mut self, path: &str) -> Result<()> {
         self.session.create(path).await?;
+        Ok(())
+    }
+
+    /// Suscribe la carpeta (para que la vean otros programas que solo muestran las suscritas).
+    pub async fn subscribe(&mut self, path: &str) -> Result<()> {
+        self.session.subscribe(path).await?;
         Ok(())
     }
 

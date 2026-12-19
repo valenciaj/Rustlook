@@ -59,16 +59,6 @@ impl Service {
         Ok(())
     }
 
-    /// Archiva: mueve a la carpeta con rol "archive".
-    pub async fn archive_message(&self, message_id: i64) -> Result<()> {
-        let archive = self.folder_with_role(message_id, FolderRole::Archive)?.ok_or_else(|| {
-            Error::Invalid(rustlook_core::Error::Invalid(
-                "la cuenta no tiene carpeta de archivo".into(),
-            ))
-        })?;
-        self.move_message(message_id, archive.id).await
-    }
-
     /// Borra: a la Papelera, o definitivamente si ya está en ella (o no hay Papelera).
     pub async fn delete_message(&self, message_id: i64) -> Result<()> {
         let trash = self.folder_with_role(message_id, FolderRole::Trash)?;

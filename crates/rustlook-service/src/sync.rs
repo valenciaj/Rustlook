@@ -26,6 +26,8 @@ pub struct SyncReport {
     pub spam: usize,
     /// Respuestas automáticas enviadas.
     pub auto_replies: usize,
+    /// Mensajes antiguos llevados al archivo (archivado automático).
+    pub archived: usize,
 }
 
 impl Service {
@@ -144,6 +146,8 @@ impl Service {
                 FolderSync { uidvalidity: Some(status.uidvalidity), uidnext: status.uidnext },
             )?;
         }
+
+        report.archived = self.auto_archive_after_sync(account_id, &mut client).await;
 
         if let Err(e) = client.logout().await {
             tracing::debug!(error = %e, "logout IMAP");
