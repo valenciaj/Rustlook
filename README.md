@@ -14,6 +14,7 @@ Estado: las cuatro fases del [plan](PLAN.md) están hechas; a punto para la vers
   - Firmas, plantillas y reglas.
   - Respuesta automática, que en Google y Microsoft se aplica en el servidor.
   - Firma y cifrado con OpenPGP (PGP/MIME) y S/MIME.
+  - Conversaciones: lista agrupada por hilos, con vista anidada desplegable.
 - **Calendario**: vista de mes y agenda, eventos de día completo y repeticiones.
 - **Contactos**: libreta con búsqueda y autocompletado al escribir destinatarios.
 - **Sincronización** de calendario y contactos en los dos sentidos con:
@@ -115,6 +116,18 @@ En Preferencias > Cifrado:
 Al redactar, los botones del lápiz y del candado firman y cifran. Para cifrar hace falta
 la clave de todos los destinatarios. Al leer, una franja dice si el mensaje venía
 cifrado y si la firma es válida. Interopera con GnuPG/Thunderbird y con OpenSSL.
+
+### Conversaciones
+
+La lista muestra una fila por hilo, con el número de mensajes; al pulsarla se abre el
+primero sin leer. La flecha de la izquierda despliega el hilo como árbol de respuestas
+(vista anidada). En el lector, una tira con toda la conversación, incluidas tus
+respuestas de Enviados, permite saltar de un mensaje a otro.
+
+En Preferencias > General > Conversaciones: agrupar o no, vista anidada, hilos
+desplegados al abrir, agrupar también por asunto («Re: Informe» con «Informe»), incluir
+otras carpetas y el orden. En la API: `GET /v1/folders/{id}/threads` y
+`GET /v1/messages/{id}/thread`.
 
 ### Cuentas de Google y Microsoft
 
