@@ -654,6 +654,66 @@ async fn spam_endpoints() {
 }
 
 #[tokio::test]
+async fn tasks_api() {
+    let app = router(state(false));
+    let (_, cals) = get(app.clone(), "/v1/calendars", None).await;
+    assert_eq!(cals[0]["tasks"], true);
+    let cal = cals[0]["id"].as_i64().unwrap();
+    let new = |summary: &str, due: Option<&str>| serde_json::json!({"calendar_id": cal, "summary": summary, "due": due, "priority": 1});
+    let (s, a) = send(
+        app.clone(),
+        "POST",
+        "/v1/tasks",
+        None,
+        Some(new("Pagar luz", Some("2026-12-20T10:00:00Z"))),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CREATED);
+    assert_eq!(a["status"], "needs_action");
+    let id = a["id"].as_i64().unwrap();
+    send(app.clone(), "POST", "/v1/tasks", None, Some(new("Sin fecha", None))).await;
+    let (s, _) = send(app.clone(), "POST", "/v1/tasks", None, Some(new(" ", None))).await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+    let (s, _) = send(
+        app.clone(),
+        "POST",
+        "/v1/tasks",
+        None,
+        Some(serde_json::json!({"calendar_id": 999, "summary": "x"})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+
+    let (_, list) = get(app.clone(), "/v1/tasks", None).await;
+    assert_eq!(list.as_array().unwrap().len(), 2);
+    assert_eq!(list[0]["summary"], "Pagar luz");
+
+    let uri = format!("/v1/tasks/{id}/status");
+    let (s, done) =
+        send(app.clone(), "PATCH", &uri, None, Some(serde_json::json!({"status": "completed"})))
+            .await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(done["percent"], 100);
+    assert!(done["completed"].is_string());
+    let (_, list) = get(app.clone(), "/v1/tasks", None).await;
+    assert_eq!(list.as_array().unwrap().len(), 1);
+    let (_, list) = get(app.clone(), "/v1/tasks?include_closed=true", None).await;
+    assert_eq!(list.as_array().unwrap().len(), 2);
+    assert_eq!(list[1]["status"], "completed");
+
+    let uri = format!("/v1/tasks/{id}");
+    let (s, t) = send(app.clone(), "PUT", &uri, None, Some(new("Pagar la luz", None))).await;
+    assert_eq!(
+        (s, t["summary"].as_str(), t["status"].as_str()),
+        (StatusCode::OK, Some("Pagar la luz"), Some("needs_action"))
+    );
+    let (s, _) = send(app.clone(), "DELETE", &uri, None, None).await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    let (s, _) = get(app, &uri, None).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
 async fn scheduled_and_follow_up_endpoints() {
     let st = state(false);
     let app = || router(st.clone());

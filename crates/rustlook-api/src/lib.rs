@@ -25,6 +25,7 @@ mod labels;
 mod pim;
 mod schedule;
 mod spam;
+mod tasks;
 mod threads;
 
 pub const OPENAPI_YAML: &str = include_str!("../openapi/rustlook.yaml");
@@ -62,6 +63,7 @@ pub fn router(state: AppState) -> Router {
         .route("/attachments/{id}", get(download_attachment))
         .route("/search", get(search))
         .merge(pim::routes())
+        .merge(tasks::routes())
         .merge(crypto::routes())
         .merge(threads::routes())
         .merge(labels::routes())

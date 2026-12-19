@@ -646,6 +646,83 @@ fn spam_training_is_idempotent_and_reversible() {
 }
 
 #[test]
+fn tasks_crud_order_and_sync() {
+    use crate::{DavCollection, TaskFilter};
+    use rustlook_core::{NewTask, TaskStatus};
+    let s = Store::open_in_memory().unwrap();
+    let cal = s.calendars().unwrap()[0].id;
+    assert!(s.calendar(cal).unwrap().tasks);
+    let at = |d: u32| Utc.with_ymd_and_hms(2026, 12, d, 9, 0, 0).unwrap();
+    let t = |summary: &str, due: Option<chrono::DateTime<Utc>>, priority: u8| NewTask {
+        calendar_id: cal,
+        summary: summary.into(),
+        due,
+        priority,
+        ..Default::default()
+    };
+    let later = s.add_task(&t("Después", Some(at(22)), 0)).unwrap();
+    let nodate = s.add_task(&t("Sin fecha", None, 1)).unwrap();
+    let soon = s.add_task(&t("Pronto", Some(at(20)), 5)).unwrap();
+    assert!(soon.task.uid.ends_with("@rustlook"));
+    let names = |f| s.tasks(f).unwrap().into_iter().map(|t| t.task.summary).collect::<Vec<_>>();
+    assert_eq!(names(TaskFilter::default()), ["Pronto", "Después", "Sin fecha"]);
+
+    // Hecha: sale de la lista de abiertas, con fecha y 100 %.
+    let done = s.set_task_status(soon.id, TaskStatus::Completed).unwrap();
+    assert_eq!(done.task.percent, 100);
+    let when = done.task.completed.unwrap();
+    assert_eq!(names(TaskFilter::default()), ["Después", "Sin fecha"]);
+    assert_eq!(names(TaskFilter { include_closed: true, ..Default::default() }).len(), 3);
+    // Editarla sin tocar el estado conserva cuándo se terminó.
+    let edited =
+        s.update_task(soon.id, &NewTask { summary: "Pronto!".into(), ..done.task }).unwrap();
+    assert_eq!(edited.task.completed, Some(when));
+
+    assert_eq!(s.tasks_due_between(at(19), at(23)).unwrap().len(), 1);
+    assert_eq!(s.purge_completed_tasks(when + chrono::Duration::seconds(1)).unwrap(), 1);
+    assert!(matches!(s.task(soon.id), Err(Error::NotFound)));
+
+    // No caben en un calendario sin tareas.
+    let acc = s.add_dav_account("g", "https://dav.example.com/", "ana").unwrap();
+    let remote = s
+        .ensure_dav_collection(
+            DavCollection::Calendar,
+            acc.id,
+            "https://dav.example.com/c/",
+            "C",
+            None,
+        )
+        .unwrap();
+    s.set_calendar_components(remote, true, false).unwrap();
+    assert!(matches!(
+        s.add_task(&NewTask { calendar_id: remote, ..t("x", None, 0) }),
+        Err(Error::Invalid(_))
+    ));
+    assert!(
+        s.update_task(later.id, &NewTask { calendar_id: remote, ..later.task.clone() }).is_err()
+    );
+    s.set_calendar_components(remote, true, true).unwrap();
+
+    // Sincronización: bajada limpia, edición sucia, borrado pendiente.
+    let href = "https://dav.example.com/c/t1.ics";
+    let r = NewTask { calendar_id: remote, uid: "t1".into(), ..t("Remota", None, 0) };
+    let id = s.upsert_remote_task(href, Some("\"1\""), &r).unwrap();
+    assert_eq!(s.upsert_remote_task(href, Some("\"2\""), &r).unwrap(), id);
+    let items = s.sync_items(DavCollection::Tasks, remote).unwrap();
+    assert_eq!((items.len(), items[0].dirty, items[0].etag.as_deref()), (1, false, Some("\"2\"")));
+    // Los eventos del mismo calendario van aparte.
+    assert!(s.sync_items(DavCollection::Calendar, remote).unwrap().is_empty());
+    s.set_task_status(id, TaskStatus::InProcess).unwrap();
+    let items = s.sync_items(DavCollection::Tasks, remote).unwrap();
+    assert_eq!((items[0].dirty, items[0].href.as_deref()), (true, Some(href)));
+    s.delete_task(id).unwrap();
+    let ts = s.tombstones(DavCollection::Calendar, remote).unwrap();
+    assert_eq!((ts.len(), ts[0].href.as_str()), (1, href));
+    s.delete_task(nodate.id).unwrap();
+    assert_eq!(s.tombstones(DavCollection::Calendar, cal).unwrap().len(), 0);
+}
+
+#[test]
 fn scheduled_lifecycle() {
     use rustlook_core::{NewScheduled, OutgoingMessage, ScheduleStatus};
     let (s, inbox) = setup();
