@@ -22,6 +22,8 @@ pub struct ScheduledOutcome {
     pub result: std::result::Result<SendReport, String>,
     /// Si falló: `true` cuando ya no se reintentará (agotó los intentos).
     pub gave_up: bool,
+    /// Era un envío normal retenido para poder deshacerlo (no hace falta avisar si sale bien).
+    pub undo_delay: bool,
 }
 
 /// Espera antes del reintento `n` (1, 2, 4… minutos, hasta una hora).
@@ -73,10 +75,10 @@ impl Service {
     ) -> Result<SendReport> {
         check_follow_up_days(follow_up_days)?;
         let report = self.send_message(account_id, out).await?;
-        if let (Some(days), Some(mid)) = (follow_up_days, &report.message_id) {
-            if let Err(e) = self.track_follow_up(account_id, mid, out, days) {
-                tracing::warn!(error = %e, "enviado, pero no se pudo apuntar el seguimiento");
-            }
+        if let (Some(days), Some(mid)) = (follow_up_days, &report.message_id)
+            && let Err(e) = self.track_follow_up(account_id, mid, out, days)
+        {
+            tracing::warn!(error = %e, "enviado, pero no se pudo apuntar el seguimiento");
         }
         Ok(report)
     }
@@ -150,14 +152,15 @@ impl Service {
             subject: s.message.subject.clone(),
             result: Err(String::new()),
             gave_up: false,
+            undo_delay: s.attempts == 0 && s.send_at - s.created_at <= Duration::seconds(61),
         };
         match res {
             Ok(report) => {
                 self.store().finish_scheduled(id)?;
-                if let (Some(days), Some(mid)) = (s.follow_up_days, &report.message_id) {
-                    if let Err(e) = self.track_follow_up(s.account_id, mid, &s.message, days) {
-                        tracing::warn!(error = %e, "no se pudo apuntar el seguimiento");
-                    }
+                if let (Some(days), Some(mid)) = (s.follow_up_days, &report.message_id)
+                    && let Err(e) = self.track_follow_up(s.account_id, mid, &s.message, days)
+                {
+                    tracing::warn!(error = %e, "no se pudo apuntar el seguimiento");
                 }
                 outcome.result = Ok(report);
             }
