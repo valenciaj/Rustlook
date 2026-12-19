@@ -135,5 +135,8 @@ fn import(kind: &str, path: &str, account: &str) -> Result<(), String> {
         "Importados {} mensajes en {} carpetas ({} ya estaban, {} borrados, {} fallidos).",
         r.imported, r.folders, r.duplicates, r.deleted, r.failed
     );
+    for f in &r.skipped_folders {
+        eprintln!("Carpeta a medias: {f}");
+    }
     Ok(())
 }

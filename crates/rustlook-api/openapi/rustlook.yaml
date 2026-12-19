@@ -1844,13 +1844,17 @@ components:
         path: { type: string, description: Ruta en el equipo donde corre Rustlook }
     ImportReport:
       type: object
-      required: [folders, imported, duplicates, deleted, failed]
+      required: [folders, imported, duplicates, deleted, failed, skipped_folders]
       properties:
         folders: { type: integer, description: Carpetas con algún mensaje importado }
         imported: { type: integer }
         duplicates: { type: integer, description: Saltados por tener un Message-ID ya presente }
         deleted: { type: integer, description: Saltados por estar borrados en el origen }
         failed: { type: integer, description: Ilegibles o rechazados por el servidor }
+        skipped_folders:
+          type: array
+          items: { type: string }
+          description: Carpetas dejadas a medias porque el servidor no aceptaba sus mensajes, con el motivo
     CryptoMethod:
       type: string
       enum: [pgp, smime]

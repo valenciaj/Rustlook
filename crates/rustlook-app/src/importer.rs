@@ -248,6 +248,11 @@ fn wizard(
         .build();
     source.add(&account);
     content.append(&source);
+    // Progreso y resultado arriba, para que se vean sin desplazarse.
+    let progress = gtk::ProgressBar::builder().show_text(true).visible(false).build();
+    content.append(&progress);
+    let result = gtk::Label::builder().wrap(true).xalign(0.0).visible(false).build();
+    content.append(&result);
 
     let folders = gtk::ListBox::builder().css_classes(["boxed-list"]).build();
     folders.set_selection_mode(gtk::SelectionMode::None);
@@ -255,11 +260,6 @@ fn wizard(
         gtk::Label::builder().label("Carpetas").xalign(0.0).css_classes(["heading"]).build();
     content.append(&folders_title);
     content.append(&folders);
-
-    let progress = gtk::ProgressBar::builder().show_text(true).visible(false).build();
-    content.append(&progress);
-    let result = gtk::Label::builder().wrap(true).xalign(0.0).visible(false).build();
-    content.append(&result);
 
     let scroll = gtk::ScrolledWindow::builder()
         .child(&content)
@@ -400,6 +400,12 @@ fn wizard(
                         }
                         if rep.failed > 0 {
                             text.push_str(&format!(" {} no se pudieron subir.", rep.failed));
+                        }
+                        for f in &rep.skipped_folders {
+                            text.push_str(&format!("\nCarpeta a medias: {f}"));
+                        }
+                        if !rep.skipped_folders.is_empty() {
+                            result.add_css_class("warning");
                         }
                         result.set_label(&text);
                         parent.add_toast(adw::Toast::new(&format!(

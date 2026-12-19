@@ -12,7 +12,8 @@ use serde::Serialize;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-/// Fallos seguidos al subir tras los que se para (servidor caído, cuota llena...).
+/// Fallos seguidos al subir tras los que se deja la carpeta (no se puede crear,
+/// cuota llena...).
 const MAX_CONSECUTIVE_FAILURES: usize = 10;
 
 /// Resultado de una importación.
@@ -26,8 +27,11 @@ pub struct ImportReport {
     pub duplicates: usize,
     /// Saltados porque estaban borrados en el origen.
     pub deleted: usize,
-    /// Que el servidor rechazó.
+    /// Ilegibles o que el servidor rechazó.
     pub failed: usize,
+    /// Carpetas que se dejaron a medias porque el servidor no aceptaba sus
+    /// mensajes, con el motivo.
+    pub skipped_folders: Vec<String>,
 }
 
 /// Por dónde va la importación.
@@ -167,7 +171,7 @@ impl Service {
             });
             let target = self
                 .ensure_folder(&mut client, &delimiter, &mut existing, &cfg.root_folder, folder)
-                .await?;
+                .await;
             let mut any = false;
             let mut consecutive_failures = 0;
             let messages = rustlook_import::messages(folder)?;
@@ -215,10 +219,9 @@ impl Service {
                         report.failed += 1;
                         consecutive_failures += 1;
                         if consecutive_failures >= MAX_CONSECUTIVE_FAILURES {
-                            return Err(crate::Error::Action(format!(
-                                "el servidor rechaza los mensajes ({e}); importados {} hasta ahora",
-                                report.imported
-                            )));
+                            // Se deja esta carpeta y se sigue con las demás.
+                            report.skipped_folders.push(format!("{name}: {e}"));
+                            break;
                         }
                     }
                 }
@@ -250,26 +253,40 @@ impl Service {
         existing: &mut HashSet<String>,
         root: &str,
         folder: &SourceFolder,
-    ) -> Result<String> {
+    ) -> String {
         let mut path = String::new();
         for level in target_levels(root, &folder.path) {
-            if !path.is_empty() {
-                path.push_str(delimiter);
+            let prefix = if path.is_empty() { String::new() } else { format!("{path}{delimiter}") };
+            let name = clean_level(&level, delimiter);
+            // Maildir++ (Dovecot, Courier) no admite puntos en los nombres
+            // («imap.gmail.com»): si no se puede crear, se prueba con «_».
+            let mut candidates = vec![name.clone()];
+            if name.contains('.') {
+                candidates.push(name.replace('.', "_"));
             }
-            path.push_str(&utf7_imap::encode_utf7_imap(clean_level(&level, delimiter)));
-            let exists = existing.contains(&path)
-                || existing
-                    .iter()
-                    .any(|e| e.eq_ignore_ascii_case(&path) && e.eq_ignore_ascii_case("INBOX"));
-            if !exists {
-                if let Err(e) = client.create_folder(&path).await {
-                    // Puede existir ya sin que LIST la diera (p. ej. \NonExistent).
-                    tracing::debug!(carpeta = %path, error = %e, "CREATE");
+            let full = |c: &str| format!("{prefix}{}", utf7_imap::encode_utf7_imap(c.to_string()));
+            let mut chosen = None;
+            for c in &candidates {
+                let p = full(c);
+                let exists =
+                    existing.contains(&p) || (prefix.is_empty() && p.eq_ignore_ascii_case("INBOX"));
+                if exists {
+                    chosen = Some(p);
+                    break;
                 }
-                existing.insert(path.clone());
+                match client.create_folder(&p).await {
+                    Ok(()) => {
+                        existing.insert(p.clone());
+                        chosen = Some(p);
+                        break;
+                    }
+                    Err(e) => tracing::debug!(carpeta = %p, error = %e, "CREATE"),
+                }
             }
+            // Puede que exista sin que LIST la diera: APPEND dirá.
+            path = chosen.unwrap_or_else(|| full(&name));
         }
-        Ok(path)
+        path
     }
 }
 

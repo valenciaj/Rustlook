@@ -68,10 +68,22 @@ async fn import_thunderbird_profile() {
     )
     .unwrap();
 
+    // Cuenta IMAP de Thunderbird: el punto no vale en Maildir++ y se cambia por «_».
+    let imap = tmp.path().join("ImapMail/imap.ejemplo.es");
+    std::fs::create_dir_all(&imap).unwrap();
+    std::fs::write(
+        imap.join("INBOX"),
+        "From - Wed Mar 15 09:30:00 2023\nMessage-ID: <tres@ejemplo.es>\nSubject: Del IMAP\n\nx\n",
+    )
+    .unwrap();
+
     let plan = svc.import_plan(SourceKind::Thunderbird, tmp.path()).await.unwrap();
     let targets: Vec<&str> = plan.iter().map(|p| p.target.as_str()).collect();
-    let expect =
-        [format!("{root}/Local Folders/Archivo/Año 2023"), format!("{root}/Local Folders/Inbox")];
+    let expect = [
+        format!("{root}/Local Folders/Archivo/Año 2023"),
+        format!("{root}/Local Folders/Inbox"),
+        format!("{root}/imap.ejemplo.es/INBOX"),
+    ];
     assert_eq!(targets, expect);
 
     let steps = Mutex::new(Vec::new());
@@ -81,7 +93,8 @@ async fn import_thunderbird_profile() {
         })
         .await
         .unwrap();
-    assert_eq!((report.folders, report.imported, report.deleted, report.duplicates), (2, 2, 1, 1));
+    assert_eq!((report.folders, report.imported, report.deleted, report.duplicates), (3, 3, 1, 1));
+    assert!(report.skipped_folders.is_empty(), "{:?}", report.skipped_folders);
     assert!(steps.lock().unwrap().contains(&"Local Folders/Inbox".to_string()));
 
     // La sincronización ya los ha bajado, con flags, etiqueta y fecha.
@@ -91,6 +104,7 @@ async fn import_thunderbird_profile() {
     assert_eq!(inbox.len(), 1);
     assert!(inbox[0].flags.seen && inbox[0].flags.flagged);
     assert_eq!(inbox[0].labels.len(), 1);
+    assert!(folders.iter().any(|f| f.path == format!("{root}/imap_ejemplo_es/INBOX")));
     let old = svc.store().messages(find("Año 2023"), 50, 0).unwrap();
     assert_eq!(old[0].subject, "Viejo");
     let body = svc.store().message_body(old[0].id).unwrap().unwrap();
@@ -99,5 +113,5 @@ async fn import_thunderbird_profile() {
     // Otra vez: todo repetido.
     let again =
         svc.import_mail(acc.id, SourceKind::Thunderbird, tmp.path(), &|_| {}).await.unwrap();
-    assert_eq!((again.imported, again.duplicates), (0, 3));
+    assert_eq!((again.imported, again.duplicates), (0, 4));
 }
