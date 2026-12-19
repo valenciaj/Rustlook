@@ -70,7 +70,7 @@ fn fmt_list(list: &[Address]) -> String {
         .join(", ")
 }
 
-/// Muestra el redactor. `on_sent` se llama tras un envío correcto.
+/// Muestra el redactor. `on_sent` recibe el aviso que mostrar tras enviar o programar.
 /// `draft_id` es el Message-ID del borrador que se está editando, si lo hay.
 pub fn present(
     parent: &impl IsA<gtk::Widget>,
@@ -78,8 +78,20 @@ pub fn present(
     account_id: i64,
     draft: OutgoingMessage,
     draft_id: Option<String>,
-    on_sent: impl Fn(String) + 'static,
+    on_sent: impl Fn(adw::Toast) + 'static,
 ) {
+    present_dyn(parent.as_ref(), service, account_id, draft, draft_id, Rc::new(on_sent));
+}
+
+fn present_dyn(
+    parent: &gtk::Widget,
+    service: &Arc<Service>,
+    account_id: i64,
+    draft: OutgoingMessage,
+    draft_id: Option<String>,
+    on_sent: Rc<dyn Fn(adw::Toast)>,
+) {
+    let parent_widget: gtk::Widget = parent.clone();
     let to = adw::EntryRow::builder().title("Para").text(fmt_list(&draft.to)).build();
     let cc = adw::EntryRow::builder().title("CC").text(fmt_list(&draft.cc)).build();
     let bcc = adw::EntryRow::builder().title("CCO").text(fmt_list(&draft.bcc)).build();
@@ -164,6 +176,16 @@ pub fn present(
     let encrypt = gtk::ToggleButton::builder().icon_name("channel-secure-symbolic").build();
     header.pack_end(&encrypt);
     header.pack_end(&sign);
+    // Enviar más tarde y «recordarme si no contestan».
+    let later = crate::send_later::ComposeOptions::build(service);
+    header.pack_end(&later.button);
+    {
+        let (send, later2) = (send.clone(), Rc::downgrade(&later));
+        later.connect_changed(move || {
+            let Some(l) = later2.upgrade() else { return };
+            send.set_label(if l.send_at().is_some() { "Programar" } else { "Enviar" });
+        });
+    }
     let method = Rc::new(Cell::new(rustlook_core::CryptoMethod::Pgp));
     apply_crypto_defaults(service, account_id, &sign, &encrypt, &method);
     {
@@ -348,7 +370,6 @@ pub fn present(
     }
 
     let (svc, d) = (service.clone(), dialog.clone());
-    let on_sent = std::rc::Rc::new(on_sent);
     let st = state.clone();
     send.connect_clicked(move |btn| {
         let out = match collect(true).and_then(|o| o.validate().map(|_| o)) {
@@ -359,35 +380,87 @@ pub fn present(
                 return;
             }
         };
+        let send_at = later.send_at();
+        let follow_up_days = later.follow_up_days();
+        if send_at.is_some_and(|t| t <= chrono::Utc::now()) {
+            error.set_label("La hora de envío ya ha pasado");
+            error.set_visible(true);
+            return;
+        }
+        let label = btn.label().map(|l| l.to_string()).unwrap_or_default();
         btn.set_sensitive(false);
-        btn.set_label("Enviando…");
+        btn.set_label(if send_at.is_some() { "Programando…" } else { "Enviando…" });
         let (svc, d, btn, error, on_sent, st) =
             (svc.clone(), d.clone(), btn.clone(), error.clone(), on_sent.clone(), st.clone());
         let svc2 = svc.clone();
+        let parent = parent_widget.clone();
         let account_id = st.account.get();
         glib::spawn_future_local(async move {
+            let out2 = out.clone();
             let res = run_bg(async move {
-                svc.send_message(account_id, &out).await.map_err(|e| e.to_string())
+                match send_at {
+                    Some(at) => {
+                        let new = rustlook_core::NewScheduled {
+                            send_at: at,
+                            message: out2,
+                            follow_up_days,
+                        };
+                        svc.schedule_message(account_id, &new).await.map(|s| (Some(s), None))
+                    }
+                    None => svc.send_or_delay(account_id, &out2, follow_up_days).await,
+                }
+                .map_err(|e| e.to_string())
             })
             .await;
             match res {
-                Ok(r) => {
+                Ok((scheduled, report)) => {
                     st.sent.set(true);
                     if let Some(id) = st.id.borrow_mut().take() {
                         discard(&svc2, account_id, id);
                     }
                     d.close();
-                    on_sent(if r.saved_to_sent {
-                        "Mensaje enviado".into()
-                    } else {
-                        "Mensaje enviado (no se pudo guardar en Enviados)".into()
-                    });
+                    let toast = match (scheduled, report) {
+                        // Programado para más tarde.
+                        (Some(s), _) if send_at.is_some() => adw::Toast::builder()
+                            .title(format!("Se enviará {}", crate::send_later::when(s.send_at)))
+                            .button_label("Ver")
+                            .action_name("app.scheduled")
+                            .build(),
+                        // Retenido unos segundos para poder deshacerlo.
+                        (Some(s), _) => {
+                            let secs = svc2.settings().send_later.undo_seconds;
+                            crate::send_later::run_after(&svc2, secs);
+                            let t = adw::Toast::builder()
+                                .title("Enviando…")
+                                .button_label("Deshacer")
+                                .timeout(secs.max(1))
+                                .build();
+                            let (svc, parent) = (svc2.clone(), parent.clone());
+                            t.connect_button_clicked(move |_| match svc.cancel_scheduled(s.id) {
+                                Ok(msg) => present_dyn(
+                                    &parent,
+                                    &svc,
+                                    s.account_id,
+                                    msg,
+                                    None,
+                                    Rc::new(|_| {}),
+                                ),
+                                Err(e) => {
+                                    tracing::warn!(error = %e, "no se pudo deshacer el envío")
+                                }
+                            });
+                            t
+                        }
+                        (None, Some(r)) if r.saved_to_sent => adw::Toast::new("Mensaje enviado"),
+                        _ => adw::Toast::new("Mensaje enviado (no se pudo guardar en Enviados)"),
+                    };
+                    on_sent(toast);
                 }
                 Err(e) => {
                     error.set_label(&format!("No se pudo enviar: {e}"));
                     error.set_visible(true);
                     btn.set_sensitive(true);
-                    btn.set_label("Enviar");
+                    btn.set_label(&label);
                 }
             }
         });

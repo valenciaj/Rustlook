@@ -751,3 +751,101 @@ fn tasks_crud_order_and_sync() {
     s.delete_task(nodate.id).unwrap();
     assert_eq!(s.tombstones(DavCollection::Calendar, cal).unwrap().len(), 0);
 }
+
+#[test]
+fn scheduled_lifecycle() {
+    use rustlook_core::{NewScheduled, OutgoingMessage, ScheduleStatus};
+    let (s, inbox) = setup();
+    let acc = s.folder(inbox).unwrap().account_id;
+    let at = |h| Utc.with_ymd_and_hms(2026, 12, 20, h, 0, 0).unwrap();
+    let msg = |subject: &str| OutgoingMessage {
+        to: vec![Address { name: None, email: "pepe@example.org".into() }],
+        subject: subject.into(),
+        body_text: "hola".into(),
+        ..Default::default()
+    };
+    let a = s
+        .add_scheduled(
+            acc,
+            &NewScheduled { send_at: at(9), message: msg("A"), follow_up_days: Some(2) },
+        )
+        .unwrap();
+    let b = s
+        .add_scheduled(
+            acc,
+            &NewScheduled { send_at: at(8), message: msg("B"), follow_up_days: None },
+        )
+        .unwrap();
+    assert_eq!(a.message.subject, "A");
+    assert_eq!((a.status, a.follow_up_days), (ScheduleStatus::Pending, Some(2)));
+    let order: Vec<_> = s.scheduled_messages().unwrap().into_iter().map(|m| m.id).collect();
+    assert_eq!(order, [b.id, a.id]);
+
+    assert_eq!(s.due_scheduled(at(7)).unwrap(), Vec::<i64>::new());
+    assert_eq!(s.due_scheduled(at(9)).unwrap(), [b.id, a.id]);
+    // Solo uno puede cogerlo; mientras se envía no se cancela ni se cambia.
+    assert!(s.claim_scheduled(a.id).unwrap());
+    assert!(!s.claim_scheduled(a.id).unwrap());
+    assert!(matches!(s.delete_scheduled(a.id), Err(Error::Conflict(_))));
+    assert!(matches!(s.reschedule(a.id, at(10)), Err(Error::Conflict(_))));
+    s.scheduled_failed(a.id, "sin red", Some(at(10))).unwrap();
+    let a2 = s.scheduled(a.id).unwrap();
+    assert_eq!((a2.status, a2.attempts, a2.send_at), (ScheduleStatus::Pending, 1, at(10)));
+    assert_eq!(a2.last_error.as_deref(), Some("sin red"));
+    assert!(s.claim_scheduled(a.id).unwrap());
+    s.scheduled_failed(a.id, "otra vez", None).unwrap();
+    assert_eq!(s.scheduled(a.id).unwrap().status, ScheduleStatus::Failed);
+    // Reprogramar un fallido lo pone a cero.
+    let a3 = s.reschedule(a.id, at(11)).unwrap();
+    assert_eq!((a3.status, a3.attempts, a3.last_error), (ScheduleStatus::Pending, 0, None));
+
+    // Cerrado a medias: pasa a fallido al arrancar.
+    assert!(s.claim_scheduled(b.id).unwrap());
+    assert_eq!(s.recover_interrupted_scheduled().unwrap(), 1);
+    assert_eq!(s.scheduled(b.id).unwrap().status, ScheduleStatus::Failed);
+    assert_eq!(s.delete_scheduled(b.id).unwrap().subject, "B");
+    s.finish_scheduled(a.id).unwrap();
+    assert!(s.scheduled_messages().unwrap().is_empty());
+}
+
+#[test]
+fn follow_ups_resolve_with_replies() {
+    use rustlook_core::FollowUpStatus;
+    let (mut s, inbox) = setup();
+    let acc = s.folder(inbox).unwrap().account_id;
+    let sent = s.upsert_folder(acc, "Enviados", "Enviados", Some(FolderRole::Sent)).unwrap();
+    let day = |d| Utc.with_ymd_and_hms(2026, 12, d, 10, 0, 0).unwrap();
+    let to = [Address { name: Some("Pepe".into()), email: "pepe@example.org".into() }];
+    let f1 = s.add_follow_up(acc, "<a@ana>", "Presupuesto", &to, day(1), day(4)).unwrap();
+    let f2 = s.add_follow_up(acc, "<b@ana>", "Reunión", &to, day(1), day(3)).unwrap();
+    assert_eq!(f1.status, FollowUpStatus::Waiting);
+    assert_eq!(f1.recipients, to);
+
+    // Nuestra propia copia en Enviados no cuenta como respuesta; la de Pepe sí.
+    let mut own = msg(50, "Re: Presupuesto", "x", 2);
+    own.in_reply_to = Some("<a@ana>".into());
+    s.upsert_message(sent, &own).unwrap();
+    assert_eq!(s.resolve_replied_follow_ups().unwrap(), 0);
+    let mut reply = msg(51, "Re: Presupuesto", "vale", 2);
+    reply.in_reply_to = Some("<a@ana>".into());
+    s.upsert_message(inbox, &reply).unwrap();
+    assert_eq!(s.resolve_replied_follow_ups().unwrap(), 1);
+    assert_eq!(s.resolve_replied_follow_ups().unwrap(), 0);
+    let f1 = s.follow_up(f1.id, day(5)).unwrap();
+    assert_eq!((f1.status, f1.replied_at), (FollowUpStatus::Replied, Some(day(2))));
+
+    // Vencido: se avisa una sola vez.
+    assert!(s.take_due_follow_ups(day(2)).unwrap().is_empty());
+    let due = s.take_due_follow_ups(day(3)).unwrap();
+    assert_eq!(due.iter().map(|f| f.id).collect::<Vec<_>>(), [f2.id]);
+    assert_eq!(due[0].status, FollowUpStatus::Due);
+    assert!(s.take_due_follow_ups(day(9)).unwrap().is_empty());
+    // Posponer vuelve a avisar; quitar lo saca de los abiertos.
+    s.snooze_follow_up(f2.id, day(6)).unwrap();
+    assert_eq!(s.take_due_follow_ups(day(6)).unwrap().len(), 1);
+    assert_eq!(s.follow_ups(day(6), true).unwrap().len(), 1);
+    s.dismiss_follow_up(f2.id).unwrap();
+    assert!(s.follow_ups(day(6), true).unwrap().is_empty());
+    assert_eq!(s.follow_ups(day(6), false).unwrap().len(), 2);
+    assert_eq!(s.purge_follow_ups(day(30)).unwrap(), 2);
+}

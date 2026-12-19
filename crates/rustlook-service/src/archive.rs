@@ -121,7 +121,7 @@ impl Service {
         let granularity = self.settings().archive.granularity;
         let delimiter = match granularity {
             ArchiveGranularity::Single => None,
-            _ => client.delimiter().await?,
+            _ => Some(client.delimiter().await?),
         };
         let delimiter = delimiter.as_deref();
         let (paths, known): (HashMap<i64, String>, Vec<String>) = {

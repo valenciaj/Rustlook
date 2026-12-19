@@ -6,6 +6,7 @@
 
 mod account_dialog;
 mod accounts;
+mod appearance;
 mod archive_prefs;
 mod attachments;
 mod calendar_view;
@@ -15,7 +16,10 @@ mod contacts_view;
 mod crypto_prefs;
 mod dav_sync;
 mod event_dialog;
+mod feeds_prefs;
+mod feeds_view;
 mod html_view;
+mod importer;
 mod labels;
 mod mail_view;
 mod oauth_login;
@@ -23,6 +27,7 @@ mod preferences;
 mod recipients;
 mod rules;
 mod secure_view;
+mod send_later;
 mod task_dialog;
 mod task_prefs;
 mod tasks_view;
@@ -62,7 +67,15 @@ fn main() -> gtk::glib::ExitCode {
     }
     let app = adw::Application::builder().application_id(APP_ID).build();
     // Necesita GTK ya iniciado: hacerlo antes de `startup` hace que la app se cierre.
-    app.connect_startup(|_| gtk::Window::set_default_icon_name(APP_ID));
+    app.connect_startup(|_| {
+        gtk::Window::set_default_icon_name(APP_ID);
+        // Tema y letra antes de abrir la ventana, para que no parpadee.
+        if let Ok(c) = rustlook_service::config::default_config_path()
+            .and_then(|p| rustlook_service::config::load(&p))
+        {
+            appearance::apply(&c.appearance);
+        }
+    });
     app.connect_activate(|app| {
         let window = adw::ApplicationWindow::builder()
             .application(app)
@@ -132,6 +145,13 @@ fn install_actions(window: &adw::ApplicationWindow, service: &Arc<Service>) {
     app.add_action(&prefs);
     app.set_accels_for_action("app.preferences", &["<Control>comma"]);
 
+    let import = gtk::gio::SimpleAction::new("import", None);
+    let (w, s) = (window.clone(), service.clone());
+    import.connect_activate(move |_, _| {
+        preferences::present_at(&w, &s, Some(importer::PAGE_NAME));
+    });
+    app.add_action(&import);
+
     let accounts = gtk::gio::SimpleAction::new("accounts", None);
     let (w, s) = (window.clone(), service.clone());
     accounts.connect_activate(move |_, _| accounts::present(&w, &s));
@@ -141,6 +161,14 @@ fn install_actions(window: &adw::ApplicationWindow, service: &Arc<Service>) {
     let (w, s) = (window.clone(), service.clone());
     rules.connect_activate(move |_, _| rules::present(&w, &s));
     app.add_action(&rules);
+
+    let scheduled = gtk::gio::SimpleAction::new("scheduled", None);
+    let (w, s) = (window.clone(), service.clone());
+    scheduled.connect_activate(move |_, _| {
+        w.present();
+        send_later::present_list(&w, &s);
+    });
+    app.add_action(&scheduled);
 
     let about = gtk::gio::SimpleAction::new("about", None);
     let w = window.clone();
@@ -188,7 +216,7 @@ pub fn show_main(window: &adw::ApplicationWindow, service: &Arc<Service>) {
     window.set_content(Some(&modules(window, service, accounts[0].id)));
 }
 
-/// Correo, Calendario, Contactos y Tareas, con el selector abajo (Ctrl+1 a Ctrl+4).
+/// Correo, Calendario, Contactos, Tareas y Noticias, con el selector abajo (Ctrl+1 a Ctrl+5).
 fn modules(window: &adw::ApplicationWindow, service: &Arc<Service>, account: i64) -> gtk::Widget {
     let stack = adw::ViewStack::new();
     stack.add_titled_with_icon(
@@ -223,12 +251,19 @@ fn modules(window: &adw::ApplicationWindow, service: &Arc<Service>, account: i64
         "Tareas",
         "object-select-symbolic",
     );
+    stack.add_titled_with_icon(
+        &feeds_view::build(service),
+        Some("feeds"),
+        "Noticias",
+        "application-rss+xml-symbolic",
+    );
     dav_sync::start_auto(service);
     tasks_view::start_reminders(service);
+    send_later::start_auto(service);
     let bar = adw::ViewSwitcherBar::builder().stack(&stack).reveal(true).build();
     let shortcuts = gtk::ShortcutController::new();
     shortcuts.set_scope(gtk::ShortcutScope::Global);
-    for (i, name) in ["mail", "calendar", "contacts", "tasks"].into_iter().enumerate() {
+    for (i, name) in ["mail", "calendar", "contacts", "tasks", "feeds"].into_iter().enumerate() {
         let st = stack.clone();
         shortcuts.add_shortcut(gtk::Shortcut::new(
             gtk::ShortcutTrigger::parse_string(&format!("<Control>{}", i + 1)),

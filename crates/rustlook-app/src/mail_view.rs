@@ -127,6 +127,8 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
     let menu = gtk::gio::Menu::new();
     menu.append(Some("Cuentas"), Some("app.accounts"));
     menu.append(Some("Reglas"), Some("app.rules"));
+    menu.append(Some("Importar correo…"), Some("app.import"));
+    menu.append(Some("Programados y seguimiento"), Some("app.scheduled"));
     menu.append(Some("Preferencias"), Some("app.preferences"));
     menu.append(Some("Acerca de Rustlook"), Some("app.about"));
     let menu_button = gtk::MenuButton::builder()
@@ -603,8 +605,8 @@ impl MailView {
         account_id: i64,
     ) {
         let v = self.clone();
-        crate::compose::present(&self.toasts, &self.service, account_id, draft, id, move |msg| {
-            v.toasts.add_toast(adw::Toast::new(&msg));
+        crate::compose::present(&self.toasts, &self.service, account_id, draft, id, move |toast| {
+            v.toasts.add_toast(toast);
             v.clone().sync();
         });
     }
@@ -936,6 +938,7 @@ impl MailView {
                     .editable(false)
                     .cursor_visible(false)
                     .wrap_mode(gtk::WrapMode::WordChar)
+                    .css_classes([crate::appearance::PLAIN_BODY_CLASS])
                     .build();
                 scrolled(&tv).upcast()
             }
@@ -1072,6 +1075,7 @@ impl MailView {
                         .editable(false)
                         .cursor_visible(false)
                         .wrap_mode(gtk::WrapMode::WordChar)
+                        .css_classes([crate::appearance::PLAIN_BODY_CLASS])
                         .build();
                     scrolled(&tv).upcast()
                 }

@@ -18,6 +18,7 @@ rustlook-service.workspace = true
 rustlook-store.workspace = true
 rustlook-api.workspace = true
 rustlook-oauth.workspace = true
+rustlook-feeds.workspace = true
 gtk.workspace = true
 adw.workspace = true
 webkit.workspace = true
@@ -41,6 +42,7 @@ de GNOME, búsqueda de texto completo, borradores, adjuntos y una API REST
 local documentada con OpenAPI."""
 depends = "$auto"
 recommends = "gnome-keyring"
+suggests = "pst-utils"
 assets = [
     ["target/release/rustlook", "usr/bin/", "755"],
     ["../../data/io.github.valenciaj.Rustlook.desktop", "usr/share/applications/", "644"],

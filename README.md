@@ -18,6 +18,8 @@ Estado: las cuatro fases del [plan](PLAN.md) están hechas; a punto para la vers
   - Etiquetas de colores (compatibles con Thunderbird) y carpetas virtuales.
   - Filtro de correo no deseado que aprende de lo que marcas.
   - Archivo en subcarpetas por año o mes, y archivado automático de lo antiguo.
+  - Importar correo de Thunderbird (perfiles y mbox), Maildir y Outlook (PST).
+  - Enviar más tarde, deshacer el envío y «recordarme si no contestan».
 - **Calendario**: vista de mes y agenda, eventos de día completo y repeticiones.
 - **Contactos**: libreta con búsqueda y autocompletado al escribir destinatarios.
 - **Tareas**: lista con fecha límite, prioridad y avisos; las que vencen salen en la
@@ -92,6 +94,17 @@ sync_minutes = 5
 agenda_days = 7
 [autoreply]
 repeat_days = 4
+[send_later]
+undo_seconds = 0     # segundos para deshacer un envío (0: sale al momento)
+morning_hour = 8     # «mañana por la mañana» y «el lunes»
+afternoon_hour = 16  # «esta tarde»
+max_attempts = 5
+notify = true
+[follow_up]
+default_days = 3
+flag_when_due = true # estrella en Enviados al vencer sin respuesta
+notify = true
+keep_done_days = 30
 ```
 
 Todo se puede cambiar desde Preferencias > General y se aplica al momento, salvo la API
@@ -138,6 +151,18 @@ de N días (180 por defecto) de la bandeja de entrada y, si quieres, de Enviados
 carpetas; deja los no leídos y los destacados. Está apagado por defecto. Todo en
 Preferencias > General > Archivo, con un botón para archivar ya.
 
+### Noticias (RSS y Atom)
+
+En la pestaña Noticias (Ctrl+5), como en Thunderbird:
+
+- **Suscribirse** con el botón +: vale la dirección del canal (RSS, Atom o JSON Feed) o
+  la de una web que lo anuncie. Cada canal puede ir en una carpeta.
+- **Leer** el resumen que trae el canal (sin JavaScript) o la página web (tecla W).
+  S destaca, U marca como no leída, Supr borra e Intro abre en el navegador.
+- **Importar y exportar** la lista de canales en OPML (menú de la barra lateral).
+- Se comprueba al arrancar y cada 100 minutos; cada canal puede tener los suyos o
+  estar en pausa (botón de propiedades). Los ajustes están en Preferencias > Noticias.
+
 ### Firmar y cifrar (OpenPGP y S/MIME)
 
 En Preferencias > Cifrado:
@@ -175,6 +200,35 @@ otras carpetas y el orden. En la API: `GET /v1/folders/{id}/threads` y
   Etiquetas. Combinan texto, cuenta, etiqueta, no leídos, destacados, adjuntos y fecha.
 - En cualquier búsqueda, `de:`, `para:`, `asunto:` y `cuerpo:` limitan un término a ese
   campo (p. ej. `de:acme asunto:factura`).
+
+### Importar de Thunderbird y Outlook
+
+Menú > Importar correo… (o Preferencias > Importar). Rustlook encuentra solo los
+perfiles de Thunderbird (también Snap y Flatpak); además acepta ficheros mbox, carpetas
+con mbox o Maildir y ficheros PST/OST de Outlook. Eliges la cuenta y los mensajes se
+suben a ella bajo la carpeta «Importado», con el mismo árbol de carpetas, su fecha,
+leído/destacado/respondido y las etiquetas de Thunderbird. Lo que ya está en la cuenta
+no se duplica, así que se puede repetir. Para PST hace falta `readpst`
+(`sudo apt install pst-utils`). Desde la terminal:
+
+```sh
+rustlook importar thunderbird ~/.thunderbird/abcd.default-release ana@ejemplo.es
+rustlook importar pst ~/Documentos/Outlook.pst ana@ejemplo.es
+```
+
+### Enviar más tarde y seguimiento
+
+- En el redactor, el **botón del reloj**: atajos («Dentro de una hora», «Esta tarde»,
+  «Mañana por la mañana», «El lunes por la mañana») o fecha y hora a mano. «Enviar» pasa
+  a «Programar».
+- **Recordarme si no contestan**: si en N días no llega respuesta, avisa y marca con
+  estrella el mensaje en Enviados. Se quita solo al llegar la respuesta.
+- **Deshacer el envío**: con Preferencias > Envío > «Deshacer el envío» a más de 0 s, el
+  mensaje espera esos segundos y el aviso trae un botón «Deshacer».
+- Menú > **Programados y seguimiento**: enviar ya, editar o cancelar lo programado, y
+  posponer o quitar recordatorios.
+- Los programados salen **con Rustlook abierto**; si estaba cerrado a esa hora, salen al
+  abrirlo. Si falla, se reintenta a los 1, 2, 4… minutos y después avisa.
 
 ### Cuentas de Google y Microsoft
 
