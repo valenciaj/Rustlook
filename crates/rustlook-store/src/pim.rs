@@ -6,15 +6,15 @@ use chrono::{DateTime, SecondsFormat, Utc};
 use rusqlite::{OptionalExtension, Row, params};
 use rustlook_core::{AddressBook, Calendar, Contact, Event, NewCalendar, NewContact, NewEvent};
 
-fn ts(d: DateTime<Utc>) -> String {
+pub(crate) fn ts(d: DateTime<Utc>) -> String {
     d.to_rfc3339_opts(SecondsFormat::Secs, true)
 }
 
-fn parse_ts(s: String) -> Result<DateTime<Utc>> {
+pub(crate) fn parse_ts(s: String) -> Result<DateTime<Utc>> {
     DateTime::parse_from_rfc3339(&s).map(|d| d.to_utc()).map_err(|_| Error::Corrupt(s))
 }
 
-fn invalid(e: rustlook_core::Error) -> Error {
+pub(crate) fn invalid(e: rustlook_core::Error) -> Error {
     match e {
         rustlook_core::Error::Invalid(m) | rustlook_core::Error::NotFound(m) => Error::Invalid(m),
     }
@@ -29,7 +29,7 @@ fn split(s: String) -> Vec<String> {
 }
 
 /// UID nuevo si viene vacío (`<32 hex>@rustlook`).
-const UID_SQL: &str =
+pub(crate) const UID_SQL: &str =
     "CASE WHEN ?1 = '' THEN lower(hex(randomblob(16))) || '@rustlook' ELSE ?1 END";
 
 const EVENT_SELECT: &str = "SELECT id, calendar_id, uid, summary, description, location,
@@ -75,6 +75,9 @@ fn row_to_contact(r: &Row) -> rusqlite::Result<Contact> {
     })
 }
 
+const CALENDAR_SELECT: &str = "SELECT id, name, color, account_id, remote_id, dav_account_id,
+    has_events, has_tasks FROM calendars";
+
 fn row_to_calendar(r: &Row) -> rusqlite::Result<Calendar> {
     Ok(Calendar {
         id: r.get(0)?,
@@ -85,10 +88,12 @@ fn row_to_calendar(r: &Row) -> rusqlite::Result<Calendar> {
             remote_id: r.get(4)?,
         },
         dav_account_id: r.get(5)?,
+        events: r.get(6)?,
+        tasks: r.get(7)?,
     })
 }
 
-fn conflict(e: rusqlite::Error, what: &str) -> Error {
+pub(crate) fn conflict(e: rusqlite::Error, what: &str) -> Error {
     match e.sqlite_error_code() {
         Some(rusqlite::ErrorCode::ConstraintViolation) => Error::Conflict(what.into()),
         _ => e.into(),
@@ -99,20 +104,14 @@ impl Store {
     // ---------- Calendarios ----------
 
     pub fn calendars(&self) -> Result<Vec<Calendar>> {
-        let mut st = self
-            .conn
-            .prepare("SELECT id, name, color, account_id, remote_id, dav_account_id FROM calendars ORDER BY id")?;
+        let mut st = self.conn.prepare(&format!("{CALENDAR_SELECT} ORDER BY id"))?;
         let rows = st.query_map([], row_to_calendar)?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
     pub fn calendar(&self, id: i64) -> Result<Calendar> {
         self.conn
-            .query_row(
-                "SELECT id, name, color, account_id, remote_id, dav_account_id FROM calendars WHERE id = ?1",
-                [id],
-                row_to_calendar,
-            )
+            .query_row(&format!("{CALENDAR_SELECT} WHERE id = ?1"), [id], row_to_calendar)
             .optional()?
             .ok_or(Error::NotFound)
     }

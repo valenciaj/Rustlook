@@ -5,19 +5,21 @@
 use crate::{Error, Result, Store};
 use chrono::SecondsFormat;
 use rusqlite::{OptionalExtension, params};
-use rustlook_core::{DavAccount, NewContact, NewEvent};
+use rustlook_core::{DavAccount, NewContact, NewEvent, NewTask};
 
 /// Tipo de colección remota.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DavCollection {
     Calendar,
     AddressBook,
+    /// Tareas de un calendario: misma colección que `Calendar`, otra tabla.
+    Tasks,
 }
 
 impl DavCollection {
     fn table(self) -> &'static str {
         match self {
-            Self::Calendar => "calendars",
+            Self::Calendar | Self::Tasks => "calendars",
             Self::AddressBook => "address_books",
         }
     }
@@ -25,17 +27,18 @@ impl DavCollection {
         match self {
             Self::Calendar => "events",
             Self::AddressBook => "contacts",
+            Self::Tasks => "tasks",
         }
     }
     fn fk(self) -> &'static str {
         match self {
-            Self::Calendar => "calendar_id",
+            Self::Calendar | Self::Tasks => "calendar_id",
             Self::AddressBook => "address_book_id",
         }
     }
     fn kind(self) -> &'static str {
         match self {
-            Self::Calendar => "calendar",
+            Self::Calendar | Self::Tasks => "calendar",
             Self::AddressBook => "addressbook",
         }
     }
@@ -62,7 +65,7 @@ pub struct Tombstone {
 impl Store {
     /// Si el elemento ya estaba en el servidor, apunta que hay que borrarlo allí.
     pub(crate) fn tombstone(&self, table: &str, kind: &str, id: i64) -> Result<()> {
-        let fk = if table == "events" { "calendar_id" } else { "address_book_id" };
+        let fk = if table == "contacts" { "address_book_id" } else { "calendar_id" };
         self.conn.execute(
             &format!(
                 "INSERT INTO dav_deleted (kind, collection_id, href, etag)
@@ -188,7 +191,7 @@ impl Store {
             return Ok(id);
         }
         match c {
-            DavCollection::Calendar => self.conn.execute(
+            DavCollection::Calendar | DavCollection::Tasks => self.conn.execute(
                 "INSERT INTO calendars (name, color, remote_id, dav_account_id)
                  VALUES (?1, ?2, ?3, ?4)",
                 params![name, color, url, account],
@@ -199,6 +202,15 @@ impl Store {
             )?,
         };
         Ok(self.conn.last_insert_rowid())
+    }
+
+    /// Qué admite un calendario remoto (eventos, tareas), según el servidor.
+    pub fn set_calendar_components(&self, id: i64, events: bool, tasks: bool) -> Result<()> {
+        self.conn.execute(
+            "UPDATE calendars SET has_events = ?2, has_tasks = ?3 WHERE id = ?1",
+            params![id, events, tasks],
+        )?;
+        Ok(())
     }
 
     /// Borra una colección que ya no está en el servidor.
@@ -344,6 +356,12 @@ impl Store {
             )?;
             Ok(self.conn.last_insert_rowid())
         }
+    }
+
+    /// Guarda una tarea bajada del servidor: busca por `href` y si no por UID.
+    pub fn upsert_remote_task(&self, href: &str, etag: Option<&str>, t: &NewTask) -> Result<i64> {
+        let id = self.find_remote(DavCollection::Tasks, t.calendar_id, href, &t.uid)?;
+        self.save_task(id, t, Some((href, etag)))
     }
 
     fn find_remote(

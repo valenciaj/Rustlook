@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Vista principal de correo: carpetas | lista de mensajes | lector.
+//! Vista principal de correo: carpetas, lista de mensajes y lector, en la distribución
+//! elegida en Preferencias (clásica, ancha o vertical, como en Thunderbird).
 
 use crate::run_bg;
 use adw::prelude::*;
 use gtk::glib;
+use rustlook_core::config::Layout;
 use rustlook_core::{Account, Folder, FolderRole, Label, MessageSummary};
 
 /// Entrada seleccionable de la barra lateral.
@@ -30,9 +32,21 @@ struct MailView {
     /// Una por fila de la barra lateral; `None` en las cabeceras de cuenta.
     entries: RefCell<Vec<Option<Entry>>>,
     messages: gtk::ListBox,
+    /// Mensaje que abre cada fila (en hilos, el primero sin leer).
     message_rows: RefCell<Vec<MessageSummary>>,
+    /// Conversación de cada fila (de un mensaje si no se agrupa).
+    thread_rows: RefCell<Vec<rustlook_core::Thread>>,
+    /// La propia vista, para las señales creadas al cargar la lista.
+    this: RefCell<std::rc::Weak<MailView>>,
+    /// Hilos desplegados (por su primer mensaje), para mantenerlos al recargar la lista.
+    expanded: RefCell<std::collections::HashSet<String>>,
     list_page: adw::NavigationPage,
     reader_page: adw::NavigationPage,
+    folders_page: adw::NavigationPage,
+    /// Cabeceras de carpetas, lista y lector, para colocar los botones de la ventana.
+    headers: [adw::HeaderBar; 3],
+    /// Distribución aplicada ahora.
+    layout: Cell<Option<Layout>>,
     reader: gtk::Box,
     current: Cell<Option<Entry>>,
     /// Conexión IDLE; se corta al cerrar la vista (p. ej. al editar la cuenta).
@@ -176,31 +190,14 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         ));
     }
     list_view.add_controller(shortcut);
+    let reader_header = adw::HeaderBar::new();
+    reader_header.pack_start(&reply_button);
+    reader_header.pack_start(&actions);
     let reader_page = adw::NavigationPage::builder()
         .title("Mensaje")
-        .child(&toolbar(
-            &{
-                let h = adw::HeaderBar::new();
-                h.pack_start(&reply_button);
-                h.pack_start(&actions);
-                h
-            },
-            &reader,
-        ))
-        .build();
-
-    let inner = adw::NavigationSplitView::builder()
-        .sidebar(&list_page)
-        .content(&reader_page)
-        .sidebar_width_fraction(0.4)
-        .max_sidebar_width(480.0)
-        .build();
-    let outer = adw::NavigationSplitView::builder()
-        .sidebar(&folders_page)
-        .content(&adw::NavigationPage::builder().title("Rustlook").child(&inner).build())
+        .child(&toolbar(&reader_header, &reader))
         .build();
     let toasts = adw::ToastOverlay::new();
-    toasts.set_child(Some(&outer));
 
     let view = Rc::new(MailView {
         service: service.clone(),
@@ -210,8 +207,14 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         entries: RefCell::default(),
         messages,
         message_rows: RefCell::default(),
+        thread_rows: RefCell::default(),
+        this: RefCell::default(),
+        expanded: RefCell::default(),
         list_page,
         reader_page,
+        folders_page,
+        headers: [folders_header, list_header, reader_header],
+        layout: Cell::new(None),
         reader,
         current: Cell::new(None),
         sync_button,
@@ -229,6 +232,7 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         current_message: RefCell::default(),
         idle_tasks: RefCell::default(),
     });
+    *view.this.borrow_mut() = Rc::downgrade(&view);
 
     {
         let v = view.clone();
@@ -396,9 +400,86 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         });
     }
 
+    view.apply_layout();
+    VIEWS.with(|l| l.borrow_mut().push(Rc::downgrade(&view)));
     view.load_folders();
     view.clone().sync();
     toasts.upcast()
+}
+
+thread_local! {
+    /// Vistas abiertas, para cambiarles la distribución desde Preferencias.
+    static VIEWS: RefCell<Vec<std::rc::Weak<MailView>>> = RefCell::default();
+}
+
+/// Aplica la distribución guardada en los ajustes a las vistas de correo abiertas.
+pub fn refresh_layout() {
+    let views: Vec<_> = VIEWS.with(|l| {
+        let mut l = l.borrow_mut();
+        l.retain(|w| w.strong_count() > 0);
+        l.iter().filter_map(std::rc::Weak::upgrade).collect()
+    });
+    for v in views {
+        v.apply_layout();
+    }
+}
+
+/// Saca las páginas de los contenedores de la distribución anterior.
+fn detach(w: &gtk::Widget) {
+    if let Some(split) = w.downcast_ref::<adw::NavigationSplitView>() {
+        for page in [split.sidebar(), split.content()].into_iter().flatten() {
+            detach(page.upcast_ref());
+        }
+        split.set_sidebar(None::<&adw::NavigationPage>);
+        split.set_content(None::<&adw::NavigationPage>);
+    } else if let Some(paned) = w.downcast_ref::<gtk::Paned>() {
+        for child in [paned.start_child(), paned.end_child()].into_iter().flatten() {
+            detach(&child);
+        }
+        paned.set_start_child(None::<&gtk::Widget>);
+        paned.set_end_child(None::<&gtk::Widget>);
+    } else if let Some(page) = w.downcast_ref::<adw::NavigationPage>() {
+        // Solo los envoltorios propios; las páginas de la vista se conservan.
+        if page.tag().as_deref() == Some(WRAPPER) {
+            if let Some(child) = page.child() {
+                detach(&child);
+            }
+            page.set_child(None::<&gtk::Widget>);
+        }
+    }
+}
+
+const WRAPPER: &str = "rustlook-wrapper";
+
+/// Página sin título propio que envuelve un contenedor dentro de un `NavigationSplitView`.
+fn wrapper(child: &impl IsA<gtk::Widget>) -> adw::NavigationPage {
+    adw::NavigationPage::builder().title("Rustlook").tag(WRAPPER).child(child).build()
+}
+
+/// Panel dividido que, la primera vez que tiene tamaño, da `fraction` al primer hijo.
+fn paned(
+    orientation: gtk::Orientation,
+    start: &impl IsA<gtk::Widget>,
+    end: &impl IsA<gtk::Widget>,
+    fraction: f64,
+) -> gtk::Paned {
+    let p = gtk::Paned::builder()
+        .orientation(orientation)
+        .start_child(start)
+        .end_child(end)
+        .shrink_start_child(false)
+        .shrink_end_child(false)
+        .wide_handle(true)
+        .build();
+    let placed = Cell::new(false);
+    p.connect_max_position_notify(move |p| {
+        let max = p.max_position();
+        if !placed.get() && max > 0 && max < i32::MAX {
+            placed.set(true);
+            p.set_position((f64::from(max) * fraction) as i32);
+        }
+    });
+    p
 }
 
 impl Drop for MailView {
@@ -410,6 +491,64 @@ impl Drop for MailView {
 }
 
 impl MailView {
+    /// Coloca carpetas, lista y lector según la distribución elegida.
+    fn apply_layout(&self) {
+        let layout = self.service.settings().view.layout;
+        if self.layout.get() == Some(layout) {
+            return;
+        }
+        self.layout.set(Some(layout));
+        if let Some(old) = self.toasts.child() {
+            detach(&old);
+            self.toasts.set_child(None::<&gtk::Widget>);
+        }
+        let (folders, list, reader) = (&self.folders_page, &self.list_page, &self.reader_page);
+        // Botones de la ventana: a la izquierda en el panel de arriba a la izquierda y a la
+        // derecha en el de arriba a la derecha. En tres columnas los coloca el NavigationSplitView.
+        let [fh, lh, rh] = &self.headers;
+        let buttons = |h: &adw::HeaderBar, start: bool, end: bool| {
+            h.set_show_start_title_buttons(start);
+            h.set_show_end_title_buttons(end);
+        };
+        let root: gtk::Widget = match layout {
+            Layout::Vertical => {
+                buttons(fh, true, true);
+                buttons(lh, true, true);
+                buttons(rh, true, true);
+                let inner = adw::NavigationSplitView::builder()
+                    .sidebar(list)
+                    .content(reader)
+                    .sidebar_width_fraction(0.4)
+                    .max_sidebar_width(480.0)
+                    .build();
+                adw::NavigationSplitView::builder()
+                    .sidebar(folders)
+                    .content(&wrapper(&inner))
+                    .build()
+                    .upcast()
+            }
+            Layout::Classic => {
+                buttons(fh, true, true);
+                buttons(lh, true, true);
+                buttons(rh, false, false);
+                let right = paned(gtk::Orientation::Vertical, list, reader, 0.4);
+                adw::NavigationSplitView::builder()
+                    .sidebar(folders)
+                    .content(&wrapper(&right))
+                    .build()
+                    .upcast()
+            }
+            Layout::Wide => {
+                buttons(fh, true, false);
+                buttons(lh, false, true);
+                buttons(rh, false, false);
+                let top = paned(gtk::Orientation::Horizontal, folders, list, 0.22);
+                paned(gtk::Orientation::Vertical, &top, reader, 0.4).upcast()
+            }
+        };
+        self.toasts.set_child(Some(&root));
+    }
+
     fn compose(self: Rc<Self>, draft: rustlook_core::OutgoingMessage) {
         let account = self.default_account();
         self.compose_with_id(draft, None, account);
@@ -635,14 +774,87 @@ impl MailView {
         let labels = self.labels.borrow();
         let shown: &[Label] =
             if self.service.settings().labels.show_in_list { &labels } else { &[] };
-        for m in &list {
-            self.messages.append(&message_row(m, shown));
+        // Las búsquedas y los borradores no se agrupan en conversaciones.
+        let threads = if query.is_empty() && !self.in_drafts() {
+            crate::thread_view::group(&self.service, list)
+        } else {
+            crate::thread_view::group_none(list)
+        };
+        let mut expanders = Vec::new();
+        for t in &threads {
+            let row = message_row(&crate::thread_view::row_summary(t), shown);
+            crate::thread_view::add_badge(&row, t);
+            if let Some(b) = crate::thread_view::add_expander(&self.service, &row, t) {
+                let (weak, r) = (self.this.borrow().clone(), row.clone());
+                b.connect_toggled(move |b| {
+                    if let Some(v) = weak.upgrade() {
+                        v.toggle_thread(&r, b.is_active());
+                    }
+                });
+                expanders.push((b, crate::thread_view::key(t)));
+            }
+            self.messages.append(&row);
         }
+        let list = threads.iter().map(crate::thread_view::to_open).collect();
+        *self.thread_rows.borrow_mut() = threads;
         drop(labels);
         self.messages.set_placeholder(Some(
             &adw::StatusPage::builder().title(empty).icon_name("folder-symbolic").build(),
         ));
         *self.message_rows.borrow_mut() = list;
+        let all = self.service.settings().threads.expanded;
+        for (b, key) in expanders {
+            if all || self.expanded.borrow().contains(&key) {
+                b.set_active(true);
+            }
+        }
+        // Al recargar (p. ej. tras sincronizar) sigue marcado el mensaje abierto.
+        let open = self.current_message.borrow().as_ref().map(|(m, _)| m.id);
+        let pos = open.and_then(|id| {
+            let rows = self.message_rows.borrow();
+            // De abajo arriba: en un hilo desplegado, la fila propia del mensaje.
+            rows.iter().rposition(|m| m.id == id)
+        });
+        match pos {
+            Some(i) => self.messages.select_row(self.messages.row_at_index(i as i32).as_ref()),
+            None => self.messages.unselect_all(),
+        }
+    }
+
+    /// Vista anidada: mete (o quita) bajo la fila del hilo una fila por mensaje,
+    /// en árbol. Las filas nuevas abren su mensaje como cualquier otra.
+    fn toggle_thread(&self, row: &gtk::ListBoxRow, open: bool) {
+        let idx = row.index();
+        if idx < 0 {
+            return;
+        }
+        let Some(t) = self.thread_rows.borrow().get(idx as usize).cloned() else { return };
+        let at = idx as usize + 1;
+        let key = crate::thread_view::key(&t);
+        if open {
+            self.expanded.borrow_mut().insert(key);
+            let tree = crate::thread_view::full_thread(&self.service, &t);
+            let mut rows = self.message_rows.borrow_mut();
+            let mut threads = self.thread_rows.borrow_mut();
+            for (k, (depth, m, folder)) in tree.into_iter().enumerate() {
+                let child = crate::thread_view::child_row(depth, &m, folder.as_deref());
+                self.messages.insert(&child, (at + k) as i32);
+                rows.insert(at + k, m);
+                threads.insert(at + k, t.clone());
+            }
+        } else {
+            self.expanded.borrow_mut().remove(&key);
+            // Se quitan las filas desplegadas que siguen a la del hilo.
+            loop {
+                let Some(child) = self.messages.row_at_index(at as i32) else { break };
+                if !child.has_css_class("thread-child") {
+                    break;
+                }
+                self.messages.remove(&child);
+                self.message_rows.borrow_mut().remove(at);
+                self.thread_rows.borrow_mut().remove(at);
+            }
+        }
     }
 
     fn open_message(self: &Rc<Self>, m: MessageSummary, row: &gtk::ListBoxRow) {
@@ -723,6 +935,23 @@ impl MailView {
         self.reader.append(&meta);
         self.show_reader_labels(&m.labels);
         self.reader.append(&self.reader_labels);
+        let listed = self
+            .thread_rows
+            .borrow()
+            .get(row.index() as usize)
+            .map(|t| t.messages.clone())
+            .unwrap_or_default();
+        let on_open: Rc<dyn Fn(MessageSummary)> = {
+            let (v, row) = (self.clone(), row.clone());
+            Rc::new(move |other| {
+                // Se abre después: la tira que llama se destruye al abrir otro mensaje.
+                let (v, row) = (v.clone(), row.clone());
+                glib::idle_add_local_once(move || v.open_message(other, &row));
+            })
+        };
+        if let Some(strip) = crate::thread_view::strip(&self.service, &m, &listed, on_open) {
+            self.reader.append(&strip);
+        }
         self.reader.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
         // Lo que sigue se sustituye si el mensaje viene firmado o cifrado.
         let slot = gtk::Box::builder()
@@ -738,10 +967,38 @@ impl MailView {
         self.open_protected(m.id, &slot, reading.prefer_html, reading.remote_images);
 
         if !m.flags.seen && mark {
-            row.remove_css_class("unread");
-            if let Some(child) = row.child() {
-                child.remove_css_class("unread");
-                set_bold(&child, false);
+            // En un hilo, la fila sigue en negrita mientras quede algo sin leer.
+            // Cada fila desplegada guarda su copia del hilo: se actualizan todas.
+            let thread_unread = {
+                let mut threads = self.thread_rows.borrow_mut();
+                for t in threads.iter_mut() {
+                    crate::thread_view::mark_seen(Some(t), m.id);
+                }
+                threads.get(row.index() as usize).map(|t| t.unread).unwrap_or(0)
+            };
+            // La fila del hilo: la misma o, en la vista anidada, la de encima.
+            let mut thread_row = Some(row.clone());
+            if row.has_css_class("thread-child") {
+                crate::thread_view::mark_child_read(row);
+                let mut i = row.index();
+                thread_row = None;
+                while i > 0 {
+                    i -= 1;
+                    match self.messages.row_at_index(i) {
+                        Some(r) if r.has_css_class("thread-child") => continue,
+                        r => {
+                            thread_row = r;
+                            break;
+                        }
+                    }
+                }
+            }
+            if let Some(row) = thread_row.filter(|_| thread_unread == 0) {
+                row.remove_css_class("unread");
+                if let Some(child) = row.child() {
+                    child.remove_css_class("unread");
+                    set_bold(&child, false);
+                }
             }
             let flags = rustlook_core::Flags { seen: true, ..m.flags };
             let (svc, id) = (self.service.clone(), m.id);

@@ -6,7 +6,7 @@
 //! reiniciar Rustlook; los tokens valen al momento.
 
 use adw::prelude::*;
-use rustlook_core::config::Config;
+use rustlook_core::config::{Config, Layout};
 use rustlook_core::{AuthMethod, OAuthProvider};
 use rustlook_service::{Service, config};
 use std::net::IpAddr;
@@ -25,6 +25,7 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>) {
     let dialog = adw::PreferencesDialog::builder().title("Preferencias").build();
     let general = General::build(&dialog, &loaded, service);
     let appearance = crate::appearance::page(&dialog, &loaded);
+    let task_prefs = crate::task_prefs::TaskPrefs::build(&dialog, &loaded);
     let page = adw::PreferencesPage::builder()
         .title("API REST")
         .icon_name("network-server-symbolic")
@@ -185,6 +186,7 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>) {
             general.apply(&mut c);
             labels.apply(&mut c);
             appearance.apply(&mut c);
+            task_prefs.apply(&mut c);
             if c == loaded {
                 return;
             }
@@ -192,6 +194,7 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>) {
             svc.set_settings(&c);
             // Lista y barra lateral (etiquetas, carpetas virtuales) con los ajustes nuevos.
             crate::labels::refresh_mail();
+            crate::mail_view::refresh_layout();
             if let Err(e) = config::save(&path, &c) {
                 error_dialog(&w, &format!("No se pudo guardar la configuración: {e}"));
             }
@@ -447,11 +450,13 @@ struct General {
     cal_sync: adw::SpinRow,
     agenda_days: adw::SpinRow,
     repeat_days: adw::SpinRow,
+    threads: crate::thread_prefs::ThreadPrefs,
     spam_enabled: adw::SwitchRow,
     spam_threshold: adw::SpinRow,
     spam_min: adw::SpinRow,
     spam_server: adw::SwitchRow,
     spam_read: adw::SwitchRow,
+    layout: adw::ComboRow,
 }
 
 fn spin(title: &str, subtitle: &str, min: f64, max: f64, step: f64, value: u32) -> adw::SpinRow {
@@ -552,6 +557,7 @@ impl General {
                 1.0,
                 c.autoreply.repeat_days,
             ),
+            threads: crate::thread_prefs::ThreadPrefs::new(c),
             spam_enabled: switch(
                 "Apartar el correo no deseado",
                 "Mira el correo nuevo de la bandeja de entrada y lo mueve a Correo no deseado",
@@ -579,6 +585,17 @@ impl General {
                 c.spam.trust_server,
             ),
             spam_read: switch("Marcarlo como leído", "", c.spam.mark_read),
+            layout: {
+                let names: Vec<&str> = Layout::ALL.iter().map(|l| l.label()).collect();
+                let row = adw::ComboRow::builder()
+                    .title("Distribución de los paneles")
+                    .subtitle("Clásica: lista arriba y mensaje debajo. Ancha: mensaje a todo lo ancho, debajo de carpetas y lista. Vertical: tres columnas.")
+                    .model(&gtk::StringList::new(&names))
+                    .build();
+                let pos = Layout::ALL.iter().position(|l| *l == c.view.layout).unwrap_or(0);
+                row.set_selected(pos as u32);
+                row
+            },
         };
         let group = |title: &str, rows: &[&gtk::Widget]| {
             let gr = adw::PreferencesGroup::builder().title(title).build();
@@ -587,11 +604,13 @@ impl General {
             }
             page.add(&gr);
         };
+        group("Vista", &[g.layout.upcast_ref()]);
         group("Correo", &[g.mail_sync.upcast_ref(), g.idle.upcast_ref(), g.page_size.upcast_ref()]);
         group(
             "Lectura",
             &[g.mark_read.upcast_ref(), g.prefer_html.upcast_ref(), g.remote_images.upcast_ref()],
         );
+        page.add(&g.threads.group);
         group("Redacción", &[g.autosave.upcast_ref(), g.suggestions.upcast_ref()]);
         group("Avisos", &[g.notify.upcast_ref(), g.notify_inactive.upcast_ref()]);
         group("Calendario y contactos", &[g.cal_sync.upcast_ref(), g.agenda_days.upcast_ref()]);
@@ -677,11 +696,15 @@ impl General {
         c.calendar.sync_minutes = n(&self.cal_sync);
         c.calendar.agenda_days = n(&self.agenda_days);
         c.autoreply.repeat_days = n(&self.repeat_days);
+        self.threads.apply(c);
         c.spam.enabled = self.spam_enabled.is_active();
         c.spam.threshold = n(&self.spam_threshold);
         c.spam.min_trained = n(&self.spam_min);
         c.spam.trust_server = self.spam_server.is_active();
         c.spam.mark_read = self.spam_read.is_active();
+        if let Some(l) = Layout::ALL.get(self.layout.selected() as usize) {
+            c.view.layout = *l;
+        }
     }
 }
 
