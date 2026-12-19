@@ -26,6 +26,7 @@ pub struct Config {
     pub follow_up: FollowUpConfig,
     pub appearance: AppearanceConfig,
     pub view: ViewConfig,
+    pub feeds: FeedsConfig,
 }
 
 /// Aspecto: tema, densidad y letra (Preferencias → Apariencia).
@@ -423,6 +424,56 @@ impl Default for FollowUpConfig {
     }
 }
 
+/// Cómo se abre una noticia.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FeedOpen {
+    /// El resumen o contenido que trae el canal (sin JavaScript).
+    #[default]
+    Summary,
+    /// La página web de la noticia.
+    WebPage,
+}
+
+/// Noticias (RSS/Atom).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FeedsConfig {
+    /// Minutos entre comprobaciones (0 = solo a mano). Cada canal puede tener los suyos.
+    pub update_minutes: u32,
+    /// Comprobar los canales al arrancar.
+    pub check_on_start: bool,
+    /// Días que se guardan las noticias (0 = siempre). Las destacadas no caducan.
+    pub keep_days: u32,
+    /// No caducar las que no se han leído.
+    pub keep_unread: bool,
+    /// Noticias como mucho por canal (0 = sin límite). Las destacadas no cuentan.
+    pub max_items: u32,
+    pub open_as: FeedOpen,
+    /// Cargar las imágenes de las noticias.
+    pub remote_images: bool,
+    /// Marcar como leída al abrir.
+    pub mark_read_on_open: bool,
+    /// Aviso del escritorio cuando llegan noticias.
+    pub notify: bool,
+}
+
+impl Default for FeedsConfig {
+    fn default() -> Self {
+        Self {
+            update_minutes: 100,
+            check_on_start: true,
+            keep_days: 0,
+            keep_unread: true,
+            max_items: 500,
+            open_as: FeedOpen::Summary,
+            remote_images: true,
+            mark_read_on_open: true,
+            notify: false,
+        }
+    }
+}
+
 impl Config {
     /// Corrige valores fuera de rango (p. ej. editados a mano).
     pub fn clamped(mut self) -> Self {
@@ -449,6 +500,11 @@ impl Config {
         self.follow_up.keep_done_days = self.follow_up.keep_done_days.min(3650);
         self.appearance.font_scale = self.appearance.font_scale.clamp(75, 200);
         self.appearance.font_family = self.appearance.font_family.trim().to_string();
+        if self.feeds.update_minutes > 0 {
+            self.feeds.update_minutes = self.feeds.update_minutes.clamp(5, 7 * 24 * 60);
+        }
+        self.feeds.keep_days = self.feeds.keep_days.min(3650);
+        self.feeds.max_items = self.feeds.max_items.min(100_000);
         self
     }
 }
@@ -583,6 +639,12 @@ mod tests {
             (c.send_later.undo_seconds, c.send_later.morning_hour, c.follow_up.default_days),
             (60, 23, 1)
         );
+        let mut c = Config::default();
+        c.feeds.update_minutes = 1;
+        assert_eq!(c.clamped().feeds.update_minutes, 5);
+        let c: Config =
+            serde_json::from_value(serde_json::json!({"feeds": {"open_as": "web_page"}})).unwrap();
+        assert_eq!((c.feeds.open_as, c.feeds.max_items), (FeedOpen::WebPage, 500));
     }
 
     #[test]

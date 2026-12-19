@@ -16,6 +16,7 @@ pub mod config;
 pub mod crypto;
 pub mod dav;
 pub mod drafts;
+pub mod feeds;
 pub mod graph;
 pub mod idle;
 pub mod import;

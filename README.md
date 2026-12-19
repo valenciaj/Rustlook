@@ -141,6 +141,18 @@ guardan tareas en el calendario, así que esas se quedan en este equipo. Los aju
 (orden, mostrar las hechas, avisos, borrar las hechas antiguas…) están en
 Preferencias > Tareas.
 
+### Noticias (RSS y Atom)
+
+En la pestaña Noticias (Ctrl+5), como en Thunderbird:
+
+- **Suscribirse** con el botón +: vale la dirección del canal (RSS, Atom o JSON Feed) o
+  la de una web que lo anuncie. Cada canal puede ir en una carpeta.
+- **Leer** el resumen que trae el canal (sin JavaScript) o la página web (tecla W).
+  S destaca, U marca como no leída, Supr borra e Intro abre en el navegador.
+- **Importar y exportar** la lista de canales en OPML (menú de la barra lateral).
+- Se comprueba al arrancar y cada 100 minutos; cada canal puede tener los suyos o
+  estar en pausa (botón de propiedades). Los ajustes están en Preferencias > Noticias.
+
 ### Firmar y cifrar (OpenPGP y S/MIME)
 
 En Preferencias > Cifrado:

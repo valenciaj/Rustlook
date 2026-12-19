@@ -167,6 +167,7 @@ pub fn present_at(window: &adw::ApplicationWindow, service: &Arc<Service>, open:
     dav_page(&dialog, service);
     crate::crypto_prefs::page(&dialog, service);
     let labels = crate::labels::page(&dialog, service, &loaded);
+    let feeds = crate::feeds_prefs::page(&dialog, &loaded);
     let import = crate::importer::page(&dialog, service, &loaded);
     if let Some(name) = open {
         dialog.set_visible_page_name(name);
@@ -198,6 +199,7 @@ pub fn present_at(window: &adw::ApplicationWindow, service: &Arc<Service>, open:
             import.apply(&mut c);
             appearance.apply(&mut c);
             task_prefs.apply(&mut c);
+            feeds.apply(&mut c);
             sending.apply(&mut c);
             if c == loaded {
                 return;
