@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Órdenes de terminal: gestión de tokens de la API.
+//! Órdenes de terminal: tokens de la API e importar correo.
 
 use crate::{RUNTIME, open_service};
 
@@ -13,6 +13,10 @@ Sin orden abre la aplicación.
   token lista            Lista los tokens
   token borrar <id>      Revoca un token
   config                 Muestra la ruta y el contenido de la configuración
+  importar <tipo> <ruta> <cuenta>
+                         Importa correo en la cuenta (su dirección). Tipo:
+                         mbox (fichero o carpeta), thunderbird (perfil) o
+                         pst (Outlook, necesita readpst: paquete pst-utils)
   ayuda                  Muestra esta ayuda
 ";
 
@@ -28,6 +32,7 @@ pub fn run(args: &[String]) -> Option<i32> {
             Ok(())
         }
         ["config"] => show_config(),
+        ["importar", kind, path, account] => import(kind, path, account),
         ["token", "nuevo", name] => token_new(name),
         ["token", "lista"] => token_list(),
         ["token", "borrar", id] => match id.parse() {
@@ -89,5 +94,46 @@ fn token_delete(id: i64) -> Result<(), String> {
     let svc = RUNTIME.block_on(open_service())?;
     svc.store().delete_api_token(id).map_err(|e| e.to_string())?;
     println!("Token {id} revocado.");
+    Ok(())
+}
+
+fn import(kind: &str, path: &str, account: &str) -> Result<(), String> {
+    use rustlook_service::import::SourceKind;
+    let kind = match kind {
+        "mbox" => SourceKind::Mbox,
+        "thunderbird" => SourceKind::Thunderbird,
+        "pst" => SourceKind::Pst,
+        other => return Err(format!("tipo desconocido: {other} (mbox, thunderbird o pst)")),
+    };
+    let svc = RUNTIME.block_on(open_service())?;
+    let config = rustlook_service::config::default_config_path()
+        .and_then(|p| rustlook_service::config::load(&p))
+        .map_err(|e| e.to_string())?;
+    svc.set_settings(&config);
+    let acc = svc
+        .store()
+        .accounts()
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .find(|a| a.email.eq_ignore_ascii_case(account))
+        .ok_or_else(|| format!("no hay ninguna cuenta {account}"))?;
+    let path = std::path::PathBuf::from(path);
+    let progress = |p: rustlook_service::import::ImportProgress| {
+        if !p.folder.is_empty() {
+            eprint!(
+                "\r\x1b[K[{}/{}] {} · {} mensajes",
+                p.folder_index, p.folder_count, p.folder, p.messages
+            );
+        }
+    };
+    let r = RUNTIME
+        .block_on(svc.import_mail(acc.id, kind, &path, &progress))
+        .map_err(|e| e.to_string());
+    eprintln!();
+    let r = r?;
+    println!(
+        "Importados {} mensajes en {} carpetas ({} ya estaban, {} borrados, {} fallidos).",
+        r.imported, r.folders, r.duplicates, r.deleted, r.failed
+    );
     Ok(())
 }
