@@ -22,6 +22,39 @@ pub struct Config {
     pub labels: LabelsConfig,
     pub spam: SpamConfig,
     pub feeds: FeedsConfig,
+    pub view: ViewConfig,
+}
+
+/// Aspecto de la ventana principal.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ViewConfig {
+    pub layout: Layout,
+}
+
+/// Distribución de los paneles de correo (como en Thunderbird).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Layout {
+    /// Carpetas a la izquierda; lista arriba y mensaje debajo.
+    Classic,
+    /// Carpetas y lista arriba; mensaje debajo, a todo lo ancho.
+    Wide,
+    /// Tres columnas: carpetas, lista y mensaje.
+    #[default]
+    Vertical,
+}
+
+impl Layout {
+    pub const ALL: [Layout; 3] = [Layout::Classic, Layout::Wide, Layout::Vertical];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Layout::Classic => "Clásica",
+            Layout::Wide => "Ancha",
+            Layout::Vertical => "Vertical (tres columnas)",
+        }
+    }
 }
 
 /// Sincronización del correo.
@@ -404,6 +437,15 @@ mod tests {
         if option_env!("RUSTLOOK_MICROSOFT_CLIENT_ID").is_none() {
             assert_eq!(c.app(crate::OAuthProvider::Microsoft), None);
         }
+    }
+
+    #[test]
+    fn layout_in_toml() {
+        let c: Config =
+            serde_json::from_value(serde_json::json!({"view": {"layout": "wide"}})).unwrap();
+        assert_eq!(c.view.layout, Layout::Wide);
+        let d = serde_json::to_value(Config::default()).unwrap();
+        assert_eq!(d["view"]["layout"], "vertical");
     }
 
     #[test]
