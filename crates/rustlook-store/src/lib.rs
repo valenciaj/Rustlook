@@ -20,6 +20,10 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0007_dav.sql"),
     include_str!("../migrations/0008_dav_google.sql"),
     include_str!("../migrations/0009_crypto.sql"),
+    include_str!("../migrations/0010_spam.sql"),
+    include_str!("../migrations/0011_labels.sql"),
+    include_str!("../migrations/0012_threads.sql"),
+    include_str!("../migrations/0013_tasks.sql"),
 ];
 
 #[derive(Debug, thiserror::Error)]
@@ -479,8 +483,8 @@ impl Store {
         )?;
         tx.execute(
             "INSERT INTO messages (folder_id, uid, message_id, in_reply_to, subject,
-                from_name, from_email, date, seen, flagged, answered, draft, size, snippet)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+                from_name, from_email, date, seen, flagged, answered, draft, size, snippet, refs)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
             params![
                 folder_id,
                 m.uid,
@@ -496,9 +500,16 @@ impl Store {
                 m.flags.draft,
                 m.size,
                 snippet,
+                m.references.join(" "),
             ],
         )?;
         let id = tx.last_insert_rowid();
+        for r in m.references.iter().chain(&m.in_reply_to).filter(|r| !r.is_empty()) {
+            tx.execute(
+                "INSERT OR IGNORE INTO message_refs (message_id, ref) VALUES (?1, ?2)",
+                params![id, r],
+            )?;
+        }
         for (kind, list) in [("to", &m.to), ("cc", &m.cc)] {
             for (pos, a) in list.iter().enumerate() {
                 tx.execute(
@@ -519,6 +530,12 @@ impl Store {
                 "INSERT INTO attachments (message_id, filename, content_type, size, content_id, data)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
                 params![id, a.filename, a.content_type, a.data.len() as i64, a.content_id, a.data],
+            )?;
+        }
+        for k in &m.keywords {
+            tx.execute(
+                "INSERT OR IGNORE INTO message_keywords (message_id, keyword) VALUES (?1, ?2)",
+                params![id, k],
             )?;
         }
         let sender = m.from.as_ref().map(fmt_address).unwrap_or_default();
@@ -689,7 +706,7 @@ impl Store {
         rows.into_iter().map(|s| self.with_addresses(s?)).collect()
     }
 
-    fn with_addresses(&self, mut s: MessageSummary) -> Result<MessageSummary> {
+    pub(crate) fn with_addresses(&self, mut s: MessageSummary) -> Result<MessageSummary> {
         let mut st = self.conn.prepare_cached(
             "SELECT kind, name, email FROM message_addresses
              WHERE message_id = ?1 ORDER BY kind, position",
@@ -704,6 +721,7 @@ impl Store {
                 _ => {}
             }
         }
+        s.labels = self.message_labels(s.id)?;
         Ok(s)
     }
 
@@ -760,9 +778,10 @@ const FOLDER_SELECT: &str = "SELECT f.id, f.account_id, f.path, f.name, f.role,
     COALESCE(SUM(m.seen = 0), 0), COUNT(m.id)
     FROM folders f LEFT JOIN messages m ON m.folder_id = f.id";
 
-const MESSAGE_SELECT: &str = "SELECT m.id, m.folder_id, m.uid, m.message_id, m.subject,
+pub(crate) const MESSAGE_SELECT: &str = "SELECT m.id, m.folder_id, m.uid, m.message_id, m.subject,
     m.from_name, m.from_email, m.date, m.seen, m.flagged, m.answered, m.draft, m.size, m.snippet,
-    EXISTS (SELECT 1 FROM attachments a WHERE a.message_id = m.id AND a.content_id IS NULL)
+    EXISTS (SELECT 1 FROM attachments a WHERE a.message_id = m.id AND a.content_id IS NULL),
+    m.in_reply_to, m.refs
     FROM messages m";
 
 fn row_to_account(r: &Row) -> rusqlite::Result<Result<Account>> {
@@ -813,7 +832,7 @@ fn row_to_folder(r: &Row) -> rusqlite::Result<Result<Folder>> {
     }))
 }
 
-fn row_to_summary(r: &Row) -> rusqlite::Result<Result<MessageSummary>> {
+pub(crate) fn row_to_summary(r: &Row) -> rusqlite::Result<Result<MessageSummary>> {
     let date: String = r.get(7)?;
     let date = match DateTime::parse_from_rfc3339(&date) {
         Ok(d) => d.with_timezone(&Utc),
@@ -826,6 +845,8 @@ fn row_to_summary(r: &Row) -> rusqlite::Result<Result<MessageSummary>> {
         folder_id: r.get(1)?,
         uid: r.get(2)?,
         message_id: r.get(3)?,
+        in_reply_to: r.get(15)?,
+        references: r.get::<_, String>(16)?.split_whitespace().map(str::to_string).collect(),
         subject: r.get(4)?,
         from: from_email.map(|email| Address { name: from_name, email }),
         to: Vec::new(),
@@ -840,6 +861,7 @@ fn row_to_summary(r: &Row) -> rusqlite::Result<Result<MessageSummary>> {
         size: r.get(12)?,
         snippet: r.get(13)?,
         has_attachments: r.get(14)?,
+        labels: Vec::new(),
     }))
 }
 
@@ -867,14 +889,39 @@ fn make_snippet(text: &str) -> String {
 }
 
 /// Convierte texto libre en una consulta FTS5 segura: `"term1"* "term2"*`.
-fn to_fts_query(input: &str) -> String {
+/// `de:`, `para:`, `asunto:` y `cuerpo:` (o en inglés) limitan el término a esa columna.
+pub(crate) fn to_fts_query(input: &str) -> String {
     input
         .split_whitespace()
-        .map(|t| t.replace('"', ""))
-        .filter(|t| !t.is_empty())
-        .map(|t| format!("\"{t}\"*"))
+        .filter_map(|t| {
+            let (column, term) = match t.split_once(':') {
+                Some((prefix, rest)) => match fts_column(prefix) {
+                    Some(col) => (Some(col), rest),
+                    None => (None, t),
+                },
+                None => (None, t),
+            };
+            let term = term.replace('"', "");
+            if term.is_empty() {
+                return None;
+            }
+            Some(match column {
+                Some(col) => format!("{col} : \"{term}\"*"),
+                None => format!("\"{term}\"*"),
+            })
+        })
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+fn fts_column(prefix: &str) -> Option<&'static str> {
+    Some(match prefix.to_lowercase().as_str() {
+        "de" | "from" => "sender",
+        "para" | "to" => "recipients",
+        "asunto" | "subject" => "subject",
+        "cuerpo" | "body" => "body",
+        _ => return None,
+    })
 }
 
 fn sha256_hex(s: &str) -> String {
@@ -886,7 +933,12 @@ mod dav;
 pub use crypto::NewCryptoKey;
 pub use dav::{DavCollection, SyncItem, Tombstone};
 mod crypto;
+mod labels;
 mod pim;
+mod spam;
+mod tasks;
+mod threads;
+pub use tasks::TaskFilter;
 
 #[cfg(test)]
 mod tests;

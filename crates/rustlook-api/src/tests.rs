@@ -31,6 +31,7 @@ fn state(require_token: bool) -> AppState {
             uid: 1,
             message_id: None,
             in_reply_to: None,
+            references: vec![],
             subject: "Hola mundo".into(),
             from: Some(Address { name: None, email: "x@example.org".into() }),
             to: vec![],
@@ -47,6 +48,7 @@ fn state(require_token: bool) -> AppState {
                 content_id: None,
                 data: b"%PDF".to_vec(),
             }],
+            keywords: vec![],
         },
     )
     .unwrap();
@@ -512,4 +514,201 @@ fn rustlook_crypto_public() -> String {
     })
     .join()
     .unwrap()
+}
+
+#[tokio::test]
+async fn threads() {
+    let st = state(false);
+    {
+        let mut s = st.service.store();
+        let m = |uid, mid: &str, irt: Option<&str>, day| NewMessage {
+            uid,
+            message_id: Some(mid.into()),
+            in_reply_to: irt.map(str::to_string),
+            references: irt.into_iter().map(str::to_string).collect(),
+            subject: "Re: Cena".into(),
+            from: None,
+            to: vec![],
+            cc: vec![],
+            date: Utc.with_ymd_and_hms(2026, 12, day, 0, 0, 0).unwrap(),
+            flags: Flags::default(),
+            size: 1,
+            body_text: None,
+            body_html: None,
+            raw: None,
+            attachments: vec![],
+            keywords: vec![],
+        };
+        s.upsert_message(1, &m(2, "<a@x>", None, 2)).unwrap();
+        s.upsert_message(1, &m(3, "<b@x>", Some("<a@x>"), 3)).unwrap();
+    }
+    let app = router(st);
+    let (s, v) = get(app.clone(), "/v1/folders/1/threads", None).await;
+    assert_eq!(s, StatusCode::OK);
+    let v = v.as_array().unwrap();
+    assert_eq!(v.len(), 2);
+    assert_eq!(v[0]["subject"], "Cena");
+    assert_eq!(v[0]["messages"].as_array().unwrap().len(), 2);
+    assert_eq!(v[0]["messages"][1]["in_reply_to"], "<a@x>");
+    let (s, v) = get(app.clone(), "/v1/messages/3/thread", None).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(v.as_array().unwrap().len(), 2);
+    assert_eq!(get(app, "/v1/folders/9/threads", None).await.0, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn labels_and_virtual_folders() {
+    let st = state(false);
+    // Sin servidor IMAP de verdad: etiquetas solo en local.
+    let mut conf = st.service.settings();
+    conf.labels.sync_to_server = false;
+    st.service.set_settings(&conf);
+    let app = || router(st.clone());
+
+    let (s, v) = get(app(), "/v1/labels", None).await;
+    assert_eq!((s, v.as_array().unwrap().len()), (StatusCode::OK, 5));
+    let label = serde_json::json!({"name": "Viajes", "color": "#3584e4"});
+    let (s, v) = send(app(), "POST", "/v1/labels", None, Some(label.clone())).await;
+    assert_eq!((s, &v["keyword"]), (StatusCode::CREATED, &serde_json::json!("viajes")));
+    let viajes = v["id"].as_i64().unwrap();
+    assert_eq!(send(app(), "POST", "/v1/labels", None, Some(label)).await.0, StatusCode::CONFLICT);
+    let bad = serde_json::json!({"name": "X", "color": "azul"});
+    let (s, _) = send(app(), "PUT", &format!("/v1/labels/{viajes}"), None, Some(bad)).await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+
+    let (s, v) = send(
+        app(),
+        "PUT",
+        "/v1/messages/1/labels",
+        None,
+        Some(serde_json::json!({"labels": [viajes, 1]})),
+    )
+    .await;
+    assert_eq!((s, &v["labels"]), (StatusCode::OK, &serde_json::json!([1, viajes])));
+    let (_, v) = get(app(), &format!("/v1/labels/{viajes}/messages"), None).await;
+    assert_eq!(v[0]["subject"], "Hola mundo");
+    let (s, _) = send(
+        app(),
+        "PUT",
+        "/v1/messages/1/labels",
+        None,
+        Some(serde_json::json!({"labels": [999]})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+
+    let folder =
+        serde_json::json!({"name": "Viajes sin leer", "label_id": viajes, "unread_only": true});
+    let (s, v) = send(app(), "POST", "/v1/virtual-folders", None, Some(folder)).await;
+    assert_eq!((s, &v["unread_only"]), (StatusCode::CREATED, &serde_json::json!(true)));
+    let id = v["id"].as_i64().unwrap();
+    let (_, v) = get(app(), &format!("/v1/virtual-folders/{id}/messages"), None).await;
+    assert_eq!(v.as_array().unwrap().len(), 1);
+    let upd = serde_json::json!({"name": "Nada", "query": "asunto:inexistente"});
+    let (s, v) = send(app(), "PUT", &format!("/v1/virtual-folders/{id}"), None, Some(upd)).await;
+    assert_eq!((s, &v["label_id"]), (StatusCode::OK, &serde_json::Value::Null));
+    let (_, v) = get(app(), &format!("/v1/virtual-folders/{id}/messages"), None).await;
+    assert!(v.as_array().unwrap().is_empty());
+    let (s, _) = send(app(), "DELETE", &format!("/v1/virtual-folders/{id}"), None, None).await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    let (s, _) = send(app(), "DELETE", &format!("/v1/labels/{viajes}"), None, None).await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    assert_eq!(get(app(), "/v1/virtual-folders/1", None).await.0, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn spam_endpoints() {
+    let st = state(false);
+    let app = || router(st.clone());
+    let (s, v) = get(app(), "/v1/spam", None).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(v["learned"], serde_json::json!({"spam": 0, "ham": 0}));
+    assert_eq!(v["ready"], false);
+    let msg = st.service.store().search("Hola", None, 10).unwrap()[0].id;
+    let (s, v) = get(app(), &format!("/v1/messages/{msg}/spam"), None).await;
+    assert_eq!((s, v["score"].as_f64()), (StatusCode::OK, Some(0.5)));
+    st.service.train_spam(msg, true).unwrap();
+    let (_, v) = get(app(), "/v1/spam", None).await;
+    assert_eq!(v["learned"]["spam"], 1);
+    let (s, _) =
+        send(app(), "POST", &format!("/v1/messages/{msg}/spam"), None, Some(serde_json::json!({})))
+            .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    // La cuenta de prueba no tiene carpeta de correo no deseado.
+    let (s, e) = send(
+        app(),
+        "POST",
+        &format!("/v1/messages/{msg}/spam"),
+        None,
+        Some(serde_json::json!({"is_spam": true})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY, "{e}");
+    assert!(e["error"].as_str().unwrap().contains("correo no deseado"));
+    let (s, _) = get(app(), "/v1/messages/999/spam", None).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+    let (s, _) = send(app(), "DELETE", "/v1/spam", None, None).await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    let (_, v) = get(app(), "/v1/spam", None).await;
+    assert_eq!(v["learned"]["spam"], 0);
+}
+
+#[tokio::test]
+async fn tasks_api() {
+    let app = router(state(false));
+    let (_, cals) = get(app.clone(), "/v1/calendars", None).await;
+    assert_eq!(cals[0]["tasks"], true);
+    let cal = cals[0]["id"].as_i64().unwrap();
+    let new = |summary: &str, due: Option<&str>| serde_json::json!({"calendar_id": cal, "summary": summary, "due": due, "priority": 1});
+    let (s, a) = send(
+        app.clone(),
+        "POST",
+        "/v1/tasks",
+        None,
+        Some(new("Pagar luz", Some("2026-12-20T10:00:00Z"))),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CREATED);
+    assert_eq!(a["status"], "needs_action");
+    let id = a["id"].as_i64().unwrap();
+    send(app.clone(), "POST", "/v1/tasks", None, Some(new("Sin fecha", None))).await;
+    let (s, _) = send(app.clone(), "POST", "/v1/tasks", None, Some(new(" ", None))).await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+    let (s, _) = send(
+        app.clone(),
+        "POST",
+        "/v1/tasks",
+        None,
+        Some(serde_json::json!({"calendar_id": 999, "summary": "x"})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+
+    let (_, list) = get(app.clone(), "/v1/tasks", None).await;
+    assert_eq!(list.as_array().unwrap().len(), 2);
+    assert_eq!(list[0]["summary"], "Pagar luz");
+
+    let uri = format!("/v1/tasks/{id}/status");
+    let (s, done) =
+        send(app.clone(), "PATCH", &uri, None, Some(serde_json::json!({"status": "completed"})))
+            .await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(done["percent"], 100);
+    assert!(done["completed"].is_string());
+    let (_, list) = get(app.clone(), "/v1/tasks", None).await;
+    assert_eq!(list.as_array().unwrap().len(), 1);
+    let (_, list) = get(app.clone(), "/v1/tasks?include_closed=true", None).await;
+    assert_eq!(list.as_array().unwrap().len(), 2);
+    assert_eq!(list[1]["status"], "completed");
+
+    let uri = format!("/v1/tasks/{id}");
+    let (s, t) = send(app.clone(), "PUT", &uri, None, Some(new("Pagar la luz", None))).await;
+    assert_eq!(
+        (s, t["summary"].as_str(), t["status"].as_str()),
+        (StatusCode::OK, Some("Pagar la luz"), Some("needs_action"))
+    );
+    let (s, _) = send(app.clone(), "DELETE", &uri, None, None).await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    let (s, _) = get(app, &uri, None).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
 }

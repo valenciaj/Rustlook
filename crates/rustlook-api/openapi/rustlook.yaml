@@ -23,8 +23,14 @@ tags:
   - name: plantillas
   - name: reglas
   - name: calendario
+  - name: tareas
+    description: Tareas pendientes (VTODO), sincronizadas por CalDAV
   - name: contactos
+  - name: spam
+    description: Filtro de correo no deseado que aprende
   - name: cifrado
+  - name: etiquetas
+    description: Etiquetas de colores y carpetas virtuales (búsquedas guardadas)
     description: Claves OpenPGP y certificados S/MIME, firmar y cifrar
 security:
   - {}
@@ -633,7 +639,9 @@ paths:
       tags: [mensajes]
       operationId: search
       summary: Búsqueda de texto completo
-      description: Busca en asunto, remitente, destinatarios y cuerpo. Ignora acentos y admite prefijos.
+      description: >
+        Busca en asunto, remitente, destinatarios y cuerpo. Ignora acentos y admite
+        prefijos. `de:`, `para:`, `asunto:` y `cuerpo:` (o en inglés) limitan un término a ese campo.
       parameters:
         - name: q
           in: query
@@ -773,6 +781,110 @@ paths:
       summary: Borra un evento
       responses:
         '204': { description: Borrado }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/tasks:
+    get:
+      tags: [tareas]
+      operationId: listTasks
+      summary: Tareas, en el orden de la configuración (tasks.sort)
+      parameters:
+        - { name: calendar_id, in: query, schema: { type: integer, format: int64 } }
+        - name: include_closed
+          in: query
+          description: Incluir hechas y canceladas. Sin indicar, lo que diga tasks.show_completed.
+          schema: { type: boolean }
+      responses:
+        '200':
+          description: Tareas (las abiertas primero)
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Task' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [tareas]
+      operationId: addTask
+      summary: Crea una tarea
+      description: El calendario debe admitir tareas (`tasks` true en Calendar).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewTask' }
+      responses:
+        '201':
+          description: Creada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Ya hay una tarea con ese UID en el calendario }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /v1/tasks/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [tareas]
+      operationId: getTask
+      summary: Una tarea
+      responses:
+        '200':
+          description: Tarea
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [tareas]
+      operationId: updateTask
+      summary: Cambia una tarea (UID vacío = se conserva)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewTask' }
+      responses:
+        '200':
+          description: Tarea cambiada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+    delete:
+      tags: [tareas]
+      operationId: deleteTask
+      summary: Borra una tarea
+      responses:
+        '204': { description: Borrada }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/tasks/{id}/status:
+    patch:
+      tags: [tareas]
+      operationId: setTaskStatus
+      summary: Marca una tarea como hecha, pendiente, en curso o cancelada
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { $ref: '#/components/schemas/TaskStatus' }
+      responses:
+        '200':
+          description: Tarea cambiada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
   /v1/address-books:
@@ -962,6 +1074,74 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '502': { $ref: '#/components/responses/DavServer' }
+  /v1/spam:
+    get:
+      tags: [spam]
+      operationId: spamStats
+      summary: Lo que ha aprendido el filtro
+      responses:
+        '200':
+          description: Estado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [learned, ready]
+                properties:
+                  learned: { $ref: '#/components/schemas/SpamTotals' }
+                  ready:
+                    type: boolean
+                    description: Ha aprendido bastante (spam.min_trained de cada tipo) para apartar correo
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    delete:
+      tags: [spam]
+      operationId: spamReset
+      summary: Olvida todo lo aprendido
+      responses:
+        '204': { description: Olvidado }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /v1/messages/{id}/spam:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [spam]
+      operationId: spamScore
+      summary: Puntuación del mensaje, de 0 (bueno) a 1 (spam)
+      responses:
+        '200':
+          description: Puntuación
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [score]
+                properties:
+                  score: { type: number, minimum: 0, maximum: 1 }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [spam]
+      operationId: markSpam
+      summary: «Es spam» o «No es spam»
+      description: >
+        El filtro aprende el mensaje. Si es spam se mueve a Correo no deseado; si no
+        lo es y estaba allí, vuelve a la bandeja de entrada. Mover mensajes a o desde
+        Correo no deseado con /move también enseña al filtro.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [is_spam]
+              properties:
+                is_spam: { type: boolean }
+      responses:
+        '204': { description: Hecho }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '502': { $ref: '#/components/responses/MailServer' }
   /v1/crypto/keys:
     get:
       tags: [cifrado]
@@ -1115,6 +1295,266 @@ paths:
                   - { type: 'null' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /v1/labels:
+    get:
+      tags: [etiquetas]
+      operationId: listLabels
+      summary: Etiquetas, en su orden
+      responses:
+        '200':
+          description: Etiquetas
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Label' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [etiquetas]
+      operationId: addLabel
+      summary: Crea una etiqueta
+      description: >
+        La palabra clave IMAP sale del nombre (minúsculas, sin acentos). Si ya
+        hay mensajes con esa palabra clave, aparecen con la etiqueta nueva.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewLabel' }
+      responses:
+        '201':
+          description: Creada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Label' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /v1/labels/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    put:
+      tags: [etiquetas]
+      operationId: updateLabel
+      summary: Cambia nombre y color (la palabra clave no cambia)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewLabel' }
+      responses:
+        '200':
+          description: Cambiada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Label' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+    delete:
+      tags: [etiquetas]
+      operationId: deleteLabel
+      summary: Borra la etiqueta
+      description: >
+        Los mensajes conservan la palabra clave (también en el servidor). Las
+        carpetas virtuales que filtraban por ella dejan de hacerlo.
+      responses:
+        '204': { description: Borrada }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/labels/{id}/messages:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [etiquetas]
+      operationId: listLabelMessages
+      summary: Mensajes con la etiqueta, en todas las cuentas
+      parameters: [{ $ref: '#/components/parameters/Limit' }]
+      responses:
+        '200':
+          description: Mensajes, del más reciente al más antiguo
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/MessageSummary' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/messages/{id}/labels:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    put:
+      tags: [etiquetas]
+      operationId: setMessageLabels
+      summary: Pone al mensaje exactamente estas etiquetas
+      description: >
+        Con `[labels] sync_to_server` (por defecto) se guardan también en el
+        servidor IMAP como palabras clave, así las ven Thunderbird y otros.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [labels]
+              properties:
+                labels:
+                  type: array
+                  items: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: Mensaje con sus etiquetas
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MessageSummary' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '502': { $ref: '#/components/responses/MailServer' }
+  /v1/virtual-folders:
+    get:
+      tags: [etiquetas]
+      operationId: listVirtualFolders
+      summary: Carpetas virtuales (búsquedas guardadas)
+      responses:
+        '200':
+          description: Carpetas virtuales
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/SavedSearch' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [etiquetas]
+      operationId: addVirtualFolder
+      summary: Crea una carpeta virtual
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewSavedSearch' }
+      responses:
+        '201':
+          description: Creada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SavedSearch' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /v1/virtual-folders/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [etiquetas]
+      operationId: getVirtualFolder
+      summary: Una carpeta virtual
+      responses:
+        '200':
+          description: Carpeta virtual
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SavedSearch' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [etiquetas]
+      operationId: updateVirtualFolder
+      summary: Cambia nombre y criterios
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewSavedSearch' }
+      responses:
+        '200':
+          description: Cambiada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SavedSearch' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+    delete:
+      tags: [etiquetas]
+      operationId: deleteVirtualFolder
+      summary: Borra la carpeta virtual (no los mensajes)
+      responses:
+        '204': { description: Borrada }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/virtual-folders/{id}/messages:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [etiquetas]
+      operationId: listVirtualFolderMessages
+      summary: Mensajes que cumplen los criterios
+      parameters: [{ $ref: '#/components/parameters/Limit' }]
+      responses:
+        '200':
+          description: Mensajes, del más reciente al más antiguo
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/MessageSummary' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/folders/{id}/threads:
+    get:
+      tags: [mensajes]
+      operationId: listThreads
+      summary: Conversaciones de una carpeta (más recientes primero)
+      description: >
+        Agrupa la página de mensajes pedida por Message-ID, In-Reply-To y References
+        (y por asunto si `by_subject`). Cada hilo trae sus mensajes del más antiguo
+        al más reciente.
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - name: limit
+          in: query
+          description: Mensajes que se agrupan
+          schema: { type: integer, minimum: 1, maximum: 500, default: 200 }
+        - name: offset
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+        - name: by_subject
+          in: query
+          description: Unir también por asunto. Por defecto, `[threads] by_subject` de la configuración.
+          schema: { type: boolean }
+      responses:
+        '200':
+          description: Conversaciones
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Thread' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/messages/{id}/thread:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [mensajes]
+      operationId: getMessageThread
+      summary: Conversación completa de un mensaje
+      description: Mensajes enlazados con este, del más antiguo al más reciente (incluido él).
+      parameters:
+        - name: all_folders
+          in: query
+          description: Buscar en todas las carpetas de la cuenta. Por defecto, `[threads] other_folders`.
+          schema: { type: boolean }
+      responses:
+        '200':
+          description: Mensajes de la conversación
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/MessageSummary' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
 components:
   securitySchemes:
     bearerAuth:
@@ -1154,6 +1594,11 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
     MailServer:
       description: Error al hablar con el servidor de correo
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Conflict:
+      description: Ya existe (p. ej. una etiqueta con ese nombre)
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -1207,6 +1652,8 @@ components:
           properties:
             id: { type: integer, format: int64 }
             dav_account_id: { type: [integer, 'null'], format: int64, description: Cuenta CalDAV de la que viene }
+            events: { type: boolean, default: true, description: Admite eventos }
+            tasks: { type: boolean, default: true, description: Admite tareas (Google y Microsoft no) }
     NewEvent:
       type: object
       required: [calendar_id, summary, start, end]
@@ -1236,6 +1683,33 @@ components:
         event: { $ref: '#/components/schemas/Event' }
         start: { type: string, format: date-time }
         end: { type: string, format: date-time }
+    TaskStatus:
+      type: string
+      enum: [needs_action, in_process, completed, cancelled]
+    NewTask:
+      type: object
+      required: [calendar_id, summary]
+      properties:
+        calendar_id: { type: integer, format: int64 }
+        uid: { type: string, description: UID de iCalendar; vacío = se genera }
+        summary: { type: string }
+        description: { type: string }
+        due: { type: [string, 'null'], format: date-time, description: Fecha límite }
+        all_day: { type: boolean, default: false, description: 'Solo cuenta el día de `due` (00:00 UTC)' }
+        priority: { type: integer, minimum: 0, maximum: 9, default: 0, description: '0 sin prioridad, 1 la más alta, 9 la más baja' }
+        status: { $ref: '#/components/schemas/TaskStatus' }
+        percent: { type: integer, minimum: 0, maximum: 100, default: 0 }
+        completed:
+          type: [string, 'null']
+          format: date-time
+          description: Cuándo se terminó; se pone sola al marcarla como hecha
+    Task:
+      allOf:
+        - $ref: '#/components/schemas/NewTask'
+        - type: object
+          required: [id]
+          properties:
+            id: { type: integer, format: int64 }
     AddressBook:
       type: object
       required: [id, name]
@@ -1415,6 +1889,13 @@ components:
         folder_id: { type: integer, format: int64 }
         uid: { type: integer, format: int32, minimum: 0 }
         message_id: { type: [string, 'null'] }
+        in_reply_to:
+          type: [string, 'null']
+          description: Message-ID al que responde
+        references:
+          type: array
+          description: Cabecera References (Message-ID anteriores de la conversación)
+          items: { type: string }
         subject: { type: string }
         from:
           oneOf:
@@ -1431,6 +1912,22 @@ components:
         size: { type: integer, format: int64 }
         snippet: { type: string }
         has_attachments: { type: boolean }
+        labels:
+          type: array
+          description: Ids de las etiquetas del mensaje
+          items: { type: integer, format: int64 }
+    Thread:
+      type: object
+      required: [subject, unread, messages]
+      properties:
+        subject:
+          type: string
+          description: Asunto del primer mensaje, sin «Re:» ni «Fwd:»
+        unread: { type: integer, minimum: 0 }
+        messages:
+          type: array
+          description: Del más antiguo al más reciente
+          items: { $ref: '#/components/schemas/MessageSummary' }
     Attachment:
       type: object
       required: [id, message_id, filename, content_type, size, content_id]
@@ -1453,6 +1950,12 @@ components:
         data:
           type: string
           contentEncoding: base64
+    SpamTotals:
+      type: object
+      required: [spam, ham]
+      properties:
+        spam: { type: integer, description: Mensajes aprendidos como spam }
+        ham: { type: integer, description: Mensajes aprendidos como buenos }
     CryptoMethod:
       type: string
       enum: [pgp, smime]
@@ -1567,3 +2070,54 @@ components:
       properties:
         text: { type: [string, 'null'] }
         html: { type: [string, 'null'] }
+    Label:
+      type: object
+      required: [id, name, color, keyword, position]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        color: { type: string, pattern: '^#[0-9a-fA-F]{6}$' }
+        keyword:
+          type: string
+          description: Palabra clave IMAP ($label1…$label5 son las de Thunderbird)
+        position: { type: integer, format: int64 }
+    NewLabel:
+      type: object
+      required: [name, color]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 64 }
+        color: { type: string, pattern: '^#[0-9a-fA-F]{6}$' }
+    SearchCriteria:
+      type: object
+      description: Criterios de una carpeta virtual; todos se combinan con Y.
+      properties:
+        query:
+          type: string
+          description: >
+            Texto libre. `de:`, `para:`, `asunto:` y `cuerpo:` (o `from:`, `to:`,
+            `subject:`, `body:`) limitan un término a ese campo. Vacío: todo.
+        account_id: { type: [integer, 'null'], format: int64 }
+        label_id: { type: [integer, 'null'], format: int64 }
+        unread_only: { type: boolean, default: false }
+        flagged_only: { type: boolean, default: false }
+        attachments_only: { type: boolean, default: false }
+        newer_than_days: { type: [integer, 'null'], minimum: 0 }
+        include_trash:
+          type: boolean
+          default: false
+          description: Incluir Papelera y Correo no deseado
+    NewSavedSearch:
+      allOf:
+        - $ref: '#/components/schemas/SearchCriteria'
+        - type: object
+          required: [name]
+          properties:
+            name: { type: string, minLength: 1, maxLength: 64 }
+    SavedSearch:
+      allOf:
+        - $ref: '#/components/schemas/NewSavedSearch'
+        - type: object
+          required: [id, position]
+          properties:
+            id: { type: integer, format: int64 }
+            position: { type: integer, format: int64 }

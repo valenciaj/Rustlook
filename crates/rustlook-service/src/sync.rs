@@ -9,7 +9,7 @@ use crate::{Result, Service};
 use rustlook_core::FolderRole;
 use rustlook_mail::imap::ImapClient;
 use rustlook_store::FolderSync;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 /// Mensajes por petición FETCH.
 const BATCH: usize = 50;
@@ -22,6 +22,8 @@ pub struct SyncReport {
     pub deleted: usize,
     /// Acciones de reglas aplicadas al correo nuevo.
     pub rules_applied: usize,
+    /// Mensajes nuevos apartados a Correo no deseado.
+    pub spam: usize,
     /// Respuestas automáticas enviadas.
     pub auto_replies: usize,
 }
@@ -37,6 +39,7 @@ impl Service {
     /// Sincroniza usando un cliente ya conectado (útil para tests con TLS propio).
     pub async fn sync_with(&self, account_id: i64, mut client: ImapClient) -> Result<SyncReport> {
         let mut report = SyncReport::default();
+        let labels_on_server = self.settings().labels.sync_to_server;
         let remote = client.list_folders().await?;
 
         let mut keep = Vec::new();
@@ -65,24 +68,41 @@ impl Service {
                 self.store().clear_folder(folder_id)?;
             }
 
-            let remote_flags: HashMap<u32, _> =
-                client.uids_and_flags(&status).await?.into_iter().collect();
+            let mut remote_flags: HashMap<u32, _> = HashMap::new();
+            let mut remote_keywords: HashMap<u32, BTreeSet<String>> = HashMap::new();
+            for (uid, flags, keywords) in client.uids_flags_keywords(&status).await? {
+                remote_flags.insert(uid, flags);
+                remote_keywords.insert(uid, keywords.iter().map(|k| k.to_lowercase()).collect());
+            }
             let local = self.store().local_uids(folder_id)?;
             let mut local_uids = HashSet::new();
             {
                 let store = self.store();
+                let mut local_keywords = store.folder_keywords(folder_id)?;
                 for (id, uid, flags) in local {
                     match remote_flags.get(&uid) {
                         None => {
                             store.delete_message(id)?;
                             report.deleted += 1;
                         }
-                        Some(f) if *f != flags => {
-                            store.set_flags(id, *f)?;
-                            report.updated_flags += 1;
-                            local_uids.insert(uid);
-                        }
-                        Some(_) => {
+                        Some(f) => {
+                            if *f != flags {
+                                store.set_flags(id, *f)?;
+                                report.updated_flags += 1;
+                            }
+                            let here = local_keywords.remove(&id).unwrap_or_default();
+                            let there = remote_keywords.remove(&uid).unwrap_or_default();
+                            // Etiquetas solo locales: lo del servidor se suma, nada se quita.
+                            let merged: BTreeSet<String> = if labels_on_server {
+                                there
+                            } else {
+                                here.union(&there).cloned().collect()
+                            };
+                            if merged != here {
+                                let merged: Vec<String> = merged.into_iter().collect();
+                                store.set_keywords(id, &merged)?;
+                                report.updated_flags += 1;
+                            }
                             local_uids.insert(uid);
                         }
                     }
@@ -103,6 +123,12 @@ impl Service {
                     }
                 }
                 report.new_messages += messages.len();
+            }
+            if !arrived.is_empty() {
+                // Primero el spam: así ni las reglas ni la respuesta automática lo tocan.
+                let spam = self.filter_spam(account_id, &mut client, &arrived).await?;
+                report.spam += spam.len();
+                arrived.retain(|(id, _)| !spam.contains(id));
             }
             if !arrived.is_empty() {
                 let (applied, removed) =

@@ -226,6 +226,12 @@ pub struct MessageSummary {
     pub folder_id: i64,
     pub uid: u32,
     pub message_id: Option<String>,
+    /// Message-ID al que responde, con `<>`.
+    #[serde(default)]
+    pub in_reply_to: Option<String>,
+    /// Cabecera References: Message-ID anteriores de la conversación, con `<>`.
+    #[serde(default)]
+    pub references: Vec<String>,
     pub subject: String,
     pub from: Option<Address>,
     pub to: Vec<Address>,
@@ -235,6 +241,9 @@ pub struct MessageSummary {
     pub size: i64,
     pub snippet: String,
     pub has_attachments: bool,
+    /// Etiquetas del mensaje (id de `Label`).
+    #[serde(default)]
+    pub labels: Vec<i64>,
 }
 
 /// Adjunto guardado (sin contenido).
@@ -279,6 +288,8 @@ pub struct NewMessage {
     pub uid: u32,
     pub message_id: Option<String>,
     pub in_reply_to: Option<String>,
+    /// Cabecera References, con `<>`.
+    pub references: Vec<String>,
     pub subject: String,
     pub from: Option<Address>,
     pub to: Vec<Address>,
@@ -291,6 +302,8 @@ pub struct NewMessage {
     /// Mensaje completo en bruto (RFC 5322), si se ha descargado.
     pub raw: Option<Vec<u8>>,
     pub attachments: Vec<AttachmentData>,
+    /// Palabras clave IMAP (etiquetas), sin las flags del sistema.
+    pub keywords: Vec<String>,
 }
 
 /// Mensaje que se va a enviar.
@@ -371,6 +384,13 @@ pub struct CryptoKey {
     /// Caducidad (RFC 3339), si la tiene.
     #[serde(default)]
     pub expires_at: Option<String>,
+}
+
+/// Mensajes que ha aprendido el filtro de correo no deseado.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SpamTotals {
+    pub spam: u32,
+    pub ham: u32,
 }
 
 /// Estado de la firma de un mensaje recibido.

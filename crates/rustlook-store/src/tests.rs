@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::*;
 use chrono::TimeZone;
+use rustlook_core::{NewLabel, NewSavedSearch, SearchCriteria};
 
 fn new_account() -> NewAccount {
     let server = |host: &str, port, security| ServerConfig {
@@ -23,6 +24,7 @@ fn msg(uid: u32, subject: &str, body: &str, day: u32) -> NewMessage {
         uid,
         message_id: Some(format!("<{uid}@example.com>")),
         in_reply_to: None,
+        references: vec![],
         subject: subject.into(),
         from: Some(Address { name: Some("José Pérez".into()), email: "jose@example.org".into() }),
         to: vec![Address { name: None, email: "ana@example.com".into() }],
@@ -34,6 +36,7 @@ fn msg(uid: u32, subject: &str, body: &str, day: u32) -> NewMessage {
         body_html: None,
         raw: None,
         attachments: vec![],
+        keywords: vec![],
     }
 }
 
@@ -509,4 +512,212 @@ fn crypto_keys_and_account_settings() {
     s.delete_crypto_key(mine.id).unwrap();
     assert_eq!(s.account_crypto(acc).unwrap().pgp_key_id, None);
     assert!(matches!(s.delete_crypto_key(mine.id), Err(Error::NotFound)));
+}
+
+#[test]
+fn thread_across_folders() {
+    let (mut s, inbox) = setup();
+    let acc = s.folder(inbox).unwrap().account_id;
+    let sent = s.upsert_folder(acc, "Sent", "Enviados", Some(FolderRole::Sent)).unwrap();
+    let reply = |uid, irt: &str, refs: &[&str], day| NewMessage {
+        in_reply_to: Some(irt.into()),
+        references: refs.iter().map(|r| r.to_string()).collect(),
+        ..msg(uid, "Re: Factura de diciembre", "ok", day)
+    };
+    // 1 (bandeja) <- 50 (enviados) <- 51 (bandeja, solo References).
+    s.upsert_message(sent, &reply(50, "<1@example.com>", &["<1@example.com>"], 2)).unwrap();
+    s.upsert_message(
+        inbox,
+        &NewMessage {
+            in_reply_to: None,
+            ..reply(51, "", &["<1@example.com>", "<50@example.com>"], 3)
+        },
+    )
+    .unwrap();
+    let first = s.messages(inbox, 50, 0).unwrap().into_iter().find(|m| m.uid == 1).unwrap();
+    let all = s.thread_of(first.id, true).unwrap();
+    assert_eq!(all.iter().map(|m| m.uid).collect::<Vec<_>>(), vec![1, 50, 51]);
+    assert_eq!(all[2].references, ["<1@example.com>", "<50@example.com>"]);
+    let here = s.thread_of(first.id, false).unwrap();
+    assert_eq!(here.iter().map(|m| m.uid).collect::<Vec<_>>(), vec![1, 51]);
+    // Desde la respuesta también se llega al original.
+    assert_eq!(s.thread_of(all[2].id, true).unwrap().len(), 3);
+}
+
+#[test]
+fn labels_from_keywords() {
+    let (mut s, inbox) = setup();
+    let labels = s.labels().unwrap();
+    assert_eq!(labels.len(), 5);
+    assert_eq!(labels[0].keyword, "$label1");
+    // Una palabra clave del servidor da la etiqueta; las desconocidas se guardan igual.
+    let mut m = msg(3, "Presupuesto", "Precio cerrado.", 3);
+    m.keywords = vec!["$Label2".into(), "otra".into()];
+    let id = s.upsert_message(inbox, &m).unwrap();
+    assert_eq!(s.message(id).unwrap().labels, vec![labels[1].id]);
+    // Crear una etiqueta con el nombre de una palabra clave existente la muestra.
+    let otra = s.add_label(&NewLabel { name: "Otra".into(), color: "#77767B".into() }).unwrap();
+    assert_eq!((otra.keyword.as_str(), otra.color.as_str()), ("otra", "#77767b"));
+    assert_eq!(s.message(id).unwrap().labels, vec![labels[1].id, otra.id]);
+    // Nombres repetidos no; palabras clave repetidas llevan número.
+    let dup = NewLabel { name: "otra".into(), color: "#000000".into() };
+    assert!(matches!(s.add_label(&dup), Err(Error::Conflict(_))));
+    let o2 = s.add_label(&NewLabel { name: "Otra!".into(), color: "#000000".into() }).unwrap();
+    assert_eq!(o2.keyword, "otra_2");
+    let r = s.update_label(otra.id, &NewLabel { name: "Viajes".into(), color: "#3584e4".into() });
+    assert_eq!(r.unwrap().keyword, "otra");
+    s.set_keywords(id, &["$label1"]).unwrap();
+    assert_eq!(s.message(id).unwrap().labels, vec![labels[0].id]);
+    assert_eq!(s.messages_with_label(labels[0].id, 10).unwrap().len(), 1);
+    assert_eq!(s.folder_keywords(inbox).unwrap()[&id].len(), 1);
+    s.delete_label(labels[0].id).unwrap();
+    assert!(s.message(id).unwrap().labels.is_empty());
+    assert_eq!(s.message_keywords(id).unwrap().into_iter().collect::<Vec<_>>(), ["$label1"]);
+}
+
+#[test]
+fn virtual_folders() {
+    let (mut s, inbox) = setup();
+    let acc = s.accounts().unwrap()[0].id;
+    let trash = s.upsert_folder(acc, "Trash", "Trash", Some(FolderRole::Trash)).unwrap();
+    s.upsert_message(trash, &msg(9, "Factura vieja", "Otra factura.", 1)).unwrap();
+    let mut flagged = msg(3, "Contrato", "Firma aquí la factura.", 3);
+    flagged.flags.flagged = true;
+    flagged.keywords = vec!["$label4".into()];
+    s.upsert_message(inbox, &flagged).unwrap();
+
+    let new = |name: &str, criteria: SearchCriteria| NewSavedSearch { name: name.into(), criteria };
+    let facturas = s
+        .add_saved_search(&new(
+            "Facturas",
+            SearchCriteria { query: "factura".into(), ..Default::default() },
+        ))
+        .unwrap();
+    // Sin la Papelera salvo que se pida.
+    assert_eq!(s.find_messages(&facturas.criteria, 50).unwrap().len(), 2);
+    let with_trash = SearchCriteria { include_trash: true, ..facturas.criteria.clone() };
+    assert_eq!(s.find_messages(&with_trash, 50).unwrap().len(), 3);
+    // Por columna: solo el asunto.
+    let subject = SearchCriteria { query: "asunto:factura".into(), ..Default::default() };
+    assert_eq!(s.find_messages(&subject, 50).unwrap()[0].subject, "Factura de diciembre");
+    let to = SearchCriteria { query: "para:ana de:jose".into(), ..Default::default() };
+    assert_eq!(s.find_messages(&to, 50).unwrap().len(), 3);
+    // Destacados con etiqueta "Por hacer".
+    let todo = s.labels().unwrap()[3].id;
+    let c = SearchCriteria { flagged_only: true, label_id: Some(todo), ..Default::default() };
+    let found = s.find_messages(&c, 50).unwrap();
+    assert_eq!(found.iter().map(|m| m.subject.as_str()).collect::<Vec<_>>(), ["Contrato"]);
+    assert_eq!(s.count_unread(&SearchCriteria::default()).unwrap(), 3);
+    let old = SearchCriteria { newer_than_days: Some(1), ..Default::default() };
+    assert!(s.find_messages(&old, 50).unwrap().is_empty());
+
+    let upd = s.update_saved_search(facturas.id, &new("F", c.clone())).unwrap();
+    assert_eq!((upd.name.as_str(), &upd.criteria), ("F", &c));
+    assert_eq!(s.saved_searches().unwrap(), vec![upd]);
+    s.delete_label(todo).unwrap();
+    assert_eq!(s.saved_search(facturas.id).unwrap().criteria.label_id, None);
+    s.delete_saved_search(facturas.id).unwrap();
+    assert!(s.saved_searches().unwrap().is_empty());
+}
+
+#[test]
+fn spam_training_is_idempotent_and_reversible() {
+    use rustlook_core::SpamTotals;
+    let s = Store::open_in_memory().unwrap();
+    let toks = |v: &[&str]| v.iter().map(|t| t.to_string()).collect::<Vec<_>>();
+    assert!(s.spam_train("<a@x>", &toks(&["oferta", "gratis"]), true).unwrap());
+    assert!(!s.spam_train("<a@x>", &toks(&["oferta", "gratis"]), true).unwrap());
+    assert!(s.spam_train("<b@x>", &toks(&["reunión", "gratis"]), false).unwrap());
+    assert_eq!(s.spam_totals().unwrap(), SpamTotals { spam: 1, ham: 1 });
+    let c = s.spam_counts(["oferta", "gratis", "nada"]).unwrap();
+    assert_eq!(c["gratis"], (1, 1));
+    assert_eq!(c["oferta"], (1, 0));
+    assert!(!c.contains_key("nada"));
+    // Cambiar de opinión deshace lo anterior.
+    assert!(s.spam_train("<a@x>", &toks(&["oferta", "gratis"]), false).unwrap());
+    assert_eq!(s.spam_totals().unwrap(), SpamTotals { spam: 0, ham: 2 });
+    assert_eq!(s.spam_counts(["oferta"]).unwrap()["oferta"], (0, 1));
+    assert_eq!(s.spam_trained("<a@x>").unwrap(), Some(false));
+    assert!(s.spam_forget("<b@x>").unwrap());
+    assert!(!s.spam_counts(["reunión"]).unwrap().contains_key("reunión"));
+    s.spam_reset().unwrap();
+    assert_eq!(s.spam_totals().unwrap(), SpamTotals::default());
+    assert_eq!(s.spam_trained("<a@x>").unwrap(), None);
+}
+
+#[test]
+fn tasks_crud_order_and_sync() {
+    use crate::{DavCollection, TaskFilter};
+    use rustlook_core::{NewTask, TaskStatus};
+    let s = Store::open_in_memory().unwrap();
+    let cal = s.calendars().unwrap()[0].id;
+    assert!(s.calendar(cal).unwrap().tasks);
+    let at = |d: u32| Utc.with_ymd_and_hms(2026, 12, d, 9, 0, 0).unwrap();
+    let t = |summary: &str, due: Option<chrono::DateTime<Utc>>, priority: u8| NewTask {
+        calendar_id: cal,
+        summary: summary.into(),
+        due,
+        priority,
+        ..Default::default()
+    };
+    let later = s.add_task(&t("Después", Some(at(22)), 0)).unwrap();
+    let nodate = s.add_task(&t("Sin fecha", None, 1)).unwrap();
+    let soon = s.add_task(&t("Pronto", Some(at(20)), 5)).unwrap();
+    assert!(soon.task.uid.ends_with("@rustlook"));
+    let names = |f| s.tasks(f).unwrap().into_iter().map(|t| t.task.summary).collect::<Vec<_>>();
+    assert_eq!(names(TaskFilter::default()), ["Pronto", "Después", "Sin fecha"]);
+
+    // Hecha: sale de la lista de abiertas, con fecha y 100 %.
+    let done = s.set_task_status(soon.id, TaskStatus::Completed).unwrap();
+    assert_eq!(done.task.percent, 100);
+    let when = done.task.completed.unwrap();
+    assert_eq!(names(TaskFilter::default()), ["Después", "Sin fecha"]);
+    assert_eq!(names(TaskFilter { include_closed: true, ..Default::default() }).len(), 3);
+    // Editarla sin tocar el estado conserva cuándo se terminó.
+    let edited =
+        s.update_task(soon.id, &NewTask { summary: "Pronto!".into(), ..done.task }).unwrap();
+    assert_eq!(edited.task.completed, Some(when));
+
+    assert_eq!(s.tasks_due_between(at(19), at(23)).unwrap().len(), 1);
+    assert_eq!(s.purge_completed_tasks(when + chrono::Duration::seconds(1)).unwrap(), 1);
+    assert!(matches!(s.task(soon.id), Err(Error::NotFound)));
+
+    // No caben en un calendario sin tareas.
+    let acc = s.add_dav_account("g", "https://dav.example.com/", "ana").unwrap();
+    let remote = s
+        .ensure_dav_collection(
+            DavCollection::Calendar,
+            acc.id,
+            "https://dav.example.com/c/",
+            "C",
+            None,
+        )
+        .unwrap();
+    s.set_calendar_components(remote, true, false).unwrap();
+    assert!(matches!(
+        s.add_task(&NewTask { calendar_id: remote, ..t("x", None, 0) }),
+        Err(Error::Invalid(_))
+    ));
+    assert!(
+        s.update_task(later.id, &NewTask { calendar_id: remote, ..later.task.clone() }).is_err()
+    );
+    s.set_calendar_components(remote, true, true).unwrap();
+
+    // Sincronización: bajada limpia, edición sucia, borrado pendiente.
+    let href = "https://dav.example.com/c/t1.ics";
+    let r = NewTask { calendar_id: remote, uid: "t1".into(), ..t("Remota", None, 0) };
+    let id = s.upsert_remote_task(href, Some("\"1\""), &r).unwrap();
+    assert_eq!(s.upsert_remote_task(href, Some("\"2\""), &r).unwrap(), id);
+    let items = s.sync_items(DavCollection::Tasks, remote).unwrap();
+    assert_eq!((items.len(), items[0].dirty, items[0].etag.as_deref()), (1, false, Some("\"2\"")));
+    // Los eventos del mismo calendario van aparte.
+    assert!(s.sync_items(DavCollection::Calendar, remote).unwrap().is_empty());
+    s.set_task_status(id, TaskStatus::InProcess).unwrap();
+    let items = s.sync_items(DavCollection::Tasks, remote).unwrap();
+    assert_eq!((items[0].dirty, items[0].href.as_deref()), (true, Some(href)));
+    s.delete_task(id).unwrap();
+    let ts = s.tombstones(DavCollection::Calendar, remote).unwrap();
+    assert_eq!((ts.len(), ts[0].href.as_str()), (1, href));
+    s.delete_task(nodate.id).unwrap();
+    assert_eq!(s.tombstones(DavCollection::Calendar, cal).unwrap().len(), 0);
 }
