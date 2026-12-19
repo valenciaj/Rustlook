@@ -14,6 +14,7 @@ Estado: las cuatro fases del [plan](PLAN.md) están hechas; a punto para la vers
   - Firmas, plantillas y reglas.
   - Respuesta automática, que en Google y Microsoft se aplica en el servidor.
   - Firma y cifrado con OpenPGP (PGP/MIME) y S/MIME.
+  - Etiquetas de colores (compatibles con Thunderbird) y carpetas virtuales.
   - Filtro de correo no deseado que aprende de lo que marcas.
 - **Calendario**: vista de mes y agenda, eventos de día completo y repeticiones.
 - **Contactos**: libreta con búsqueda y autocompletado al escribir destinatarios.
@@ -125,6 +126,17 @@ En Preferencias > Cifrado:
 Al redactar, los botones del lápiz y del candado firman y cifran. Para cifrar hace falta
 la clave de todos los destinatarios. Al leer, una franja dice si el mensaje venía
 cifrado y si la firma es válida. Interopera con GnuPG/Thunderbird y con OpenSSL.
+
+### Etiquetas y carpetas virtuales
+
+- **Etiquetas**: el botón del marcador en un mensaje abierto, o las teclas 1 a 9 (0 las
+  quita todas). Se guardan en el servidor como palabras clave IMAP, así que se ven en
+  Thunderbird y en otros equipos; las cinco de serie son las mismas de Thunderbird.
+- **Carpetas virtuales**: búsquedas guardadas que aparecen en la barra lateral. Se crean
+  desde la lupa de la lista (botón «Guardar como carpeta virtual») o en Preferencias >
+  Etiquetas. Combinan texto, cuenta, etiqueta, no leídos, destacados, adjuntos y fecha.
+- En cualquier búsqueda, `de:`, `para:`, `asunto:` y `cuerpo:` limitan un término a ese
+  campo (p. ej. `de:acme asunto:factura`).
 
 ### Cuentas de Google y Microsoft
 

@@ -18,6 +18,7 @@ pub mod dav;
 pub mod drafts;
 pub mod graph;
 pub mod idle;
+pub mod labels;
 mod oauth;
 pub mod send;
 pub mod spam;

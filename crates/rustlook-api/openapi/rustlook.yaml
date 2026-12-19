@@ -27,6 +27,8 @@ tags:
   - name: spam
     description: Filtro de correo no deseado que aprende
   - name: cifrado
+  - name: etiquetas
+    description: Etiquetas de colores y carpetas virtuales (búsquedas guardadas)
     description: Claves OpenPGP y certificados S/MIME, firmar y cifrar
 security:
   - {}
@@ -635,7 +637,9 @@ paths:
       tags: [mensajes]
       operationId: search
       summary: Búsqueda de texto completo
-      description: Busca en asunto, remitente, destinatarios y cuerpo. Ignora acentos y admite prefijos.
+      description: >
+        Busca en asunto, remitente, destinatarios y cuerpo. Ignora acentos y admite
+        prefijos. `de:`, `para:`, `asunto:` y `cuerpo:` (o en inglés) limitan un término a ese campo.
       parameters:
         - name: q
           in: query
@@ -1185,6 +1189,212 @@ paths:
                   - { type: 'null' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /v1/labels:
+    get:
+      tags: [etiquetas]
+      operationId: listLabels
+      summary: Etiquetas, en su orden
+      responses:
+        '200':
+          description: Etiquetas
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Label' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [etiquetas]
+      operationId: addLabel
+      summary: Crea una etiqueta
+      description: >
+        La palabra clave IMAP sale del nombre (minúsculas, sin acentos). Si ya
+        hay mensajes con esa palabra clave, aparecen con la etiqueta nueva.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewLabel' }
+      responses:
+        '201':
+          description: Creada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Label' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /v1/labels/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    put:
+      tags: [etiquetas]
+      operationId: updateLabel
+      summary: Cambia nombre y color (la palabra clave no cambia)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewLabel' }
+      responses:
+        '200':
+          description: Cambiada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Label' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+    delete:
+      tags: [etiquetas]
+      operationId: deleteLabel
+      summary: Borra la etiqueta
+      description: >
+        Los mensajes conservan la palabra clave (también en el servidor). Las
+        carpetas virtuales que filtraban por ella dejan de hacerlo.
+      responses:
+        '204': { description: Borrada }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/labels/{id}/messages:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [etiquetas]
+      operationId: listLabelMessages
+      summary: Mensajes con la etiqueta, en todas las cuentas
+      parameters: [{ $ref: '#/components/parameters/Limit' }]
+      responses:
+        '200':
+          description: Mensajes, del más reciente al más antiguo
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/MessageSummary' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/messages/{id}/labels:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    put:
+      tags: [etiquetas]
+      operationId: setMessageLabels
+      summary: Pone al mensaje exactamente estas etiquetas
+      description: >
+        Con `[labels] sync_to_server` (por defecto) se guardan también en el
+        servidor IMAP como palabras clave, así las ven Thunderbird y otros.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [labels]
+              properties:
+                labels:
+                  type: array
+                  items: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: Mensaje con sus etiquetas
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MessageSummary' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '502': { $ref: '#/components/responses/MailServer' }
+  /v1/virtual-folders:
+    get:
+      tags: [etiquetas]
+      operationId: listVirtualFolders
+      summary: Carpetas virtuales (búsquedas guardadas)
+      responses:
+        '200':
+          description: Carpetas virtuales
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/SavedSearch' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [etiquetas]
+      operationId: addVirtualFolder
+      summary: Crea una carpeta virtual
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewSavedSearch' }
+      responses:
+        '201':
+          description: Creada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SavedSearch' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /v1/virtual-folders/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [etiquetas]
+      operationId: getVirtualFolder
+      summary: Una carpeta virtual
+      responses:
+        '200':
+          description: Carpeta virtual
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SavedSearch' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [etiquetas]
+      operationId: updateVirtualFolder
+      summary: Cambia nombre y criterios
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewSavedSearch' }
+      responses:
+        '200':
+          description: Cambiada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SavedSearch' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+    delete:
+      tags: [etiquetas]
+      operationId: deleteVirtualFolder
+      summary: Borra la carpeta virtual (no los mensajes)
+      responses:
+        '204': { description: Borrada }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/virtual-folders/{id}/messages:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [etiquetas]
+      operationId: listVirtualFolderMessages
+      summary: Mensajes que cumplen los criterios
+      parameters: [{ $ref: '#/components/parameters/Limit' }]
+      responses:
+        '200':
+          description: Mensajes, del más reciente al más antiguo
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/MessageSummary' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
 components:
   securitySchemes:
     bearerAuth:
@@ -1224,6 +1434,11 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
     MailServer:
       description: Error al hablar con el servidor de correo
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Conflict:
+      description: Ya existe (p. ej. una etiqueta con ese nombre)
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -1501,6 +1716,10 @@ components:
         size: { type: integer, format: int64 }
         snippet: { type: string }
         has_attachments: { type: boolean }
+        labels:
+          type: array
+          description: Ids de las etiquetas del mensaje
+          items: { type: integer, format: int64 }
     Attachment:
       type: object
       required: [id, message_id, filename, content_type, size, content_id]
@@ -1643,3 +1862,54 @@ components:
       properties:
         text: { type: [string, 'null'] }
         html: { type: [string, 'null'] }
+    Label:
+      type: object
+      required: [id, name, color, keyword, position]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        color: { type: string, pattern: '^#[0-9a-fA-F]{6}$' }
+        keyword:
+          type: string
+          description: Palabra clave IMAP ($label1…$label5 son las de Thunderbird)
+        position: { type: integer, format: int64 }
+    NewLabel:
+      type: object
+      required: [name, color]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 64 }
+        color: { type: string, pattern: '^#[0-9a-fA-F]{6}$' }
+    SearchCriteria:
+      type: object
+      description: Criterios de una carpeta virtual; todos se combinan con Y.
+      properties:
+        query:
+          type: string
+          description: >
+            Texto libre. `de:`, `para:`, `asunto:` y `cuerpo:` (o `from:`, `to:`,
+            `subject:`, `body:`) limitan un término a ese campo. Vacío: todo.
+        account_id: { type: [integer, 'null'], format: int64 }
+        label_id: { type: [integer, 'null'], format: int64 }
+        unread_only: { type: boolean, default: false }
+        flagged_only: { type: boolean, default: false }
+        attachments_only: { type: boolean, default: false }
+        newer_than_days: { type: [integer, 'null'], minimum: 0 }
+        include_trash:
+          type: boolean
+          default: false
+          description: Incluir Papelera y Correo no deseado
+    NewSavedSearch:
+      allOf:
+        - $ref: '#/components/schemas/SearchCriteria'
+        - type: object
+          required: [name]
+          properties:
+            name: { type: string, minLength: 1, maxLength: 64 }
+    SavedSearch:
+      allOf:
+        - $ref: '#/components/schemas/NewSavedSearch'
+        - type: object
+          required: [id, position]
+          properties:
+            id: { type: integer, format: int64 }
+            position: { type: integer, format: int64 }

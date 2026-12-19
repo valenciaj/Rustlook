@@ -159,6 +159,7 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>) {
 
     dav_page(&dialog, service);
     crate::crypto_prefs::page(&dialog, service);
+    let labels = crate::labels::page(&dialog, service, &loaded);
 
     // Guardar al cerrar, solo si algo cambió.
     {
@@ -181,11 +182,14 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>) {
             c.oauth.google.client_secret = g_secret.text().trim().to_string();
             c.oauth.microsoft.client_id = m_id.text().trim().to_string();
             general.apply(&mut c);
+            labels.apply(&mut c);
             if c == loaded {
                 return;
             }
             // Todo vale al momento salvo la API, que se aplica al reiniciar.
             svc.set_settings(&c);
+            // Lista y barra lateral (etiquetas, carpetas virtuales) con los ajustes nuevos.
+            crate::labels::refresh_mail();
             if let Err(e) = config::save(&path, &c) {
                 error_dialog(&w, &format!("No se pudo guardar la configuración: {e}"));
             }
