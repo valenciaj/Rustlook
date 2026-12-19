@@ -22,8 +22,10 @@ use std::sync::Arc;
 
 mod crypto;
 mod feeds;
+mod import;
 mod labels;
 mod pim;
+mod schedule;
 mod spam;
 mod tasks;
 mod threads;
@@ -69,6 +71,8 @@ pub fn router(state: AppState) -> Router {
         .merge(labels::routes())
         .merge(spam::routes())
         .merge(feeds::routes())
+        .merge(import::routes())
+        .merge(schedule::routes())
         .route_layer(middleware::from_fn_with_state(state.clone(), auth));
 
     Router::new()
@@ -161,6 +165,7 @@ impl From<rustlook_service::Error> for ApiError {
             E::Store(e) => e.into(),
             E::Invalid(e) => ApiError(StatusCode::UNPROCESSABLE_ENTITY, e.to_string()),
             E::Action(m) => ApiError(StatusCode::UNPROCESSABLE_ENTITY, m),
+            E::Import(e) => ApiError(StatusCode::UNPROCESSABLE_ENTITY, e.to_string()),
             E::Mail(e) => ApiError(StatusCode::BAD_GATEWAY, e.to_string()),
             // El proveedor OAuth falló o hay que volver a autorizar desde la app.
             e @ (E::OAuth(_) | E::ReauthRequired(_) | E::Dav(_)) => {
@@ -234,13 +239,20 @@ struct SendResult {
     saved_to_sent: bool,
 }
 
+#[derive(Deserialize)]
+struct SendQuery {
+    /// Recordar a los N días si nadie contesta.
+    follow_up_days: Option<u32>,
+}
+
 async fn send_message(
     State(st): State<AppState>,
     Path(id): Path<i64>,
+    Query(q): Query<SendQuery>,
     body: Result<Json<rustlook_core::OutgoingMessage>, JsonRejection>,
 ) -> Result<Json<SendResult>, ApiError> {
     let Json(out) = body.map_err(|e| ApiError(StatusCode::BAD_REQUEST, e.body_text()))?;
-    let r = st.service.send_message(id, &out).await?;
+    let r = st.service.send_tracked(id, &out, q.follow_up_days).await?;
     Ok(Json(SendResult { message_id: r.message_id, saved_to_sent: r.saved_to_sent }))
 }
 

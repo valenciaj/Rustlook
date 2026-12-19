@@ -3436,6 +3436,7 @@ dependencies = [
  "rustlook-store",
  "serde",
  "serde_json",
+ "tempfile",
  "tokio",
  "tower",
  "tracing",
@@ -3490,6 +3491,17 @@ dependencies = [
  "sha2 0.10.9",
  "thiserror 2.0.21",
  "url",
+]
+
+[[package]]
+name = "rustlook-import"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "mail-parser",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
 ]
 
 [[package]]
@@ -3557,6 +3569,7 @@ dependencies = [
  "rustlook-crypto",
  "rustlook-dav",
  "rustlook-feeds",
+ "rustlook-import",
  "rustlook-mail",
  "rustlook-oauth",
  "rustlook-secrets",
@@ -3569,6 +3582,7 @@ dependencies = [
  "tokio",
  "toml",
  "tracing",
+ "utf7-imap",
 ]
 
 [[package]]

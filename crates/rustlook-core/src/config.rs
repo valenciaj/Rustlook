@@ -21,8 +21,86 @@ pub struct Config {
     pub autoreply: AutoReplyConfig,
     pub labels: LabelsConfig,
     pub spam: SpamConfig,
-    pub feeds: FeedsConfig,
+    pub import: ImportConfig,
+    pub send_later: SendLaterConfig,
+    pub follow_up: FollowUpConfig,
+    pub appearance: AppearanceConfig,
     pub view: ViewConfig,
+    pub feeds: FeedsConfig,
+}
+
+/// Aspecto: tema, densidad y letra (Preferencias → Apariencia).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AppearanceConfig {
+    pub theme: Theme,
+    pub density: Density,
+    /// Familia de la letra de la interfaz. Vacía: la del sistema.
+    pub font_family: String,
+    /// Tamaño de la letra, en % del tamaño del sistema.
+    pub font_scale: u32,
+    /// Texto plano de los mensajes con letra de ancho fijo.
+    pub monospace_plain: bool,
+    /// Oscurecer los mensajes HTML cuando el tema es oscuro.
+    pub dark_messages: bool,
+}
+
+impl Default for AppearanceConfig {
+    fn default() -> Self {
+        Self {
+            theme: Theme::System,
+            density: Density::Normal,
+            font_family: String::new(),
+            font_scale: 100,
+            monospace_plain: false,
+            dark_messages: true,
+        }
+    }
+}
+
+/// Tema de colores.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Theme {
+    /// El que diga el escritorio (GNOME: estilo claro u oscuro).
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+impl Theme {
+    pub const ALL: [Theme; 3] = [Theme::System, Theme::Light, Theme::Dark];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Theme::System => "Del sistema",
+            Theme::Light => "Claro",
+            Theme::Dark => "Oscuro",
+        }
+    }
+}
+
+/// Espacio entre filas y controles (como la densidad de Thunderbird).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Density {
+    Compact,
+    #[default]
+    Normal,
+    Touch,
+}
+
+impl Density {
+    pub const ALL: [Density; 3] = [Density::Compact, Density::Normal, Density::Touch];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Density::Compact => "Compacta",
+            Density::Normal => "Normal",
+            Density::Touch => "Táctil (amplia)",
+        }
+    }
 }
 
 /// Aspecto de la ventana principal.
@@ -276,6 +354,76 @@ impl Default for SpamConfig {
     }
 }
 
+/// Importar correo de Thunderbird (mbox) y Outlook (PST).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ImportConfig {
+    /// Carpeta de la cuenta bajo la que se crea lo importado (vacío: en la raíz).
+    pub root_folder: String,
+    /// No volver a subir mensajes cuyo Message-ID ya está en la cuenta.
+    pub skip_duplicates: bool,
+    /// Conservar leído, respondido, destacado y las etiquetas de Thunderbird.
+    pub keep_flags: bool,
+    /// Saltar los mensajes borrados que el programa de origen aún no había compactado.
+    pub skip_deleted: bool,
+    /// Programa que convierte PST a mbox (paquete pst-utils).
+    pub readpst: String,
+}
+
+impl Default for ImportConfig {
+    fn default() -> Self {
+        Self {
+            root_folder: "Importado".into(),
+            skip_duplicates: true,
+            keep_flags: true,
+            skip_deleted: true,
+            readpst: "readpst".into(),
+        }
+    }
+}
+
+/// Enviar más tarde (y deshacer el envío).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SendLaterConfig {
+    /// Segundos para poder deshacer un envío (0 = se envía al momento).
+    pub undo_seconds: u32,
+    /// Hora (0-23) de los atajos «mañana por la mañana» y «el lunes».
+    pub morning_hour: u32,
+    /// Hora (0-23) del atajo «esta tarde».
+    pub afternoon_hour: u32,
+    /// Reintentos si falla un envío programado antes de darlo por fallido.
+    pub max_attempts: u32,
+    /// Avisar con una notificación cuando sale (o falla) un envío programado.
+    pub notify: bool,
+}
+
+impl Default for SendLaterConfig {
+    fn default() -> Self {
+        Self { undo_seconds: 0, morning_hour: 8, afternoon_hour: 16, max_attempts: 5, notify: true }
+    }
+}
+
+/// Recordatorios de seguimiento («avísame si no contestan»).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FollowUpConfig {
+    /// Días que propone el redactor.
+    pub default_days: u32,
+    /// Marcar con estrella el mensaje enviado cuando vence sin respuesta.
+    pub flag_when_due: bool,
+    /// Notificación de escritorio cuando vence.
+    pub notify: bool,
+    /// Días que se guardan los seguimientos ya contestados o quitados.
+    pub keep_done_days: u32,
+}
+
+impl Default for FollowUpConfig {
+    fn default() -> Self {
+        Self { default_days: 3, flag_when_due: true, notify: true, keep_done_days: 30 }
+    }
+}
+
 /// Cómo se abre una noticia.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -340,6 +488,18 @@ impl Config {
         self.autoreply.repeat_days = self.autoreply.repeat_days.clamp(1, 60);
         self.spam.threshold = self.spam.threshold.clamp(50, 99);
         self.spam.min_trained = self.spam.min_trained.clamp(1, 1000);
+        self.import.root_folder = self.import.root_folder.trim().to_string();
+        if self.import.readpst.trim().is_empty() {
+            self.import.readpst = ImportConfig::default().readpst;
+        }
+        self.send_later.undo_seconds = self.send_later.undo_seconds.min(60);
+        self.send_later.morning_hour = self.send_later.morning_hour.min(23);
+        self.send_later.afternoon_hour = self.send_later.afternoon_hour.min(23);
+        self.send_later.max_attempts = self.send_later.max_attempts.clamp(1, 50);
+        self.follow_up.default_days = self.follow_up.default_days.clamp(1, 365);
+        self.follow_up.keep_done_days = self.follow_up.keep_done_days.min(3650);
+        self.appearance.font_scale = self.appearance.font_scale.clamp(75, 200);
+        self.appearance.font_family = self.appearance.font_family.trim().to_string();
         if self.feeds.update_minutes > 0 {
             self.feeds.update_minutes = self.feeds.update_minutes.clamp(5, 7 * 24 * 60);
         }
@@ -460,6 +620,7 @@ mod tests {
         let c = c.clamped();
         assert_eq!((c.mail.page_size, c.calendar.agenda_days), (50, 60));
         assert_eq!(c.spam, SpamConfig::default());
+        assert_eq!(c.import, ImportConfig::default());
         let mut c = Config::default();
         c.spam.threshold = 10;
         assert_eq!(c.clamped().spam.threshold, 50);
@@ -470,11 +631,34 @@ mod tests {
         let c = Config { tasks: t, ..Default::default() }.clamped();
         assert_eq!((c.tasks.sort, c.tasks.default_priority), (TaskSort::Priority, 9));
         let mut c = Config::default();
+        c.send_later.undo_seconds = 999;
+        c.send_later.morning_hour = 30;
+        c.follow_up.default_days = 0;
+        let c = c.clamped();
+        assert_eq!(
+            (c.send_later.undo_seconds, c.send_later.morning_hour, c.follow_up.default_days),
+            (60, 23, 1)
+        );
+        let mut c = Config::default();
         c.feeds.update_minutes = 1;
         assert_eq!(c.clamped().feeds.update_minutes, 5);
         let c: Config =
             serde_json::from_value(serde_json::json!({"feeds": {"open_as": "web_page"}})).unwrap();
         assert_eq!((c.feeds.open_as, c.feeds.max_items), (FeedOpen::WebPage, 500));
+    }
+
+    #[test]
+    fn appearance_in_toml() {
+        let c: Config = serde_json::from_value(serde_json::json!({
+            "appearance": {"theme": "dark", "density": "compact", "font_scale": 500}
+        }))
+        .unwrap();
+        let a = c.clamped().appearance;
+        assert_eq!((a.theme, a.density, a.font_scale), (Theme::Dark, Density::Compact, 200));
+        assert!(a.dark_messages && a.font_family.is_empty());
+        let d = serde_json::to_value(Config::default()).unwrap();
+        assert_eq!(d["appearance"]["theme"], "system");
+        assert_eq!(d["appearance"]["density"], "normal");
     }
 
     #[test]

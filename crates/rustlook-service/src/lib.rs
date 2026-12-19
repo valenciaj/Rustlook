@@ -19,8 +19,10 @@ pub mod drafts;
 pub mod feeds;
 pub mod graph;
 pub mod idle;
+pub mod import;
 pub mod labels;
 mod oauth;
+pub mod schedule;
 pub mod send;
 pub mod spam;
 pub mod sync;
@@ -49,6 +51,8 @@ pub enum Error {
     OAuth(#[from] rustlook_oauth::Error),
     #[error(transparent)]
     Mail(#[from] rustlook_mail::Error),
+    #[error(transparent)]
+    Import(#[from] rustlook_import::Error),
     #[error("CalDAV/CardDAV: {0}")]
     Dav(#[from] rustlook_dav::Error),
     #[error(transparent)]
@@ -104,6 +108,10 @@ impl Service {
             }
         };
         let store = Store::open(&db, &key)?;
+        let n = store.recover_interrupted_scheduled()?;
+        if n > 0 {
+            tracing::warn!(n, "envíos programados interrumpidos: quedan como fallidos");
+        }
         Ok(Self::new(store, secrets))
     }
 
