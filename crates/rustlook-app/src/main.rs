@@ -6,6 +6,7 @@
 
 mod account_dialog;
 mod accounts;
+mod appearance;
 mod attachments;
 mod calendar_view;
 mod cli;
@@ -56,7 +57,15 @@ fn main() -> gtk::glib::ExitCode {
     }
     let app = adw::Application::builder().application_id(APP_ID).build();
     // Necesita GTK ya iniciado: hacerlo antes de `startup` hace que la app se cierre.
-    app.connect_startup(|_| gtk::Window::set_default_icon_name(APP_ID));
+    app.connect_startup(|_| {
+        gtk::Window::set_default_icon_name(APP_ID);
+        // Tema y letra antes de abrir la ventana, para que no parpadee.
+        if let Ok(c) = rustlook_service::config::default_config_path()
+            .and_then(|p| rustlook_service::config::load(&p))
+        {
+            appearance::apply(&c.appearance);
+        }
+    });
     app.connect_activate(|app| {
         let window = adw::ApplicationWindow::builder()
             .application(app)

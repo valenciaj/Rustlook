@@ -24,6 +24,7 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>) {
 
     let dialog = adw::PreferencesDialog::builder().title("Preferencias").build();
     let general = General::build(&dialog, &loaded, service);
+    let appearance = crate::appearance::page(&dialog, &loaded);
     let page = adw::PreferencesPage::builder()
         .title("API REST")
         .icon_name("network-server-symbolic")
@@ -183,6 +184,7 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>) {
             c.oauth.microsoft.client_id = m_id.text().trim().to_string();
             general.apply(&mut c);
             labels.apply(&mut c);
+            appearance.apply(&mut c);
             if c == loaded {
                 return;
             }
