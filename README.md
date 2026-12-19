@@ -16,6 +16,7 @@ Estado: las cuatro fases del [plan](PLAN.md) están hechas; a punto para la vers
   - Firma y cifrado con OpenPGP (PGP/MIME) y S/MIME.
   - Etiquetas de colores (compatibles con Thunderbird) y carpetas virtuales.
   - Filtro de correo no deseado que aprende de lo que marcas.
+  - Archivo en subcarpetas por año o mes, y archivado automático de lo antiguo.
 - **Calendario**: vista de mes y agenda, eventos de día completo y repeticiones.
 - **Contactos**: libreta con búsqueda y autocompletado al escribir destinatarios.
 - **Sincronización** de calendario y contactos en los dos sentidos con:
@@ -110,6 +111,15 @@ mano a o desde esa carpeta también le enseña. Cuando ha visto bastantes de cad
 (10 por defecto), aparta solo el correo nuevo que lo parece. Nunca aparta lo que llega
 de tus contactos y respeta lo que ya marcaste. Los ajustes están en Preferencias >
 General > Correo no deseado.
+
+### Archivo
+
+«Archivar» lleva el mensaje a la carpeta de archivo de su cuenta; por defecto, a una
+subcarpeta por año (`Archive/2025`), o por año y mes, como Thunderbird. Las subcarpetas
+que falten se crean solas. El archivado automático mueve, al sincronizar, lo que tenga más
+de N días (180 por defecto) de la bandeja de entrada y, si quieres, de Enviados y de tus
+carpetas; deja los no leídos y los destacados. Está apagado por defecto. Todo en
+Preferencias > General > Archivo, con un botón para archivar ya.
 
 ### Firmar y cifrar (OpenPGP y S/MIME)
 

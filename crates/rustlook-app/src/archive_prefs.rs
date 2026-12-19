@@ -28,12 +28,8 @@ impl ArchivePrefs {
     pub fn new(c: &ArchiveConfig, service: &Arc<Service>) -> Self {
         let granularity = adw::ComboRow::builder()
             .title("Subcarpetas")
-            .subtitle("Según la fecha del mensaje")
-            .model(&gtk::StringList::new(&[
-                "Ninguna",
-                "Una por año (Archivo/2025)",
-                "Por año y mes (Archivo/2025/2025-03)",
-            ]))
+            .subtitle("Según la fecha del mensaje: Archivo/2025 o Archivo/2025/2025-03")
+            .model(&gtk::StringList::new(&["Ninguna", "Por año", "Por año y mes"]))
             .selected(GRANULARITIES.iter().position(|g| *g == c.granularity).unwrap_or(1) as u32)
             .build();
         let auto = adw::SwitchRow::builder()
