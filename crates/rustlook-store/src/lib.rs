@@ -918,6 +918,7 @@ fn sha256_hex(s: &str) -> String {
 }
 
 mod dav;
+mod import;
 pub use crypto::NewCryptoKey;
 pub use dav::{DavCollection, SyncItem, Tombstone};
 mod crypto;

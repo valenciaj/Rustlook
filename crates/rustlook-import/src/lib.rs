@@ -42,7 +42,9 @@ pub enum SourceKind {
 }
 
 /// Mensajes de una carpeta de origen.
-pub fn messages(folder: &SourceFolder) -> Result<Box<dyn Iterator<Item = Result<MboxMessage>>>> {
+pub fn messages(
+    folder: &SourceFolder,
+) -> Result<Box<dyn Iterator<Item = Result<MboxMessage>> + Send>> {
     Ok(match &folder.kind {
         FolderKind::Mbox(p) => Box::new(MboxReader::open(p)?),
         FolderKind::Maildir(p) => Box::new(

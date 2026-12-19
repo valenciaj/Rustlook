@@ -3290,6 +3290,7 @@ dependencies = [
  "rustlook-core",
  "rustlook-crypto",
  "rustlook-dav",
+ "rustlook-import",
  "rustlook-mail",
  "rustlook-oauth",
  "rustlook-secrets",
@@ -3302,6 +3303,7 @@ dependencies = [
  "tokio",
  "toml",
  "tracing",
+ "utf7-imap",
 ]
 
 [[package]]

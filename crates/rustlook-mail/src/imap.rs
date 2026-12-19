@@ -213,6 +213,29 @@ impl ImapClient {
         Ok(())
     }
 
+    /// Añade un mensaje con su fecha de llegada (`INTERNALDATE`), p. ej. al importar.
+    pub async fn append_dated(
+        &mut self,
+        path: &str,
+        flags: Option<&str>,
+        date: Option<chrono::DateTime<chrono::FixedOffset>>,
+        raw: &[u8],
+    ) -> Result<()> {
+        let date = date.map(|d| format!("\"{}\"", d.format("%d-%b-%Y %H:%M:%S %z")));
+        self.session.append(path, flags, date.as_deref(), raw).await?;
+        Ok(())
+    }
+
+    /// Separador de niveles de carpeta del servidor (`/` o `.`).
+    pub async fn delimiter(&mut self) -> Result<String> {
+        let names: Vec<_> = self.session.list(Some(""), Some("")).await?.try_collect().await?;
+        Ok(names
+            .iter()
+            .find_map(|n| n.delimiter().map(str::to_string))
+            .filter(|d| !d.is_empty())
+            .unwrap_or_else(|| "/".into()))
+    }
+
     /// Cambia \Seen, \Flagged, \Answered y \Draft de un mensaje en la carpeta
     /// seleccionada. Con +FLAGS/-FLAGS, para no borrar las palabras clave (etiquetas).
     pub async fn store_flags(&mut self, uid: u32, flags: Flags) -> Result<()> {
