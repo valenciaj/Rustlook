@@ -47,6 +47,7 @@ fn state(require_token: bool) -> AppState {
                 content_id: None,
                 data: b"%PDF".to_vec(),
             }],
+            keywords: vec![],
         },
     )
     .unwrap();

@@ -28,6 +28,7 @@ pub fn parse_message(
             body_html: None,
             raw: Some(raw.to_vec()),
             attachments: vec![],
+            keywords: vec![],
         };
     };
 
@@ -105,6 +106,7 @@ pub fn parse_message(
         body_html,
         raw: Some(raw.to_vec()),
         attachments,
+        keywords: Vec::new(),
     }
 }
 

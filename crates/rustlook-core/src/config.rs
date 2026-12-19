@@ -17,6 +17,7 @@ pub struct Config {
     pub notifications: NotificationConfig,
     pub calendar: CalendarConfig,
     pub autoreply: AutoReplyConfig,
+    pub labels: LabelsConfig,
 }
 
 /// Sincronización del correo.
@@ -113,6 +114,32 @@ pub struct AutoReplyConfig {
 impl Default for AutoReplyConfig {
     fn default() -> Self {
         Self { repeat_days: 4 }
+    }
+}
+
+/// Etiquetas y carpetas virtuales.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LabelsConfig {
+    /// Guardar las etiquetas en el servidor como palabras clave IMAP (las ven
+    /// Thunderbird y otros programas). Si no, solo quedan en este equipo.
+    pub sync_to_server: bool,
+    /// Mostrar las etiquetas de cada mensaje en la lista.
+    pub show_in_list: bool,
+    /// Mostrar las carpetas virtuales en la barra lateral.
+    pub show_virtual_folders: bool,
+    /// Contar los no leídos de cada carpeta virtual.
+    pub virtual_unread_counts: bool,
+}
+
+impl Default for LabelsConfig {
+    fn default() -> Self {
+        Self {
+            sync_to_server: true,
+            show_in_list: true,
+            show_virtual_folders: true,
+            virtual_unread_counts: true,
+        }
     }
 }
 
