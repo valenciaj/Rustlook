@@ -50,19 +50,14 @@ impl ThreadPrefs {
             ),
             expanded: switch("Hilos desplegados", "Al abrir una carpeta", t.expanded),
         };
-        let rows = [
-            &p.enabled,
-            &p.nested,
-            &p.expanded,
-            &p.by_subject,
-            &p.other_folders,
-            &p.newest_first,
-        ];
+        let rows =
+            [&p.enabled, &p.nested, &p.expanded, &p.by_subject, &p.other_folders, &p.newest_first];
         for r in rows {
             p.group.add(r);
         }
         let update = {
-            let (enabled, nested, expanded) = (p.enabled.clone(), p.nested.clone(), p.expanded.clone());
+            let (enabled, nested, expanded) =
+                (p.enabled.clone(), p.nested.clone(), p.expanded.clone());
             let deps = [p.by_subject.clone(), p.other_folders.clone(), p.newest_first.clone()];
             move || {
                 let on = enabled.is_active();

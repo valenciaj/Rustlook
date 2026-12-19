@@ -524,10 +524,13 @@ fn thread_across_folders() {
     };
     // 1 (bandeja) <- 50 (enviados) <- 51 (bandeja, solo References).
     s.upsert_message(sent, &reply(50, "<1@example.com>", &["<1@example.com>"], 2)).unwrap();
-    s.upsert_message(inbox, &NewMessage {
-        in_reply_to: None,
-        ..reply(51, "", &["<1@example.com>", "<50@example.com>"], 3)
-    })
+    s.upsert_message(
+        inbox,
+        &NewMessage {
+            in_reply_to: None,
+            ..reply(51, "", &["<1@example.com>", "<50@example.com>"], 3)
+        },
+    )
     .unwrap();
     let first = s.messages(inbox, 50, 0).unwrap().into_iter().find(|m| m.uid == 1).unwrap();
     let all = s.thread_of(first.id, true).unwrap();

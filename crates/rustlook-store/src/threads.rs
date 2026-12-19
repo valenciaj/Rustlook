@@ -32,14 +32,16 @@ impl Store {
         let mut seen_ids: HashSet<i64> = HashSet::from([id]);
         let mut keys: HashSet<String> = HashSet::new();
         let mut pending = Vec::new();
-        let mut add_keys = |mid: Option<String>, irt: Option<String>, refs: String, pending: &mut Vec<String>| {
-            let all = mid.into_iter().chain(irt).chain(refs.split_whitespace().map(str::to_string));
-            for k in all.filter(|k| !k.is_empty()) {
-                if keys.insert(k.clone()) {
-                    pending.push(k);
+        let mut add_keys =
+            |mid: Option<String>, irt: Option<String>, refs: String, pending: &mut Vec<String>| {
+                let all =
+                    mid.into_iter().chain(irt).chain(refs.split_whitespace().map(str::to_string));
+                for k in all.filter(|k| !k.is_empty()) {
+                    if keys.insert(k.clone()) {
+                        pending.push(k);
+                    }
                 }
-            }
-        };
+            };
         add_keys(
             first.message_id.clone(),
             first.in_reply_to.clone(),
@@ -50,14 +52,15 @@ impl Store {
             if ids.len() >= MAX_THREAD {
                 break;
             }
-            let rows = st.query_map(params![key, account_id, all_folders, first.folder_id], |r| {
-                Ok((
-                    r.get::<_, i64>(0)?,
-                    r.get::<_, Option<String>>(1)?,
-                    r.get::<_, Option<String>>(2)?,
-                    r.get::<_, String>(3)?,
-                ))
-            })?;
+            let rows =
+                st.query_map(params![key, account_id, all_folders, first.folder_id], |r| {
+                    Ok((
+                        r.get::<_, i64>(0)?,
+                        r.get::<_, Option<String>>(1)?,
+                        r.get::<_, Option<String>>(2)?,
+                        r.get::<_, String>(3)?,
+                    ))
+                })?;
             for row in rows {
                 let (mid, msg_id, irt, refs) = row?;
                 if seen_ids.insert(mid) {

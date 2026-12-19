@@ -32,6 +32,8 @@ struct MailView {
     thread_rows: RefCell<Vec<rustlook_core::Thread>>,
     /// La propia vista, para las señales creadas al cargar la lista.
     this: RefCell<std::rc::Weak<MailView>>,
+    /// Hilos desplegados (por su primer mensaje), para mantenerlos al recargar la lista.
+    expanded: RefCell<std::collections::HashSet<String>>,
     list_page: adw::NavigationPage,
     reader_page: adw::NavigationPage,
     reader: gtk::Box,
@@ -189,6 +191,7 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         message_rows: RefCell::default(),
         thread_rows: RefCell::default(),
         this: RefCell::default(),
+        expanded: RefCell::default(),
         list_page,
         reader_page,
         reader,
@@ -544,7 +547,7 @@ impl MailView {
                         v.toggle_thread(&r, b.is_active());
                     }
                 });
-                expanders.push(b);
+                expanders.push((b, crate::thread_view::key(t)));
             }
             self.messages.append(&row);
         }
@@ -554,8 +557,22 @@ impl MailView {
             &adw::StatusPage::builder().title(empty).icon_name("folder-symbolic").build(),
         ));
         *self.message_rows.borrow_mut() = list;
-        if self.service.settings().threads.expanded {
-            expanders.iter().for_each(|b| b.set_active(true));
+        let all = self.service.settings().threads.expanded;
+        for (b, key) in expanders {
+            if all || self.expanded.borrow().contains(&key) {
+                b.set_active(true);
+            }
+        }
+        // Al recargar (p. ej. tras sincronizar) sigue marcado el mensaje abierto.
+        let open = self.current_message.borrow().as_ref().map(|(m, _)| m.id);
+        let pos = open.and_then(|id| {
+            let rows = self.message_rows.borrow();
+            // De abajo arriba: en un hilo desplegado, la fila propia del mensaje.
+            rows.iter().rposition(|m| m.id == id)
+        });
+        match pos {
+            Some(i) => self.messages.select_row(self.messages.row_at_index(i as i32).as_ref()),
+            None => self.messages.unselect_all(),
         }
     }
 
@@ -567,18 +584,23 @@ impl MailView {
             return;
         }
         let Some(t) = self.thread_rows.borrow().get(idx as usize).cloned() else { return };
-        let tree = t.tree();
         let at = idx as usize + 1;
+        let key = crate::thread_view::key(&t);
         if open {
+            self.expanded.borrow_mut().insert(key);
+            let tree = crate::thread_view::full_thread(&self.service, &t);
             let mut rows = self.message_rows.borrow_mut();
             let mut threads = self.thread_rows.borrow_mut();
-            for (k, (depth, m)) in tree.into_iter().enumerate() {
-                self.messages.insert(&crate::thread_view::child_row(depth, &m), (at + k) as i32);
+            for (k, (depth, m, folder)) in tree.into_iter().enumerate() {
+                let child = crate::thread_view::child_row(depth, &m, folder.as_deref());
+                self.messages.insert(&child, (at + k) as i32);
                 rows.insert(at + k, m);
                 threads.insert(at + k, t.clone());
             }
         } else {
-            for _ in 0..tree.len() {
+            self.expanded.borrow_mut().remove(&key);
+            // Se quitan las filas desplegadas que siguen a la del hilo.
+            loop {
                 let Some(child) = self.messages.row_at_index(at as i32) else { break };
                 if !child.has_css_class("thread-child") {
                     break;

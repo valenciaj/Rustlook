@@ -19,8 +19,18 @@ pub fn group(service: &Service, list: Vec<MessageSummary>) -> Vec<Thread> {
 /// Un hilo por mensaje, en el mismo orden.
 pub fn group_none(list: Vec<MessageSummary>) -> Vec<Thread> {
     list.into_iter()
-        .map(|m| Thread { subject: m.subject.clone(), unread: usize::from(!m.flags.seen), messages: vec![m] })
+        .map(|m| Thread {
+            subject: m.subject.clone(),
+            unread: usize::from(!m.flags.seen),
+            messages: vec![m],
+        })
         .collect()
+}
+
+/// Identifica el hilo entre recargas: el Message-ID de su primer mensaje.
+pub fn key(t: &Thread) -> String {
+    let first = &t.messages[0];
+    first.message_id.clone().unwrap_or_else(|| format!("#{}", first.id))
 }
 
 /// Mensaje que se abre al pulsar un hilo: el primero sin leer o, si no hay, el último.
@@ -33,6 +43,9 @@ pub fn to_open(t: &Thread) -> MessageSummary {
 pub fn row_summary(t: &Thread) -> MessageSummary {
     let mut m = t.latest().clone();
     m.flags.seen = t.unread == 0;
+    if t.len() > 1 && !t.subject.is_empty() {
+        m.subject = t.subject.clone();
+    }
     m.has_attachments = t.messages.iter().any(|m| m.has_attachments);
     m
 }
@@ -72,7 +85,8 @@ pub fn strip(
     listed: &[MessageSummary],
     on_open: Rc<dyn Fn(MessageSummary)>,
 ) -> Option<gtk::Widget> {
-    let settings = service.settings().threads;
+    let all = service.settings();
+    let (settings, mark_read) = (all.threads, all.reading.mark_read_on_open);
     if !settings.enabled {
         return None;
     }
@@ -85,7 +99,9 @@ pub fn strip(
         .iter()
         .chain(&linked)
         .filter(|m| ids.insert(m.id))
-        .filter(|m| m.id == current.id || m.message_id.as_ref().is_none_or(|i| mids.insert(i.clone())))
+        .filter(|m| {
+            m.id == current.id || m.message_id.as_ref().is_none_or(|i| mids.insert(i.clone()))
+        })
         .cloned()
         .collect();
     if msgs.len() < 2 {
@@ -100,19 +116,7 @@ pub fn strip(
         .map(|m| m.folder_id)
         .collect::<HashSet<_>>()
         .into_iter()
-        .filter_map(|id| {
-            let f = store.folder(id).ok()?;
-            let name = match f.role {
-                Some(FolderRole::Inbox) => "Entrada".to_string(),
-                Some(FolderRole::Sent) => "Enviados".into(),
-                Some(FolderRole::Drafts) => "Borradores".into(),
-                Some(FolderRole::Archive) => "Archivo".into(),
-                Some(FolderRole::Trash) => "Papelera".into(),
-                Some(FolderRole::Junk) => "No deseado".into(),
-                _ => f.name,
-            };
-            Some((id, name))
-        })
+        .filter_map(|id| Some((id, folder_label(store.folder(id).ok()?))))
         .collect();
     drop(store);
 
@@ -125,7 +129,10 @@ pub fn strip(
         let folder = (m.folder_id != current.folder_id)
             .then(|| folder_names.iter().find(|(id, _)| *id == m.folder_id).map(|(_, n)| n.clone()))
             .flatten();
-        let row = row(m, folder.as_deref());
+        let mut m = m.clone();
+        // El abierto se marca como leído al abrirlo (si así está configurado).
+        m.flags.seen |= m.id == current.id && mark_read;
+        let row = row(&m, folder.as_deref());
         list.append(&row);
         if m.id == current.id {
             selected = Some(row);
@@ -179,7 +186,7 @@ fn row(m: &MessageSummary, folder: Option<&str>) -> gtk::ListBoxRow {
         .ellipsize(gtk::pango::EllipsizeMode::End)
         .build();
     if !m.flags.seen {
-        who.add_css_class("heading");
+        set_bold(&who, true);
     }
     let snippet = gtk::Label::builder()
         .label(&m.snippet)
@@ -199,17 +206,22 @@ fn row(m: &MessageSummary, folder: Option<&str>) -> gtk::ListBoxRow {
 
 /// Flecha para desplegar el hilo en la lista (vista anidada). Se pone delante del
 /// remitente. `None` si el hilo tiene un solo mensaje o la vista anidada está apagada.
-pub fn add_expander(service: &Service, row: &gtk::ListBoxRow, t: &Thread) -> Option<gtk::ToggleButton> {
+pub fn add_expander(
+    service: &Service,
+    row: &gtk::ListBoxRow,
+    t: &Thread,
+) -> Option<gtk::ToggleButton> {
     let s = service.settings().threads;
     if !(s.enabled && s.nested) || t.len() < 2 {
         return None;
     }
     let top = row.child().and_then(|b| b.first_child()).and_downcast::<gtk::Box>()?;
+    install_css();
     let button = gtk::ToggleButton::builder()
         .icon_name("pan-end-symbolic")
         .tooltip_text("Desplegar la conversación")
         .valign(gtk::Align::Center)
-        .css_classes(["flat", "circular"])
+        .css_classes(["flat", "thread-expander"])
         .build();
     button.connect_toggled(|b| {
         b.set_icon_name(if b.is_active() { "pan-down-symbolic" } else { "pan-end-symbolic" });
@@ -227,13 +239,82 @@ pub fn add_expander(service: &Service, row: &gtk::ListBoxRow, t: &Thread) -> Opt
 pub fn mark_child_read(row: &gtk::ListBoxRow) {
     let mut w = row.child().and_then(|b| b.first_child());
     while let Some(x) = w {
-        x.remove_css_class("heading");
+        if let Some(l) = x.downcast_ref::<gtk::Label>() {
+            set_bold(l, false);
+        }
         w = x.next_sibling();
     }
 }
 
+fn set_bold(l: &gtk::Label, bold: bool) {
+    let attrs = gtk::pango::AttrList::new();
+    if bold {
+        attrs.insert(gtk::pango::AttrInt::new_weight(gtk::pango::Weight::Bold));
+    }
+    l.set_attributes(Some(&attrs));
+}
+
+/// Nombre corto de la carpeta, para marcar los mensajes que no están en la lista.
+fn folder_label(f: rustlook_core::Folder) -> String {
+    match f.role {
+        Some(FolderRole::Inbox) => "Entrada".into(),
+        Some(FolderRole::Sent) => "Enviados".into(),
+        Some(FolderRole::Drafts) => "Borradores".into(),
+        Some(FolderRole::Archive) => "Archivo".into(),
+        Some(FolderRole::Trash) => "Papelera".into(),
+        Some(FolderRole::Junk) => "No deseado".into(),
+        _ => f.name,
+    }
+}
+
+/// El hilo con los mensajes de otras carpetas (si así se ha configurado), para
+/// desplegarlo: así se ven tus respuestas de Enviados en su sitio del árbol.
+/// Devuelve también la etiqueta de carpeta de los que vienen de fuera.
+pub fn full_thread(service: &Service, t: &Thread) -> Vec<(usize, MessageSummary, Option<String>)> {
+    let mut t = t.clone();
+    let folder = t.latest().folder_id;
+    let store = service.store();
+    if service.settings().threads.other_folders {
+        let linked = store.thread_of(t.latest().id, true).unwrap_or_default();
+        let mut ids: HashSet<i64> = t.messages.iter().map(|m| m.id).collect();
+        let mut mids: HashSet<String> =
+            t.messages.iter().filter_map(|m| m.message_id.clone()).collect();
+        for m in linked {
+            if ids.insert(m.id) && m.message_id.as_ref().is_none_or(|i| mids.insert(i.clone())) {
+                t.messages.push(m);
+            }
+        }
+        t.messages.sort_by(|a, b| a.date.cmp(&b.date).then(a.id.cmp(&b.id)));
+    }
+    t.tree()
+        .into_iter()
+        .map(|(d, m)| {
+            let label = (m.folder_id != folder)
+                .then(|| store.folder(m.folder_id).ok().map(folder_label))
+                .flatten();
+            (d, m, label)
+        })
+        .collect()
+}
+
+/// La flecha no debe hacer más alta la fila.
+fn install_css() {
+    thread_local!(static DONE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+    if DONE.replace(true) {
+        return;
+    }
+    let Some(display) = gtk::gdk::Display::default() else { return };
+    let css = gtk::CssProvider::new();
+    css.load_from_string("button.thread-expander { min-height: 0; min-width: 0; padding: 0 2px; }");
+    gtk::style_context_add_provider_for_display(
+        &display,
+        &css,
+        gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+    );
+}
+
 /// Fila de un mensaje dentro de un hilo desplegado, sangrada según su profundidad.
-pub fn child_row(depth: usize, m: &MessageSummary) -> gtk::ListBoxRow {
+pub fn child_row(depth: usize, m: &MessageSummary, folder: Option<&str>) -> gtk::ListBoxRow {
     let sender = m
         .from
         .as_ref()
@@ -257,7 +338,7 @@ pub fn child_row(depth: usize, m: &MessageSummary) -> gtk::ListBoxRow {
         .ellipsize(gtk::pango::EllipsizeMode::End)
         .build();
     if !m.flags.seen {
-        who.add_css_class("heading");
+        set_bold(&who, true);
     }
     b.append(&who);
     b.append(
@@ -271,6 +352,9 @@ pub fn child_row(depth: usize, m: &MessageSummary) -> gtk::ListBoxRow {
     );
     if m.has_attachments {
         b.append(&gtk::Image::from_icon_name("mail-attachment-symbolic"));
+    }
+    if let Some(f) = folder {
+        b.append(&gtk::Label::builder().label(f).css_classes(["caption", "accent"]).build());
     }
     b.append(&gtk::Label::builder().label(date).css_classes(["dim-label", "caption"]).build());
     gtk::ListBoxRow::builder().child(&b).css_classes(["thread-child"]).build()

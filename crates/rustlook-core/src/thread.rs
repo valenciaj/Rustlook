@@ -76,10 +76,10 @@ pub fn strip_prefixes(subject: &str) -> &str {
     let mut s = subject.trim();
     loop {
         let before = s;
-        if let Some(rest) = s.strip_prefix('[') {
-            if let Some(end) = rest.find(']') {
-                s = rest[end + 1..].trim_start();
-            }
+        if let Some(rest) = s.strip_prefix('[')
+            && let Some(end) = rest.find(']')
+        {
+            s = rest[end + 1..].trim_start();
         }
         if let Some(colon) = s.find([':', '：']) {
             let head = s[..colon].trim();
@@ -211,8 +211,7 @@ mod tests {
             from: None,
             to: vec![],
             cc: vec![],
-            date: Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap()
-                + chrono::Duration::hours(id),
+            date: Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap() + chrono::Duration::hours(id),
             flags: Flags { seen: id % 2 == 0, ..Default::default() },
             size: 0,
             snippet: String::new(),
@@ -266,7 +265,8 @@ mod tests {
     #[test]
     fn une_por_padre_ausente() {
         // El mensaje original no está en la carpeta, pero las dos respuestas lo citan.
-        let list = vec![m(5, "r1", Some("orig"), &[], "Re: X"), m(6, "r2", Some("orig"), &[], "Re: X")];
+        let list =
+            vec![m(5, "r1", Some("orig"), &[], "Re: X"), m(6, "r2", Some("orig"), &[], "Re: X")];
         assert_eq!(group(list, false).len(), 1);
     }
 
