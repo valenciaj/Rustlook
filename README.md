@@ -16,6 +16,7 @@ Estado: las cuatro fases del [plan](PLAN.md) están hechas; a punto para la vers
   - Firma y cifrado con OpenPGP (PGP/MIME) y S/MIME.
   - Etiquetas de colores (compatibles con Thunderbird) y carpetas virtuales.
   - Filtro de correo no deseado que aprende de lo que marcas.
+  - Importar correo de Thunderbird (perfiles y mbox), Maildir y Outlook (PST).
 - **Calendario**: vista de mes y agenda, eventos de día completo y repeticiones.
 - **Contactos**: libreta con búsqueda y autocompletado al escribir destinatarios.
 - **Sincronización** de calendario y contactos en los dos sentidos con:
@@ -137,6 +138,21 @@ cifrado y si la firma es válida. Interopera con GnuPG/Thunderbird y con OpenSSL
   Etiquetas. Combinan texto, cuenta, etiqueta, no leídos, destacados, adjuntos y fecha.
 - En cualquier búsqueda, `de:`, `para:`, `asunto:` y `cuerpo:` limitan un término a ese
   campo (p. ej. `de:acme asunto:factura`).
+
+### Importar de Thunderbird y Outlook
+
+Menú > Importar correo… (o Preferencias > Importar). Rustlook encuentra solo los
+perfiles de Thunderbird (también Snap y Flatpak); además acepta ficheros mbox, carpetas
+con mbox o Maildir y ficheros PST/OST de Outlook. Eliges la cuenta y los mensajes se
+suben a ella bajo la carpeta «Importado», con el mismo árbol de carpetas, su fecha,
+leído/destacado/respondido y las etiquetas de Thunderbird. Lo que ya está en la cuenta
+no se duplica, así que se puede repetir. Para PST hace falta `readpst`
+(`sudo apt install pst-utils`). Desde la terminal:
+
+```sh
+rustlook importar thunderbird ~/.thunderbird/abcd.default-release ana@ejemplo.es
+rustlook importar pst ~/Documentos/Outlook.pst ana@ejemplo.es
+```
 
 ### Cuentas de Google y Microsoft
 
