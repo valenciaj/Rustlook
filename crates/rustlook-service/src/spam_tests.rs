@@ -9,6 +9,7 @@ fn new_msg(uid: u32, from: &str, subject: &str, body: &str, raw: Option<&str>) -
         uid,
         message_id: Some(format!("<{uid}@test>")),
         in_reply_to: None,
+        references: vec![],
         subject: subject.into(),
         from: Some(Address { name: None, email: from.into() }),
         to: vec![],

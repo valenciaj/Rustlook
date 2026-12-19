@@ -1395,6 +1395,60 @@ paths:
                 items: { $ref: '#/components/schemas/MessageSummary' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /v1/folders/{id}/threads:
+    get:
+      tags: [mensajes]
+      operationId: listThreads
+      summary: Conversaciones de una carpeta (más recientes primero)
+      description: >
+        Agrupa la página de mensajes pedida por Message-ID, In-Reply-To y References
+        (y por asunto si `by_subject`). Cada hilo trae sus mensajes del más antiguo
+        al más reciente.
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - name: limit
+          in: query
+          description: Mensajes que se agrupan
+          schema: { type: integer, minimum: 1, maximum: 500, default: 200 }
+        - name: offset
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+        - name: by_subject
+          in: query
+          description: Unir también por asunto. Por defecto, `[threads] by_subject` de la configuración.
+          schema: { type: boolean }
+      responses:
+        '200':
+          description: Conversaciones
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Thread' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/messages/{id}/thread:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [mensajes]
+      operationId: getMessageThread
+      summary: Conversación completa de un mensaje
+      description: Mensajes enlazados con este, del más antiguo al más reciente (incluido él).
+      parameters:
+        - name: all_folders
+          in: query
+          description: Buscar en todas las carpetas de la cuenta. Por defecto, `[threads] other_folders`.
+          schema: { type: boolean }
+      responses:
+        '200':
+          description: Mensajes de la conversación
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/MessageSummary' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
 components:
   securitySchemes:
     bearerAuth:
@@ -1700,6 +1754,13 @@ components:
         folder_id: { type: integer, format: int64 }
         uid: { type: integer, format: int32, minimum: 0 }
         message_id: { type: [string, 'null'] }
+        in_reply_to:
+          type: [string, 'null']
+          description: Message-ID al que responde
+        references:
+          type: array
+          description: Cabecera References (Message-ID anteriores de la conversación)
+          items: { type: string }
         subject: { type: string }
         from:
           oneOf:
@@ -1720,6 +1781,18 @@ components:
           type: array
           description: Ids de las etiquetas del mensaje
           items: { type: integer, format: int64 }
+    Thread:
+      type: object
+      required: [subject, unread, messages]
+      properties:
+        subject:
+          type: string
+          description: Asunto del primer mensaje, sin «Re:» ni «Fwd:»
+        unread: { type: integer, minimum: 0 }
+        messages:
+          type: array
+          description: Del más antiguo al más reciente
+          items: { $ref: '#/components/schemas/MessageSummary' }
     Attachment:
       type: object
       required: [id, message_id, filename, content_type, size, content_id]

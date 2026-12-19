@@ -13,6 +13,7 @@ pub struct Config {
     pub oauth: OAuthConfig,
     pub mail: MailConfig,
     pub reading: ReadingConfig,
+    pub threads: ThreadsConfig,
     pub compose: ComposeConfig,
     pub notifications: NotificationConfig,
     pub calendar: CalendarConfig,
@@ -54,6 +55,37 @@ pub struct ReadingConfig {
 impl Default for ReadingConfig {
     fn default() -> Self {
         Self { mark_read_on_open: true, prefer_html: true, remote_images: false }
+    }
+}
+
+/// Hilos de conversación.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ThreadsConfig {
+    /// Agrupar la lista de mensajes por conversación.
+    pub enabled: bool,
+    /// Unir también los mensajes con el mismo asunto aunque no traigan cabeceras de hilo.
+    pub by_subject: bool,
+    /// Mostrar en la conversación los mensajes de otras carpetas (p. ej. Enviados).
+    pub other_folders: bool,
+    /// Orden de la conversación en el lector: el más reciente arriba.
+    pub newest_first: bool,
+    /// Vista anidada: cada hilo se despliega en la lista como árbol de respuestas.
+    pub nested: bool,
+    /// Hilos desplegados al abrir la carpeta.
+    pub expanded: bool,
+}
+
+impl Default for ThreadsConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            by_subject: false,
+            other_folders: true,
+            newest_first: false,
+            nested: true,
+            expanded: false,
+        }
     }
 }
 

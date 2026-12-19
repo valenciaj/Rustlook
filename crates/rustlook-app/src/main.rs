@@ -22,6 +22,8 @@ mod preferences;
 mod recipients;
 mod rules;
 mod secure_view;
+mod thread_prefs;
+mod thread_view;
 
 use adw::prelude::*;
 use rustlook_core::config::Config;
