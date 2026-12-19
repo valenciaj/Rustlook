@@ -151,12 +151,36 @@ impl ImapClient {
 
     /// UID y flags de todos los mensajes de la carpeta seleccionada.
     pub async fn uids_and_flags(&mut self, status: &FolderStatus) -> Result<Vec<(u32, Flags)>> {
+        let all = self.uids_flags_keywords(status).await?;
+        Ok(all.into_iter().map(|(uid, flags, _)| (uid, flags)).collect())
+    }
+
+    /// UID, flags y palabras clave (etiquetas) de todos los mensajes de la carpeta.
+    pub async fn uids_flags_keywords(
+        &mut self,
+        status: &FolderStatus,
+    ) -> Result<Vec<(u32, Flags, Vec<String>)>> {
         if status.exists == 0 {
             return Ok(Vec::new());
         }
         let fetches: Vec<Fetch> =
             self.session.uid_fetch("1:*", "(UID FLAGS)").await?.try_collect().await?;
-        Ok(fetches.iter().filter_map(|f| Some((f.uid?, flags_of(f)))).collect())
+        Ok(fetches.iter().filter_map(|f| Some((f.uid?, flags_of(f), keywords_of(f)))).collect())
+    }
+
+    /// Añade y quita palabras clave (etiquetas) de un mensaje de la carpeta seleccionada.
+    pub async fn store_keywords(&mut self, uid: u32, add: &[&str], remove: &[&str]) -> Result<()> {
+        for (op, list) in [("+", add), ("-", remove)] {
+            let list: Vec<&str> =
+                list.iter().copied().filter(|k| rustlook_core::is_keyword(k)).collect();
+            if list.is_empty() {
+                continue;
+            }
+            let cmd = format!("{op}FLAGS.SILENT ({})", list.join(" "));
+            let _: Vec<Fetch> =
+                self.session.uid_store(uid.to_string(), cmd).await?.try_collect().await?;
+        }
+        Ok(())
     }
 
     /// Descarga mensajes completos por UID sin marcarlos como leídos.
@@ -176,7 +200,9 @@ impl ImapClient {
             let (Some(uid), Some(raw)) = (f.uid, f.body()) else { continue };
             let internal = f.internal_date().map(|d| d.with_timezone(&chrono::Utc));
             let size = f.size.map(i64::from).unwrap_or(raw.len() as i64);
-            out.push(parse::parse_message(uid, flags_of(f), size, internal, raw));
+            let mut m = parse::parse_message(uid, flags_of(f), size, internal, raw);
+            m.keywords = keywords_of(f);
+            out.push(m);
         }
         Ok(out)
     }
@@ -290,6 +316,16 @@ fn flags_of(f: &Fetch) -> Flags {
         }
     }
     out
+}
+
+/// Palabras clave IMAP (todo lo que no es una flag del sistema).
+fn keywords_of(f: &Fetch) -> Vec<String> {
+    f.flags()
+        .filter_map(|flag| match flag {
+            Flag::Custom(k) if rustlook_core::is_keyword(&k) => Some(k.into_owned()),
+            _ => None,
+        })
+        .collect()
 }
 
 fn role_from_attr(a: &NameAttribute) -> Option<FolderRole> {
