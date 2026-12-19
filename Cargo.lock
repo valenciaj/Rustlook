@@ -3217,6 +3217,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "rustlook-import"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "mail-parser",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
 name = "rustlook-mail"
 version = "0.1.0"
 dependencies = [

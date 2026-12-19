@@ -20,6 +20,7 @@ rustlook-oauth = { path = "crates/rustlook-oauth" }
 rustlook-dav = { path = "crates/rustlook-dav" }
 rustlook-crypto = { path = "crates/rustlook-crypto" }
 rustlook-spam = { path = "crates/rustlook-spam" }
+rustlook-import = { path = "crates/rustlook-import" }
 anyhow = "1"
 thiserror = "2"
 serde = { version = "1", features = ["derive"] }
