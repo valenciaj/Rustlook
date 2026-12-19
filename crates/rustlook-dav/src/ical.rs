@@ -3,6 +3,7 @@
 
 use crate::text::{Property, escape, fold, parse_line, unescape, unfold};
 use chrono::{DateTime, Duration, Local, NaiveDate, NaiveDateTime, TimeZone, Utc};
+use rustlook_core::TaskStatus;
 
 /// Datos de un VEVENT. Las horas en UTC; los de día completo a las 00:00 UTC.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -69,32 +70,114 @@ fn parse_duration(v: &str) -> Option<Duration> {
     Some(if neg { -total } else { total })
 }
 
-/// Lee el VEVENT principal de un objeto iCalendar (no las excepciones con RECURRENCE-ID).
-pub fn parse_event(ics: &str) -> Option<IcalEvent> {
-    let mut depth_event = false;
+/// Propiedades del componente `name` principal (VEVENT, VTODO) de un objeto
+/// iCalendar: no las excepciones con RECURRENCE-ID ni los VALARM de dentro.
+fn component(ics: &str, name: &str) -> Option<Vec<Property>> {
+    let mut inside = false;
     let mut nested = 0;
     let mut props: Vec<Property> = Vec::new();
     for line in unfold(ics) {
         let Some(p) = parse_line(&line) else { continue };
-        match (p.name.as_str(), p.value.to_ascii_uppercase().as_str()) {
-            ("BEGIN", "VEVENT") if !depth_event => {
-                depth_event = true;
+        let value = p.value.trim().to_ascii_uppercase();
+        match p.name.as_str() {
+            "BEGIN" if !inside && value == name => {
+                inside = true;
                 props.clear();
             }
-            ("BEGIN", _) if depth_event => nested += 1, // VALARM...
-            ("END", "VEVENT") if depth_event && nested == 0 => {
+            "BEGIN" if inside => nested += 1, // VALARM...
+            "END" if inside && nested == 0 && value == name => {
                 if props.iter().any(|p| p.name == "RECURRENCE-ID") {
-                    depth_event = false;
+                    inside = false;
                     continue;
                 }
-                return build(&props);
+                return Some(props);
             }
-            ("END", _) if depth_event && nested > 0 => nested -= 1,
-            _ if depth_event && nested == 0 => props.push(p),
+            "END" if inside && nested > 0 => nested -= 1,
+            _ if inside && nested == 0 => props.push(p),
             _ => {}
         }
     }
     None
+}
+
+/// Lee el VEVENT principal de un objeto iCalendar (no las excepciones con RECURRENCE-ID).
+pub fn parse_event(ics: &str) -> Option<IcalEvent> {
+    build(&component(ics, "VEVENT")?)
+}
+
+/// Datos de un VTODO. Las fechas en UTC; `all_day`: DUE es una fecha sin hora.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IcalTodo {
+    pub uid: String,
+    pub summary: String,
+    pub description: String,
+    pub due: Option<DateTime<Utc>>,
+    pub all_day: bool,
+    pub priority: u8,
+    pub status: TaskStatus,
+    pub percent: u8,
+    pub completed: Option<DateTime<Utc>>,
+}
+
+/// Lee el VTODO principal de un objeto iCalendar.
+pub fn parse_todo(ics: &str) -> Option<IcalTodo> {
+    let props = component(ics, "VTODO")?;
+    let get = |n: &str| props.iter().find(|p| p.name == n);
+    let text = |n: &str| get(n).map(|p| unescape(&p.value)).unwrap_or_default();
+    let num = |n: &str| get(n).and_then(|p| p.value.trim().parse::<u8>().ok());
+    let due = get("DUE").and_then(parse_time);
+    let mut status = get("STATUS").map(|p| TaskStatus::from_ical(&p.value)).unwrap_or_default();
+    let completed = get("COMPLETED").and_then(parse_time).map(|(t, _)| t);
+    // Algunos clientes solo ponen COMPLETED.
+    if completed.is_some() && get("STATUS").is_none() {
+        status = TaskStatus::Completed;
+    }
+    Some(IcalTodo {
+        uid: text("UID"),
+        summary: text("SUMMARY"),
+        description: text("DESCRIPTION"),
+        due: due.map(|(t, _)| t),
+        all_day: due.is_some_and(|(_, d)| d),
+        priority: num("PRIORITY").unwrap_or(0).min(9),
+        status,
+        percent: num("PERCENT-COMPLETE").unwrap_or(0).min(100),
+        completed,
+    })
+}
+
+/// Objeto iCalendar completo con un VTODO.
+pub fn todo_to_ics(t: &IcalTodo) -> String {
+    let mut out = String::new();
+    let mut put = |l: String| fold(&l, &mut out);
+    let utc = |d: &DateTime<Utc>| d.format("%Y%m%dT%H%M%SZ").to_string();
+    put("BEGIN:VCALENDAR".into());
+    put("VERSION:2.0".into());
+    put("PRODID:-//Rustlook//Rustlook//ES".into());
+    put("BEGIN:VTODO".into());
+    put(format!("UID:{}", t.uid));
+    put(format!("DTSTAMP:{}", utc(&Utc::now())));
+    put(format!("SUMMARY:{}", escape(&t.summary)));
+    if !t.description.is_empty() {
+        put(format!("DESCRIPTION:{}", escape(&t.description)));
+    }
+    match (t.due, t.all_day) {
+        (Some(d), true) => put(format!("DUE;VALUE=DATE:{}", d.format("%Y%m%d"))),
+        (Some(d), false) => put(format!("DUE:{}", utc(&d))),
+        (None, _) => {}
+    }
+    if t.priority > 0 {
+        put(format!("PRIORITY:{}", t.priority.min(9)));
+    }
+    put(format!("STATUS:{}", t.status.as_ical()));
+    if t.percent > 0 {
+        put(format!("PERCENT-COMPLETE:{}", t.percent.min(100)));
+    }
+    if let Some(c) = t.completed {
+        put(format!("COMPLETED:{}", utc(&c)));
+    }
+    put("END:VTODO".into());
+    put("END:VCALENDAR".into());
+    out
 }
 
 fn build(props: &[Property]) -> Option<IcalEvent> {
@@ -195,6 +278,32 @@ mod tests {
             rrule: Some("FREQ=DAILY;COUNT=3".into()),
         };
         assert_eq!(parse_event(&to_ics(&timed)).unwrap(), timed);
+    }
+
+    #[test]
+    fn todos() {
+        let ics = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:e\r\nDTSTART:20261218T090000Z\r\n\
+            END:VEVENT\r\nBEGIN:VTODO\r\nUID:t1\r\nSUMMARY:Llamar\\, ya\r\n\
+            DUE;VALUE=DATE:20261224\r\nPRIORITY:1\r\nPERCENT-COMPLETE:40\r\n\
+            STATUS:IN-PROCESS\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nEND:VALARM\r\n\
+            END:VTODO\r\nEND:VCALENDAR\r\n";
+        let t = parse_todo(ics).unwrap();
+        assert_eq!((t.uid.as_str(), t.summary.as_str()), ("t1", "Llamar, ya"));
+        assert_eq!(t.due, Some(Utc.with_ymd_and_hms(2026, 12, 24, 0, 0, 0).unwrap()));
+        assert!(t.all_day);
+        assert_eq!((t.priority, t.percent, t.status), (1, 40, TaskStatus::InProcess));
+        assert_eq!(parse_todo(&todo_to_ics(&t)).unwrap(), t);
+        // Un VEVENT no es una tarea, ni al revés.
+        assert!(parse_todo(&to_ics(&parse_event(ics).unwrap())).is_none());
+        assert!(parse_event(&todo_to_ics(&t)).is_none());
+
+        let done = "BEGIN:VTODO\nUID:t2\nSUMMARY:Hecha\nDUE:20261201T100000Z\n\
+            COMPLETED:20261202T080000Z\nEND:VTODO";
+        let t = parse_todo(done).unwrap();
+        assert_eq!(t.status, TaskStatus::Completed);
+        assert!(!t.all_day);
+        assert_eq!(t.completed, Some(Utc.with_ymd_and_hms(2026, 12, 2, 8, 0, 0).unwrap()));
+        assert_eq!(parse_todo(&todo_to_ics(&t)).unwrap(), t);
     }
 
     #[test]

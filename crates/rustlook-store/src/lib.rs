@@ -23,6 +23,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0010_spam.sql"),
     include_str!("../migrations/0011_labels.sql"),
     include_str!("../migrations/0012_threads.sql"),
+    include_str!("../migrations/0013_tasks.sql"),
 ];
 
 #[derive(Debug, thiserror::Error)]
@@ -935,7 +936,9 @@ mod crypto;
 mod labels;
 mod pim;
 mod spam;
+mod tasks;
 mod threads;
+pub use tasks::TaskFilter;
 
 #[cfg(test)]
 mod tests;

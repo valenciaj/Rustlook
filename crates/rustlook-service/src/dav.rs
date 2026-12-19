@@ -7,7 +7,9 @@
 
 use crate::graph::{self, Graph, Item};
 use crate::{Result, Service};
-use rustlook_core::{AuthMethod, Credential, DavAccount, NewContact, NewEvent, OAuthProvider};
+use rustlook_core::{
+    AuthMethod, Credential, DavAccount, NewContact, NewEvent, NewTask, OAuthProvider,
+};
 use rustlook_dav::{Auth, Client, Collection, Kind, ical, vcard};
 use rustlook_secrets::SecretKind;
 use rustlook_store::{DavCollection, SyncItem};
@@ -184,7 +186,12 @@ impl Service {
                 &c.name,
                 c.color.as_deref(),
             )?;
-            self.sync_collection(&remote, c.kind, local, &c.url, &mut report)
+            if c.kind == Kind::Calendar {
+                self.store().set_calendar_components(local, c.events, c.tasks)?;
+            }
+            // Tareas solo por CalDAV (Google no las admite y lo dice al descubrir).
+            let tasks = c.tasks && matches!(remote, Remote::Dav(..));
+            self.sync_collection(&remote, c.kind, local, &c.url, tasks, &mut report)
                 .await
                 .map_err(|e| remote.auth_error(e))?;
         }
@@ -240,9 +247,13 @@ impl Service {
         kind: Kind,
         local: i64,
         url: &str,
+        tasks: bool,
         report: &mut DavSyncReport,
     ) -> Result<()> {
         let sk = store_kind(kind);
+        // Tablas que van a esta colección: eventos (y tareas) o contactos.
+        let tables: &[DavCollection] =
+            if tasks { &[sk, DavCollection::Tasks] } else { std::slice::from_ref(&sk) };
 
         // 1) Borrados de aquí.
         let tombstones = self.store().tombstones(sk, local)?;
@@ -257,44 +268,26 @@ impl Service {
         }
 
         // 2) Cambios de aquí.
-        let items = self.store().sync_items(sk, local)?;
-        for item in items.iter().filter(|i| i.dirty) {
-            let data = match self.render(kind, item.id) {
-                Ok(b) => b,
-                Err(e) => {
-                    tracing::warn!(id = item.id, "no se pudo preparar para subir: {e}");
-                    continue;
-                }
-            };
-            match remote.put(kind, url, item, &data).await? {
-                Some((href, etag)) => {
-                    self.store().mark_synced(sk, item.id, &href, etag.as_deref())?;
-                    report.uploaded += 1;
-                }
-                None => {
-                    // Gana el servidor: se deja limpio y el paso 3 lo sobrescribe.
-                    // Si era nuevo y ya existía uno con ese nombre, se bajará.
-                    let href =
-                        item.href.clone().unwrap_or_else(|| remote.new_href(kind, url, &item.uid));
-                    let etag = item.etag.as_deref().or(Some("conflicto"));
-                    self.store().mark_synced(sk, item.id, &href, etag)?;
-                }
-            }
+        for &table in tables {
+            self.upload(remote, kind, table, local, url, report).await?;
         }
 
         // 3) Cambios de allí.
         let listed = remote.list(kind, url).await?;
         let by_href: HashMap<String, &str> =
             listed.iter().map(|(h, e, _)| (same_url(h), e.as_str())).collect();
-        let items = self.store().sync_items(sk, local)?;
+        let mut items: Vec<(DavCollection, SyncItem)> = Vec::new();
+        for &table in tables {
+            items.extend(self.store().sync_items(table, local)?.into_iter().map(|i| (table, i)));
+        }
         let mut known: HashMap<String, &SyncItem> = HashMap::new();
-        for item in &items {
+        for (table, item) in &items {
             let Some(href) = item.href.as_deref() else { continue };
             let key = same_url(href);
             if by_href.contains_key(&key) {
                 known.insert(key, item);
             } else if !item.dirty {
-                self.store().delete_synced(sk, item.id)?;
+                self.store().delete_synced(*table, item.id)?;
                 report.deleted += 1;
             }
         }
@@ -315,12 +308,16 @@ impl Service {
                 for res in client.multiget(url, kind, chunk).await? {
                     let Some(data) = res.data.as_deref() else { continue };
                     let item = match kind {
-                        Kind::Calendar => ical::parse_event(data).map(Item::Event),
+                        Kind::Calendar => ical::parse_event(data)
+                            .map(Item::Event)
+                            .or_else(|| ical::parse_todo(data).filter(|_| tasks).map(Item::Todo)),
                         Kind::AddressBook => vcard::parse_card(data).map(Item::Card),
                     };
                     match item {
                         Some(i) => got.push((res.url, res.etag, i)),
-                        None => tracing::debug!(url = res.url, "recurso que no es VEVENT/vCard"),
+                        None => {
+                            tracing::debug!(url = res.url, "recurso que no es VEVENT/VTODO/vCard")
+                        }
                     }
                 }
             }
@@ -340,6 +337,22 @@ impl Service {
                         end: e.end,
                         all_day: e.all_day,
                         rrule: e.rrule,
+                    },
+                ),
+                Item::Todo(t) => self.store().upsert_remote_task(
+                    &href,
+                    Some(&etag),
+                    &NewTask {
+                        calendar_id: local,
+                        uid: t.uid,
+                        summary: t.summary,
+                        description: t.description,
+                        due: t.due,
+                        all_day: t.all_day,
+                        priority: t.priority,
+                        status: t.status,
+                        percent: t.percent,
+                        completed: t.completed,
                     },
                 ),
                 Item::Card(c) => self.store().upsert_remote_contact(
@@ -364,9 +377,61 @@ impl Service {
         Ok(())
     }
 
-    fn render(&self, kind: Kind, id: i64) -> Result<Item> {
-        Ok(match kind {
-            Kind::Calendar => {
+    /// Sube lo cambiado aquí de una tabla (eventos, tareas o contactos).
+    async fn upload(
+        &self,
+        remote: &Remote,
+        kind: Kind,
+        sk: DavCollection,
+        local: i64,
+        url: &str,
+        report: &mut DavSyncReport,
+    ) -> Result<()> {
+        let items = self.store().sync_items(sk, local)?;
+        for item in items.iter().filter(|i| i.dirty) {
+            let data = match self.render(sk, item.id) {
+                Ok(b) => b,
+                Err(e) => {
+                    tracing::warn!(id = item.id, "no se pudo preparar para subir: {e}");
+                    continue;
+                }
+            };
+            match remote.put(kind, url, item, &data).await? {
+                Some((href, etag)) => {
+                    self.store().mark_synced(sk, item.id, &href, etag.as_deref())?;
+                    report.uploaded += 1;
+                }
+                None => {
+                    // Gana el servidor: se deja limpio y el paso 3 lo sobrescribe.
+                    // Si era nuevo y ya existía uno con ese nombre, se bajará.
+                    let href =
+                        item.href.clone().unwrap_or_else(|| remote.new_href(kind, url, &item.uid));
+                    let etag = item.etag.as_deref().or(Some("conflicto"));
+                    self.store().mark_synced(sk, item.id, &href, etag)?;
+                }
+            }
+        }
+
+        Ok(())
+    }
+
+    fn render(&self, sk: DavCollection, id: i64) -> Result<Item> {
+        Ok(match sk {
+            DavCollection::Tasks => {
+                let t = self.store().task(id)?.task;
+                Item::Todo(ical::IcalTodo {
+                    uid: t.uid,
+                    summary: t.summary,
+                    description: t.description,
+                    due: t.due,
+                    all_day: t.all_day,
+                    priority: t.priority,
+                    status: t.status,
+                    percent: t.percent,
+                    completed: t.completed,
+                })
+            }
+            DavCollection::Calendar => {
                 let e = self.store().event(id)?.event;
                 Item::Event(ical::IcalEvent {
                     uid: e.uid,
@@ -379,7 +444,7 @@ impl Service {
                     rrule: e.rrule,
                 })
             }
-            Kind::AddressBook => {
+            DavCollection::AddressBook => {
                 let c = self.store().contact(id)?.contact;
                 Item::Card(vcard::Card {
                     uid: c.uid,
@@ -452,6 +517,7 @@ impl Remote {
                     item.href.clone().unwrap_or_else(|| self.new_href(kind, collection, &item.uid));
                 let body = match data {
                     Item::Event(e) => ical::to_ics(e),
+                    Item::Todo(t) => ical::todo_to_ics(t),
                     Item::Card(c) => vcard::to_vcf(c),
                 };
                 match c.put(&href, kind, body, item.etag.as_deref()).await {

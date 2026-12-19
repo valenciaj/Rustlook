@@ -19,13 +19,16 @@ Estado: las cuatro fases del [plan](PLAN.md) están hechas; a punto para la vers
   - Filtro de correo no deseado que aprende de lo que marcas.
 - **Calendario**: vista de mes y agenda, eventos de día completo y repeticiones.
 - **Contactos**: libreta con búsqueda y autocompletado al escribir destinatarios.
+- **Tareas**: lista con fecha límite, prioridad y avisos; las que vencen salen en la
+  agenda. Se sincronizan por CalDAV (VTODO).
 - **Sincronización** de calendario y contactos en los dos sentidos con:
   - CalDAV/CardDAV (Nextcloud, Radicale, Fastmail, iCloud…);
   - Google Calendar y Contactos;
   - Microsoft 365.
 - **Privacidad**: datos cifrados en el equipo (SQLCipher); contraseñas y tokens en el
   llavero de GNOME. Funciona sin conexión.
-- **API REST** local documentada con OpenAPI 3.2 (correo, calendario y contactos).
+- **API REST** local documentada con OpenAPI 3.2 (correo, calendario, contactos y
+  tareas).
 
 ## Instalar (Ubuntu 24.04 o posterior)
 
@@ -111,6 +114,17 @@ mano a o desde esa carpeta también le enseña. Cuando ha visto bastantes de cad
 (10 por defecto), aparta solo el correo nuevo que lo parece. Nunca aparta lo que llega
 de tus contactos y respeta lo que ya marcaste. Los ajustes están en Preferencias >
 General > Correo no deseado.
+### Tareas
+
+En la pestaña Tareas (Ctrl+4) escribe arriba y pulsa Intro para añadir una; el botón +
+abre el detalle (fecha límite, prioridad, estado, notas). La casilla la marca como hecha.
+Desde el calendario, el botón ✓ crea una tarea para el día elegido.
+
+Las tareas viven en un calendario, como en CalDAV: las de un calendario de Nextcloud,
+Radicale, Fastmail o iCloud se sincronizan en los dos sentidos. Google y Microsoft no
+guardan tareas en el calendario, así que esas se quedan en este equipo. Los ajustes
+(orden, mostrar las hechas, avisos, borrar las hechas antiguas…) están en
+Preferencias > Tareas.
 
 ### Firmar y cifrar (OpenPGP y S/MIME)
 
