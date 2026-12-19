@@ -14,18 +14,22 @@ Estado: las cuatro fases del [plan](PLAN.md) están hechas; a punto para la vers
   - Firmas, plantillas y reglas.
   - Respuesta automática, que en Google y Microsoft se aplica en el servidor.
   - Firma y cifrado con OpenPGP (PGP/MIME) y S/MIME.
+  - Conversaciones: lista agrupada por hilos, con vista anidada desplegable.
   - Etiquetas de colores (compatibles con Thunderbird) y carpetas virtuales.
   - Filtro de correo no deseado que aprende de lo que marcas.
   - Importar correo de Thunderbird (perfiles y mbox), Maildir y Outlook (PST).
 - **Calendario**: vista de mes y agenda, eventos de día completo y repeticiones.
 - **Contactos**: libreta con búsqueda y autocompletado al escribir destinatarios.
+- **Tareas**: lista con fecha límite, prioridad y avisos; las que vencen salen en la
+  agenda. Se sincronizan por CalDAV (VTODO).
 - **Sincronización** de calendario y contactos en los dos sentidos con:
   - CalDAV/CardDAV (Nextcloud, Radicale, Fastmail, iCloud…);
   - Google Calendar y Contactos;
   - Microsoft 365.
 - **Privacidad**: datos cifrados en el equipo (SQLCipher); contraseñas y tokens en el
   llavero de GNOME. Funciona sin conexión.
-- **API REST** local documentada con OpenAPI 3.2 (correo, calendario y contactos).
+- **API REST** local documentada con OpenAPI 3.2 (correo, calendario, contactos y
+  tareas).
 
 ## Instalar (Ubuntu 24.04 o posterior)
 
@@ -111,6 +115,17 @@ mano a o desde esa carpeta también le enseña. Cuando ha visto bastantes de cad
 (10 por defecto), aparta solo el correo nuevo que lo parece. Nunca aparta lo que llega
 de tus contactos y respeta lo que ya marcaste. Los ajustes están en Preferencias >
 General > Correo no deseado.
+### Tareas
+
+En la pestaña Tareas (Ctrl+4) escribe arriba y pulsa Intro para añadir una; el botón +
+abre el detalle (fecha límite, prioridad, estado, notas). La casilla la marca como hecha.
+Desde el calendario, el botón ✓ crea una tarea para el día elegido.
+
+Las tareas viven en un calendario, como en CalDAV: las de un calendario de Nextcloud,
+Radicale, Fastmail o iCloud se sincronizan en los dos sentidos. Google y Microsoft no
+guardan tareas en el calendario, así que esas se quedan en este equipo. Los ajustes
+(orden, mostrar las hechas, avisos, borrar las hechas antiguas…) están en
+Preferencias > Tareas.
 
 ### Firmar y cifrar (OpenPGP y S/MIME)
 
@@ -128,6 +143,17 @@ Al redactar, los botones del lápiz y del candado firman y cifran. Para cifrar h
 la clave de todos los destinatarios. Al leer, una franja dice si el mensaje venía
 cifrado y si la firma es válida. Interopera con GnuPG/Thunderbird y con OpenSSL.
 
+### Conversaciones
+
+La lista muestra una fila por hilo, con el número de mensajes; al pulsarla se abre el
+primero sin leer. La flecha de la izquierda despliega el hilo como árbol de respuestas
+(vista anidada). En el lector, una tira con toda la conversación, incluidas tus
+respuestas de Enviados, permite saltar de un mensaje a otro.
+
+En Preferencias > General > Conversaciones: agrupar o no, vista anidada, hilos
+desplegados al abrir, agrupar también por asunto («Re: Informe» con «Informe»), incluir
+otras carpetas y el orden. En la API: `GET /v1/folders/{id}/threads` y
+`GET /v1/messages/{id}/thread`.
 ### Etiquetas y carpetas virtuales
 
 - **Etiquetas**: el botón del marcador en un mensaje abierto, o las teclas 1 a 9 (0 las

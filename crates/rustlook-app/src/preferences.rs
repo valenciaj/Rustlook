@@ -29,6 +29,7 @@ pub fn present_at(window: &adw::ApplicationWindow, service: &Arc<Service>, open:
 
     let dialog = adw::PreferencesDialog::builder().title("Preferencias").build();
     let general = General::build(&dialog, &loaded, service);
+    let task_prefs = crate::task_prefs::TaskPrefs::build(&dialog, &loaded);
     let page = adw::PreferencesPage::builder()
         .title("API REST")
         .icon_name("network-server-symbolic")
@@ -193,6 +194,7 @@ pub fn present_at(window: &adw::ApplicationWindow, service: &Arc<Service>, open:
             general.apply(&mut c);
             labels.apply(&mut c);
             import.apply(&mut c);
+            task_prefs.apply(&mut c);
             if c == loaded {
                 return;
             }
@@ -455,6 +457,7 @@ struct General {
     cal_sync: adw::SpinRow,
     agenda_days: adw::SpinRow,
     repeat_days: adw::SpinRow,
+    threads: crate::thread_prefs::ThreadPrefs,
     spam_enabled: adw::SwitchRow,
     spam_threshold: adw::SpinRow,
     spam_min: adw::SpinRow,
@@ -560,6 +563,7 @@ impl General {
                 1.0,
                 c.autoreply.repeat_days,
             ),
+            threads: crate::thread_prefs::ThreadPrefs::new(c),
             spam_enabled: switch(
                 "Apartar el correo no deseado",
                 "Mira el correo nuevo de la bandeja de entrada y lo mueve a Correo no deseado",
@@ -600,6 +604,7 @@ impl General {
             "Lectura",
             &[g.mark_read.upcast_ref(), g.prefer_html.upcast_ref(), g.remote_images.upcast_ref()],
         );
+        page.add(&g.threads.group);
         group("Redacción", &[g.autosave.upcast_ref(), g.suggestions.upcast_ref()]);
         group("Avisos", &[g.notify.upcast_ref(), g.notify_inactive.upcast_ref()]);
         group("Calendario y contactos", &[g.cal_sync.upcast_ref(), g.agenda_days.upcast_ref()]);
@@ -685,6 +690,7 @@ impl General {
         c.calendar.sync_minutes = n(&self.cal_sync);
         c.calendar.agenda_days = n(&self.agenda_days);
         c.autoreply.repeat_days = n(&self.repeat_days);
+        self.threads.apply(c);
         c.spam.enabled = self.spam_enabled.is_active();
         c.spam.threshold = n(&self.spam_threshold);
         c.spam.min_trained = n(&self.spam_min);

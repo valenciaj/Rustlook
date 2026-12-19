@@ -42,6 +42,10 @@ pub struct Collection {
     pub kind: Kind,
     pub name: String,
     pub color: Option<String>,
+    /// Calendario que admite eventos (VEVENT). Las libretas, `false`.
+    pub events: bool,
+    /// Calendario que admite tareas (VTODO).
+    pub tasks: bool,
 }
 
 /// Recurso (evento o tarjeta) con su ETag.
@@ -232,22 +236,25 @@ impl Client {
                 else {
                     continue;
                 };
-                let kind = if rt.children().any(|n| n.has_tag_name((CALDAV, "calendar"))) {
-                    // Solo calendarios con eventos (no listas de tareas).
-                    let comps: Vec<_> = r
-                        .descendants()
-                        .filter(|n| n.has_tag_name((CALDAV, "comp")))
-                        .filter_map(|n| n.attribute("name"))
-                        .collect();
-                    if !comps.is_empty() && !comps.contains(&"VEVENT") {
+                let (kind, events, tasks) =
+                    if rt.children().any(|n| n.has_tag_name((CALDAV, "calendar"))) {
+                        // Sin la lista, el servidor admite de todo.
+                        let comps: Vec<String> = r
+                            .descendants()
+                            .filter(|n| n.has_tag_name((CALDAV, "comp")))
+                            .filter_map(|n| n.attribute("name"))
+                            .map(str::to_ascii_uppercase)
+                            .collect();
+                        let has = |c: &str| comps.is_empty() || comps.iter().any(|x| x == c);
+                        if !has("VEVENT") && !has("VTODO") {
+                            continue; // Solo diarios (VJOURNAL) u otros.
+                        }
+                        (Kind::Calendar, has("VEVENT"), has("VTODO"))
+                    } else if rt.children().any(|n| n.has_tag_name((CARDDAV, "addressbook"))) {
+                        (Kind::AddressBook, false, false)
+                    } else {
                         continue;
-                    }
-                    Kind::Calendar
-                } else if rt.children().any(|n| n.has_tag_name((CARDDAV, "addressbook"))) {
-                    Kind::AddressBook
-                } else {
-                    continue;
-                };
+                    };
                 let mut url = self.abs(href.trim())?.to_string();
                 if !url.ends_with('/') {
                     url.push('/');
@@ -267,7 +274,7 @@ impl Client {
                     .map(str::trim)
                     .filter(|c| c.starts_with('#') && c.len() >= 7)
                     .map(|c| c[..7].to_string());
-                out.push(Collection { url, kind, name, color });
+                out.push(Collection { url, kind, name, color, events, tasks });
             }
         }
         Ok(out)
@@ -385,7 +392,7 @@ impl Client {
             Kind::Calendar => (
                 "MKCALENDAR",
                 format!(
-                    r#"<?xml version="1.0" encoding="utf-8"?><c:mkcalendar xmlns:d="DAV:" xmlns:c="{CALDAV}"><d:set><d:prop><d:displayname>{name}</d:displayname><c:supported-calendar-component-set><c:comp name="VEVENT"/></c:supported-calendar-component-set></d:prop></d:set></c:mkcalendar>"#
+                    r#"<?xml version="1.0" encoding="utf-8"?><c:mkcalendar xmlns:d="DAV:" xmlns:c="{CALDAV}"><d:set><d:prop><d:displayname>{name}</d:displayname><c:supported-calendar-component-set><c:comp name="VEVENT"/><c:comp name="VTODO"/></c:supported-calendar-component-set></d:prop></d:set></c:mkcalendar>"#
                 ),
             ),
             Kind::AddressBook => (
