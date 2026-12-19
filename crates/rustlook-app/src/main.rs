@@ -15,6 +15,7 @@ mod crypto_prefs;
 mod dav_sync;
 mod event_dialog;
 mod html_view;
+mod importer;
 mod labels;
 mod mail_view;
 mod oauth_login;
@@ -125,6 +126,13 @@ fn install_actions(window: &adw::ApplicationWindow, service: &Arc<Service>) {
     prefs.connect_activate(move |_, _| preferences::present(&w, &s));
     app.add_action(&prefs);
     app.set_accels_for_action("app.preferences", &["<Control>comma"]);
+
+    let import = gtk::gio::SimpleAction::new("import", None);
+    let (w, s) = (window.clone(), service.clone());
+    import.connect_activate(move |_, _| {
+        preferences::present_at(&w, &s, Some(importer::PAGE_NAME));
+    });
+    app.add_action(&import);
 
     let accounts = gtk::gio::SimpleAction::new("accounts", None);
     let (w, s) = (window.clone(), service.clone());

@@ -13,6 +13,11 @@ use std::net::IpAddr;
 use std::sync::Arc;
 
 pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>) {
+    present_at(window, service, None);
+}
+
+/// Abre Preferencias en la página `page` (su nombre), si se da.
+pub fn present_at(window: &adw::ApplicationWindow, service: &Arc<Service>, open: Option<&str>) {
     let path = match config::default_config_path() {
         Ok(p) => p,
         Err(e) => return error_dialog(window, &e.to_string()),
@@ -160,6 +165,10 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>) {
     dav_page(&dialog, service);
     crate::crypto_prefs::page(&dialog, service);
     let labels = crate::labels::page(&dialog, service, &loaded);
+    let import = crate::importer::page(&dialog, service, &loaded);
+    if let Some(name) = open {
+        dialog.set_visible_page_name(name);
+    }
 
     // Guardar al cerrar, solo si algo cambió.
     {
@@ -183,6 +192,7 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>) {
             c.oauth.microsoft.client_id = m_id.text().trim().to_string();
             general.apply(&mut c);
             labels.apply(&mut c);
+            import.apply(&mut c);
             if c == loaded {
                 return;
             }
