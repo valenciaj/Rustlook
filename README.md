@@ -17,6 +17,7 @@ Estado: las cuatro fases del [plan](PLAN.md) están hechas; a punto para la vers
   - Conversaciones: lista agrupada por hilos, con vista anidada desplegable.
   - Etiquetas de colores (compatibles con Thunderbird) y carpetas virtuales.
   - Filtro de correo no deseado que aprende de lo que marcas.
+  - Importar correo de Thunderbird (perfiles y mbox), Maildir y Outlook (PST).
   - Enviar más tarde, deshacer el envío y «recordarme si no contestan».
 - **Calendario**: vista de mes y agenda, eventos de día completo y repeticiones.
 - **Contactos**: libreta con búsqueda y autocompletado al escribir destinatarios.
@@ -177,6 +178,21 @@ otras carpetas y el orden. En la API: `GET /v1/folders/{id}/threads` y
   Etiquetas. Combinan texto, cuenta, etiqueta, no leídos, destacados, adjuntos y fecha.
 - En cualquier búsqueda, `de:`, `para:`, `asunto:` y `cuerpo:` limitan un término a ese
   campo (p. ej. `de:acme asunto:factura`).
+
+### Importar de Thunderbird y Outlook
+
+Menú > Importar correo… (o Preferencias > Importar). Rustlook encuentra solo los
+perfiles de Thunderbird (también Snap y Flatpak); además acepta ficheros mbox, carpetas
+con mbox o Maildir y ficheros PST/OST de Outlook. Eliges la cuenta y los mensajes se
+suben a ella bajo la carpeta «Importado», con el mismo árbol de carpetas, su fecha,
+leído/destacado/respondido y las etiquetas de Thunderbird. Lo que ya está en la cuenta
+no se duplica, así que se puede repetir. Para PST hace falta `readpst`
+(`sudo apt install pst-utils`). Desde la terminal:
+
+```sh
+rustlook importar thunderbird ~/.thunderbird/abcd.default-release ana@ejemplo.es
+rustlook importar pst ~/Documentos/Outlook.pst ana@ejemplo.es
+```
 
 ### Enviar más tarde y seguimiento
 

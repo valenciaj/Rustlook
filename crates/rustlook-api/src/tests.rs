@@ -654,6 +654,35 @@ async fn spam_endpoints() {
 }
 
 #[tokio::test]
+async fn import_endpoints() {
+    let st = state(false);
+    let app = || router(st.clone());
+    let (s, v) = get(app(), "/v1/import/thunderbird-profiles", None).await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(v.is_array());
+
+    let dir = tempfile::tempdir().unwrap();
+    let mbox = dir.path().join("Archivo.mbox");
+    std::fs::write(&mbox, "From - Mon Jan  2 10:00:00 2023\nSubject: x\n\nhola\n").unwrap();
+    let body = serde_json::json!({"kind": "mbox", "path": mbox});
+    let (s, v) = send(app(), "POST", "/v1/import/plan", None, Some(body)).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    assert_eq!(v, serde_json::json!([{"source": "Archivo", "target": "Importado/Archivo"}]));
+
+    let body = serde_json::json!({"kind": "pst", "path": dir.path().join("no.pst")});
+    let (s, v) = send(app(), "POST", "/v1/import/plan", None, Some(body)).await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(v["error"].as_str().unwrap().contains("no existe"));
+    let body = serde_json::json!({"kind": "zip", "path": "/tmp"});
+    assert_eq!(
+        send(app(), "POST", "/v1/import/plan", None, Some(body)).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    let body = serde_json::json!({"account_id": 999, "kind": "mbox", "path": mbox});
+    assert_eq!(send(app(), "POST", "/v1/import", None, Some(body)).await.0, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
 async fn tasks_api() {
     let app = router(state(false));
     let (_, cals) = get(app.clone(), "/v1/calendars", None).await;

@@ -18,6 +18,7 @@ pub mod dav;
 pub mod drafts;
 pub mod graph;
 pub mod idle;
+pub mod import;
 pub mod labels;
 mod oauth;
 pub mod schedule;
@@ -49,6 +50,8 @@ pub enum Error {
     OAuth(#[from] rustlook_oauth::Error),
     #[error(transparent)]
     Mail(#[from] rustlook_mail::Error),
+    #[error(transparent)]
+    Import(#[from] rustlook_import::Error),
     #[error("CalDAV/CardDAV: {0}")]
     Dav(#[from] rustlook_dav::Error),
     #[error(transparent)]

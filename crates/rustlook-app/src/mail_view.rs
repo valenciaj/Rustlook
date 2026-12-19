@@ -127,6 +127,7 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
     let menu = gtk::gio::Menu::new();
     menu.append(Some("Cuentas"), Some("app.accounts"));
     menu.append(Some("Reglas"), Some("app.rules"));
+    menu.append(Some("Importar correo…"), Some("app.import"));
     menu.append(Some("Programados y seguimiento"), Some("app.scheduled"));
     menu.append(Some("Preferencias"), Some("app.preferences"));
     menu.append(Some("Acerca de Rustlook"), Some("app.about"));

@@ -21,6 +21,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
 mod crypto;
+mod import;
 mod labels;
 mod pim;
 mod schedule;
@@ -68,6 +69,7 @@ pub fn router(state: AppState) -> Router {
         .merge(threads::routes())
         .merge(labels::routes())
         .merge(spam::routes())
+        .merge(import::routes())
         .merge(schedule::routes())
         .route_layer(middleware::from_fn_with_state(state.clone(), auth));
 
@@ -161,6 +163,7 @@ impl From<rustlook_service::Error> for ApiError {
             E::Store(e) => e.into(),
             E::Invalid(e) => ApiError(StatusCode::UNPROCESSABLE_ENTITY, e.to_string()),
             E::Action(m) => ApiError(StatusCode::UNPROCESSABLE_ENTITY, m),
+            E::Import(e) => ApiError(StatusCode::UNPROCESSABLE_ENTITY, e.to_string()),
             E::Mail(e) => ApiError(StatusCode::BAD_GATEWAY, e.to_string()),
             // El proveedor OAuth falló o hay que volver a autorizar desde la app.
             e @ (E::OAuth(_) | E::ReauthRequired(_) | E::Dav(_)) => {

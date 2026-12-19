@@ -28,6 +28,8 @@ tags:
   - name: contactos
   - name: spam
     description: Filtro de correo no deseado que aprende
+  - name: importar
+    description: Importar correo de Thunderbird (mbox, perfiles), Maildir y Outlook (PST)
   - name: programados
     description: Enviar más tarde y recordatorios de seguimiento
   - name: cifrado
@@ -1149,6 +1151,87 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Unprocessable' }
         '502': { $ref: '#/components/responses/MailServer' }
+  /v1/import/thunderbird-profiles:
+    get:
+      tags: [importar]
+      operationId: thunderbirdProfiles
+      summary: Perfiles de Thunderbird del usuario (normal, Snap y Flatpak)
+      responses:
+        '200':
+          description: Perfiles
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [name, path, default]
+                  properties:
+                    name: { type: string }
+                    path: { type: string, description: Directorio del perfil }
+                    default: { type: boolean }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /v1/import/plan:
+    post:
+      tags: [importar]
+      operationId: importPlan
+      summary: Qué carpetas se importarían y dónde, sin tocar ninguna cuenta
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ImportSource' }
+      responses:
+        '200':
+          description: Carpetas de origen y su destino
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [source, target]
+                  properties:
+                    source: { type: string, description: Carpeta de origen (niveles con /) }
+                    target: { type: string, description: Carpeta de la cuenta (niveles con /) }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /v1/import:
+    post:
+      tags: [importar]
+      operationId: importMail
+      summary: Importa correo en una cuenta
+      description: >
+        Sube los mensajes por IMAP a la cuenta, bajo la carpeta import.root_folder de
+        la configuración y con el mismo árbol de carpetas que en el origen. Conserva
+        la fecha, leído/respondido/destacado y las etiquetas de Thunderbird
+        (import.keep_flags), salta los ya presentes por Message-ID
+        (import.skip_duplicates) y los borrados sin compactar (import.skip_deleted).
+        Para PST hace falta readpst (paquete pst-utils). Al acabar sincroniza la cuenta.
+        Puede tardar: la respuesta llega al terminar.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/ImportSource'
+                - type: object
+                  required: [account_id]
+                  properties:
+                    account_id: { type: integer, description: Cuenta de destino }
+      responses:
+        '200':
+          description: Resultado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ImportReport' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '502': { $ref: '#/components/responses/MailServer' }
   /v1/crypto/keys:
     get:
       tags: [cifrado]
@@ -2143,6 +2226,30 @@ components:
       properties:
         spam: { type: integer, description: Mensajes aprendidos como spam }
         ham: { type: integer, description: Mensajes aprendidos como buenos }
+    ImportSource:
+      type: object
+      required: [kind, path]
+      properties:
+        kind:
+          type: string
+          enum: [mbox, thunderbird, pst]
+          description: >
+            mbox = un fichero mbox o un directorio con mbox/Maildir;
+            thunderbird = directorio de un perfil; pst = fichero PST/OST de Outlook
+        path: { type: string, description: Ruta en el equipo donde corre Rustlook }
+    ImportReport:
+      type: object
+      required: [folders, imported, duplicates, deleted, failed, skipped_folders]
+      properties:
+        folders: { type: integer, description: Carpetas con algún mensaje importado }
+        imported: { type: integer }
+        duplicates: { type: integer, description: Saltados por tener un Message-ID ya presente }
+        deleted: { type: integer, description: Saltados por estar borrados en el origen }
+        failed: { type: integer, description: Ilegibles o rechazados por el servidor }
+        skipped_folders:
+          type: array
+          items: { type: string }
+          description: Carpetas dejadas a medias porque el servidor no aceptaba sus mensajes, con el motivo
     CryptoMethod:
       type: string
       enum: [pgp, smime]

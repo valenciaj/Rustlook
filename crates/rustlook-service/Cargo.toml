@@ -16,6 +16,8 @@ rustlook-oauth.workspace = true
 rustlook-dav.workspace = true
 rustlook-crypto.workspace = true
 rustlook-spam.workspace = true
+rustlook-import.workspace = true
+utf7-imap = "0.3"
 reqwest = { version = "0.13", default-features = false, features = ["native-tls", "json"] }
 serde_json.workspace = true
 thiserror.workspace = true
