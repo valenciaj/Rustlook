@@ -20,6 +20,7 @@ pub mod graph;
 pub mod idle;
 pub mod labels;
 mod oauth;
+pub mod schedule;
 pub mod send;
 pub mod spam;
 pub mod sync;
@@ -102,6 +103,10 @@ impl Service {
             }
         };
         let store = Store::open(&db, &key)?;
+        let n = store.recover_interrupted_scheduled()?;
+        if n > 0 {
+            tracing::warn!(n, "envíos programados interrumpidos: quedan como fallidos");
+        }
         Ok(Self::new(store, secrets))
     }
 
