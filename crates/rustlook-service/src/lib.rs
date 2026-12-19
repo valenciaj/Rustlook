@@ -20,6 +20,7 @@ pub mod graph;
 pub mod idle;
 mod oauth;
 pub mod send;
+pub mod spam;
 pub mod sync;
 pub mod tasks;
 
@@ -56,9 +57,9 @@ pub enum Error {
     Config(PathBuf, String),
     #[error("no se encontró el directorio de datos del usuario")]
     NoDataDir,
-    /// Claves, firmas y cifrado.
+    /// No se puede hacer lo pedido (falta una clave, una carpeta...).
     #[error("{0}")]
-    Crypto(String),
+    Action(String),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;

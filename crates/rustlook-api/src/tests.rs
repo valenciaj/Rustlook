@@ -515,6 +515,43 @@ fn rustlook_crypto_public() -> String {
 }
 
 #[tokio::test]
+async fn spam_endpoints() {
+    let st = state(false);
+    let app = || router(st.clone());
+    let (s, v) = get(app(), "/v1/spam", None).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(v["learned"], serde_json::json!({"spam": 0, "ham": 0}));
+    assert_eq!(v["ready"], false);
+    let msg = st.service.store().search("Hola", None, 10).unwrap()[0].id;
+    let (s, v) = get(app(), &format!("/v1/messages/{msg}/spam"), None).await;
+    assert_eq!((s, v["score"].as_f64()), (StatusCode::OK, Some(0.5)));
+    st.service.train_spam(msg, true).unwrap();
+    let (_, v) = get(app(), "/v1/spam", None).await;
+    assert_eq!(v["learned"]["spam"], 1);
+    let (s, _) =
+        send(app(), "POST", &format!("/v1/messages/{msg}/spam"), None, Some(serde_json::json!({})))
+            .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    // La cuenta de prueba no tiene carpeta de correo no deseado.
+    let (s, e) = send(
+        app(),
+        "POST",
+        &format!("/v1/messages/{msg}/spam"),
+        None,
+        Some(serde_json::json!({"is_spam": true})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY, "{e}");
+    assert!(e["error"].as_str().unwrap().contains("correo no deseado"));
+    let (s, _) = get(app(), "/v1/messages/999/spam", None).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+    let (s, _) = send(app(), "DELETE", "/v1/spam", None, None).await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    let (_, v) = get(app(), "/v1/spam", None).await;
+    assert_eq!(v["learned"]["spam"], 0);
+}
+
+#[tokio::test]
 async fn tasks_api() {
     let app = router(state(false));
     let (_, cals) = get(app.clone(), "/v1/calendars", None).await;

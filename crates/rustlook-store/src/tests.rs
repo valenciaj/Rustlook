@@ -512,6 +512,31 @@ fn crypto_keys_and_account_settings() {
 }
 
 #[test]
+fn spam_training_is_idempotent_and_reversible() {
+    use rustlook_core::SpamTotals;
+    let s = Store::open_in_memory().unwrap();
+    let toks = |v: &[&str]| v.iter().map(|t| t.to_string()).collect::<Vec<_>>();
+    assert!(s.spam_train("<a@x>", &toks(&["oferta", "gratis"]), true).unwrap());
+    assert!(!s.spam_train("<a@x>", &toks(&["oferta", "gratis"]), true).unwrap());
+    assert!(s.spam_train("<b@x>", &toks(&["reunión", "gratis"]), false).unwrap());
+    assert_eq!(s.spam_totals().unwrap(), SpamTotals { spam: 1, ham: 1 });
+    let c = s.spam_counts(["oferta", "gratis", "nada"]).unwrap();
+    assert_eq!(c["gratis"], (1, 1));
+    assert_eq!(c["oferta"], (1, 0));
+    assert!(!c.contains_key("nada"));
+    // Cambiar de opinión deshace lo anterior.
+    assert!(s.spam_train("<a@x>", &toks(&["oferta", "gratis"]), false).unwrap());
+    assert_eq!(s.spam_totals().unwrap(), SpamTotals { spam: 0, ham: 2 });
+    assert_eq!(s.spam_counts(["oferta"]).unwrap()["oferta"], (0, 1));
+    assert_eq!(s.spam_trained("<a@x>").unwrap(), Some(false));
+    assert!(s.spam_forget("<b@x>").unwrap());
+    assert!(!s.spam_counts(["reunión"]).unwrap().contains_key("reunión"));
+    s.spam_reset().unwrap();
+    assert_eq!(s.spam_totals().unwrap(), SpamTotals::default());
+    assert_eq!(s.spam_trained("<a@x>").unwrap(), None);
+}
+
+#[test]
 fn tasks_crud_order_and_sync() {
     use crate::{DavCollection, TaskFilter};
     use rustlook_core::{NewTask, TaskStatus};
