@@ -28,6 +28,8 @@ tags:
   - name: contactos
   - name: spam
     description: Filtro de correo no deseado que aprende
+  - name: programados
+    description: Enviar más tarde y recordatorios de seguimiento
   - name: cifrado
   - name: etiquetas
     description: Etiquetas de colores y carpetas virtuales (búsquedas guardadas)
@@ -191,7 +193,12 @@ paths:
       tags: [mensajes]
       operationId: sendMessage
       summary: Envía un mensaje y guarda una copia en Enviados
-      parameters: [{ $ref: '#/components/parameters/Id' }]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - name: follow_up_days
+          in: query
+          description: Recordar a los N días si nadie contesta (crea un seguimiento)
+          schema: { type: integer, minimum: 1, maximum: 365 }
       requestBody:
         required: true
         content:
@@ -1555,6 +1562,186 @@ paths:
                 items: { $ref: '#/components/schemas/MessageSummary' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /v1/accounts/{id}/scheduled:
+    post:
+      tags: [programados]
+      operationId: scheduleMessage
+      summary: Programa un mensaje para enviarlo más tarde
+      description: |
+        Sale mientras Rustlook está abierto. Si a la hora prevista estaba cerrado,
+        sale al abrirlo. Si falla, se reintenta (1, 2, 4… minutos) hasta
+        `send_later.max_attempts`; después queda como `failed`.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewScheduled' }
+      responses:
+        '201':
+          description: Programado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ScheduledMessage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /v1/scheduled:
+    get:
+      tags: [programados]
+      operationId: listScheduled
+      summary: Envíos programados, el próximo primero
+      responses:
+        '200':
+          description: Lista
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ScheduledMessage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /v1/scheduled/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [programados]
+      operationId: getScheduled
+      responses:
+        '200':
+          description: Envío programado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ScheduledMessage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [programados]
+      operationId: rescheduleMessage
+      summary: Cambia la hora (también reactiva uno fallido)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [send_at]
+              properties:
+                send_at: { type: string, format: date-time }
+      responses:
+        '200':
+          description: Reprogramado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ScheduledMessage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Se está enviando ahora mismo
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    delete:
+      tags: [programados]
+      operationId: cancelScheduled
+      summary: Cancela el envío y devuelve el mensaje (para editarlo)
+      responses:
+        '200':
+          description: Cancelado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OutgoingMessage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Se está enviando ahora mismo
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /v1/scheduled/{id}/send:
+    post:
+      tags: [programados]
+      operationId: sendScheduledNow
+      summary: Envía ya, sin esperar a su hora
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Resultado (un fallo de envío no es un error HTTP; mira `sent`)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sent, message_id, saved_to_sent, error, gave_up]
+                properties:
+                  sent: { type: boolean }
+                  message_id: { type: [string, 'null'] }
+                  saved_to_sent: { type: boolean }
+                  error: { type: [string, 'null'] }
+                  gave_up:
+                    type: boolean
+                    description: Falló y ya no se reintentará
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Se está enviando ahora mismo
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /v1/follow-ups:
+    get:
+      tags: [programados]
+      operationId: listFollowUps
+      summary: Mensajes enviados que esperan respuesta
+      description: Se cierran solos cuando llega un mensaje cuyo In-Reply-To es el enviado.
+      parameters:
+        - name: all
+          in: query
+          description: Incluir también los contestados y los quitados
+          schema: { type: boolean, default: false }
+      responses:
+        '200':
+          description: Lista, el que vence antes primero
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/FollowUp' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /v1/follow-ups/{id}:
+    delete:
+      tags: [programados]
+      operationId: dismissFollowUp
+      summary: Quita el recordatorio
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '204': { description: Quitado }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/follow-ups/{id}/snooze:
+    post:
+      tags: [programados]
+      operationId: snoozeFollowUp
+      summary: Pospone el recordatorio N días desde ahora
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [days]
+              properties:
+                days: { type: integer, minimum: 1, maximum: 365 }
+      responses:
+        '200':
+          description: Pospuesto
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FollowUp' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
 components:
   securitySchemes:
     bearerAuth:
@@ -2121,3 +2308,53 @@ components:
           properties:
             id: { type: integer, format: int64 }
             position: { type: integer, format: int64 }
+    NewScheduled:
+      type: object
+      required: [send_at, message]
+      properties:
+        send_at:
+          type: string
+          format: date-time
+          description: Una hora ya pasada sale en la siguiente comprobación (cada 30 s)
+        message: { $ref: '#/components/schemas/OutgoingMessage' }
+        follow_up_days:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 365
+          description: Al enviarlo, recordar a los N días si nadie contesta
+    ScheduledMessage:
+      type: object
+      required: [id, account_id, send_at, message, follow_up_days, status, attempts, last_error, created_at]
+      properties:
+        id: { type: integer, format: int64 }
+        account_id: { type: integer, format: int64 }
+        send_at:
+          type: string
+          format: date-time
+          description: Hora prevista, o la del próximo reintento
+        message: { $ref: '#/components/schemas/OutgoingMessage' }
+        follow_up_days: { type: [integer, 'null'] }
+        status:
+          type: string
+          enum: [pending, sending, failed]
+          description: failed = agotó los reintentos o se cerró Rustlook a medio enviar (mira Enviados)
+        attempts: { type: integer }
+        last_error: { type: [string, 'null'] }
+        created_at: { type: string, format: date-time }
+    FollowUp:
+      type: object
+      required: [id, account_id, message_id, subject, recipients, sent_at, due_at, status, replied_at]
+      properties:
+        id: { type: integer, format: int64 }
+        account_id: { type: integer, format: int64 }
+        message_id: { type: string, description: Message-ID del mensaje enviado, con <> }
+        subject: { type: string }
+        recipients:
+          type: array
+          items: { $ref: '#/components/schemas/Address' }
+        sent_at: { type: string, format: date-time }
+        due_at: { type: string, format: date-time }
+        status:
+          type: string
+          enum: [waiting, due, replied, dismissed]
+        replied_at: { type: [string, 'null'], format: date-time }

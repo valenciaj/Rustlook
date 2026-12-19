@@ -5,11 +5,13 @@ pub mod config;
 pub mod labels;
 pub mod model;
 pub mod pim;
+pub mod schedule;
 pub mod thread;
 
 pub use labels::*;
 pub use model::*;
 pub use pim::*;
+pub use schedule::*;
 pub use thread::Thread;
 
 /// Error común del núcleo.

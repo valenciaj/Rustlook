@@ -23,6 +23,7 @@ mod preferences;
 mod recipients;
 mod rules;
 mod secure_view;
+mod send_later;
 mod task_dialog;
 mod task_prefs;
 mod tasks_view;
@@ -150,6 +151,14 @@ fn install_actions(window: &adw::ApplicationWindow, service: &Arc<Service>) {
     rules.connect_activate(move |_, _| rules::present(&w, &s));
     app.add_action(&rules);
 
+    let scheduled = gtk::gio::SimpleAction::new("scheduled", None);
+    let (w, s) = (window.clone(), service.clone());
+    scheduled.connect_activate(move |_, _| {
+        w.present();
+        send_later::present_list(&w, &s);
+    });
+    app.add_action(&scheduled);
+
     let about = gtk::gio::SimpleAction::new("about", None);
     let w = window.clone();
     about.connect_activate(move |_, _| {
@@ -233,6 +242,7 @@ fn modules(window: &adw::ApplicationWindow, service: &Arc<Service>, account: i64
     );
     dav_sync::start_auto(service);
     tasks_view::start_reminders(service);
+    send_later::start_auto(service);
     let bar = adw::ViewSwitcherBar::builder().stack(&stack).reveal(true).build();
     let shortcuts = gtk::ShortcutController::new();
     shortcuts.set_scope(gtk::ShortcutScope::Global);

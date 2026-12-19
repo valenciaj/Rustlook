@@ -162,6 +162,7 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>) {
     dav_page(&dialog, service);
     crate::crypto_prefs::page(&dialog, service);
     let labels = crate::labels::page(&dialog, service, &loaded);
+    let sending = crate::send_later::page(&dialog, service, &loaded);
 
     // Guardar al cerrar, solo si algo cambió.
     {
@@ -187,6 +188,7 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>) {
             labels.apply(&mut c);
             appearance.apply(&mut c);
             task_prefs.apply(&mut c);
+            sending.apply(&mut c);
             if c == loaded {
                 return;
             }
