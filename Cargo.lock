@@ -3412,6 +3412,7 @@ dependencies = [
  "libadwaita",
  "rustlook-api",
  "rustlook-core",
+ "rustlook-feeds",
  "rustlook-oauth",
  "rustlook-secrets",
  "rustlook-service",

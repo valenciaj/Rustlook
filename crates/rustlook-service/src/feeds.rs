@@ -207,6 +207,12 @@ impl Service {
         self.refresh_many(ids).await
     }
 
+    /// Comprueba todos los canales que no están en pausa (al arrancar).
+    pub async fn refresh_active_feeds(&self) -> Result<Vec<FeedRefresh>> {
+        let ids = self.store().feeds()?.into_iter().filter(|f| !f.paused).map(|f| f.id).collect();
+        self.refresh_many(ids).await
+    }
+
     /// Comprueba los canales a los que les toca según sus minutos o los generales.
     pub async fn refresh_due_feeds(&self) -> Result<Vec<FeedRefresh>> {
         let every = self.settings().feeds.update_minutes;

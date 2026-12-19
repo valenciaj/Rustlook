@@ -14,6 +14,7 @@ mod contacts_view;
 mod crypto_prefs;
 mod dav_sync;
 mod event_dialog;
+mod feeds_view;
 mod html_view;
 mod labels;
 mod mail_view;
@@ -182,7 +183,7 @@ pub fn show_main(window: &adw::ApplicationWindow, service: &Arc<Service>) {
     window.set_content(Some(&modules(window, service, accounts[0].id)));
 }
 
-/// Correo, Calendario y Contactos, con el selector abajo (Ctrl+1, Ctrl+2, Ctrl+3).
+/// Correo, Calendario, Contactos y Noticias, con el selector abajo (Ctrl+1 a Ctrl+4).
 fn modules(window: &adw::ApplicationWindow, service: &Arc<Service>, account: i64) -> gtk::Widget {
     let stack = adw::ViewStack::new();
     stack.add_titled_with_icon(
@@ -211,11 +212,17 @@ fn modules(window: &adw::ApplicationWindow, service: &Arc<Service>, account: i64
         "Contactos",
         "x-office-address-book-symbolic",
     );
+    stack.add_titled_with_icon(
+        &feeds_view::build(service),
+        Some("feeds"),
+        "Noticias",
+        "application-rss+xml-symbolic",
+    );
     dav_sync::start_auto(service);
     let bar = adw::ViewSwitcherBar::builder().stack(&stack).reveal(true).build();
     let shortcuts = gtk::ShortcutController::new();
     shortcuts.set_scope(gtk::ShortcutScope::Global);
-    for (i, name) in ["mail", "calendar", "contacts"].into_iter().enumerate() {
+    for (i, name) in ["mail", "calendar", "contacts", "feeds"].into_iter().enumerate() {
         let st = stack.clone();
         shortcuts.add_shortcut(gtk::Shortcut::new(
             gtk::ShortcutTrigger::parse_string(&format!("<Control>{}", i + 1)),
