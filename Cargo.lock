@@ -3292,6 +3292,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "rustlook-spam"
+version = "0.1.0"
+
+[[package]]
 name = "rustlook-store"
 version = "0.1.0"
 dependencies = [
