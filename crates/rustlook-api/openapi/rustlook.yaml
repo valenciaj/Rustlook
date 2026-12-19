@@ -24,6 +24,8 @@ tags:
   - name: reglas
   - name: calendario
   - name: contactos
+  - name: spam
+    description: Filtro de correo no deseado que aprende
   - name: cifrado
     description: Claves OpenPGP y certificados S/MIME, firmar y cifrar
 security:
@@ -962,6 +964,74 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '502': { $ref: '#/components/responses/DavServer' }
+  /v1/spam:
+    get:
+      tags: [spam]
+      operationId: spamStats
+      summary: Lo que ha aprendido el filtro
+      responses:
+        '200':
+          description: Estado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [learned, ready]
+                properties:
+                  learned: { $ref: '#/components/schemas/SpamTotals' }
+                  ready:
+                    type: boolean
+                    description: Ha aprendido bastante (spam.min_trained de cada tipo) para apartar correo
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    delete:
+      tags: [spam]
+      operationId: spamReset
+      summary: Olvida todo lo aprendido
+      responses:
+        '204': { description: Olvidado }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /v1/messages/{id}/spam:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [spam]
+      operationId: spamScore
+      summary: Puntuación del mensaje, de 0 (bueno) a 1 (spam)
+      responses:
+        '200':
+          description: Puntuación
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [score]
+                properties:
+                  score: { type: number, minimum: 0, maximum: 1 }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [spam]
+      operationId: markSpam
+      summary: «Es spam» o «No es spam»
+      description: >
+        El filtro aprende el mensaje. Si es spam se mueve a Correo no deseado; si no
+        lo es y estaba allí, vuelve a la bandeja de entrada. Mover mensajes a o desde
+        Correo no deseado con /move también enseña al filtro.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [is_spam]
+              properties:
+                is_spam: { type: boolean }
+      responses:
+        '204': { description: Hecho }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '502': { $ref: '#/components/responses/MailServer' }
   /v1/crypto/keys:
     get:
       tags: [cifrado]
@@ -1526,6 +1596,12 @@ components:
         data:
           type: string
           contentEncoding: base64
+    SpamTotals:
+      type: object
+      required: [spam, ham]
+      properties:
+        spam: { type: integer, description: Mensajes aprendidos como spam }
+        ham: { type: integer, description: Mensajes aprendidos como buenos }
     CryptoMethod:
       type: string
       enum: [pgp, smime]

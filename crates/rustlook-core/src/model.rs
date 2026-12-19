@@ -381,6 +381,13 @@ pub struct CryptoKey {
     pub expires_at: Option<String>,
 }
 
+/// Mensajes que ha aprendido el filtro de correo no deseado.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SpamTotals {
+    pub spam: u32,
+    pub ham: u32,
+}
+
 /// Estado de la firma de un mensaje recibido.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "status", rename_all = "snake_case")]

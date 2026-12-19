@@ -23,7 +23,7 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>) {
     };
 
     let dialog = adw::PreferencesDialog::builder().title("Preferencias").build();
-    let general = General::build(&dialog, &loaded);
+    let general = General::build(&dialog, &loaded, service);
     let page = adw::PreferencesPage::builder()
         .title("API REST")
         .icon_name("network-server-symbolic")
@@ -442,6 +442,11 @@ struct General {
     agenda_days: adw::SpinRow,
     repeat_days: adw::SpinRow,
     threads: crate::thread_prefs::ThreadPrefs,
+    spam_enabled: adw::SwitchRow,
+    spam_threshold: adw::SpinRow,
+    spam_min: adw::SpinRow,
+    spam_server: adw::SwitchRow,
+    spam_read: adw::SwitchRow,
 }
 
 fn spin(title: &str, subtitle: &str, min: f64, max: f64, step: f64, value: u32) -> adw::SpinRow {
@@ -457,7 +462,7 @@ fn switch(title: &str, subtitle: &str, active: bool) -> adw::SwitchRow {
 }
 
 impl General {
-    fn build(dialog: &adw::PreferencesDialog, c: &Config) -> Self {
+    fn build(dialog: &adw::PreferencesDialog, c: &Config, service: &Arc<Service>) -> Self {
         let page = adw::PreferencesPage::builder()
             .title("General")
             .icon_name("preferences-system-symbolic")
@@ -543,6 +548,33 @@ impl General {
                 c.autoreply.repeat_days,
             ),
             threads: crate::thread_prefs::ThreadPrefs::new(c),
+            spam_enabled: switch(
+                "Apartar el correo no deseado",
+                "Mira el correo nuevo de la bandeja de entrada y lo mueve a Correo no deseado",
+                c.spam.enabled,
+            ),
+            spam_threshold: spin(
+                "Exigencia (%)",
+                "Puntuación a partir de la que es spam. Más alto: menos falsos positivos",
+                50.0,
+                99.0,
+                1.0,
+                c.spam.threshold,
+            ),
+            spam_min: spin(
+                "Aprender antes de decidir",
+                "Mensajes de cada tipo (spam y bueno) que hay que marcar primero",
+                1.0,
+                1000.0,
+                1.0,
+                c.spam.min_trained,
+            ),
+            spam_server: switch(
+                "Hacer caso al servidor",
+                "Si el servidor ya lo marca como spam (X-Spam-Flag)",
+                c.spam.trust_server,
+            ),
+            spam_read: switch("Marcarlo como leído", "", c.spam.mark_read),
         };
         let group = |title: &str, rows: &[&gtk::Widget]| {
             let gr = adw::PreferencesGroup::builder().title(title).build();
@@ -561,6 +593,64 @@ impl General {
         group("Avisos", &[g.notify.upcast_ref(), g.notify_inactive.upcast_ref()]);
         group("Calendario y contactos", &[g.cal_sync.upcast_ref(), g.agenda_days.upcast_ref()]);
         group("Respuesta automática", &[g.repeat_days.upcast_ref()]);
+        {
+            let gr = adw::PreferencesGroup::builder()
+                .title("Correo no deseado")
+                .description("Aprende de «Es spam» (J) y «No es spam» (Mayús+J), y de lo que muevas a o desde Correo no deseado. Lo que llega de tus contactos nunca se aparta.")
+                .build();
+            for r in [
+                g.spam_enabled.upcast_ref::<gtk::Widget>(),
+                g.spam_threshold.upcast_ref(),
+                g.spam_min.upcast_ref(),
+                g.spam_server.upcast_ref(),
+                g.spam_read.upcast_ref(),
+            ] {
+                gr.add(r);
+            }
+            let learned = |svc: &Service| match svc.spam_stats() {
+                Ok(t) => format!("Aprendidos: {} spam y {} buenos", t.spam, t.ham),
+                Err(_) => String::new(),
+            };
+            let stats = adw::ActionRow::builder().title(learned(service)).build();
+            let reset = gtk::Button::builder()
+                .label("Olvidar lo aprendido")
+                .valign(gtk::Align::Center)
+                .css_classes(["destructive-action"])
+                .build();
+            let (svc, row, d) = (service.clone(), stats.clone(), dialog.clone());
+            reset.connect_clicked(move |_| {
+                let alert = adw::AlertDialog::new(
+                    Some("¿Olvidar lo aprendido?"),
+                    Some("El filtro empezará de cero y no apartará nada hasta que vuelvas a marcar mensajes."),
+                );
+                alert.add_responses(&[("cancel", "Cancelar"), ("reset", "Olvidar")]);
+                alert.set_response_appearance("reset", adw::ResponseAppearance::Destructive);
+                let (svc, row) = (svc.clone(), row.clone());
+                alert.connect_response(None, move |_, r| {
+                    if r == "reset" && svc.spam_reset().is_ok() {
+                        row.set_title(&learned(&svc));
+                    }
+                });
+                alert.present(Some(&d));
+            });
+            stats.add_suffix(&reset);
+            gr.add(&stats);
+            page.add(&gr);
+            let deps = [
+                g.spam_threshold.clone().upcast::<gtk::Widget>(),
+                g.spam_min.clone().upcast(),
+                g.spam_server.clone().upcast(),
+                g.spam_read.clone().upcast(),
+            ];
+            for d in &deps {
+                d.set_sensitive(c.spam.enabled);
+            }
+            g.spam_enabled.connect_active_notify(move |s| {
+                for d in &deps {
+                    d.set_sensitive(s.is_active());
+                }
+            });
+        }
         {
             let dep = g.notify_inactive.clone();
             g.notify.connect_active_notify(move |s| dep.set_sensitive(s.is_active()));
@@ -585,6 +675,11 @@ impl General {
         c.calendar.agenda_days = n(&self.agenda_days);
         c.autoreply.repeat_days = n(&self.repeat_days);
         self.threads.apply(c);
+        c.spam.enabled = self.spam_enabled.is_active();
+        c.spam.threshold = n(&self.spam_threshold);
+        c.spam.min_trained = n(&self.spam_min);
+        c.spam.trust_server = self.spam_server.is_active();
+        c.spam.mark_read = self.spam_read.is_active();
     }
 }
 

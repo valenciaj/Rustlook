@@ -20,6 +20,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0007_dav.sql"),
     include_str!("../migrations/0008_dav_google.sql"),
     include_str!("../migrations/0009_crypto.sql"),
+    include_str!("../migrations/0010_spam.sql"),
     include_str!("../migrations/0012_threads.sql"),
 ];
 
@@ -898,6 +899,7 @@ pub use crypto::NewCryptoKey;
 pub use dav::{DavCollection, SyncItem, Tombstone};
 mod crypto;
 mod pim;
+mod spam;
 mod threads;
 
 #[cfg(test)]
