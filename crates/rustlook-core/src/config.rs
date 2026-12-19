@@ -19,6 +19,7 @@ pub struct Config {
     pub autoreply: AutoReplyConfig,
     pub labels: LabelsConfig,
     pub spam: SpamConfig,
+    pub import: ImportConfig,
 }
 
 /// Sincronización del correo.
@@ -166,6 +167,34 @@ impl Default for SpamConfig {
     }
 }
 
+/// Importar correo de Thunderbird (mbox) y Outlook (PST).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ImportConfig {
+    /// Carpeta de la cuenta bajo la que se crea lo importado (vacío: en la raíz).
+    pub root_folder: String,
+    /// No volver a subir mensajes cuyo Message-ID ya está en la cuenta.
+    pub skip_duplicates: bool,
+    /// Conservar leído, respondido, destacado y las etiquetas de Thunderbird.
+    pub keep_flags: bool,
+    /// Saltar los mensajes borrados que el programa de origen aún no había compactado.
+    pub skip_deleted: bool,
+    /// Programa que convierte PST a mbox (paquete pst-utils).
+    pub readpst: String,
+}
+
+impl Default for ImportConfig {
+    fn default() -> Self {
+        Self {
+            root_folder: "Importado".into(),
+            skip_duplicates: true,
+            keep_flags: true,
+            skip_deleted: true,
+            readpst: "readpst".into(),
+        }
+    }
+}
+
 impl Config {
     /// Corrige valores fuera de rango (p. ej. editados a mano).
     pub fn clamped(mut self) -> Self {
@@ -178,6 +207,10 @@ impl Config {
         self.autoreply.repeat_days = self.autoreply.repeat_days.clamp(1, 60);
         self.spam.threshold = self.spam.threshold.clamp(50, 99);
         self.spam.min_trained = self.spam.min_trained.clamp(1, 1000);
+        self.import.root_folder = self.import.root_folder.trim().to_string();
+        if self.import.readpst.trim().is_empty() {
+            self.import.readpst = ImportConfig::default().readpst;
+        }
         self
     }
 }
@@ -284,6 +317,7 @@ mod tests {
         let c = c.clamped();
         assert_eq!((c.mail.page_size, c.calendar.agenda_days), (50, 60));
         assert_eq!(c.spam, SpamConfig::default());
+        assert_eq!(c.import, ImportConfig::default());
         let mut c = Config::default();
         c.spam.threshold = 10;
         assert_eq!(c.clamped().spam.threshold, 50);
