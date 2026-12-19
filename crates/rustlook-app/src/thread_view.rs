@@ -1,0 +1,277 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Conversaciones: agrupación de la lista y la tira de mensajes del hilo en el lector.
+
+use adw::prelude::*;
+use rustlook_core::{FolderRole, MessageSummary, Thread};
+use rustlook_service::Service;
+use std::collections::HashSet;
+use std::rc::Rc;
+
+/// Agrupa la lista según las preferencias. Sin hilos, cada mensaje es un hilo de uno.
+pub fn group(service: &Service, list: Vec<MessageSummary>) -> Vec<Thread> {
+    let t = service.settings().threads;
+    if t.enabled {
+        return rustlook_core::thread::group(list, t.by_subject);
+    }
+    group_none(list)
+}
+
+/// Un hilo por mensaje, en el mismo orden.
+pub fn group_none(list: Vec<MessageSummary>) -> Vec<Thread> {
+    list.into_iter()
+        .map(|m| Thread { subject: m.subject.clone(), unread: usize::from(!m.flags.seen), messages: vec![m] })
+        .collect()
+}
+
+/// Mensaje que se abre al pulsar un hilo: el primero sin leer o, si no hay, el último.
+pub fn to_open(t: &Thread) -> MessageSummary {
+    t.messages.iter().find(|m| !m.flags.seen).unwrap_or_else(|| t.latest()).clone()
+}
+
+/// Lo que muestra la fila de la lista: el último mensaje, en negrita si queda
+/// alguno sin leer en el hilo.
+pub fn row_summary(t: &Thread) -> MessageSummary {
+    let mut m = t.latest().clone();
+    m.flags.seen = t.unread == 0;
+    m.has_attachments = t.messages.iter().any(|m| m.has_attachments);
+    m
+}
+
+/// Marca el mensaje como leído dentro del hilo y devuelve los que quedan sin leer.
+pub fn mark_seen(t: Option<&mut Thread>, id: i64) -> usize {
+    let Some(t) = t else { return 0 };
+    for m in t.messages.iter_mut().filter(|m| m.id == id) {
+        m.flags.seen = true;
+    }
+    t.unread = t.messages.iter().filter(|m| !m.flags.seen).count();
+    t.unread
+}
+
+/// Número de mensajes junto al remitente, si el hilo tiene más de uno.
+pub fn add_badge(row: &gtk::ListBoxRow, t: &Thread) {
+    if t.len() < 2 {
+        return;
+    }
+    let Some(top) = row.child().and_then(|b| b.first_child()).and_downcast::<gtk::Box>() else {
+        return;
+    };
+    let badge = gtk::Label::builder()
+        .label(t.len().to_string())
+        .tooltip_text(format!("{} mensajes en la conversación", t.len()))
+        .css_classes(["caption", "dim-label"])
+        .build();
+    // Tras el remitente (primer hijo), antes del clip y la fecha.
+    top.insert_child_after(&badge, top.first_child().as_ref());
+}
+
+/// Tira con los mensajes de la conversación, para saltar entre ellos. `None` si
+/// el mensaje va solo.
+pub fn strip(
+    service: &Service,
+    current: &MessageSummary,
+    listed: &[MessageSummary],
+    on_open: Rc<dyn Fn(MessageSummary)>,
+) -> Option<gtk::Widget> {
+    let settings = service.settings().threads;
+    if !settings.enabled {
+        return None;
+    }
+    let store = service.store();
+    let linked = store.thread_of(current.id, settings.other_folders).unwrap_or_default();
+    // Lo agrupado en la lista (p. ej. por asunto) más lo enlazado por cabeceras.
+    let mut ids = HashSet::new();
+    let mut mids = HashSet::new();
+    let mut msgs: Vec<MessageSummary> = listed
+        .iter()
+        .chain(&linked)
+        .filter(|m| ids.insert(m.id))
+        .filter(|m| m.id == current.id || m.message_id.as_ref().is_none_or(|i| mids.insert(i.clone())))
+        .cloned()
+        .collect();
+    if msgs.len() < 2 {
+        return None;
+    }
+    msgs.sort_by(|a, b| a.date.cmp(&b.date).then(a.id.cmp(&b.id)));
+    if settings.newest_first {
+        msgs.reverse();
+    }
+    let folder_names: Vec<(i64, String)> = msgs
+        .iter()
+        .map(|m| m.folder_id)
+        .collect::<HashSet<_>>()
+        .into_iter()
+        .filter_map(|id| {
+            let f = store.folder(id).ok()?;
+            let name = match f.role {
+                Some(FolderRole::Inbox) => "Entrada".to_string(),
+                Some(FolderRole::Sent) => "Enviados".into(),
+                Some(FolderRole::Drafts) => "Borradores".into(),
+                Some(FolderRole::Archive) => "Archivo".into(),
+                Some(FolderRole::Trash) => "Papelera".into(),
+                Some(FolderRole::Junk) => "No deseado".into(),
+                _ => f.name,
+            };
+            Some((id, name))
+        })
+        .collect();
+    drop(store);
+
+    let list = gtk::ListBox::builder()
+        .css_classes(["boxed-list"])
+        .selection_mode(gtk::SelectionMode::Single)
+        .build();
+    let mut selected = None;
+    for m in &msgs {
+        let folder = (m.folder_id != current.folder_id)
+            .then(|| folder_names.iter().find(|(id, _)| *id == m.folder_id).map(|(_, n)| n.clone()))
+            .flatten();
+        let row = row(m, folder.as_deref());
+        list.append(&row);
+        if m.id == current.id {
+            selected = Some(row);
+        }
+    }
+    list.select_row(selected.as_ref());
+    let n = msgs.len();
+    let cur = current.id;
+    list.connect_row_activated(move |_, row| {
+        if let Some(m) = msgs.get(row.index() as usize).filter(|m| m.id != cur) {
+            on_open(m.clone());
+        }
+    });
+
+    let title = gtk::Label::builder()
+        .label(format!("Conversación · {n} mensajes"))
+        .xalign(0.0)
+        .css_classes(["heading"])
+        .build();
+    let scroll = gtk::ScrolledWindow::builder()
+        .child(&list)
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .propagate_natural_height(true)
+        .max_content_height(220)
+        .build();
+    let b = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    b.append(&title);
+    b.append(&scroll);
+    Some(b.upcast())
+}
+
+fn row(m: &MessageSummary, folder: Option<&str>) -> gtk::ListBoxRow {
+    let sender = m
+        .from
+        .as_ref()
+        .map(|a| a.name.clone().unwrap_or_else(|| a.email.clone()))
+        .unwrap_or_else(|| "(sin remitente)".into());
+    let date = m.date.with_timezone(&chrono::Local).format("%d/%m %H:%M").to_string();
+    let b = gtk::Box::builder()
+        .spacing(8)
+        .margin_top(6)
+        .margin_bottom(6)
+        .margin_start(10)
+        .margin_end(10)
+        .build();
+    let who = gtk::Label::builder()
+        .label(sender)
+        .xalign(0.0)
+        .width_chars(14)
+        .max_width_chars(20)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .build();
+    if !m.flags.seen {
+        who.add_css_class("heading");
+    }
+    let snippet = gtk::Label::builder()
+        .label(&m.snippet)
+        .xalign(0.0)
+        .hexpand(true)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .css_classes(["dim-label"])
+        .build();
+    b.append(&who);
+    b.append(&snippet);
+    if let Some(f) = folder {
+        b.append(&gtk::Label::builder().label(f).css_classes(["caption", "accent"]).build());
+    }
+    b.append(&gtk::Label::builder().label(date).css_classes(["caption", "dim-label"]).build());
+    gtk::ListBoxRow::builder().child(&b).build()
+}
+
+/// Flecha para desplegar el hilo en la lista (vista anidada). Se pone delante del
+/// remitente. `None` si el hilo tiene un solo mensaje o la vista anidada está apagada.
+pub fn add_expander(service: &Service, row: &gtk::ListBoxRow, t: &Thread) -> Option<gtk::ToggleButton> {
+    let s = service.settings().threads;
+    if !(s.enabled && s.nested) || t.len() < 2 {
+        return None;
+    }
+    let top = row.child().and_then(|b| b.first_child()).and_downcast::<gtk::Box>()?;
+    let button = gtk::ToggleButton::builder()
+        .icon_name("pan-end-symbolic")
+        .tooltip_text("Desplegar la conversación")
+        .valign(gtk::Align::Center)
+        .css_classes(["flat", "circular"])
+        .build();
+    button.connect_toggled(|b| {
+        b.set_icon_name(if b.is_active() { "pan-down-symbolic" } else { "pan-end-symbolic" });
+        b.set_tooltip_text(Some(if b.is_active() {
+            "Plegar la conversación"
+        } else {
+            "Desplegar la conversación"
+        }));
+    });
+    top.prepend(&button);
+    Some(button)
+}
+
+/// Quita la negrita del remitente en una fila de hilo desplegado.
+pub fn mark_child_read(row: &gtk::ListBoxRow) {
+    let mut w = row.child().and_then(|b| b.first_child());
+    while let Some(x) = w {
+        x.remove_css_class("heading");
+        w = x.next_sibling();
+    }
+}
+
+/// Fila de un mensaje dentro de un hilo desplegado, sangrada según su profundidad.
+pub fn child_row(depth: usize, m: &MessageSummary) -> gtk::ListBoxRow {
+    let sender = m
+        .from
+        .as_ref()
+        .map(|a| a.name.clone().unwrap_or_else(|| a.email.clone()))
+        .unwrap_or_else(|| "(sin remitente)".into());
+    let date = m.date.with_timezone(&chrono::Local).format("%d/%m %H:%M").to_string();
+    let b = gtk::Box::builder()
+        .spacing(6)
+        .margin_top(3)
+        .margin_bottom(3)
+        // La primera altura se alinea con el remitente de la fila del hilo.
+        .margin_start(30 + 16 * depth.min(8) as i32)
+        .build();
+    if depth > 0 {
+        b.append(&gtk::Label::builder().label("↳").css_classes(["dim-label"]).build());
+    }
+    let who = gtk::Label::builder()
+        .label(sender)
+        .xalign(0.0)
+        .max_width_chars(18)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .build();
+    if !m.flags.seen {
+        who.add_css_class("heading");
+    }
+    b.append(&who);
+    b.append(
+        &gtk::Label::builder()
+            .label(&m.snippet)
+            .xalign(0.0)
+            .hexpand(true)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .css_classes(["dim-label", "caption"])
+            .build(),
+    );
+    if m.has_attachments {
+        b.append(&gtk::Image::from_icon_name("mail-attachment-symbolic"));
+    }
+    b.append(&gtk::Label::builder().label(date).css_classes(["dim-label", "caption"]).build());
+    gtk::ListBoxRow::builder().child(&b).css_classes(["thread-child"]).build()
+}

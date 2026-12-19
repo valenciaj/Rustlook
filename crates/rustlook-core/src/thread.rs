@@ -28,6 +28,41 @@ impl Thread {
     pub fn is_empty(&self) -> bool {
         self.messages.is_empty()
     }
+
+    /// Árbol de respuestas en orden de lectura (cada respuesta bajo el mensaje al que
+    /// responde): pares (profundidad, mensaje). Si falta el padre, el mensaje cuelga
+    /// del antepasado más cercano que esté, o del nivel superior.
+    pub fn tree(&self) -> Vec<(usize, MessageSummary)> {
+        let msgs = &self.messages;
+        let pos: HashMap<&str, usize> = msgs
+            .iter()
+            .enumerate()
+            .filter_map(|(i, m)| Some((m.message_id.as_deref()?, i)))
+            .collect();
+        let mut children: Vec<Vec<usize>> = vec![Vec::new(); msgs.len()];
+        let mut roots = Vec::new();
+        for (i, m) in msgs.iter().enumerate() {
+            // Padre: In-Reply-To o, si no está en el hilo, el último de References que esté.
+            // Solo vale uno anterior en el orden: así no puede haber ciclos.
+            let parent = m
+                .in_reply_to
+                .iter()
+                .chain(m.references.iter().rev())
+                .filter_map(|r| pos.get(r.as_str()).copied())
+                .find(|&p| p < i);
+            match parent {
+                Some(p) => children[p].push(i),
+                None => roots.push(i),
+            }
+        }
+        let mut out = Vec::with_capacity(msgs.len());
+        let mut stack: Vec<(usize, usize)> = roots.into_iter().rev().map(|r| (0, r)).collect();
+        while let Some((depth, i)) = stack.pop() {
+            out.push((depth, msgs[i].clone()));
+            stack.extend(children[i].iter().rev().map(|&c| (depth + 1, c)));
+        }
+        out
+    }
 }
 
 /// Prefijos de respuesta y reenvío en varios idiomas ("Re:", "RV:", "Fwd:", "AW:"...).
@@ -211,6 +246,21 @@ mod tests {
         assert_eq!(t[0].subject, "Cena");
         assert_eq!(t[0].unread, 1);
         assert_eq!(t[1].messages[0].id, 3);
+    }
+
+    #[test]
+    fn arbol_de_respuestas() {
+        let list = vec![
+            m(1, "a", None, &[], "Cena"),
+            m(2, "b", Some("a"), &["a"], "Re: Cena"),
+            m(3, "c", Some("a"), &["a"], "Re: Cena"),
+            m(4, "d", Some("b"), &["a", "b"], "Re: Cena"),
+            // Su padre no está: cuelga del antepasado más cercano que sí está.
+            m(5, "e", Some("zz"), &["a", "zz"], "Re: Cena"),
+        ];
+        let t = group(list, false);
+        let tree: Vec<_> = t[0].tree().into_iter().map(|(d, m)| (d, m.id)).collect();
+        assert_eq!(tree, vec![(0, 1), (1, 2), (2, 4), (1, 3), (1, 5)]);
     }
 
     #[test]

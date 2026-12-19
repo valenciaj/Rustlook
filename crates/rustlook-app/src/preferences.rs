@@ -441,6 +441,7 @@ struct General {
     cal_sync: adw::SpinRow,
     agenda_days: adw::SpinRow,
     repeat_days: adw::SpinRow,
+    threads: crate::thread_prefs::ThreadPrefs,
 }
 
 fn spin(title: &str, subtitle: &str, min: f64, max: f64, step: f64, value: u32) -> adw::SpinRow {
@@ -541,6 +542,7 @@ impl General {
                 1.0,
                 c.autoreply.repeat_days,
             ),
+            threads: crate::thread_prefs::ThreadPrefs::new(c),
         };
         let group = |title: &str, rows: &[&gtk::Widget]| {
             let gr = adw::PreferencesGroup::builder().title(title).build();
@@ -554,6 +556,7 @@ impl General {
             "Lectura",
             &[g.mark_read.upcast_ref(), g.prefer_html.upcast_ref(), g.remote_images.upcast_ref()],
         );
+        page.add(&g.threads.group);
         group("Redacción", &[g.autosave.upcast_ref(), g.suggestions.upcast_ref()]);
         group("Avisos", &[g.notify.upcast_ref(), g.notify_inactive.upcast_ref()]);
         group("Calendario y contactos", &[g.cal_sync.upcast_ref(), g.agenda_days.upcast_ref()]);
@@ -581,6 +584,7 @@ impl General {
         c.calendar.sync_minutes = n(&self.cal_sync);
         c.calendar.agenda_days = n(&self.agenda_days);
         c.autoreply.repeat_days = n(&self.repeat_days);
+        self.threads.apply(c);
     }
 }
 
