@@ -13,11 +13,13 @@ pub struct Config {
     pub oauth: OAuthConfig,
     pub mail: MailConfig,
     pub reading: ReadingConfig,
+    pub threads: ThreadsConfig,
     pub compose: ComposeConfig,
     pub notifications: NotificationConfig,
     pub calendar: CalendarConfig,
     pub tasks: TasksConfig,
     pub autoreply: AutoReplyConfig,
+    pub labels: LabelsConfig,
     pub spam: SpamConfig,
 }
 
@@ -54,6 +56,37 @@ pub struct ReadingConfig {
 impl Default for ReadingConfig {
     fn default() -> Self {
         Self { mark_read_on_open: true, prefer_html: true, remote_images: false }
+    }
+}
+
+/// Hilos de conversación.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ThreadsConfig {
+    /// Agrupar la lista de mensajes por conversación.
+    pub enabled: bool,
+    /// Unir también los mensajes con el mismo asunto aunque no traigan cabeceras de hilo.
+    pub by_subject: bool,
+    /// Mostrar en la conversación los mensajes de otras carpetas (p. ej. Enviados).
+    pub other_folders: bool,
+    /// Orden de la conversación en el lector: el más reciente arriba.
+    pub newest_first: bool,
+    /// Vista anidada: cada hilo se despliega en la lista como árbol de respuestas.
+    pub nested: bool,
+    /// Hilos desplegados al abrir la carpeta.
+    pub expanded: bool,
+}
+
+impl Default for ThreadsConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            by_subject: false,
+            other_folders: true,
+            newest_first: false,
+            nested: true,
+            expanded: false,
+        }
     }
 }
 
@@ -158,6 +191,32 @@ pub struct AutoReplyConfig {
 impl Default for AutoReplyConfig {
     fn default() -> Self {
         Self { repeat_days: 4 }
+    }
+}
+
+/// Etiquetas y carpetas virtuales.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LabelsConfig {
+    /// Guardar las etiquetas en el servidor como palabras clave IMAP (las ven
+    /// Thunderbird y otros programas). Si no, solo quedan en este equipo.
+    pub sync_to_server: bool,
+    /// Mostrar las etiquetas de cada mensaje en la lista.
+    pub show_in_list: bool,
+    /// Mostrar las carpetas virtuales en la barra lateral.
+    pub show_virtual_folders: bool,
+    /// Contar los no leídos de cada carpeta virtual.
+    pub virtual_unread_counts: bool,
+}
+
+impl Default for LabelsConfig {
+    fn default() -> Self {
+        Self {
+            sync_to_server: true,
+            show_in_list: true,
+            show_virtual_folders: true,
+            virtual_unread_counts: true,
+        }
     }
 }
 

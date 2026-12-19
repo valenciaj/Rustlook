@@ -15,6 +15,7 @@ mod crypto_prefs;
 mod dav_sync;
 mod event_dialog;
 mod html_view;
+mod labels;
 mod mail_view;
 mod oauth_login;
 mod preferences;
@@ -24,6 +25,8 @@ mod secure_view;
 mod task_dialog;
 mod task_prefs;
 mod tasks_view;
+mod thread_prefs;
+mod thread_view;
 
 use adw::prelude::*;
 use rustlook_core::config::Config;

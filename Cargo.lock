@@ -3153,6 +3153,7 @@ dependencies = [
  "rustlook-oauth",
  "rustlook-secrets",
  "rustlook-service",
+ "rustlook-store",
  "tokio",
  "tracing",
  "tracing-subscriber",
