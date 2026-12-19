@@ -35,9 +35,11 @@ tags:
   - name: noticias
     description: Canales RSS/Atom (como en Thunderbird), con importación y exportación OPML
   - name: cifrado
+    description: Claves OpenPGP y certificados S/MIME, firmar y cifrar
   - name: etiquetas
     description: Etiquetas de colores y carpetas virtuales (búsquedas guardadas)
-    description: Claves OpenPGP y certificados S/MIME, firmar y cifrar
+  - name: archivo
+    description: Archivo en subcarpetas por fecha y archivado automático
 security:
   - {}
   - bearerAuth: []
@@ -586,11 +588,71 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Unprocessable' }
         '502': { $ref: '#/components/responses/MailServer' }
+  /v1/messages/archive:
+    post:
+      tags: [archivo]
+      operationId: archiveMessages
+      summary: Archiva varios mensajes (de una o varias cuentas)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ids]
+              properties:
+                ids: { type: array, items: { type: integer } }
+      responses:
+        '200': { $ref: '#/components/responses/Archived' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '502': { $ref: '#/components/responses/MailServer' }
+  /v1/archive:
+    get:
+      tags: [archivo]
+      operationId: archiveStatus
+      summary: Ajustes del archivado automático y lo que archivaría ahora
+      responses:
+        '200':
+          description: Estado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [auto, older_than_days, pending]
+                properties:
+                  auto: { type: boolean }
+                  older_than_days: { type: integer }
+                  pending:
+                    type: integer
+                    description: Mensajes que se archivarían ahora con los ajustes actuales
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /v1/archive/run:
+    post:
+      tags: [archivo]
+      operationId: archiveRun
+      summary: Archiva ya lo antiguo (aunque el automático esté apagado)
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                account_id: { type: integer, description: Solo esta cuenta (si no, todas) }
+      responses:
+        '200': { $ref: '#/components/responses/Archived' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '502': { $ref: '#/components/responses/MailServer' }
   /v1/messages/{id}/archive:
     post:
       tags: [mensajes]
       operationId: archiveMessage
       summary: Mueve el mensaje a la carpeta de archivo
+      description: Según [archive] granularity, a una subcarpeta por año o por año y mes (se crea si falta).
       parameters: [{ $ref: '#/components/parameters/Id' }]
       responses:
         '204': { description: Archivado }
@@ -2093,6 +2155,15 @@ components:
       in: query
       schema: { type: integer, minimum: 1, maximum: 500, default: 50 }
   responses:
+    Archived:
+      description: Mensajes archivados
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [archived]
+            properties:
+              archived: { type: integer }
     BadRequest:
       description: JSON mal formado o faltan campos
       content:
@@ -2660,12 +2731,15 @@ components:
         security: { $ref: '#/components/schemas/SecurityRequest' }
     SyncResult:
       type: object
-      required: [folders, new_messages, updated_flags, deleted]
+      required: [folders, new_messages, updated_flags, deleted, archived]
       properties:
         folders: { type: integer }
         new_messages: { type: integer }
         updated_flags: { type: integer }
         deleted: { type: integer }
+        archived:
+          type: integer
+          description: Mensajes antiguos llevados al archivo (si [archive] auto está activado)
     MessageBody:
       type: object
       required: [text, html]

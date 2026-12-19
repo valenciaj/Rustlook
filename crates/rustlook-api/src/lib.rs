@@ -20,6 +20,7 @@ use rustlook_store::Store;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
+mod archive;
 mod crypto;
 mod feeds;
 mod import;
@@ -70,6 +71,7 @@ pub fn router(state: AppState) -> Router {
         .merge(threads::routes())
         .merge(labels::routes())
         .merge(spam::routes())
+        .merge(archive::routes())
         .merge(feeds::routes())
         .merge(import::routes())
         .merge(schedule::routes())
@@ -218,6 +220,7 @@ struct SyncResult {
     new_messages: usize,
     updated_flags: usize,
     deleted: usize,
+    archived: usize,
 }
 
 async fn sync_account(
@@ -230,6 +233,7 @@ async fn sync_account(
         new_messages: r.new_messages,
         updated_flags: r.updated_flags,
         deleted: r.deleted,
+        archived: r.archived,
     }))
 }
 

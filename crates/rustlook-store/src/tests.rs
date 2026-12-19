@@ -646,6 +646,36 @@ fn spam_training_is_idempotent_and_reversible() {
 }
 
 #[test]
+fn archive_candidates_by_date_and_flags() {
+    let (mut s, inbox) = setup();
+    let mut read = msg(3, "Leído y viejo", "", 3);
+    read.flags.seen = true;
+    let mut flagged = msg(4, "Destacado", "", 4);
+    flagged.flags = Flags { seen: true, flagged: true, ..Default::default() };
+    let mut draft = msg(5, "Borrador", "", 5);
+    draft.flags = Flags { seen: true, draft: true, ..Default::default() };
+    let mut recent = msg(6, "Reciente", "", 20);
+    recent.flags.seen = true;
+    for m in [&read, &flagged, &draft, &recent] {
+        s.upsert_message(inbox, m).unwrap();
+    }
+    let before = Utc.with_ymd_and_hms(2026, 12, 10, 0, 0, 0).unwrap();
+    let uids = |keep_unread, keep_flagged| -> Vec<u32> {
+        s.archive_candidates(inbox, before, keep_unread, keep_flagged)
+            .unwrap()
+            .iter()
+            .map(|c| c.uid)
+            .collect()
+    };
+    assert_eq!(uids(true, true), vec![3]);
+    assert_eq!(uids(true, false), vec![3, 4]);
+    // Del más antiguo al más reciente; los borradores nunca.
+    assert_eq!(uids(false, false), vec![1, 2, 3, 4]);
+    let c = &s.archive_candidates(inbox, before, false, true).unwrap()[0];
+    assert_eq!((c.folder_id, chrono::Datelike::day(&c.date)), (inbox, 1));
+}
+
+#[test]
 fn tasks_crud_order_and_sync() {
     use crate::{DavCollection, TaskFilter};
     use rustlook_core::{NewTask, TaskStatus};

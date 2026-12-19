@@ -931,6 +931,8 @@ fn sha256_hex(s: &str) -> String {
     Sha256::digest(s.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
 }
 
+mod archive;
+pub use archive::ArchiveCandidate;
 mod dav;
 mod import;
 pub use crypto::NewCryptoKey;

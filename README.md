@@ -17,6 +17,7 @@ Estado: las cuatro fases del [plan](PLAN.md) están hechas; a punto para la vers
   - Conversaciones: lista agrupada por hilos, con vista anidada desplegable.
   - Etiquetas de colores (compatibles con Thunderbird) y carpetas virtuales.
   - Filtro de correo no deseado que aprende de lo que marcas.
+  - Archivo en subcarpetas por año o mes, y archivado automático de lo antiguo.
   - Importar correo de Thunderbird (perfiles y mbox), Maildir y Outlook (PST).
   - Enviar más tarde, deshacer el envío y «recordarme si no contestan».
 - **Calendario**: vista de mes y agenda, eventos de día completo y repeticiones.
@@ -140,6 +141,15 @@ Radicale, Fastmail o iCloud se sincronizan en los dos sentidos. Google y Microso
 guardan tareas en el calendario, así que esas se quedan en este equipo. Los ajustes
 (orden, mostrar las hechas, avisos, borrar las hechas antiguas…) están en
 Preferencias > Tareas.
+
+### Archivo
+
+«Archivar» lleva el mensaje a la carpeta de archivo de su cuenta; por defecto, a una
+subcarpeta por año (`Archive/2025`), o por año y mes, como Thunderbird. Las subcarpetas
+que falten se crean solas. El archivado automático mueve, al sincronizar, lo que tenga más
+de N días (180 por defecto) de la bandeja de entrada y, si quieres, de Enviados y de tus
+carpetas; deja los no leídos y los destacados. Está apagado por defecto. Todo en
+Preferencias > General > Archivo, con un botón para archivar ya.
 
 ### Noticias (RSS y Atom)
 

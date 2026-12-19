@@ -244,7 +244,8 @@ impl ImapClient {
 
     /// Separador de niveles de carpeta del servidor (`/` o `.`).
     pub async fn delimiter(&mut self) -> Result<String> {
-        let names: Vec<_> = self.session.list(Some(""), Some("")).await?.try_collect().await?;
+        // Sin patrón, async-imap manda `""` (con `Some("")` el argumento iría vacío).
+        let names: Vec<_> = self.session.list(Some(""), None).await?.try_collect().await?;
         Ok(names
             .iter()
             .find_map(|n| n.delimiter().map(str::to_string))
@@ -311,6 +312,12 @@ impl ImapClient {
 
     pub async fn create_folder(&mut self, path: &str) -> Result<()> {
         self.session.create(path).await?;
+        Ok(())
+    }
+
+    /// Suscribe la carpeta (para que la vean otros programas que solo muestran las suscritas).
+    pub async fn subscribe(&mut self, path: &str) -> Result<()> {
+        self.session.subscribe(path).await?;
         Ok(())
     }
 

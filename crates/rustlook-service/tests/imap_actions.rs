@@ -25,6 +25,10 @@ async fn move_delete_archive_and_flags() {
     let svc = Service::in_memory(Arc::new(MemorySecrets::default()))
         .unwrap()
         .with_insecure_tls_for_tests();
+    // Archivo sin subcarpetas (las prueba imap_archive.rs).
+    let mut conf = svc.settings();
+    conf.archive.granularity = rustlook_core::config::ArchiveGranularity::Single;
+    svc.set_settings(&conf);
     let acc = svc
         .add_account(
             &NewAccount {

@@ -21,6 +21,7 @@ pub struct Config {
     pub autoreply: AutoReplyConfig,
     pub labels: LabelsConfig,
     pub spam: SpamConfig,
+    pub archive: ArchiveConfig,
     pub import: ImportConfig,
     pub send_later: SendLaterConfig,
     pub follow_up: FollowUpConfig,
@@ -354,6 +355,54 @@ impl Default for SpamConfig {
     }
 }
 
+/// Cómo se reparte el archivo en subcarpetas (como Thunderbird).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ArchiveGranularity {
+    /// Todo en la carpeta de archivo.
+    Single,
+    /// Una subcarpeta por año (`Archivo/2025`).
+    #[default]
+    Yearly,
+    /// Por año y mes (`Archivo/2025/2025-03`).
+    Monthly,
+}
+
+/// Archivo de mensajes: el botón Archivar y el archivado automático por fecha.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ArchiveConfig {
+    /// Subcarpetas por fecha del mensaje (vale también para el botón Archivar).
+    pub granularity: ArchiveGranularity,
+    /// Archivar solo lo antiguo cada vez que se sincroniza.
+    pub auto: bool,
+    /// Días de antigüedad a partir de los que se archiva.
+    pub older_than_days: u32,
+    /// Carpetas que se revisan: bandeja de entrada, enviados y las tuyas (sin rol).
+    pub inbox: bool,
+    pub sent: bool,
+    pub other_folders: bool,
+    /// No archivar lo que está sin leer.
+    pub keep_unread: bool,
+    /// No archivar lo destacado.
+    pub keep_flagged: bool,
+}
+
+impl Default for ArchiveConfig {
+    fn default() -> Self {
+        Self {
+            granularity: ArchiveGranularity::Yearly,
+            auto: false,
+            older_than_days: 180,
+            inbox: true,
+            sent: false,
+            other_folders: false,
+            keep_unread: true,
+            keep_flagged: true,
+        }
+    }
+}
+
 /// Importar correo de Thunderbird (mbox) y Outlook (PST).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -488,6 +537,7 @@ impl Config {
         self.autoreply.repeat_days = self.autoreply.repeat_days.clamp(1, 60);
         self.spam.threshold = self.spam.threshold.clamp(50, 99);
         self.spam.min_trained = self.spam.min_trained.clamp(1, 1000);
+        self.archive.older_than_days = self.archive.older_than_days.clamp(1, 3650);
         self.import.root_folder = self.import.root_folder.trim().to_string();
         if self.import.readpst.trim().is_empty() {
             self.import.readpst = ImportConfig::default().readpst;
@@ -659,6 +709,25 @@ mod tests {
         let d = serde_json::to_value(Config::default()).unwrap();
         assert_eq!(d["appearance"]["theme"], "system");
         assert_eq!(d["appearance"]["density"], "normal");
+    }
+
+    #[test]
+    fn archive_clamped() {
+        let mut c = Config::default();
+        c.archive.older_than_days = 0;
+        assert_eq!(c.clamped().archive.older_than_days, 1);
+    }
+
+    #[test]
+    fn archive_from_file() {
+        let c: Config = serde_json::from_value(serde_json::json!({
+            "archive": {"auto": true, "granularity": "monthly", "older_than_days": 30}
+        }))
+        .unwrap();
+        assert!(c.archive.auto && c.archive.inbox && c.archive.keep_flagged);
+        assert_eq!(c.archive.granularity, ArchiveGranularity::Monthly);
+        assert_eq!(c.archive.older_than_days, 30);
+        assert_eq!(Config::default().archive.granularity, ArchiveGranularity::Yearly);
     }
 
     #[test]
