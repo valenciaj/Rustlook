@@ -14,6 +14,7 @@ mod contacts_view;
 mod crypto_prefs;
 mod dav_sync;
 mod event_dialog;
+mod feeds_prefs;
 mod feeds_view;
 mod html_view;
 mod labels;

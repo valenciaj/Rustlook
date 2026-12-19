@@ -160,6 +160,7 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>) {
     dav_page(&dialog, service);
     crate::crypto_prefs::page(&dialog, service);
     let labels = crate::labels::page(&dialog, service, &loaded);
+    let feeds = crate::feeds_prefs::page(&dialog, &loaded);
 
     // Guardar al cerrar, solo si algo cambió.
     {
@@ -183,6 +184,7 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>) {
             c.oauth.microsoft.client_id = m_id.text().trim().to_string();
             general.apply(&mut c);
             labels.apply(&mut c);
+            feeds.apply(&mut c);
             if c == loaded {
                 return;
             }
