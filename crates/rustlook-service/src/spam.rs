@@ -111,7 +111,7 @@ impl Service {
         let target = match (is_spam, src_role) {
             (true, Some(FolderRole::Junk)) => None,
             (true, _) => Some(junk.ok_or_else(|| {
-                Error::Crypto("la cuenta no tiene carpeta de correo no deseado".into())
+                Error::Action("la cuenta no tiene carpeta de correo no deseado".into())
             })?),
             (false, Some(FolderRole::Junk)) => inbox,
             (false, _) => None,
