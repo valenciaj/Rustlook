@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Vista de calendario: mes a la izquierda (días con eventos marcados) y, a la
-//! derecha, la agenda del día elegido y los seis siguientes.
+//! Vista de calendario: mes a la izquierda (días con eventos o tareas marcados) y, a
+//! la derecha, la agenda del día elegido y los siguientes, con las tareas que vencen.
 
 use adw::prelude::*;
 use chrono::{Datelike, Duration, Local, NaiveDate, NaiveTime, TimeZone, Utc};
-use rustlook_core::Occurrence;
+use rustlook_core::{Occurrence, Task, TaskStatus};
 use rustlook_service::Service;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -32,6 +32,18 @@ fn local_day(o: &Occurrence) -> NaiveDate {
     } else {
         o.start.with_timezone(&Local).date_naive()
     }
+}
+
+/// Día en que vence una tarea (las de día completo, sin hora, en UTC).
+fn task_day(t: &Task) -> Option<NaiveDate> {
+    let due = t.task.due?;
+    Some(if t.task.all_day { due.date_naive() } else { due.with_timezone(&Local).date_naive() })
+}
+
+/// Lo que sale en la agenda: una aparición de un evento o una tarea que vence.
+enum Entry {
+    Event(Occurrence),
+    Task(Task),
 }
 
 fn capitalize(s: &str) -> String {
@@ -77,6 +89,18 @@ impl CalendarView {
             .unwrap_or_else(|| Local::now().date_naive())
     }
 
+    /// Tareas abiertas que vencen en los días `[from, to)` (si se muestran en la agenda).
+    fn tasks_in(&self, from: NaiveDate, to: NaiveDate) -> Vec<Task> {
+        if !self.service.settings().tasks.show_in_calendar {
+            return Vec::new();
+        }
+        // Margen de un día: las de día completo van en UTC.
+        let (a, b) =
+            (local_midnight(from) - Duration::days(1), local_midnight(to) + Duration::days(1));
+        let tasks = self.service.store().tasks_due_between(a, b).unwrap_or_default();
+        tasks.into_iter().filter(|t| task_day(t).is_some_and(|d| d >= from && d < to)).collect()
+    }
+
     fn refresh(self: &Rc<Self>) {
         self.refresh_marks();
         self.refresh_agenda();
@@ -91,6 +115,11 @@ impl CalendarView {
         let Ok(occ) = self.service.agenda(local_midnight(first), local_midnight(next), None) else {
             return;
         };
+        for t in self.tasks_in(first, next) {
+            if let Some(d) = task_day(&t) {
+                self.month.mark_day(d.day());
+            }
+        }
         for o in &occ {
             // Un evento de varios días marca todos sus días dentro del mes.
             let mut d = local_day(o).max(first);
@@ -115,7 +144,24 @@ impl CalendarView {
         let to = day + Duration::days(self.service.settings().calendar.agenda_days.into());
         let occ =
             self.service.agenda(local_midnight(day), local_midnight(to), None).unwrap_or_default();
-        if occ.is_empty() {
+        // Por día; dentro de cada día, primero lo que no tiene hora.
+        let mut entries: Vec<(NaiveDate, i64, Entry)> = occ
+            .into_iter()
+            .map(|o| {
+                let key = if o.event.event.all_day { i64::MIN } else { o.start.timestamp() };
+                (local_day(&o).max(day), key, Entry::Event(o))
+            })
+            .collect();
+        for t in self.tasks_in(day, to) {
+            let Some(d) = task_day(&t) else { continue };
+            let key = match t.task.due {
+                Some(due) if !t.task.all_day => due.timestamp(),
+                _ => i64::MIN + 1,
+            };
+            entries.push((d, key, Entry::Task(t)));
+        }
+        entries.sort_by_key(|(d, k, _)| (*d, *k));
+        if entries.is_empty() {
             let row = adw::ActionRow::builder()
                 .title("Nada en estos días")
                 .subtitle("Pulsa + para crear un evento.")
@@ -125,8 +171,7 @@ impl CalendarView {
             return;
         }
         let mut current: Option<NaiveDate> = None;
-        for o in occ {
-            let d = local_day(&o).max(day);
+        for (d, _, entry) in entries {
             if current != Some(d) {
                 current = Some(d);
                 let header = gtk::Label::builder()
@@ -144,6 +189,13 @@ impl CalendarView {
                     .build();
                 self.agenda.append(&hrow);
             }
+            let o = match entry {
+                Entry::Event(o) => o,
+                Entry::Task(t) => {
+                    self.agenda.append(&self.task_row(t));
+                    continue;
+                }
+            };
             let e = &o.event.event;
             let when = if e.all_day {
                 "Todo el día".to_string()
@@ -178,6 +230,46 @@ impl CalendarView {
     }
 }
 
+impl CalendarView {
+    /// Fila de una tarea en la agenda: casilla de hecha y, al pulsarla, el detalle.
+    fn task_row(self: &Rc<Self>, t: Task) -> adw::ActionRow {
+        let subtitle = match t.task.due {
+            Some(due) if !t.task.all_day => {
+                format!("Tarea · vence a las {}", due.with_timezone(&Local).format("%H:%M"))
+            }
+            _ => "Tarea".to_string(),
+        };
+        let row = adw::ActionRow::builder()
+            .title(gtk::glib::markup_escape_text(&t.task.summary).as_str())
+            .subtitle(subtitle)
+            .activatable(true)
+            .build();
+        if t.task.overdue(Utc::now()) {
+            row.add_css_class("error");
+        }
+        let check =
+            gtk::CheckButton::builder().valign(gtk::Align::Center).tooltip_text("Hecha").build();
+        row.add_prefix(&check);
+        {
+            let (this, id) = (self.clone(), t.id);
+            check.connect_toggled(move |_| {
+                if let Err(e) = this.service.store().set_task_status(id, TaskStatus::Completed) {
+                    tracing::warn!(task = id, "no se pudo marcar la tarea: {e}");
+                }
+                this.refresh();
+            });
+        }
+        let this = self.clone();
+        row.connect_activated(move |r| {
+            let this2 = this.clone();
+            crate::task_dialog::present(r, &this.service, Some(t.clone()), None, move || {
+                this2.refresh()
+            });
+        });
+        row
+    }
+}
+
 pub fn build(service: &Arc<Service>) -> gtk::Widget {
     let month = gtk::Calendar::builder()
         .margin_start(12)
@@ -201,6 +293,10 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
     let today = gtk::Button::builder().label("Hoy").build();
     let add =
         gtk::Button::builder().icon_name("list-add-symbolic").tooltip_text("Evento nuevo").build();
+    let add_task = gtk::Button::builder()
+        .icon_name("object-select-symbolic")
+        .tooltip_text("Tarea nueva para este día")
+        .build();
     let side_header = adw::HeaderBar::new();
     side_header.pack_start(&today);
     let side = adw::ToolbarView::new();
@@ -211,6 +307,7 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
     let toasts = adw::ToastOverlay::new();
     let content_header = adw::HeaderBar::builder().title_widget(&view.title).build();
     content_header.pack_end(&add);
+    content_header.pack_end(&add_task);
     {
         let v = view.clone();
         side_header.pack_end(&crate::dav_sync::button(service, &toasts, move || v.refresh()));
@@ -251,6 +348,15 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         add.connect_clicked(move |b| {
             let v2 = v.clone();
             crate::event_dialog::present(b, &v.service, None, v.selected(), move || v2.refresh());
+        });
+    }
+    {
+        let v = view.clone();
+        add_task.connect_clicked(move |b| {
+            let v2 = v.clone();
+            crate::task_dialog::present(b, &v.service, None, Some(v.selected()), move || {
+                v2.refresh()
+            });
         });
     }
     view.refresh();
