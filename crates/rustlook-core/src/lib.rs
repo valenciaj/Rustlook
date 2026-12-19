@@ -4,9 +4,11 @@
 pub mod config;
 pub mod model;
 pub mod pim;
+pub mod thread;
 
 pub use model::*;
 pub use pim::*;
+pub use thread::Thread;
 
 /// Error común del núcleo.
 #[derive(Debug, thiserror::Error)]
