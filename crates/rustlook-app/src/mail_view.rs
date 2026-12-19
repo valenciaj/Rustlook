@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Vista principal de correo: carpetas | lista de mensajes | lector.
+//! Vista principal de correo: carpetas, lista de mensajes y lector, en la distribución
+//! elegida en Preferencias (clásica, ancha o vertical, como en Thunderbird).
 
 use crate::run_bg;
 use adw::prelude::*;
 use gtk::glib;
+use rustlook_core::config::Layout;
 use rustlook_core::{Account, Folder, FolderRole, Label, MessageSummary};
 
 /// Entrada seleccionable de la barra lateral.
@@ -40,6 +42,11 @@ struct MailView {
     expanded: RefCell<std::collections::HashSet<String>>,
     list_page: adw::NavigationPage,
     reader_page: adw::NavigationPage,
+    folders_page: adw::NavigationPage,
+    /// Cabeceras de carpetas, lista y lector, para colocar los botones de la ventana.
+    headers: [adw::HeaderBar; 3],
+    /// Distribución aplicada ahora.
+    layout: Cell<Option<Layout>>,
     reader: gtk::Box,
     current: Cell<Option<Entry>>,
     /// Conexión IDLE; se corta al cerrar la vista (p. ej. al editar la cuenta).
@@ -183,31 +190,14 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         ));
     }
     list_view.add_controller(shortcut);
+    let reader_header = adw::HeaderBar::new();
+    reader_header.pack_start(&reply_button);
+    reader_header.pack_start(&actions);
     let reader_page = adw::NavigationPage::builder()
         .title("Mensaje")
-        .child(&toolbar(
-            &{
-                let h = adw::HeaderBar::new();
-                h.pack_start(&reply_button);
-                h.pack_start(&actions);
-                h
-            },
-            &reader,
-        ))
-        .build();
-
-    let inner = adw::NavigationSplitView::builder()
-        .sidebar(&list_page)
-        .content(&reader_page)
-        .sidebar_width_fraction(0.4)
-        .max_sidebar_width(480.0)
-        .build();
-    let outer = adw::NavigationSplitView::builder()
-        .sidebar(&folders_page)
-        .content(&adw::NavigationPage::builder().title("Rustlook").child(&inner).build())
+        .child(&toolbar(&reader_header, &reader))
         .build();
     let toasts = adw::ToastOverlay::new();
-    toasts.set_child(Some(&outer));
 
     let view = Rc::new(MailView {
         service: service.clone(),
@@ -222,6 +212,9 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         expanded: RefCell::default(),
         list_page,
         reader_page,
+        folders_page,
+        headers: [folders_header, list_header, reader_header],
+        layout: Cell::new(None),
         reader,
         current: Cell::new(None),
         sync_button,
@@ -407,9 +400,86 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         });
     }
 
+    view.apply_layout();
+    VIEWS.with(|l| l.borrow_mut().push(Rc::downgrade(&view)));
     view.load_folders();
     view.clone().sync();
     toasts.upcast()
+}
+
+thread_local! {
+    /// Vistas abiertas, para cambiarles la distribución desde Preferencias.
+    static VIEWS: RefCell<Vec<std::rc::Weak<MailView>>> = RefCell::default();
+}
+
+/// Aplica la distribución guardada en los ajustes a las vistas de correo abiertas.
+pub fn refresh_layout() {
+    let views: Vec<_> = VIEWS.with(|l| {
+        let mut l = l.borrow_mut();
+        l.retain(|w| w.strong_count() > 0);
+        l.iter().filter_map(std::rc::Weak::upgrade).collect()
+    });
+    for v in views {
+        v.apply_layout();
+    }
+}
+
+/// Saca las páginas de los contenedores de la distribución anterior.
+fn detach(w: &gtk::Widget) {
+    if let Some(split) = w.downcast_ref::<adw::NavigationSplitView>() {
+        for page in [split.sidebar(), split.content()].into_iter().flatten() {
+            detach(page.upcast_ref());
+        }
+        split.set_sidebar(None::<&adw::NavigationPage>);
+        split.set_content(None::<&adw::NavigationPage>);
+    } else if let Some(paned) = w.downcast_ref::<gtk::Paned>() {
+        for child in [paned.start_child(), paned.end_child()].into_iter().flatten() {
+            detach(&child);
+        }
+        paned.set_start_child(None::<&gtk::Widget>);
+        paned.set_end_child(None::<&gtk::Widget>);
+    } else if let Some(page) = w.downcast_ref::<adw::NavigationPage>() {
+        // Solo los envoltorios propios; las páginas de la vista se conservan.
+        if page.tag().as_deref() == Some(WRAPPER) {
+            if let Some(child) = page.child() {
+                detach(&child);
+            }
+            page.set_child(None::<&gtk::Widget>);
+        }
+    }
+}
+
+const WRAPPER: &str = "rustlook-wrapper";
+
+/// Página sin título propio que envuelve un contenedor dentro de un `NavigationSplitView`.
+fn wrapper(child: &impl IsA<gtk::Widget>) -> adw::NavigationPage {
+    adw::NavigationPage::builder().title("Rustlook").tag(WRAPPER).child(child).build()
+}
+
+/// Panel dividido que, la primera vez que tiene tamaño, da `fraction` al primer hijo.
+fn paned(
+    orientation: gtk::Orientation,
+    start: &impl IsA<gtk::Widget>,
+    end: &impl IsA<gtk::Widget>,
+    fraction: f64,
+) -> gtk::Paned {
+    let p = gtk::Paned::builder()
+        .orientation(orientation)
+        .start_child(start)
+        .end_child(end)
+        .shrink_start_child(false)
+        .shrink_end_child(false)
+        .wide_handle(true)
+        .build();
+    let placed = Cell::new(false);
+    p.connect_max_position_notify(move |p| {
+        let max = p.max_position();
+        if !placed.get() && max > 0 && max < i32::MAX {
+            placed.set(true);
+            p.set_position((f64::from(max) * fraction) as i32);
+        }
+    });
+    p
 }
 
 impl Drop for MailView {
@@ -421,6 +491,64 @@ impl Drop for MailView {
 }
 
 impl MailView {
+    /// Coloca carpetas, lista y lector según la distribución elegida.
+    fn apply_layout(&self) {
+        let layout = self.service.settings().view.layout;
+        if self.layout.get() == Some(layout) {
+            return;
+        }
+        self.layout.set(Some(layout));
+        if let Some(old) = self.toasts.child() {
+            detach(&old);
+            self.toasts.set_child(None::<&gtk::Widget>);
+        }
+        let (folders, list, reader) = (&self.folders_page, &self.list_page, &self.reader_page);
+        // Botones de la ventana: a la izquierda en el panel de arriba a la izquierda y a la
+        // derecha en el de arriba a la derecha. En tres columnas los coloca el NavigationSplitView.
+        let [fh, lh, rh] = &self.headers;
+        let buttons = |h: &adw::HeaderBar, start: bool, end: bool| {
+            h.set_show_start_title_buttons(start);
+            h.set_show_end_title_buttons(end);
+        };
+        let root: gtk::Widget = match layout {
+            Layout::Vertical => {
+                buttons(fh, true, true);
+                buttons(lh, true, true);
+                buttons(rh, true, true);
+                let inner = adw::NavigationSplitView::builder()
+                    .sidebar(list)
+                    .content(reader)
+                    .sidebar_width_fraction(0.4)
+                    .max_sidebar_width(480.0)
+                    .build();
+                adw::NavigationSplitView::builder()
+                    .sidebar(folders)
+                    .content(&wrapper(&inner))
+                    .build()
+                    .upcast()
+            }
+            Layout::Classic => {
+                buttons(fh, true, true);
+                buttons(lh, true, true);
+                buttons(rh, false, false);
+                let right = paned(gtk::Orientation::Vertical, list, reader, 0.4);
+                adw::NavigationSplitView::builder()
+                    .sidebar(folders)
+                    .content(&wrapper(&right))
+                    .build()
+                    .upcast()
+            }
+            Layout::Wide => {
+                buttons(fh, true, false);
+                buttons(lh, false, true);
+                buttons(rh, false, false);
+                let top = paned(gtk::Orientation::Horizontal, folders, list, 0.22);
+                paned(gtk::Orientation::Vertical, &top, reader, 0.4).upcast()
+            }
+        };
+        self.toasts.set_child(Some(&root));
+    }
+
     fn compose(self: Rc<Self>, draft: rustlook_core::OutgoingMessage) {
         let account = self.default_account();
         self.compose_with_id(draft, None, account);
