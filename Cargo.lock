@@ -3282,6 +3282,7 @@ dependencies = [
  "rustlook-mail",
  "rustlook-oauth",
  "rustlook-secrets",
+ "rustlook-spam",
  "rustlook-store",
  "serde",
  "serde_json",
@@ -3291,6 +3292,10 @@ dependencies = [
  "toml",
  "tracing",
 ]
+
+[[package]]
+name = "rustlook-spam"
+version = "0.1.0"
 
 [[package]]
 name = "rustlook-store"

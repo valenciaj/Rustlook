@@ -43,6 +43,7 @@ struct MailView {
     actions: gtk::Box,
     unread_button: gtk::Button,
     star_button: gtk::Button,
+    spam_button: gtk::Button,
     move_menu: gtk::MenuButton,
     label_menu: gtk::MenuButton,
     /// Etiquetas del mensaje abierto, bajo la cabecera.
@@ -94,9 +95,14 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         .icon_name("user-bookmarks-symbolic")
         .tooltip_text("Etiquetas (teclas 1 a 9)")
         .build();
+    let spam_button = gtk::Button::builder()
+        .icon_name("mail-mark-junk-symbolic")
+        .tooltip_text("Es spam (J)")
+        .build();
     for w in [
         archive_button.upcast_ref::<gtk::Widget>(),
         delete_button.upcast_ref(),
+        spam_button.upcast_ref(),
         move_menu.upcast_ref(),
         label_menu.upcast_ref(),
         unread_button.upcast_ref(),
@@ -214,6 +220,7 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         actions,
         unread_button,
         star_button,
+        spam_button,
         move_menu,
         label_menu,
         reader_labels: gtk::Box::new(gtk::Orientation::Horizontal, 6),
@@ -278,6 +285,11 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         view.unread_button.connect_clicked(move |_| v.clone().act(Action::ToggleSeen));
         let v = view.clone();
         view.star_button.connect_clicked(move |_| v.clone().act(Action::ToggleFlag));
+        let v = view.clone();
+        view.spam_button.connect_clicked(move |_| {
+            let in_junk = v.current_in_junk();
+            v.clone().act(Action::Spam(!in_junk));
+        });
         // Supr borra el mensaje abierto.
         let v = view.clone();
         let keys = gtk::EventControllerKey::new();
@@ -297,6 +309,16 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
                     v.clone().act(a);
                     return glib::Propagation::Stop;
                 }
+            }
+            // J: es spam; Mayús+J: no es spam.
+            let open = v.current_message.borrow().is_some();
+            if open && key == gtk::gdk::Key::j {
+                v.clone().act(Action::Spam(true));
+                return glib::Propagation::Stop;
+            }
+            if open && key == gtk::gdk::Key::J {
+                v.clone().act(Action::Spam(false));
+                return glib::Propagation::Stop;
             }
             glib::Propagation::Proceed
         });
@@ -795,7 +817,27 @@ impl MailView {
         });
     }
 
+    /// ¿El mensaje abierto está en Correo no deseado?
+    fn current_in_junk(&self) -> bool {
+        let Some(folder) = self.current_message.borrow().as_ref().map(|(m, _)| m.folder_id) else {
+            return false;
+        };
+        let role = self.service.store().folder(folder).ok().and_then(|f| f.role);
+        role == Some(rustlook_core::FolderRole::Junk)
+    }
+
     fn update_action_icons(&self, f: &rustlook_core::Flags) {
+        let junk = self.current_in_junk();
+        self.spam_button.set_icon_name(if junk {
+            "mail-mark-notjunk-symbolic"
+        } else {
+            "mail-mark-junk-symbolic"
+        });
+        self.spam_button.set_tooltip_text(Some(if junk {
+            "No es spam (Mayús+J)"
+        } else {
+            "Es spam (J)"
+        }));
         let seen = f.seen;
         self.unread_button.set_icon_name(if seen {
             "mail-unread-symbolic"
@@ -857,6 +899,10 @@ impl MailView {
             Action::Archive => ("Archivado", true),
             Action::Delete => ("Borrado", true),
             Action::Move(_) => ("Movido", true),
+            Action::Spam(true) => ("Movido a correo no deseado. El filtro ha aprendido.", true),
+            Action::Spam(false) => {
+                ("Devuelto a la bandeja de entrada. El filtro ha aprendido.", true)
+            }
             Action::ToggleSeen
             | Action::ToggleFlag
             | Action::ToggleLabel(_)
@@ -868,6 +914,7 @@ impl MailView {
                     Action::Archive => svc.archive_message(id).await,
                     Action::Delete => svc.delete_message(id).await,
                     Action::Move(f) => svc.move_message(id, f).await,
+                    Action::Spam(is_spam) => svc.mark_spam(id, is_spam).await,
                     Action::ToggleSeen => {
                         svc.set_message_flags(
                             id,
@@ -1013,6 +1060,8 @@ impl MailView {
 #[derive(Clone, Copy)]
 enum Action {
     Archive,
+    /// `true`: es spam; `false`: no lo es.
+    Spam(bool),
     Delete,
     Move(i64),
     ToggleSeen,

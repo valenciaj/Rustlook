@@ -22,6 +22,8 @@ pub struct SyncReport {
     pub deleted: usize,
     /// Acciones de reglas aplicadas al correo nuevo.
     pub rules_applied: usize,
+    /// Mensajes nuevos apartados a Correo no deseado.
+    pub spam: usize,
     /// Respuestas automáticas enviadas.
     pub auto_replies: usize,
 }
@@ -121,6 +123,12 @@ impl Service {
                     }
                 }
                 report.new_messages += messages.len();
+            }
+            if !arrived.is_empty() {
+                // Primero el spam: así ni las reglas ni la respuesta automática lo tocan.
+                let spam = self.filter_spam(account_id, &mut client, &arrived).await?;
+                report.spam += spam.len();
+                arrived.retain(|(id, _)| !spam.contains(id));
             }
             if !arrived.is_empty() {
                 let (applied, removed) =
