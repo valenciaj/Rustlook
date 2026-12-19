@@ -6,7 +6,7 @@
 //! reiniciar Rustlook; los tokens valen al momento.
 
 use adw::prelude::*;
-use rustlook_core::config::Config;
+use rustlook_core::config::{Config, Layout};
 use rustlook_core::{AuthMethod, OAuthProvider};
 use rustlook_service::{Service, config};
 use std::net::IpAddr;
@@ -24,6 +24,7 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>) {
 
     let dialog = adw::PreferencesDialog::builder().title("Preferencias").build();
     let general = General::build(&dialog, &loaded, service);
+    let appearance = crate::appearance::page(&dialog, &loaded);
     let task_prefs = crate::task_prefs::TaskPrefs::build(&dialog, &loaded);
     let page = adw::PreferencesPage::builder()
         .title("API REST")
@@ -185,6 +186,7 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>) {
             c.oauth.microsoft.client_id = m_id.text().trim().to_string();
             general.apply(&mut c);
             labels.apply(&mut c);
+            appearance.apply(&mut c);
             task_prefs.apply(&mut c);
             sending.apply(&mut c);
             if c == loaded {
@@ -194,6 +196,7 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>) {
             svc.set_settings(&c);
             // Lista y barra lateral (etiquetas, carpetas virtuales) con los ajustes nuevos.
             crate::labels::refresh_mail();
+            crate::mail_view::refresh_layout();
             if let Err(e) = config::save(&path, &c) {
                 error_dialog(&w, &format!("No se pudo guardar la configuración: {e}"));
             }
@@ -455,6 +458,7 @@ struct General {
     spam_min: adw::SpinRow,
     spam_server: adw::SwitchRow,
     spam_read: adw::SwitchRow,
+    layout: adw::ComboRow,
 }
 
 fn spin(title: &str, subtitle: &str, min: f64, max: f64, step: f64, value: u32) -> adw::SpinRow {
@@ -583,6 +587,17 @@ impl General {
                 c.spam.trust_server,
             ),
             spam_read: switch("Marcarlo como leído", "", c.spam.mark_read),
+            layout: {
+                let names: Vec<&str> = Layout::ALL.iter().map(|l| l.label()).collect();
+                let row = adw::ComboRow::builder()
+                    .title("Distribución de los paneles")
+                    .subtitle("Clásica: lista arriba y mensaje debajo. Ancha: mensaje a todo lo ancho, debajo de carpetas y lista. Vertical: tres columnas.")
+                    .model(&gtk::StringList::new(&names))
+                    .build();
+                let pos = Layout::ALL.iter().position(|l| *l == c.view.layout).unwrap_or(0);
+                row.set_selected(pos as u32);
+                row
+            },
         };
         let group = |title: &str, rows: &[&gtk::Widget]| {
             let gr = adw::PreferencesGroup::builder().title(title).build();
@@ -591,6 +606,7 @@ impl General {
             }
             page.add(&gr);
         };
+        group("Vista", &[g.layout.upcast_ref()]);
         group("Correo", &[g.mail_sync.upcast_ref(), g.idle.upcast_ref(), g.page_size.upcast_ref()]);
         group(
             "Lectura",
@@ -688,6 +704,9 @@ impl General {
         c.spam.min_trained = n(&self.spam_min);
         c.spam.trust_server = self.spam_server.is_active();
         c.spam.mark_read = self.spam_read.is_active();
+        if let Some(l) = Layout::ALL.get(self.layout.selected() as usize) {
+            c.view.layout = *l;
+        }
     }
 }
 
