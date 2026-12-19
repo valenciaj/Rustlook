@@ -6,7 +6,8 @@
 //! el servidor (y en los demás equipos) y la sincronización normal los baja.
 
 use crate::{Result, Service};
-use rustlook_import::{SourceFolder, SourceKind, ThunderbirdProfile};
+use rustlook_import::SourceFolder;
+pub use rustlook_import::{SourceKind, ThunderbirdProfile};
 use serde::Serialize;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
