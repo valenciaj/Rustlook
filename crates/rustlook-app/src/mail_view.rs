@@ -926,6 +926,7 @@ impl MailView {
                     .editable(false)
                     .cursor_visible(false)
                     .wrap_mode(gtk::WrapMode::WordChar)
+                    .css_classes([crate::appearance::PLAIN_BODY_CLASS])
                     .build();
                 scrolled(&tv).upcast()
             }
@@ -1062,6 +1063,7 @@ impl MailView {
                         .editable(false)
                         .cursor_visible(false)
                         .wrap_mode(gtk::WrapMode::WordChar)
+                        .css_classes([crate::appearance::PLAIN_BODY_CLASS])
                         .build();
                     scrolled(&tv).upcast()
                 }

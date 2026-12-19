@@ -13,13 +13,14 @@ pub const CSP: &str =
 pub const CSP_REMOTE_IMAGES: &str = "default-src 'none'; style-src 'unsafe-inline'; img-src data: cid: https: http:; font-src data:";
 
 /// Envuelve el HTML del correo con la CSP y un estilo base legible.
-pub fn wrap_html(html: &str, remote_images: bool) -> String {
+/// `extra_css` se añade al estilo base (p. ej. el del tema oscuro).
+pub fn wrap_html(html: &str, remote_images: bool, extra_css: &str) -> String {
     let csp = if remote_images { CSP_REMOTE_IMAGES } else { CSP };
     format!(
         "<!DOCTYPE html><html><head><meta charset=\"utf-8\">\
          <meta http-equiv=\"Content-Security-Policy\" content=\"{csp}\">\
          <style>body{{font-family:sans-serif;margin:0;padding:4px;overflow-wrap:anywhere}}\
-         img{{max-width:100%;height:auto}}</style></head><body>{html}</body></html>"
+         img{{max-width:100%;height:auto}}{extra_css}</style></head><body>{html}</body></html>"
     )
 }
 
@@ -62,7 +63,9 @@ pub fn new(html: &str, remote_images: bool) -> webkit::WebView {
         true
     });
 
-    view.load_html(&wrap_html(html, remote_images), None);
+    let extra =
+        if crate::appearance::dark_messages() { crate::appearance::html_dark_style() } else { "" };
+    view.load_html(&wrap_html(html, remote_images, extra), None);
     view
 }
 
@@ -72,11 +75,12 @@ mod tests {
 
     #[test]
     fn wraps_with_csp() {
-        let h = wrap_html("<p>Hola</p>", false);
+        let h = wrap_html("<p>Hola</p>", false, "");
         assert!(h.contains("Content-Security-Policy"));
         assert!(h.contains("default-src 'none'"));
         assert!(h.contains("<p>Hola</p>"));
         assert!(!h.contains("https:"));
-        assert!(wrap_html("", true).contains("img-src data: cid: https: http:"));
+        assert!(wrap_html("", true, "").contains("img-src data: cid: https: http:"));
+        assert!(wrap_html("", false, "p{x:y}").contains("p{x:y}</style>"));
     }
 }
