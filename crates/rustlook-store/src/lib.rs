@@ -22,6 +22,8 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0009_crypto.sql"),
     include_str!("../migrations/0010_spam.sql"),
     include_str!("../migrations/0011_labels.sql"),
+    // 0012-0015 llegan en otros PR; al fusionar, 0016 va detrás de ellas.
+    include_str!("../migrations/0016_feeds.sql"),
 ];
 
 #[derive(Debug, thiserror::Error)]
@@ -920,7 +922,9 @@ fn sha256_hex(s: &str) -> String {
 mod dav;
 pub use crypto::NewCryptoKey;
 pub use dav::{DavCollection, SyncItem, Tombstone};
+pub use feeds::{FeedMeta, NewFeedItem};
 mod crypto;
+mod feeds;
 mod labels;
 mod pim;
 mod spam;
