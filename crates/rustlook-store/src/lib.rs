@@ -22,6 +22,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0009_crypto.sql"),
     include_str!("../migrations/0010_spam.sql"),
     include_str!("../migrations/0011_labels.sql"),
+    include_str!("../migrations/0015_send_later.sql"),
 ];
 
 #[derive(Debug, thiserror::Error)]
@@ -923,6 +924,7 @@ pub use dav::{DavCollection, SyncItem, Tombstone};
 mod crypto;
 mod labels;
 mod pim;
+mod schedule;
 mod spam;
 
 #[cfg(test)]
