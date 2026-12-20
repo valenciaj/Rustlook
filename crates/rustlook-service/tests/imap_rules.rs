@@ -48,6 +48,7 @@ async fn rules_apply_only_to_new_inbox_mail() {
         contains: contains.into(),
         action,
         target_folder_id: target,
+        label_id: None,
     };
     {
         let store = svc.store();
@@ -62,6 +63,13 @@ async fn rules_apply_only_to_new_inbox_mail() {
             .unwrap();
         store
             .add_rule(&rule("Jefa", RuleField::From, "jefa@example.com", RuleAction::Flag, None))
+            .unwrap();
+        let trabajo = store.labels().unwrap().into_iter().find(|l| l.name == "Trabajo").unwrap();
+        store
+            .add_rule(&NewRule {
+                label_id: Some(trabajo.id),
+                ..rule("Trabajo", RuleField::From, "jefa@example.com", RuleAction::Label, None)
+            })
             .unwrap();
         store
             .add_rule(&rule(
@@ -87,7 +95,7 @@ async fn rules_apply_only_to_new_inbox_mail() {
     let _ = client.logout().await;
 
     let r = svc.sync_account(acc.id).await.unwrap();
-    assert_eq!(r.rules_applied, 3, "{r:?}");
+    assert_eq!(r.rules_applied, 4, "{r:?}");
     svc.sync_account(acc.id).await.unwrap();
 
     let find = |role, subject: &str| {
@@ -98,6 +106,10 @@ async fn rules_apply_only_to_new_inbox_mail() {
     assert!(find(FolderRole::Archive, &format!("Boletín {tag}")).is_some());
     let urgent = find(FolderRole::Inbox, &format!("Urgente {tag}")).unwrap();
     assert!(urgent.flags.flagged && urgent.flags.seen);
+    // La etiqueta sigue ahí tras volver a sincronizar (también está en el servidor).
+    let labels = svc.store().message_labels(urgent.id).unwrap();
+    let trabajo = svc.store().labels().unwrap().into_iter().find(|l| l.name == "Trabajo").unwrap();
+    assert_eq!(labels, [trabajo.id]);
     let normal = find(FolderRole::Inbox, &format!("Normal {tag}")).unwrap();
     assert!(!normal.flags.flagged && !normal.flags.seen);
 

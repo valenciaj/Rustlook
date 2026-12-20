@@ -585,6 +585,8 @@ pub enum RuleAction {
     Flag,
     /// A la Papelera.
     Delete,
+    /// Poner la etiqueta `label_id`.
+    Label,
 }
 
 impl RuleField {
@@ -612,6 +614,7 @@ impl RuleAction {
             RuleAction::MarkRead => "mark_read",
             RuleAction::Flag => "flag",
             RuleAction::Delete => "delete",
+            RuleAction::Label => "label",
         }
     }
     pub fn parse(s: &str) -> Option<Self> {
@@ -620,6 +623,7 @@ impl RuleAction {
             "mark_read" => RuleAction::MarkRead,
             "flag" => RuleAction::Flag,
             "delete" => RuleAction::Delete,
+            "label" => RuleAction::Label,
             _ => return None,
         })
     }
@@ -638,6 +642,9 @@ pub struct NewRule {
     pub action: RuleAction,
     #[serde(default)]
     pub target_folder_id: Option<i64>,
+    /// Etiqueta que pone la acción `label`.
+    #[serde(default)]
+    pub label_id: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -661,6 +668,9 @@ impl NewRule {
             && (self.target_folder_id.is_none() || self.account_id.is_none())
         {
             return invalid("para mover, elige una cuenta y una carpeta");
+        }
+        if self.action == RuleAction::Label && self.label_id.is_none() {
+            return invalid("elige la etiqueta que se pone");
         }
         Ok(())
     }

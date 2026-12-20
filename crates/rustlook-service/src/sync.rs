@@ -201,6 +201,23 @@ impl Service {
                         let f = r.rule.target_folder_id.map(|f| self.store().folder(f));
                         Some(f.transpose()?.map(|f| f.path))
                     }
+                    RuleAction::Label => {
+                        let Some(label) = r.rule.label_id else { continue };
+                        let keyword = self.store().label(label)?.keyword;
+                        // En el servidor (si así se configura), para que la etiqueta
+                        // viaje con el mensaje si otra regla lo mueve.
+                        if self.settings().labels.sync_to_server {
+                            client.store_keywords(m.uid, &[keyword.as_str()], &[]).await?;
+                        }
+                        let store = self.store();
+                        let mut kws: Vec<String> =
+                            store.message_keywords(*id)?.into_iter().collect();
+                        if !kws.iter().any(|k| k.eq_ignore_ascii_case(&keyword)) {
+                            kws.push(keyword);
+                            store.set_keywords(*id, &kws)?;
+                        }
+                        None
+                    }
                     // Sin Papelera no se borra nada de forma definitiva por una regla.
                     RuleAction::Delete => match &trash {
                         Some(t) => Some(Some(t.clone())),
