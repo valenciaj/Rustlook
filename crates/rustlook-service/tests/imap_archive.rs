@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Archivo por fechas contra un IMAP real (ver `scripts/test-imap-server.sh`).
-//! Se salta si no se define `RUSTLOOK_TEST_IMAP`.
+//! Archiving by date against a real IMAP server (see `scripts/test-imap-server.sh`). Skipped
+//! if `RUSTLOOK_TEST_IMAP` is not set.
 
 use rustlook_core::config::ArchiveGranularity;
 use rustlook_core::{FolderRole, NewAccount, Security, ServerConfig};
@@ -13,7 +13,7 @@ const USER: &str = "luis@example.com";
 #[tokio::test]
 async fn archive_by_date_and_auto() {
     let Some(addr) = std::env::var("RUSTLOOK_TEST_IMAP").ok() else {
-        eprintln!("RUSTLOOK_TEST_IMAP no definido: prueba omitida");
+        eprintln!("RUSTLOOK_TEST_IMAP not set: test skipped");
         return;
     };
     let (host, port) = addr.rsplit_once(':').unwrap();
@@ -42,7 +42,7 @@ async fn archive_by_date_and_auto() {
 
     let tag = format!("Arc{}", std::process::id());
     let mut c = svc.imap_connect(&acc).await.unwrap();
-    // (asunto, fecha, flags al subir)
+    // (subject, date, flags on upload)
     let mails = [
         ("Viejo leido", "Sat, 15 Mar 2025 12:00:00 +0000", Some("(\\Seen)")),
         ("Viejo sin leer", "Sun, 16 Mar 2025 12:00:00 +0000", None),
@@ -69,13 +69,13 @@ async fn archive_by_date_and_auto() {
         .unwrap()
         .path;
 
-    // Botón Archivar, por año: crea Archive/2024.
+    // Archive button, by year: creates Archive/2024.
     let m = find("Boton").unwrap();
     svc.archive_message(m.id).await.unwrap();
     svc.sync_account(acc.id).await.unwrap();
     assert_eq!(path_of(find("Boton").unwrap().folder_id), format!("{archive}/2024"));
 
-    // Automático por mes: solo lo leído y sin destacar de hace más de 30 días.
+    // Automatic by month: only read, unstarred mail more than 30 days old.
     let mut conf = svc.settings();
     conf.archive.granularity = ArchiveGranularity::Monthly;
     conf.archive.auto = true;
@@ -92,11 +92,11 @@ async fn archive_by_date_and_auto() {
         svc.store().folder(id).unwrap().role == Some(FolderRole::Inbox)
     };
     assert!(inbox("Viejo sin leer") && inbox("Viejo destacado"));
-    // Lo que ya está en el archivo no se vuelve a mover.
-    let boton = find("Boton").unwrap().id;
-    assert!(svc.auto_archive_candidates(acc.id).unwrap().iter().all(|p| p.id != boton));
+    // What is already in the archive is not moved again.
+    let button = find("Boton").unwrap().id;
+    assert!(svc.auto_archive_candidates(acc.id).unwrap().iter().all(|p| p.id != button));
 
-    // Limpieza: borrar lo de este test y las subcarpetas creadas.
+    // Clean-up: delete this test's messages and the subfolders created.
     conf.archive.auto = false;
     svc.set_settings(&conf);
     for (subj, ..) in mails {

@@ -1,28 +1,27 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Correo nuevo al instante con IMAP IDLE sobre la bandeja de entrada.
+//! Instant new mail with IMAP IDLE on the inbox.
 
 use crate::{Result, Service};
 use rustlook_core::FolderRole;
 use std::time::Duration;
 use tokio::sync::mpsc;
 
-/// Renovamos IDLE antes de los 29 min que permite la RFC 2177.
+/// We renew IDLE before the 29 min allowed by RFC 2177.
 const IDLE_TIMEOUT: Duration = Duration::from_secs(25 * 60);
 const RETRY_MIN: Duration = Duration::from_secs(30);
 const RETRY_MAX: Duration = Duration::from_secs(5 * 60);
 
 impl Service {
-    /// Vigila la bandeja de entrada y envía `()` por `changes` cada vez que el
-    /// servidor avisa de cambios. Reconecta solo si se corta la conexión.
-    /// Termina cuando se cierra el receptor o si el servidor no admite IDLE
-    /// (entonces queda la sincronización periódica).
+    /// Watches the inbox and sends `()` on `changes` every time the server reports changes.
+    /// Reconnects by itself if the connection drops. Ends when the receiver is closed or if the
+    /// server does not support IDLE (periodic sync remains then).
     pub async fn watch_inbox(&self, account_id: i64, changes: mpsc::Sender<()>) {
         let mut retry = RETRY_MIN;
         loop {
             match self.idle_session(account_id, &changes).await {
                 Ok(()) => return,
                 Err(e) => {
-                    tracing::warn!(error = %e, "IDLE interrumpido; reintento en {retry:?}");
+                    tracing::warn!(error = %e, "IDLE interrupted; retrying in {retry:?}");
                     tokio::select! {
                         _ = tokio::time::sleep(retry) => {}
                         _ = changes.closed() => return,
@@ -33,7 +32,7 @@ impl Service {
         }
     }
 
-    /// Una conexión IDLE. `Ok` significa parar del todo.
+    /// One IDLE connection. `Ok` means stop for good.
     async fn idle_session(&self, account_id: i64, changes: &mpsc::Sender<()>) -> Result<()> {
         let (account, inbox) = {
             let store = self.store();
@@ -48,11 +47,11 @@ impl Service {
         };
         let mut client = self.imap_connect(&account).await?;
         if !client.supports_idle().await? {
-            tracing::info!("el servidor no admite IDLE; solo sincronización periódica");
+            tracing::info!("the server does not support IDLE; periodic sync only");
             return Ok(());
         }
         client.select(&inbox).await?;
-        tracing::info!(folder = %inbox, "IDLE activo");
+        tracing::info!(folder = %inbox, "IDLE active");
         loop {
             let (c, changed) = tokio::select! {
                 r = client.idle_wait(IDLE_TIMEOUT) => r?,

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Rutas de conversaciones (hilos).
+//! Conversation (thread) routes.
 
 use crate::{ApiResult, AppState, MAX_LIMIT, with_store};
 use axum::{
@@ -20,11 +20,11 @@ pub(crate) fn routes() -> Router<AppState> {
 struct ThreadsQuery {
     limit: Option<i64>,
     offset: Option<i64>,
-    /// Por defecto, lo que diga la configuración.
+    /// By default, whatever the configuration says.
     by_subject: Option<bool>,
 }
 
-/// Agrupa en hilos la página de mensajes de la carpeta.
+/// Groups the folder's page of messages into threads.
 async fn folder_threads(
     State(st): State<AppState>,
     Path(id): Path<i64>,
@@ -41,7 +41,7 @@ async fn folder_threads(
 
 #[derive(Deserialize)]
 struct ThreadQuery {
-    /// Buscar también en las demás carpetas de la cuenta (por defecto, la configuración).
+    /// Also search the account's other folders (by default, the configuration).
     all_folders: Option<bool>,
 }
 

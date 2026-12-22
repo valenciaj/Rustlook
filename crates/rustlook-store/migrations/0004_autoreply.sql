@@ -1,4 +1,4 @@
--- Respuesta automática por cuenta y registro para no repetir al mismo remitente.
+-- Per-account auto-reply and a log so the same sender is not answered twice.
 CREATE TABLE autoreplies (
     account_id INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
     enabled    INTEGER NOT NULL DEFAULT 0,

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Etiquetas (palabras clave IMAP de cada mensaje) y carpetas virtuales.
+//! Labels (IMAP keywords of each message) and virtual folders.
 
 use crate::{Error, MESSAGE_SELECT, Result, Store, row_to_summary, to_fts_query};
 use rusqlite::{OptionalExtension, Row, params};
@@ -49,7 +49,7 @@ fn is_unique_violation(e: &rusqlite::Error) -> bool {
 }
 
 impl Store {
-    // ---------- Etiquetas ----------
+    // ---------- Labels ----------
 
     pub fn labels(&self) -> Result<Vec<Label>> {
         let mut st =
@@ -68,8 +68,8 @@ impl Store {
             .ok_or(Error::NotFound)
     }
 
-    /// Crea una etiqueta. La palabra clave sale del nombre; si ya la usa otra
-    /// etiqueta se le añade un número.
+    /// Creates a label. The keyword is derived from the name; if another label already uses it, a
+    /// number is appended.
     pub fn add_label(&self, l: &NewLabel) -> Result<Label> {
         let name = l.validate().map_err(invalid)?;
         let base = keyword_for(&name);
@@ -96,8 +96,8 @@ impl Store {
         self.label(self.conn.last_insert_rowid())
     }
 
-    /// Cambia nombre y color. La palabra clave no cambia, para no perder la
-    /// etiqueta en los mensajes que ya la tienen.
+    /// Changes name and colour. The keyword does not change, so messages that already have the
+    /// label keep it.
     pub fn update_label(&self, id: i64, l: &NewLabel) -> Result<Label> {
         let name = l.validate().map_err(invalid)?;
         let n = self
@@ -115,8 +115,8 @@ impl Store {
         self.label(id)
     }
 
-    /// Borra la etiqueta. Las palabras clave quedan en los mensajes (y en el
-    /// servidor): si se vuelve a crear con el mismo nombre, reaparece.
+    /// Deletes the label. The keywords stay on the messages (and on the server): if it is created
+    /// again with the same name, it reappears.
     pub fn delete_label(&self, id: i64) -> Result<()> {
         match self.conn.execute("DELETE FROM labels WHERE id = ?1", [id])? {
             0 => Err(Error::NotFound),
@@ -124,7 +124,7 @@ impl Store {
         }
     }
 
-    /// Ids de las etiquetas de un mensaje, en el orden de la lista de etiquetas.
+    /// Ids of a message's labels, in the order of the label list.
     pub fn message_labels(&self, message_id: i64) -> Result<Vec<i64>> {
         let mut st = self.conn.prepare_cached(
             "SELECT l.id FROM message_keywords k JOIN labels l ON l.keyword = k.keyword
@@ -133,7 +133,7 @@ impl Store {
         Ok(st.query_map([message_id], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// Palabras clave de un mensaje (en minúsculas).
+    /// Keywords of a message (in lowercase).
     pub fn message_keywords(&self, message_id: i64) -> Result<BTreeSet<String>> {
         let mut st = self
             .conn
@@ -142,7 +142,7 @@ impl Store {
         rows.map(|k| Ok(k?.to_lowercase())).collect()
     }
 
-    /// Palabras clave de todos los mensajes de una carpeta, por id local.
+    /// Keywords of every message in a folder, by local id.
     pub fn folder_keywords(&self, folder_id: i64) -> Result<HashMap<i64, BTreeSet<String>>> {
         let mut st = self.conn.prepare(
             "SELECT k.message_id, k.keyword FROM message_keywords k
@@ -156,7 +156,7 @@ impl Store {
         Ok(out)
     }
 
-    /// Sustituye las palabras clave de un mensaje.
+    /// Replaces the keywords of a message.
     pub fn set_keywords<S: AsRef<str>>(&self, message_id: i64, keywords: &[S]) -> Result<()> {
         if self
             .conn
@@ -176,7 +176,7 @@ impl Store {
         Ok(())
     }
 
-    // ---------- Carpetas virtuales ----------
+    // ---------- Virtual folders ----------
 
     pub fn saved_searches(&self) -> Result<Vec<SavedSearch>> {
         let mut st = self
@@ -253,7 +253,7 @@ impl Store {
         }
     }
 
-    /// Mensajes que cumplen los criterios, del más reciente al más antiguo.
+    /// Messages that match the criteria, from newest to oldest.
     pub fn find_messages(&self, c: &SearchCriteria, limit: i64) -> Result<Vec<MessageSummary>> {
         let (sql, fts, since) = criteria_sql(c, MESSAGE_SELECT);
         let mut st =
@@ -266,7 +266,7 @@ impl Store {
         rows.into_iter().map(|s| self.with_addresses(s?)).collect()
     }
 
-    /// No leídos que cumplen los criterios (para el contador de la barra lateral).
+    /// Unread messages that match the criteria (for the sidebar counter).
     pub fn count_unread(&self, c: &SearchCriteria) -> Result<i64> {
         let c = SearchCriteria { unread_only: true, ..c.clone() };
         let (sql, fts, since) = criteria_sql(&c, "SELECT COUNT(*) FROM messages m");
@@ -275,14 +275,14 @@ impl Store {
         Ok(st.query_row(rusqlite::params_from_iter(p.iter()), |r| r.get(0))?)
     }
 
-    /// Mensajes con una etiqueta (en todas las cuentas).
+    /// Messages with a label (in all accounts).
     pub fn messages_with_label(&self, label_id: i64, limit: i64) -> Result<Vec<MessageSummary>> {
         let c = SearchCriteria { label_id: Some(label_id), ..Default::default() };
         self.find_messages(&c, limit)
     }
 }
 
-/// Parámetros ?1…?8 de `criteria_sql` (el límite, si lo hay, es ?9).
+/// Parameters ?1…?8 of `criteria_sql` (the limit, if any, is ?9).
 fn criteria_params(
     c: &SearchCriteria,
     fts: Option<String>,
@@ -300,8 +300,8 @@ fn criteria_params(
     ]
 }
 
-/// SQL con los filtros de una carpeta virtual a continuación de `select`.
-/// Devuelve también la consulta FTS (`None` si no hay texto) y la fecha mínima.
+/// SQL with the filters of a virtual folder appended to `select`. Also returns the FTS query
+/// (`None` if there is no text) and the minimum date.
 fn criteria_sql(c: &SearchCriteria, select: &str) -> (String, Option<String>, Option<String>) {
     let fts = Some(to_fts_query(&c.query)).filter(|q| !q.is_empty());
     let since = c

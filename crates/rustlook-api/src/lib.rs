@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! API REST de Rustlook. Contrato en `openapi/rustlook.yaml` (OpenAPI 3.2.0).
+//! Rustlook REST API. Contract in `openapi/rustlook.yaml` (OpenAPI 3.2.0).
 //!
-//! - Modo local (por defecto): escucha solo en 127.0.0.1, sin token.
-//! - Modo red: escucha en la IP configurada y exige `Authorization: Bearer <token>`
-//!   en todas las rutas salvo `/health` y `/openapi.yaml`.
+//! - Local mode (default): listens only on 127.0.0.1, without a token.
+//! - Network mode: listens on the configured IP and requires `Authorization: Bearer <token>`
+//!   on every route except `/health` and `/openapi.yaml`.
 
 use axum::{
     Json, Router,
@@ -39,7 +39,7 @@ pub struct AppState {
     pub require_token: bool,
 }
 
-/// Construye el router. `require_token` debe ser `config.requires_token()`.
+/// Builds the router. `require_token` must be `config.requires_token()`.
 pub fn router(state: AppState) -> Router {
     let v1 = Router::new()
         .route("/accounts", get(list_accounts).post(create_account))
@@ -87,12 +87,12 @@ pub fn router(state: AppState) -> Router {
         .with_state(state)
 }
 
-/// Arranca el servidor con la configuración dada hasta que el futuro termine.
+/// Starts the server with the given configuration until the future ends.
 pub async fn serve(config: &ApiConfig, service: Arc<Service>) -> std::io::Result<()> {
     let addr = config.listen_addr();
     let state = AppState { service, require_token: config.requires_token() };
     let listener = tokio::net::TcpListener::bind(addr).await?;
-    tracing::info!(%addr, token = state.require_token, "API REST escuchando");
+    tracing::info!(%addr, token = state.require_token, "REST API listening");
     axum::serve(listener, router(state)).await
 }
 
@@ -112,7 +112,7 @@ async fn auth(State(st): State<AppState>, req: Request, next: Next) -> Response 
     if ok {
         next.run(req).await
     } else {
-        ApiError(StatusCode::UNAUTHORIZED, "token no válido o ausente".into()).into_response()
+        ApiError(StatusCode::UNAUTHORIZED, "invalid or missing token".into()).into_response()
     }
 }
 
@@ -137,14 +137,12 @@ impl IntoResponse for ApiError {
 impl From<rustlook_store::Error> for ApiError {
     fn from(e: rustlook_store::Error) -> Self {
         match e {
-            rustlook_store::Error::NotFound => {
-                ApiError(StatusCode::NOT_FOUND, "no encontrado".into())
-            }
+            rustlook_store::Error::NotFound => ApiError(StatusCode::NOT_FOUND, "not found".into()),
             rustlook_store::Error::Conflict(m) => ApiError(StatusCode::CONFLICT, m),
             rustlook_store::Error::Invalid(m) => ApiError(StatusCode::UNPROCESSABLE_ENTITY, m),
             other => {
-                tracing::error!(error = %other, "error de almacenamiento");
-                ApiError(StatusCode::INTERNAL_SERVER_ERROR, "error interno".into())
+                tracing::error!(error = %other, "storage error");
+                ApiError(StatusCode::INTERNAL_SERVER_ERROR, "internal error".into())
             }
         }
     }
@@ -169,13 +167,13 @@ impl From<rustlook_service::Error> for ApiError {
             E::Action(m) => ApiError(StatusCode::UNPROCESSABLE_ENTITY, m),
             E::Import(e) => ApiError(StatusCode::UNPROCESSABLE_ENTITY, e.to_string()),
             E::Mail(e) => ApiError(StatusCode::BAD_GATEWAY, e.to_string()),
-            // El proveedor OAuth falló o hay que volver a autorizar desde la app.
+            // The OAuth provider failed or it must be authorised again from the app.
             e @ (E::OAuth(_) | E::ReauthRequired(_) | E::Dav(_)) => {
                 ApiError(StatusCode::BAD_GATEWAY, e.to_string())
             }
             other => {
-                tracing::error!(error = %other, "error de servicio");
-                ApiError(StatusCode::INTERNAL_SERVER_ERROR, "error interno".into())
+                tracing::error!(error = %other, "service error");
+                ApiError(StatusCode::INTERNAL_SERVER_ERROR, "internal error".into())
             }
         }
     }
@@ -245,7 +243,7 @@ struct SendResult {
 
 #[derive(Deserialize)]
 struct SendQuery {
-    /// Recordar a los N días si nadie contesta.
+    /// Remind after N days if nobody replies.
     follow_up_days: Option<u32>,
 }
 
@@ -377,7 +375,7 @@ async fn put_autoreply(
     body: Result<Json<rustlook_core::AutoReply>, JsonRejection>,
 ) -> ApiResult<rustlook_core::AutoReply> {
     let Json(a) = body.map_err(|e| ApiError(StatusCode::BAD_REQUEST, e.body_text()))?;
-    // En cuentas de Google y Microsoft también se aplica en el servidor.
+    // On Google and Microsoft accounts it is also applied on the server.
     st.service.set_autoreply(id, &a).await?;
     with_store(&st, |s| s.autoreply(id))
 }
@@ -447,14 +445,14 @@ async fn delete_template(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Bandeja unificada: mensajes de las carpetas con ese rol en todas las cuentas.
+/// Unified inbox: messages of the folders with that role in every account.
 async fn unified_messages(
     State(st): State<AppState>,
     Path(role): Path<String>,
     Query(p): Query<Page>,
 ) -> Result<Json<Vec<rustlook_core::MessageSummary>>, ApiError> {
     let role = rustlook_core::FolderRole::parse(&role)
-        .ok_or_else(|| ApiError(StatusCode::NOT_FOUND, format!("rol desconocido: {role}")))?;
+        .ok_or_else(|| ApiError(StatusCode::NOT_FOUND, format!("unknown role: {role}")))?;
     let limit = p.limit.unwrap_or(50).clamp(1, MAX_LIMIT);
     let offset = p.offset.unwrap_or(0).max(0);
     with_store(&st, |s| s.messages_by_role(role, limit, offset))
@@ -492,8 +490,8 @@ async fn download_attachment(
     Path(id): Path<i64>,
 ) -> Result<Response, ApiError> {
     let (a, data) = st.service.store().attachment_data(id)?;
-    let name = a.filename.unwrap_or_else(|| format!("adjunto-{id}"));
-    // Nombre seguro para la cabecera: sin comillas ni saltos de línea.
+    let name = a.filename.unwrap_or_else(|| format!("attachment-{id}"));
+    // Safe name for the header: no quotes or line breaks.
     let safe: String =
         name.chars().filter(|c| !c.is_control() && *c != '"' && *c != '\\').collect();
     let ascii: String = safe.chars().map(|c| if c.is_ascii() { c } else { '_' }).collect();

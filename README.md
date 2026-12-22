@@ -1,84 +1,94 @@
 # Rustlook
 
-Cliente de correo, calendario y contactos libre para Ubuntu, escrito en Rust con GTK4 + libadwaita.
+[Versión en castellano](README.ES.md)
 
-Estado: las cuatro fases del [plan](PLAN.md) están hechas; a punto para la versión 0.1.0.
+Free mail, calendar and contacts client for Ubuntu, written in Rust with GTK4 + libadwaita.
 
-## Qué hace
+Status: the four phases of the [plan](PLAN.md) are done; about to release version 0.1.0.
 
-- **Correo**: varias cuentas IMAP/SMTP, Gmail y Outlook/Microsoft 365 (OAuth, sin
-  guardar la contraseña), con bandeja unificada.
-  - Sincronización incremental y avisos al instante (IDLE).
-  - Búsqueda local de texto completo.
-  - Correo HTML sin contenido remoto, adjuntos y borradores.
-  - Firmas, plantillas y reglas.
-  - Respuesta automática, que en Google y Microsoft se aplica en el servidor.
-  - Firma y cifrado con OpenPGP (PGP/MIME) y S/MIME.
-  - Conversaciones: lista agrupada por hilos, con vista anidada desplegable.
-  - Etiquetas de colores (compatibles con Thunderbird) y carpetas virtuales.
-  - Filtro de correo no deseado que aprende de lo que marcas.
-  - Archivo en subcarpetas por año o mes, y archivado automático de lo antiguo.
-  - Importar correo de Thunderbird (perfiles y mbox), Maildir y Outlook (PST).
-  - Enviar más tarde, deshacer el envío y «recordarme si no contestan».
-- **Calendario**: vista de mes y agenda, eventos de día completo y repeticiones.
-- **Contactos**: libreta con búsqueda y autocompletado al escribir destinatarios.
-- **Tareas**: lista con fecha límite, prioridad y avisos; las que vencen salen en la
-  agenda. Se sincronizan por CalDAV (VTODO).
-- **Sincronización** de calendario y contactos en los dos sentidos con:
+![Mail view: folders and labels, message list and an open message](docs/screenshots/mail-en.png)
+
+| Calendar | Tasks | Dark theme |
+|---|---|---|
+| ![Calendar with the agenda for the coming days](docs/screenshots/calendar-en.png) | ![Task list with due dates and priority](docs/screenshots/tasks-en.png) | ![Mail view with the dark theme](docs/screenshots/dark-en.png) |
+
+## What it does
+
+- **Mail**: several IMAP/SMTP, Gmail and Outlook/Microsoft 365 accounts (OAuth, without
+  storing the password), with a unified inbox.
+  - Incremental sync and instant notifications (IDLE).
+  - Local full-text search.
+  - HTML mail without remote content, attachments and drafts.
+  - Signatures, templates and rules.
+  - Auto-reply, applied on the server for Google and Microsoft.
+  - Signing and encryption with OpenPGP (PGP/MIME) and S/MIME.
+  - Conversations: list grouped by threads, with an expandable nested view.
+  - Coloured labels (compatible with Thunderbird) and virtual folders.
+  - Junk mail filter that learns from what you mark.
+  - Archive in subfolders by year or month, and automatic archiving of old mail.
+  - Import mail from Thunderbird (profiles and mbox), Maildir and Outlook (PST).
+  - Send later, undo send and "remind me if nobody replies".
+- **Calendar**: month view and agenda, all-day events and recurrences.
+- **Contacts**: address book with search and autocompletion while typing recipients.
+- **Tasks**: list with due date, priority and notifications; tasks falling due appear in
+  the agenda. They sync over CalDAV (VTODO).
+- **Two-way sync** of calendar and contacts with:
   - CalDAV/CardDAV (Nextcloud, Radicale, Fastmail, iCloud…);
-  - Google Calendar y Contactos;
+  - Google Calendar and Contacts;
   - Microsoft 365.
-- **Privacidad**: datos cifrados en el equipo (SQLCipher); contraseñas y tokens en el
-  llavero de GNOME. Funciona sin conexión.
-- **API REST** local documentada con OpenAPI 3.2 (correo, calendario, contactos y
-  tareas).
+- **Privacy**: data encrypted on the computer (SQLCipher); passwords and tokens in the
+  GNOME keyring. Works offline.
+- **Local REST API** documented with OpenAPI 3.2 (mail, calendar, contacts and tasks).
+- **Languages**: English and Spanish, following the system language.
 
-## Instalar (Ubuntu 24.04 o posterior)
+## Install (Ubuntu 24.04 or later)
 
-Descarga el `.deb` de [Releases](https://github.com/valenciaj/Rustlook/releases) e instálalo:
+Download the `.deb` from [Releases](https://github.com/valenciaj/Rustlook/releases) and install it:
 
 ```
 sudo apt install ./rustlook_0.1.0-1_amd64.deb
 ```
 
-Para generarlo tú mismo:
+To build it yourself:
 
 ```
 sudo apt install libgtk-4-dev libadwaita-1-dev libwebkitgtk-6.0-dev libssl-dev pkg-config
 cargo install cargo-deb
-cargo deb -p rustlook        # deja el paquete en target/debian/
+cargo deb -p rustlook        # leaves the package in target/debian/
 ```
 
-Para publicar una versión: sube la versión en `Cargo.toml`, añade la entrada en
-`data/debian/changelog` y en el metainfo, y crea la etiqueta `vX.Y.Z` (con
-`git push origin vX.Y.Z` o desde GitHub > Releases > *Draft a new release*).
-La CI adjunta el `.deb` a la Release.
+To publish a version: bump the version in `Cargo.toml`, add the entry to
+`data/debian/changelog` and to the metainfo, and create the tag `vX.Y.Z` (with
+`git push origin vX.Y.Z` or from GitHub > Releases > *Draft a new release*).
+The CI attaches the `.deb` to the Release.
 
-## Uso rápido
+## Quick start
 
 ```
-rustlook                      # abre la aplicación
-rustlook token nuevo <nombre> # crea un token para la API (modo red)
-rustlook token lista
-rustlook token borrar <id>
-rustlook config               # muestra la configuración
+rustlook                     # opens the application
+rustlook token new <name>    # creates a token for the API (network mode)
+rustlook token list
+rustlook token delete <id>
+rustlook config              # shows the configuration
 ```
 
-Configuración en `~/.config/rustlook/config.toml` (también desde Menú > Preferencias):
+The language is the system one. To try another: `LANGUAGE=en rustlook`.
+
+Configuration in `~/.config/rustlook/config.toml` (also from Menu > Preferences):
 
 ```toml
 [api]
 enabled = true
-network = false      # true: escucha en `bind` y exige token
+network = false      # true: listens on `bind` and requires a token
 bind = "0.0.0.0"
 port = 8765
 
 [mail]
-sync_minutes = 5     # 0: solo a mano
-idle = true          # correo nuevo al instante
+sync_minutes = 5     # 0: manual only
+idle = true          # instant new mail
 page_size = 200
 [view]
-layout = "vertical" # classic (lista arriba, mensaje debajo), wide o vertical (3 columnas)
+layout = "vertical" # classic (list on top, message below), wide or vertical (3 columns)
 [reading]
 mark_read_on_open = true
 prefer_html = true
@@ -95,163 +105,162 @@ agenda_days = 7
 [autoreply]
 repeat_days = 4
 [send_later]
-undo_seconds = 0     # segundos para deshacer un envío (0: sale al momento)
-morning_hour = 8     # «mañana por la mañana» y «el lunes»
-afternoon_hour = 16  # «esta tarde»
+undo_seconds = 0     # seconds to undo a send (0: sent immediately)
+morning_hour = 8     # "tomorrow morning" and "Monday"
+afternoon_hour = 16  # "this afternoon"
 max_attempts = 5
 notify = true
 [follow_up]
 default_days = 3
-flag_when_due = true # estrella en Enviados al vencer sin respuesta
+flag_when_due = true # star in Sent when due without a reply
 notify = true
 keep_done_days = 30
 ```
 
-Todo se puede cambiar desde Preferencias > General y se aplica al momento, salvo la API
-(al reiniciar).
+Everything can be changed from Preferences > General and takes effect right away, except
+the API (on restart).
 
-### Calendarios y contactos
+### Calendars and contacts
 
-En Preferencias > Calendarios y contactos:
+In Preferences > Calendars and contacts:
 
-- **Cualquier servidor CalDAV/CardDAV**: dirección, usuario y contraseña (en iCloud,
-  una contraseña de aplicación).
-- **Google o Microsoft 365**: botón «Enlazar» junto a la cuenta de correo. Usa la misma
-  sesión, sin pedir nada más.
+- **Any CalDAV/CardDAV server**: address, username and password (for iCloud, an app
+  password).
+- **Google or Microsoft 365**: "Link" button next to the mail account. It uses the same
+  sign-in, without asking for anything else.
 
-Se sincroniza al abrir Rustlook, cada cinco minutos y con el botón de la vista. Si algo
-cambia aquí y en el servidor a la vez, se queda la versión del servidor.
+They sync when Rustlook opens, every five minutes and with the button in the view. If
+something changes here and on the server at the same time, the server's version stays.
 
-### Correo no deseado
+### Junk mail
 
-El filtro aprende de lo que marcas: «Es spam» (botón o tecla J) lo lleva a Correo no
-deseado y «No es spam» (Mayús+J) lo devuelve a la bandeja de entrada. Mover mensajes a
-mano a o desde esa carpeta también le enseña. Cuando ha visto bastantes de cada tipo
-(10 por defecto), aparta solo el correo nuevo que lo parece. Nunca aparta lo que llega
-de tus contactos y respeta lo que ya marcaste. Los ajustes están en Preferencias >
-General > Correo no deseado.
-### Tareas
+The filter learns from what you mark: "Spam" (button or J key) takes the message to Junk
+and "Not spam" (Shift+J) returns it to the inbox. Moving messages to or from that folder
+by hand also teaches it. Once it has seen enough of each kind (10 by default), it sets
+aside only the new mail that looks like spam. It never sets aside mail from your contacts
+and it respects what you already marked. The settings are in Preferences > General > Junk.
 
-En la pestaña Tareas (Ctrl+4) escribe arriba y pulsa Intro para añadir una; el botón +
-abre el detalle (fecha límite, prioridad, estado, notas). La casilla la marca como hecha.
-Desde el calendario, el botón ✓ crea una tarea para el día elegido.
+### Tasks
 
-Las tareas viven en un calendario, como en CalDAV: las de un calendario de Nextcloud,
-Radicale, Fastmail o iCloud se sincronizan en los dos sentidos. Google y Microsoft no
-guardan tareas en el calendario, así que esas se quedan en este equipo. Los ajustes
-(orden, mostrar las hechas, avisos, borrar las hechas antiguas…) están en
-Preferencias > Tareas.
+In the Tasks tab (Ctrl+4) type at the top and press Enter to add one; the + button opens
+the details (due date, priority, status, notes). The checkbox marks it as done. From the
+calendar, the ✓ button creates a task for the chosen day.
 
-### Archivo
+Tasks live in a calendar, as in CalDAV: those in a Nextcloud, Radicale, Fastmail or iCloud
+calendar sync both ways. Google and Microsoft do not store tasks in the calendar, so those
+stay on this computer. The settings (order, show completed, notifications, delete old
+completed ones…) are in Preferences > Tasks.
 
-«Archivar» lleva el mensaje a la carpeta de archivo de su cuenta; por defecto, a una
-subcarpeta por año (`Archive/2025`), o por año y mes, como Thunderbird. Las subcarpetas
-que falten se crean solas. El archivado automático mueve, al sincronizar, lo que tenga más
-de N días (180 por defecto) de la bandeja de entrada y, si quieres, de Enviados y de tus
-carpetas; deja los no leídos y los destacados. Está apagado por defecto. Todo en
-Preferencias > General > Archivo, con un botón para archivar ya.
+### Archive
 
-### Noticias (RSS y Atom)
+"Archive message" takes the message to its account's archive folder; by default, to a
+subfolder per year (`Archive/2025`), or per year and month, like Thunderbird. Missing
+subfolders are created automatically. On each sync, automatic archiving moves whatever is
+more than N days old (180 by default) from the inbox and, if you want, from Sent and your
+own folders; it leaves unread and starred messages. It is off by default. Everything is in
+Preferences > General > Archive, with a button to archive now.
 
-En la pestaña Noticias (Ctrl+5), como en Thunderbird:
+### News (RSS and Atom)
 
-- **Suscribirse** con el botón +: vale la dirección del canal (RSS, Atom o JSON Feed) o
-  la de una web que lo anuncie. Cada canal puede ir en una carpeta.
-- **Leer** el resumen que trae el canal (sin JavaScript) o la página web (tecla W).
-  S destaca, U marca como no leída, Supr borra e Intro abre en el navegador.
-- **Importar y exportar** la lista de canales en OPML (menú de la barra lateral).
-- Se comprueba al arrancar y cada 100 minutos; cada canal puede tener los suyos o
-  estar en pausa (botón de propiedades). Los ajustes están en Preferencias > Noticias.
+In the News tab (Ctrl+5), as in Thunderbird:
 
-### Firmar y cifrar (OpenPGP y S/MIME)
+- **Subscribe** with the + button: the feed address (RSS, Atom or JSON Feed) or that of a
+  website that announces it. Each feed can go in a folder.
+- **Read** the summary carried by the feed (without JavaScript) or the web page (W key).
+  S stars, U marks as unread, Delete removes and Enter opens in the browser.
+- **Import and export** the feed list as OPML (sidebar menu).
+- Feeds are checked at startup and every 100 minutes; each one can have its own interval
+  or be paused (properties button). The settings are in Preferences > News.
 
-En Preferencias > Cifrado:
+### Signing and encrypting (OpenPGP and S/MIME)
 
-- **Crear** una clave OpenPGP o un certificado S/MIME autofirmado para cada cuenta, o
-  **importar** los que ya tengas (`.asc`, `.pem`, `.p12`/`.pfx`). La parte secreta se
-  guarda en el llavero de GNOME.
-- **Claves de contactos**: importa su clave pública para poder cifrarles. Los
-  certificados S/MIME se guardan solos al recibir un correo firmado.
-- **Por cuenta**: sistema (OpenPGP o S/MIME), qué clave usar y si se firma o cifra
-  siempre.
+In Preferences > Encryption:
 
-Al redactar, los botones del lápiz y del candado firman y cifran. Para cifrar hace falta
-la clave de todos los destinatarios. Al leer, una franja dice si el mensaje venía
-cifrado y si la firma es válida. Interopera con GnuPG/Thunderbird y con OpenSSL.
+- **Create** an OpenPGP key or a self-signed S/MIME certificate for each account, or
+  **import** the ones you already have (`.asc`, `.pem`, `.p12`/`.pfx`). The secret part is
+  stored in the GNOME keyring.
+- **Contacts' keys**: import their public key to be able to encrypt to them. S/MIME
+  certificates are saved automatically when a signed message arrives.
+- **Per account**: system (OpenPGP or S/MIME), which key to use and whether to always sign
+  or encrypt.
 
-### Conversaciones
+When composing, the pencil and padlock buttons sign and encrypt. Encrypting needs the key
+of every recipient. When reading, a strip says whether the message was encrypted and
+whether the signature is valid. It interoperates with GnuPG/Thunderbird and with OpenSSL.
 
-La lista muestra una fila por hilo, con el número de mensajes; al pulsarla se abre el
-primero sin leer. La flecha de la izquierda despliega el hilo como árbol de respuestas
-(vista anidada). En el lector, una tira con toda la conversación, incluidas tus
-respuestas de Enviados, permite saltar de un mensaje a otro.
+### Conversations
 
-En Preferencias > General > Conversaciones: agrupar o no, vista anidada, hilos
-desplegados al abrir, agrupar también por asunto («Re: Informe» con «Informe»), incluir
-otras carpetas y el orden. En la API: `GET /v1/folders/{id}/threads` y
-`GET /v1/messages/{id}/thread`.
-### Etiquetas y carpetas virtuales
+The list shows one row per thread, with the number of messages; clicking it opens the
+first unread one. The arrow on the left expands the thread as a reply tree (nested view).
+In the reader, a strip with the whole conversation, including your replies in Sent, lets
+you jump from one message to another.
 
-- **Etiquetas**: el botón del marcador en un mensaje abierto, o las teclas 1 a 9 (0 las
-  quita todas). Se guardan en el servidor como palabras clave IMAP, así que se ven en
-  Thunderbird y en otros equipos; las cinco de serie son las mismas de Thunderbird.
-- **Carpetas virtuales**: búsquedas guardadas que aparecen en la barra lateral. Se crean
-  desde la lupa de la lista (botón «Guardar como carpeta virtual») o en Preferencias >
-  Etiquetas. Combinan texto, cuenta, etiqueta, no leídos, destacados, adjuntos y fecha.
-- En cualquier búsqueda, `de:`, `para:`, `asunto:` y `cuerpo:` limitan un término a ese
-  campo (p. ej. `de:acme asunto:factura`).
+In Preferences > General > Conversations: whether to group, nested view, threads expanded
+on open, group by subject too ("Re: Report" with "Report"), include other folders and the
+order. In the API: `GET /v1/folders/{id}/threads` and `GET /v1/messages/{id}/thread`.
 
-### Importar de Thunderbird y Outlook
+### Labels and virtual folders
 
-Menú > Importar correo… (o Preferencias > Importar). Rustlook encuentra solo los
-perfiles de Thunderbird (también Snap y Flatpak); además acepta ficheros mbox, carpetas
-con mbox o Maildir y ficheros PST/OST de Outlook. Eliges la cuenta y los mensajes se
-suben a ella bajo la carpeta «Importado», con el mismo árbol de carpetas, su fecha,
-leído/destacado/respondido y las etiquetas de Thunderbird. Lo que ya está en la cuenta
-no se duplica, así que se puede repetir. Para PST hace falta `readpst`
-(`sudo apt install pst-utils`). Desde la terminal:
+- **Labels**: the bookmark button on an open message, or keys 1 to 9 (0 removes them all).
+  They are stored on the server as IMAP keywords, so they are visible in Thunderbird and
+  on other computers; the five built-in ones are the same as Thunderbird's.
+- **Virtual folders**: saved searches that appear in the sidebar. Create them from the
+  list's magnifying glass ("Save as virtual folder" button) or in Preferences > Labels.
+  They combine text, account, label, unread, starred, attachments and date.
+- In any search, `from:`, `to:`, `subject:` and `body:` restrict a term to that field
+  (e.g. `from:acme subject:invoice`). The Spanish `de:`, `para:`, `asunto:` and `cuerpo:`
+  work too.
+
+### Importing from Thunderbird and Outlook
+
+Menu > Import mail… (or Preferences > Import). Rustlook finds Thunderbird profiles by
+itself (Snap and Flatpak too); it also accepts mbox files, folders with mbox or Maildir,
+and Outlook PST/OST files. You choose the account and the messages are uploaded to it
+under the "Imported" folder, with the same folder tree, their date, read/starred/answered
+and Thunderbird's labels. Whatever is already in the account is not duplicated, so it can
+be repeated. PST needs `readpst` (`sudo apt install pst-utils`). From the terminal:
 
 ```sh
-rustlook importar thunderbird ~/.thunderbird/abcd.default-release ana@ejemplo.es
-rustlook importar pst ~/Documentos/Outlook.pst ana@ejemplo.es
+rustlook import thunderbird ~/.thunderbird/abcd.default-release ana@example.com
+rustlook import pst ~/Documents/Outlook.pst ana@example.com
 ```
 
-### Enviar más tarde y seguimiento
+### Send later and follow-up
 
-- En el redactor, el **botón del reloj**: atajos («Dentro de una hora», «Esta tarde»,
-  «Mañana por la mañana», «El lunes por la mañana») o fecha y hora a mano. «Enviar» pasa
-  a «Programar».
-- **Recordarme si no contestan**: si en N días no llega respuesta, avisa y marca con
-  estrella el mensaje en Enviados. Se quita solo al llegar la respuesta.
-- **Deshacer el envío**: con Preferencias > Envío > «Deshacer el envío» a más de 0 s, el
-  mensaje espera esos segundos y el aviso trae un botón «Deshacer».
-- Menú > **Programados y seguimiento**: enviar ya, editar o cancelar lo programado, y
-  posponer o quitar recordatorios.
-- Los programados salen **con Rustlook abierto**; si estaba cerrado a esa hora, salen al
-  abrirlo. Si falla, se reintenta a los 1, 2, 4… minutos y después avisa.
+- In the composer, the **clock button**: shortcuts ("In one hour", "This afternoon",
+  "Tomorrow morning", "Monday morning") or a date and time by hand. "Send" becomes
+  "Schedule".
+- **Remind me if nobody replies**: if no reply arrives in N days, it notifies you and stars
+  the message in Sent. It goes away by itself when the reply arrives.
+- **Undo send**: with Preferences > Sending > "Undo send" above 0 s, the message waits that
+  many seconds and the notice has an "Undo" button.
+- Menu > **Scheduled and follow-up**: send now, edit or cancel what is scheduled, and
+  snooze or dismiss reminders.
+- Scheduled messages go out **while Rustlook is open**; if it was closed at that time, they
+  go out when it opens. On failure, it retries after 1, 2, 4… minutes and then notifies you.
 
-### Cuentas de Google y Microsoft
+### Google and Microsoft accounts
 
-Gmail y Outlook/Microsoft 365 entran con OAuth 2.0 (inicio de sesión en el navegador,
-sin guardar la contraseña). Hace falta el client ID de una aplicación registrada en cada
-proveedor, en Preferencias > Cuentas en la nube o en el fichero:
+Gmail and Outlook/Microsoft 365 use OAuth 2.0 (sign-in in the browser, without storing the
+password). It needs the client ID of an application registered with each provider, in
+Preferences > Cloud accounts or in the file:
 
 ```toml
-[oauth.google]       # Google Cloud: "Aplicación de escritorio", API de Gmail activada
-client_id = "…apps.googleusercontent.com"   # API de Gmail, Calendar y CardDAV
-client_secret = "…"  # Google lo pide también en apps de escritorio
-[oauth.microsoft]    # Microsoft Entra: cliente público, redirección http://localhost
-client_id = "…"      # permisos IMAP.AccessAsUser.All, SMTP.Send, offline_access y
-                     # MailboxSettings.ReadWrite, Calendars.ReadWrite y
+[oauth.google]       # Google Cloud: "Desktop app", Gmail API enabled
+client_id = "…apps.googleusercontent.com"   # Gmail, Calendar and CardDAV APIs
+client_secret = "…"  # Google asks for it in desktop apps too
+[oauth.microsoft]    # Microsoft Entra: public client, redirect http://localhost
+client_id = "…"      # permissions IMAP.AccessAsUser.All, SMTP.Send, offline_access and
+                     # MailboxSettings.ReadWrite, Calendars.ReadWrite and
                      # Contacts.ReadWrite (Graph)
 ```
 
-Las cuentas autorizadas antes de que Rustlook pidiera calendario y contactos tienen que
-volver a autorizarse (Cuentas > editar > Volver a autorizar).
+Accounts authorised before Rustlook requested calendar and contacts must be authorised
+again (Accounts > edit > Reauthorise).
 
-Al compilar se pueden incluir unos por defecto con `RUSTLOOK_GOOGLE_CLIENT_ID`,
-`RUSTLOOK_GOOGLE_CLIENT_SECRET` y `RUSTLOOK_MICROSOFT_CLIENT_ID`.
+Default ones can be built in at compile time with `RUSTLOOK_GOOGLE_CLIENT_ID`,
+`RUSTLOOK_GOOGLE_CLIENT_SECRET` and `RUSTLOOK_MICROSOFT_CLIENT_ID`.
 
-La API se documenta en [`crates/rustlook-api/openapi/rustlook.yaml`](crates/rustlook-api/openapi/rustlook.yaml) (OpenAPI 3.2) y se sirve en `/openapi.yaml`.
+The API is documented in [`crates/rustlook-api/openapi/rustlook.yaml`](crates/rustlook-api/openapi/rustlook.yaml) (OpenAPI 3.2) and served at `/openapi.yaml`.
 
-Licencia: [GPL-3.0-or-later](LICENSE). Licencia comercial disponible: ver [LICENSING.md](LICENSING.md).
+License: [GPL-3.0-or-later](LICENSE). Commercial license available: see [LICENSING.md](LICENSING.md).

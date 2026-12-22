@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! IDLE contra un IMAP real. Se salta si no se define `RUSTLOOK_TEST_IMAP`.
+//! IDLE against a real IMAP server. Skipped if `RUSTLOOK_TEST_IMAP` is not set.
 
 use rustlook_core::{NewAccount, Security, ServerConfig};
 use rustlook_secrets::MemorySecrets;
@@ -42,7 +42,7 @@ async fn idle_notifies_new_mail() {
         let svc = svc.clone();
         tokio::spawn(async move { svc.watch_inbox(acc.id, tx).await })
     };
-    // Deja que IDLE arranque antes de que llegue el correo.
+    // Let IDLE start before the mail arrives.
     tokio::time::sleep(Duration::from_secs(2)).await;
 
     let account = svc.store().account(acc.id).unwrap();
@@ -55,11 +55,11 @@ async fn idle_notifies_new_mail() {
     let _ = client.logout().await;
 
     let got = tokio::time::timeout(Duration::from_secs(15), rx.recv()).await;
-    assert!(matches!(got, Ok(Some(()))), "IDLE no avisó del correo nuevo");
+    assert!(matches!(got, Ok(Some(()))), "IDLE did not report the new mail");
 
     drop(rx);
     tokio::time::timeout(Duration::from_secs(5), watcher)
         .await
-        .expect("watch_inbox no terminó al cerrar el canal")
+        .expect("watch_inbox did not end when the channel closed")
         .unwrap();
 }

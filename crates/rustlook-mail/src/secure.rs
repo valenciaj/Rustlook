@@ -1,33 +1,34 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Mensajes firmados y cifrados: PGP/MIME (RFC 3156) y S/MIME (RFC 8551).
+//! Signed and encrypted messages: PGP/MIME (RFC 3156) and S/MIME (RFC 8551).
 //!
-//! Al enviar se construye la parte interior (texto y adjuntos) y se envuelve en
-//! `multipart/signed`, `multipart/encrypted` o `application/pkcs7-mime`.
-//! Al recibir se deshace el envoltorio y se devuelve la parte interior para
-//! leerla como un mensaje normal.
+//! When sending, the inner part (text and attachments) is built and wrapped in
+//! `multipart/signed`, `multipart/encrypted` or `application/pkcs7-mime`.
+//! When receiving, the wrapper is undone and the inner part is returned to be
+//! read like a normal message.
 
 use crate::{Error, Result};
 use lettre::message::header::{ContentDisposition, ContentTransferEncoding, ContentType};
 use lettre::message::{MultiPart, SinglePart};
 use rustlook_core::{CryptoMethod, SecurityRequest};
 use rustlook_crypto::{Verification, pgp, smime};
+use rustlook_i18n::tr;
 
-/// Quién firma.
+/// Who signs.
 pub enum Signer<'a> {
     Pgp { secret: &'a str, passphrase: &'a str },
     Smime(&'a smime::Identity),
 }
 
-/// Claves para enviar un mensaje protegido.
+/// Keys to send a protected message.
 #[derive(Default)]
 pub struct SecureKeys<'a> {
     pub signer: Option<Signer<'a>>,
-    /// Claves públicas OpenPGP (armadura) o certificados PEM de todos los
-    /// destinatarios y del remitente, para poder leer después lo enviado.
+    /// OpenPGP public keys (armor) or PEM certificates of all the recipients and of the sender,
+    /// so the sent message can be read later.
     pub recipients: Vec<String>,
 }
 
-/// Parte MIME de lettre: simple o compuesta.
+/// lettre MIME part: single or multipart.
 pub enum Part {
     Single(SinglePart),
     Multi(MultiPart),
@@ -43,15 +44,15 @@ impl Part {
 }
 
 fn ct(s: &str) -> ContentType {
-    ContentType::parse(s).expect("tipo de contenido válido")
+    ContentType::parse(s).expect("valid content type")
 }
 
 fn crypto_err(e: rustlook_crypto::Error) -> Error {
     Error::Build(e.to_string())
 }
 
-/// Lo que se firma: la parte tal cual va en el mensaje, sin el salto de línea
-/// final, que pertenece al separador (RFC 1847).
+/// What gets signed: the part exactly as it goes in the message, without the final line
+/// break, which belongs to the boundary (RFC 1847).
 fn signed_bytes(part: &Part) -> Vec<u8> {
     let mut v = part.formatted();
     if v.ends_with(b"\r\n") {
@@ -67,25 +68,25 @@ fn add(b: lettre::message::MultiPartBuilder, part: Part) -> MultiPart {
     }
 }
 
-/// Envuelve `inner` según `req`.
+/// Wraps `inner` according to `req`.
 pub fn protect(inner: Part, req: &SecurityRequest, keys: &SecureKeys) -> Result<Part> {
     if req.is_plain() {
         return Ok(inner);
     }
     if req.encrypt && keys.recipients.is_empty() {
-        return Err(Error::Build("no hay claves de los destinatarios para cifrar".into()));
+        return Err(Error::Build(tr("there are no recipient keys to encrypt with").into()));
     }
     let signer = match (req.sign, &keys.signer) {
         (false, _) => None,
         (true, Some(s)) => Some(s),
-        (true, None) => return Err(Error::Build("no hay clave propia para firmar".into())),
+        (true, None) => return Err(Error::Build(tr("there is no own key to sign with").into())),
     };
     match req.method {
         CryptoMethod::Pgp => {
             let pgp_signer = match signer {
                 Some(Signer::Pgp { secret, passphrase }) => Some((*secret, *passphrase)),
                 Some(Signer::Smime(_)) => {
-                    return Err(Error::Build("la clave de firma no es OpenPGP".into()));
+                    return Err(Error::Build(tr("the signing key is not OpenPGP").into()));
                 }
                 None => None,
             };
@@ -95,7 +96,7 @@ pub fn protect(inner: Part, req: &SecurityRequest, keys: &SecureKeys) -> Result<
                     pgp::encrypt(&keys.recipients, pgp_signer, &data).map_err(crypto_err)?;
                 Ok(Part::Multi(pgp_encrypted(armored)))
             } else {
-                let (secret, pass) = pgp_signer.expect("firma pedida");
+                let (secret, pass) = pgp_signer.expect("signature requested");
                 let sig =
                     pgp::sign_detached(secret, pass, &signed_bytes(&inner)).map_err(crypto_err)?;
                 let sig_part = SinglePart::builder()
@@ -111,7 +112,7 @@ pub fn protect(inner: Part, req: &SecurityRequest, keys: &SecureKeys) -> Result<
             let id = match signer {
                 Some(Signer::Smime(id)) => Some(*id),
                 Some(Signer::Pgp { .. }) => {
-                    return Err(Error::Build("la clave de firma no es S/MIME".into()));
+                    return Err(Error::Build(tr("the signing key is not S/MIME").into()));
                 }
                 None => None,
             };
@@ -165,40 +166,40 @@ fn pgp_encrypted(armored: String) -> MultiPart {
 }
 
 // ---------------------------------------------------------------------------
-// Recepción
+// Receiving
 
-/// Cómo llegó protegido un mensaje.
+/// How a message arrived protected.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Protection {
     pub method: CryptoMethod,
     pub encrypted: bool,
-    /// `None` si no venía firmado.
+    /// `None` if it was not signed.
     pub signature: Option<Verification>,
 }
 
-/// Claves para leer mensajes protegidos.
+/// Keys to read protected messages.
 #[derive(Default)]
 pub struct ReadKeys {
-    /// Claves secretas OpenPGP propias, con su frase de paso.
+    /// Own OpenPGP secret keys, with their passphrase.
     pub pgp_secrets: Vec<(String, String)>,
-    /// Claves públicas OpenPGP conocidas (contactos y propias).
+    /// Known OpenPGP public keys (contacts and own).
     pub pgp_known: Vec<String>,
-    /// Identidades S/MIME propias.
+    /// Own S/MIME identities.
     pub smime: Vec<smime::Identity>,
 }
 
-/// Resultado de abrir un mensaje protegido.
+/// Result of opening a protected message.
 #[derive(Debug, Clone)]
 pub struct Opened {
-    /// Cabeceras del mensaje original con la parte interior como cuerpo:
-    /// se puede analizar como un mensaje normal.
+    /// Headers of the original message with the inner part as the body: it can be parsed like a
+    /// normal message.
     pub raw: Vec<u8>,
     pub protection: Protection,
-    /// Certificado S/MIME del firmante, para guardarlo y poder cifrarle.
+    /// The signer's S/MIME certificate, to store it and be able to encrypt to them.
     pub signer_cert: Option<String>,
 }
 
-/// Qué tipo de protección tiene el mensaje, sin abrirlo.
+/// What kind of protection the message has, without opening it.
 pub fn detect(raw: &[u8]) -> Option<(CryptoMethod, bool)> {
     let (headers, _) = split(raw)?;
     let ctype = header_value(headers, "content-type")?.to_ascii_lowercase();
@@ -215,7 +216,7 @@ pub fn detect(raw: &[u8]) -> Option<(CryptoMethod, bool)> {
     } else if ctype.starts_with("application/pkcs7-mime")
         || ctype.starts_with("application/x-pkcs7-mime")
     {
-        // `signed-data` opaco (poco usado) se muestra tal cual.
+        // Opaque `signed-data` (rarely used) is shown as is.
         let signed_only = param(&ctype, "smime-type").is_some_and(|t| t == "signed-data");
         (!signed_only).then_some((CryptoMethod::Smime, true))
     } else {
@@ -223,28 +224,28 @@ pub fn detect(raw: &[u8]) -> Option<(CryptoMethod, bool)> {
     }
 }
 
-/// Abre un mensaje protegido: descifra y comprueba la firma. `None` si no lo está.
+/// Opens a protected message: decrypts and checks the signature. `None` if it is not protected.
 pub fn open(raw: &[u8], keys: &ReadKeys) -> Option<Result<Opened>> {
     let (method, _) = detect(raw)?;
     Some(open_inner(raw, method, keys))
 }
 
 fn open_inner(raw: &[u8], method: CryptoMethod, keys: &ReadKeys) -> Result<Opened> {
-    let (headers, body) = split(raw).ok_or_else(|| Error::Build("mensaje mal formado".into()))?;
+    let (headers, body) = split(raw).ok_or_else(|| Error::Build(tr("malformed message").into()))?;
     let top_ct = header_value(headers, "content-type").unwrap_or_default();
     let mut protection = Protection { method, encrypted: false, signature: None };
     let mut signer_cert = None;
     let lower = top_ct.to_ascii_lowercase();
 
-    // 1) Descifrar si hace falta: el resultado es una entidad MIME.
+    // 1) Decrypt if needed: the result is a MIME entity.
     let entity: Vec<u8> = if lower.starts_with("multipart/encrypted") {
-        let boundary = param(&top_ct, "boundary").ok_or_else(|| bad("sin separador"))?;
+        let boundary = param(&top_ct, "boundary").ok_or_else(|| bad(tr("no boundary")))?;
         let parts = multipart_parts(body, &boundary);
         let armored = parts
             .get(1)
             .and_then(|p| split(p))
             .map(|(_, b)| String::from_utf8_lossy(b).into_owned())
-            .ok_or_else(|| bad("falta la parte cifrada"))?;
+            .ok_or_else(|| bad(tr("the encrypted part is missing")))?;
         let mut last = None;
         let mut done = None;
         for (secret, pass) in &keys.pgp_secrets {
@@ -258,7 +259,7 @@ fn open_inner(raw: &[u8], method: CryptoMethod, keys: &ReadKeys) -> Result<Opene
         }
         let d = done.ok_or_else(|| match last {
             Some(e) => Error::Build(e.to_string()),
-            None => bad("no hay clave OpenPGP propia para descifrar"),
+            None => bad(tr("there is no own OpenPGP key to decrypt with")),
         })?;
         protection.encrypted = true;
         protection.signature = d.signature;
@@ -282,25 +283,25 @@ fn open_inner(raw: &[u8], method: CryptoMethod, keys: &ReadKeys) -> Result<Opene
         protection.encrypted = true;
         done.ok_or_else(|| match last {
             Some(e) => Error::Build(e.to_string()),
-            None => bad("no hay certificado S/MIME propio para descifrar"),
+            None => bad(tr("there is no own S/MIME certificate to decrypt with")),
         })?
     } else {
-        // Sin cifrar: la entidad es el propio mensaje (solo sus cabeceras MIME cuentan).
+        // Not encrypted: the entity is the message itself (only its MIME headers count).
         raw.to_vec()
     };
 
-    // 2) Si la entidad es multipart/signed, comprobar la firma y quedarse con el contenido.
+    // 2) If the entity is multipart/signed, check the signature and keep the content.
     let inner = match split(&entity) {
         Some((h, b)) => {
             let ctype = header_value(h, "content-type").unwrap_or_default();
             if ctype.to_ascii_lowercase().starts_with("multipart/signed") {
-                let boundary = param(&ctype, "boundary").ok_or_else(|| bad("sin separador"))?;
+                let boundary = param(&ctype, "boundary").ok_or_else(|| bad(tr("no boundary")))?;
                 let parts = multipart_parts(b, &boundary);
                 let (content, sig) = match (parts.first(), parts.get(1)) {
                     (Some(c), Some(s)) => (c.clone(), s.clone()),
-                    _ => return Err(bad("firma incompleta")),
+                    _ => return Err(bad(tr("incomplete signature"))),
                 };
-                let (sh, sb) = split(&sig).ok_or_else(|| bad("firma ilegible"))?;
+                let (sh, sb) = split(&sig).ok_or_else(|| bad(tr("unreadable signature")))?;
                 let verification = if param(&ctype.to_ascii_lowercase(), "protocol")
                     .is_some_and(|p| p.contains("pgp"))
                 {
@@ -313,7 +314,7 @@ fn open_inner(raw: &[u8], method: CryptoMethod, keys: &ReadKeys) -> Result<Opene
                 protection.signature = Some(verification);
                 content
             } else if !protection.encrypted {
-                return Err(bad("no es un mensaje protegido"));
+                return Err(bad(tr("not a protected message")));
             } else {
                 entity.clone()
             }
@@ -321,7 +322,7 @@ fn open_inner(raw: &[u8], method: CryptoMethod, keys: &ReadKeys) -> Result<Opene
         None => entity.clone(),
     };
 
-    // 3) Mensaje nuevo: cabeceras originales (sin las MIME) + entidad interior.
+    // 3) New message: original headers (without the MIME ones) + inner entity.
     let mut out = Vec::new();
     for line in unfolded_headers(headers) {
         let name = line.split(':').next().unwrap_or_default().trim().to_ascii_lowercase();
@@ -342,7 +343,7 @@ fn bad(s: &str) -> Error {
     Error::Build(s.into())
 }
 
-/// Separa cabeceras y cuerpo. Las cabeceras incluyen su último salto de línea.
+/// Splits headers and body. The headers include their last line break.
 fn split(raw: &[u8]) -> Option<(&[u8], &[u8])> {
     if let Some(i) = find(raw, b"\r\n\r\n") {
         return Some((&raw[..i + 2], &raw[i + 4..]));
@@ -354,7 +355,7 @@ fn find(h: &[u8], n: &[u8]) -> Option<usize> {
     h.windows(n.len()).position(|w| w == n)
 }
 
-/// Cabeceras desplegadas (una línea por cabecera), conservando el texto original.
+/// Unfolded headers (one line per header), keeping the original text.
 fn unfolded_headers(headers: &[u8]) -> Vec<String> {
     let text = String::from_utf8_lossy(headers);
     let mut out: Vec<String> = Vec::new();
@@ -389,7 +390,7 @@ fn param(value: &str, name: &str) -> Option<String> {
     })
 }
 
-/// Partes de un multipart, byte a byte como llegaron (sin el CRLF previo al separador).
+/// Parts of a multipart, byte by byte as they arrived (without the CRLF before the boundary).
 fn multipart_parts(body: &[u8], boundary: &str) -> Vec<Vec<u8>> {
     let delim = format!("--{boundary}");
     let d = delim.as_bytes();
@@ -400,7 +401,7 @@ fn multipart_parts(body: &[u8], boundary: &str) -> Vec<Vec<u8>> {
         let at_line_start = i == 0 || body[i - 1] == b'\n';
         if at_line_start && body[i..].starts_with(d) {
             if let Some(s) = start {
-                // El salto de línea antes del separador no es del contenido.
+                // The line break before the boundary is not part of the content.
                 let mut end = i;
                 if end > s && body[end - 1] == b'\n' {
                     end -= 1;
@@ -414,7 +415,7 @@ fn multipart_parts(body: &[u8], boundary: &str) -> Vec<Vec<u8>> {
             if rest.starts_with(b"--") {
                 break;
             }
-            // Saltar hasta el final de la línea del separador.
+            // Skip to the end of the boundary line.
             let eol = rest.iter().position(|&c| c == b'\n').map(|p| p + 1).unwrap_or(rest.len());
             i += d.len() + eol;
             start = Some(i);

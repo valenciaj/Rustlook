@@ -1,19 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Ventana de Cuentas: ver, editar y borrar cuentas.
+//! Accounts window: view, edit and delete accounts.
 
 use crate::{run_bg, show_main};
 use adw::prelude::*;
 use rustlook_core::{Account, Security};
+use rustlook_i18n::{tr, trf};
 use rustlook_service::Service;
 use std::sync::Arc;
 
 pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>) {
-    let dialog = adw::PreferencesDialog::builder().title("Cuentas").content_height(560).build();
+    let dialog =
+        adw::PreferencesDialog::builder().title(tr("Accounts")).content_height(560).build();
     let page = adw::PreferencesPage::new();
     dialog.add(&page);
     let group = adw::PreferencesGroup::builder()
-        .title("Cuentas de correo")
-        .description("Las contraseñas están en el llavero de GNOME.")
+        .title(tr("Mail accounts"))
+        .description(tr("Passwords are kept in the GNOME keyring."))
         .build();
     page.add(&group);
 
@@ -23,7 +25,7 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>) {
     }
     {
         let add = gtk::Button::builder()
-            .label("Añadir cuenta")
+            .label(tr("Add account"))
             .halign(gtk::Align::Center)
             .css_classes(["pill", "suggested-action"])
             .margin_top(12)
@@ -43,7 +45,7 @@ fn server_line(kind: &str, c: &rustlook_core::ServerConfig) -> String {
         Security::Tls => "TLS",
         Security::Starttls => "STARTTLS",
     };
-    format!("{kind}: {}:{} ({sec}) · usuario {}", c.host, c.port, c.username)
+    trf!("{kind}: {}:{} ({sec}) · user {}", kind = kind, sec = sec, c.host, c.port, c.username)
 }
 
 fn account_row(
@@ -56,17 +58,21 @@ fn account_row(
         .title(a.display_name.as_str())
         .subtitle(a.email.as_str())
         .build();
-    for line in [server_line("Entrada IMAP", &a.imap), server_line("Salida SMTP", &a.smtp)] {
+    for line in
+        [server_line(tr("IMAP incoming"), &a.imap), server_line(tr("SMTP outgoing"), &a.smtp)]
+    {
         row.add_row(&adw::ActionRow::builder().title(line).css_classes(["property"]).build());
     }
     let folders = service.store().folders(a.id).map(|f| f.len()).unwrap_or(0);
     row.add_row(
-        &adw::ActionRow::builder().title(format!("{folders} carpetas sincronizadas")).build(),
+        &adw::ActionRow::builder()
+            .title(trf!("{folders} synced folders", folders = folders))
+            .build(),
     );
 
     let edit = gtk::Button::builder()
         .icon_name("document-edit-symbolic")
-        .tooltip_text("Editar")
+        .tooltip_text(tr("Edit"))
         .valign(gtk::Align::Center)
         .css_classes(["flat"])
         .build();
@@ -79,7 +85,7 @@ fn account_row(
     }
     let delete = gtk::Button::builder()
         .icon_name("user-trash-symbolic")
-        .tooltip_text("Eliminar cuenta")
+        .tooltip_text(tr("Delete account"))
         .valign(gtk::Align::Center)
         .css_classes(["flat", "error"])
         .build();
@@ -99,13 +105,13 @@ fn confirm_delete(
     a: &Account,
 ) {
     let alert = adw::AlertDialog::builder()
-        .heading(format!("¿Eliminar {}?", a.email))
-        .body(
-            "Se borran de este equipo el correo descargado y la contraseña. \
-             En el servidor no se borra nada.",
-        )
+        .heading(trf!("Delete {}?", a.email))
+        .body(tr(
+            "The downloaded mail and the password are deleted from this computer. Nothing is \
+                deleted on the server.",
+        ))
         .build();
-    alert.add_responses(&[("cancel", "Cancelar"), ("delete", "Eliminar")]);
+    alert.add_responses(&[("cancel", tr("Cancel")), ("delete", tr("Delete"))]);
     alert.set_response_appearance("delete", adw::ResponseAppearance::Destructive);
     alert.set_default_response(Some("cancel"));
     alert.set_close_response("cancel");
@@ -121,7 +127,7 @@ fn confirm_delete(
                     d.close();
                     show_main(&w, &s);
                 }
-                Err(e) => d.add_toast(adw::Toast::new(&format!("No se pudo eliminar: {e}"))),
+                Err(e) => d.add_toast(adw::Toast::new(&trf!("Could not delete: {e}", e = e))),
             }
         });
     });

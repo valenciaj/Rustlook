@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Preferencias > General > Conversaciones.
+//! Preferences > General > Conversations.
 
 use adw::prelude::*;
 use rustlook_core::config::Config;
+use rustlook_i18n::tr;
 
 pub struct ThreadPrefs {
     pub group: adw::PreferencesGroup,
@@ -22,33 +23,33 @@ impl ThreadPrefs {
     pub fn new(c: &Config) -> Self {
         let t = &c.threads;
         let p = Self {
-            group: adw::PreferencesGroup::builder().title("Conversaciones").build(),
+            group: adw::PreferencesGroup::builder().title(tr("Conversations")).build(),
             enabled: switch(
-                "Agrupar en conversaciones",
-                "Una fila por hilo, con el mensaje más reciente",
+                tr("Group into conversations"),
+                tr("One row per thread, with the newest message"),
                 t.enabled,
             ),
             by_subject: switch(
-                "Agrupar también por asunto",
-                "Une «Re: Informe» con «Informe» aunque falten las cabeceras de respuesta",
+                tr("Also group by subject"),
+                tr("Joins “Re: Report” with “Report” even if the reply headers are missing"),
                 t.by_subject,
             ),
             other_folders: switch(
-                "Incluir otras carpetas",
-                "La conversación muestra también tus respuestas de Enviados",
+                tr("Include other folders"),
+                tr("The conversation also shows your replies in Sent"),
                 t.other_folders,
             ),
             newest_first: switch(
-                "El más reciente arriba",
-                "Orden de la conversación en el lector",
+                tr("Newest on top"),
+                tr("Conversation order in the reader"),
                 t.newest_first,
             ),
             nested: switch(
-                "Vista anidada",
-                "Despliega cada hilo en la lista como árbol de respuestas",
+                tr("Nested view"),
+                tr("Expands each thread in the list as a reply tree"),
                 t.nested,
             ),
-            expanded: switch("Hilos desplegados", "Al abrir una carpeta", t.expanded),
+            expanded: switch(tr("Threads expanded"), tr("When opening a folder"), t.expanded),
         };
         let rows =
             [&p.enabled, &p.nested, &p.expanded, &p.by_subject, &p.other_folders, &p.newest_first];

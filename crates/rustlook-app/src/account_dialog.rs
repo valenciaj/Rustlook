@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Diálogo de alta y edición de cuenta: IMAP/SMTP con contraseña, o Google/Microsoft
-//! con inicio de sesión en el navegador (OAuth).
+//! Dialog to add and edit an account: IMAP/SMTP with a password, or Google/Microsoft with
+//! sign-in in the browser (OAuth).
 
 use crate::{run_bg, show_main};
 use adw::prelude::*;
 use rustlook_core::{
     Account, AuthMethod, AutoReply, NewAccount, OAuthProvider, Security, ServerConfig,
 };
+use rustlook_i18n::{tr, trf};
 use rustlook_service::Service;
 use std::sync::Arc;
 
@@ -18,12 +19,12 @@ struct ServerRows {
 
 impl ServerRows {
     fn new(group: &adw::PreferencesGroup, default_port: f64, default_security: u32) -> Self {
-        let host = adw::EntryRow::builder().title("Servidor").build();
+        let host = adw::EntryRow::builder().title(tr("Server")).build();
         let port = adw::SpinRow::with_range(1.0, 65535.0, 1.0);
-        port.set_title("Puerto");
+        port.set_title(tr("Port"));
         port.set_value(default_port);
         let security = adw::ComboRow::builder()
-            .title("Seguridad")
+            .title(tr("Security"))
             .model(&gtk::StringList::new(&["TLS", "STARTTLS"]))
             .selected(default_security)
             .build();
@@ -56,8 +57,8 @@ impl ServerRows {
     }
 }
 
-/// Alta de cuenta (`existing` = `None`) o edición de una existente.
-/// Al guardar, vuelve a montar la ventana principal.
+/// Adds an account (`existing` = `None`) or edits an existing one. On save, rebuilds the main
+/// window.
 pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>, existing: Option<Account>) {
     let page = adw::PreferencesPage::new();
     let oauth = existing.as_ref().and_then(|a| match a.auth {
@@ -66,21 +67,21 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>, existing
     });
 
     let account = adw::PreferencesGroup::builder()
-        .title("Cuenta")
+        .title(tr("Account"))
         .description(match oauth {
-            Some(p) => format!("Sesión iniciada con {}.", p.label()),
+            Some(p) => trf!("Signed in with {}.", p.label()),
             None => String::new(),
         })
         .build();
-    let name = adw::EntryRow::builder().title("Nombre").build();
+    let name = adw::EntryRow::builder().title(tr("Name")).build();
     let email = adw::EntryRow::builder().title("Email").build();
     account.add(&name);
     account.add(&email);
     page.add(&account);
 
     let providers = adw::PreferencesGroup::builder()
-        .title("Iniciar sesión con")
-        .description("Con el nombre y el email de arriba.")
+        .title(tr("Sign in with"))
+        .description(tr("With the name and email above."))
         .visible(existing.is_none())
         .build();
     let provider_rows: Vec<(OAuthProvider, adw::ActionRow)> = OAuthProvider::ALL
@@ -88,9 +89,9 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>, existing
         .map(|p| {
             let available = service.oauth_available(p);
             let subtitle = match (p, available) {
-                (_, false) => "Falta el client ID: Preferencias → Cuentas en la nube",
-                (OAuthProvider::Google, true) => "Gmail y Google Workspace",
-                (OAuthProvider::Microsoft, true) => "Outlook.com y Microsoft 365",
+                (_, false) => tr("Client ID missing: Preferences → Cloud accounts"),
+                (OAuthProvider::Google, true) => tr("Gmail and Google Workspace"),
+                (OAuthProvider::Microsoft, true) => tr("Outlook.com and Microsoft 365"),
             };
             let row = adw::ActionRow::builder()
                 .title(p.label())
@@ -106,28 +107,28 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>, existing
     page.add(&providers);
 
     let login = adw::PreferencesGroup::builder()
-        .title(if existing.is_none() { "O con usuario y contraseña" } else { "Acceso" })
+        .title(if existing.is_none() { tr("Or with username and password") } else { tr("Access") })
         .visible(oauth.is_none())
         .build();
-    let username = adw::EntryRow::builder().title("Usuario (si no es el email)").build();
-    let password = adw::PasswordEntryRow::builder().title("Contraseña").build();
+    let username = adw::EntryRow::builder().title(tr("Username (if not the email)")).build();
+    let password = adw::PasswordEntryRow::builder().title(tr("Password")).build();
     login.add(&username);
     login.add(&password);
     page.add(&login);
 
-    let imap_group = adw::PreferencesGroup::builder().title("Entrada (IMAP)").build();
+    let imap_group = adw::PreferencesGroup::builder().title(tr("Incoming (IMAP)")).build();
     let imap = ServerRows::new(&imap_group, 993.0, 0);
     page.add(&imap_group);
-    let smtp_group = adw::PreferencesGroup::builder().title("Salida (SMTP)").build();
+    let smtp_group = adw::PreferencesGroup::builder().title(tr("Outgoing (SMTP)")).build();
     let smtp = ServerRows::new(&smtp_group, 587.0, 1);
     page.add(&smtp_group);
-    // En cuentas OAuth los servidores son los del proveedor.
+    // On OAuth accounts the servers are the provider's.
     imap_group.set_visible(oauth.is_none());
     smtp_group.set_visible(oauth.is_none());
 
     let sig_group = adw::PreferencesGroup::builder()
-        .title("Firma")
-        .description("Se añade al final de los mensajes que escribas desde esta cuenta.")
+        .title(tr("Signature"))
+        .description(tr("Added at the end of the messages you write from this account."))
         .build();
     let sig_buffer = gtk::TextBuffer::new(None);
     let sig_view = gtk::TextView::builder()
@@ -143,24 +144,28 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>, existing
     sig_group.add(&sig_view);
     page.add(&sig_group);
 
-    // ---------- Respuesta automática ----------
+    // ---------- Auto-reply ----------
     let ar_group = adw::PreferencesGroup::builder()
-        .title("Respuesta automática")
+        .title(tr("Auto-reply"))
         .description(match oauth {
-            Some(p) => format!(
-                "Se guarda en {}: contesta aunque Rustlook esté cerrado.{}",
+            Some(p) => trf!(
+                "Stored at {}: it replies even when Rustlook is closed.{}",
                 p.label(),
-                if p == OAuthProvider::Microsoft { " Microsoft no usa el asunto." } else { "" }
+                if p == OAuthProvider::Microsoft {
+                    tr(" Microsoft does not use the subject.")
+                } else {
+                    ""
+                }
             ),
-            None => "Contesta al correo nuevo mientras Rustlook está abierto. No responde a \
-                     listas ni a mensajes automáticos, y como mucho una vez cada 4 días por \
-                     remitente."
-                .to_string(),
+            None => tr("Replies to new mail while Rustlook is open. It does not answer lists or \
+                automatic messages, and replies at most once every 4 days per sender.")
+            .to_string(),
         })
         .build();
-    let ar_enabled = adw::SwitchRow::builder().title("Activada").build();
-    let ar_subject = adw::EntryRow::builder().title("Asunto (vacío: «Re: …» del original)").build();
-    let ar_until = adw::EntryRow::builder().title("Hasta el día (AAAA-MM-DD, opcional)").build();
+    let ar_enabled = adw::SwitchRow::builder().title(tr("Enabled")).build();
+    let ar_subject =
+        adw::EntryRow::builder().title(tr("Subject (empty: “Re: …” of the original)")).build();
+    let ar_until = adw::EntryRow::builder().title(tr("Until (YYYY-MM-DD, optional)")).build();
     let ar_buffer = gtk::TextBuffer::new(None);
     let ar_view = gtk::TextView::builder()
         .buffer(&ar_buffer)
@@ -194,19 +199,19 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>, existing
         }
         imap.fill(&a.imap);
         smtp.fill(&a.smtp);
-        password.set_title("Contraseña nueva (vacía = no cambiar)");
+        password.set_title(tr("New password (empty = keep the current one)"));
     }
     let reauth = adw::ActionRow::builder()
-        .title("Volver a autorizar")
-        .subtitle("Si cambiaste la contraseña o retiraste el acceso a Rustlook")
+        .title(tr("Reauthorise"))
+        .subtitle(tr("If you changed your password or withdrew Rustlook's access"))
         .activatable(true)
         .visible(oauth.is_some())
         .build();
     reauth.add_suffix(&gtk::Image::from_icon_name("view-refresh-symbolic"));
     account.add(&reauth);
 
-    // Al escribir el email, proponer servidores imap./smtp. del dominio,
-    // salvo que el usuario ya los haya cambiado a mano.
+    // While typing the email, suggest the domain's imap./smtp. servers, unless the user has
+    // already changed them by hand.
     {
         let (ih, sh) = (imap.host.clone(), smtp.host.clone());
         let last = std::cell::RefCell::new(String::new());
@@ -227,7 +232,7 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>, existing
     let error = gtk::Label::builder().wrap(true).css_classes(["error"]).visible(false).build();
     let editing = existing.as_ref().map(|a| a.id);
     let save = gtk::Button::builder()
-        .label(if editing.is_some() { "Guardar" } else { "Añadir" })
+        .label(if editing.is_some() { tr("Save") } else { tr("Add") })
         .css_classes(["suggested-action"])
         .build();
     let header = adw::HeaderBar::new();
@@ -242,13 +247,13 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>, existing
     view.set_content(Some(&content));
 
     let dialog = adw::Dialog::builder()
-        .title(if editing.is_some() { "Editar cuenta" } else { "Añadir cuenta" })
+        .title(if editing.is_some() { tr("Edit account") } else { tr("Add account") })
         .content_width(480)
         .content_height(640)
         .child(&view)
         .build();
 
-    // Firma y respuesta automática tal como están en el formulario.
+    // Signature and auto-reply as they are in the form.
     let extras = {
         let (sig_buffer, ar_until, ar_enabled, ar_subject, ar_buffer) = (
             sig_buffer.clone(),
@@ -263,9 +268,10 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>, existing
                 .to_string();
             let until = match ar_until.text().trim() {
                 "" => None,
-                t => Some(t.parse::<chrono::NaiveDate>().map_err(|_| {
-                    "La fecha de la respuesta automática debe ser AAAA-MM-DD.".to_string()
-                })?),
+                t => Some(
+                    t.parse::<chrono::NaiveDate>()
+                        .map_err(|_| tr("The auto-reply date must be YYYY-MM-DD.").to_string())?,
+                ),
             };
             let autoreply = AutoReply {
                 enabled: ar_enabled.is_active(),
@@ -279,7 +285,7 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>, existing
         }
     };
 
-    // ---------- Alta con Google / Microsoft ----------
+    // ---------- Adding with Google / Microsoft ----------
     for (provider, row) in provider_rows {
         let (w, svc, d, error, extras) =
             (window.clone(), service.clone(), dialog.clone(), error.clone(), extras.clone());
@@ -287,7 +293,7 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>, existing
         row.connect_activated(move |row| {
             let email_text = email.text().trim().to_string();
             if !email_text.contains('@') {
-                error.set_label("Escribe primero el email de la cuenta.");
+                error.set_label(tr("Enter the account's email first."));
                 error.set_visible(true);
                 return;
             }
@@ -346,7 +352,7 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>, existing
         });
     }
 
-    // ---------- Volver a autorizar una cuenta OAuth ----------
+    // ---------- Reauthorising an OAuth account ----------
     if let (Some(account), Some(provider)) = (existing.clone(), oauth) {
         let (svc, d, error) = (service.clone(), dialog.clone(), error.clone());
         reauth.connect_activated(move |row| {
@@ -367,7 +373,7 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>, existing
                 match res {
                     Ok(()) => {
                         error.set_visible(false);
-                        row.set_title("Autorizada de nuevo");
+                        row.set_title(tr("Authorised again"));
                     }
                     Err(e) => {
                         error.set_label(&e);

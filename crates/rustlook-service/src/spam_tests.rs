@@ -67,7 +67,7 @@ async fn verdicts_follow_training_contacts_and_server_flag() {
             .unwrap();
         ids.push(id);
     }
-    // Sin aprender, nada se aparta.
+    // Without learning, nothing is set aside.
     let new_spam = new_msg(9, "c@ofertas.biz", "Oferta", spammy, None);
     assert_eq!(svc.spam_verdict(&new_spam).unwrap(), Verdict::Keep);
     assert!(svc.train_spam(ids[0], true).unwrap());
@@ -83,7 +83,7 @@ async fn verdicts_follow_training_contacts_and_server_flag() {
     assert_eq!(svc.spam_verdict(&ham).unwrap(), Verdict::Keep);
     assert!(svc.spam_score_of(ids[2]).unwrap() < 0.1);
 
-    // Alguien de la libreta nunca es spam.
+    // Someone in the address book is never spam.
     let book = svc.store().address_books().unwrap()[0].id;
     svc.store()
         .add_contact(&NewContact {
@@ -95,7 +95,7 @@ async fn verdicts_follow_training_contacts_and_server_flag() {
         .unwrap();
     assert_eq!(svc.spam_verdict(&new_spam).unwrap(), Verdict::Keep);
 
-    // La marca del servidor, aunque el filtro no lo vea.
+    // The server's mark, even if the filter does not see it.
     let flagged =
         new_msg(11, "x@y.es", "Hola", hammy, Some("From: x@y.es\r\nX-Spam-Flag: YES\r\n\r\nhola"));
     assert_eq!(svc.spam_verdict(&flagged).unwrap(), Verdict::ServerFlag);

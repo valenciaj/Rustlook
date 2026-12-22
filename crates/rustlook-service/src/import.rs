@@ -1,72 +1,72 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Importar correo de Thunderbird (mbox, perfiles), Maildir y Outlook (PST).
+//! Import mail from Thunderbird (mbox, profiles), Maildir and Outlook (PST).
 //!
-//! Los mensajes se suben con IMAP APPEND a una cuenta, bajo la carpeta
-//! `[import] root_folder` y con el mismo árbol que en el origen. Así quedan en
-//! el servidor (y en los demás equipos) y la sincronización normal los baja.
+//! Messages are uploaded with IMAP APPEND to an account, under the folder
+//! `[import] root_folder` and with the same tree as the source. That way they end up
+//! on the server (and on other computers) and the normal sync downloads them.
 
 use crate::{Result, Service};
+use rustlook_i18n::{tr, trf};
 use rustlook_import::SourceFolder;
 pub use rustlook_import::{SourceKind, ThunderbirdProfile};
 use serde::Serialize;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-/// Fallos seguidos al subir tras los que se deja la carpeta (no se puede crear,
-/// cuota llena...).
+/// Consecutive upload failures after which the folder is abandoned (cannot be created, quota
+/// full...).
 const MAX_CONSECUTIVE_FAILURES: usize = 10;
 
-/// Resultado de una importación.
+/// Result of an import.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct ImportReport {
-    /// Carpetas de origen con algún mensaje.
+    /// Source folders with at least one message.
     pub folders: usize,
-    /// Mensajes subidos.
+    /// Messages uploaded.
     pub imported: usize,
-    /// Saltados porque su Message-ID ya estaba en la cuenta.
+    /// Skipped because their Message-ID was already in the account.
     pub duplicates: usize,
-    /// Saltados porque estaban borrados en el origen.
+    /// Skipped because they were deleted in the source.
     pub deleted: usize,
-    /// Ilegibles o que el servidor rechazó.
+    /// Unreadable, or rejected by the server.
     pub failed: usize,
-    /// Carpetas que se dejaron a medias porque el servidor no aceptaba sus
-    /// mensajes, con el motivo.
+    /// Folders left halfway because the server would not accept their messages, with the reason.
     pub skipped_folders: Vec<String>,
 }
 
-/// Por dónde va la importación.
+/// How far the import has got.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImportProgress {
-    /// Carpeta de origen (niveles separados por `/`).
+    /// Source folder (levels separated by `/`).
     pub folder: String,
-    /// Número de carpeta (desde 1) y total.
+    /// Folder number (from 1) and total.
     pub folder_index: usize,
     pub folder_count: usize,
-    /// Mensajes ya mirados en total.
+    /// Messages looked at so far in total.
     pub messages: usize,
 }
 
-/// Carpeta de origen con su destino en la cuenta.
+/// Source folder with its destination in the account.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct PlannedFolder {
-    /// En el origen, niveles separados por `/`.
+    /// In the source, levels separated by `/`.
     pub source: String,
-    /// En la cuenta, niveles separados por `/`.
+    /// In the account, levels separated by `/`.
     pub target: String,
 }
 
-/// Niveles de la carpeta de destino.
+/// Levels of the destination folder.
 fn target_levels(root: &str, source: &[String]) -> Vec<String> {
     let mut levels: Vec<String> =
         root.split('/').map(str::trim).filter(|s| !s.is_empty()).map(String::from).collect();
     levels.extend(source.iter().cloned());
     if levels.is_empty() {
-        levels.push("Importado".into());
+        levels.push(tr("Imported").into());
     }
     levels
 }
 
-/// Quita del nombre los separadores de niveles del servidor.
+/// Removes the server's level separators from the name.
 fn clean_level(level: &str, delimiter: &str) -> String {
     let mut s = level.trim().to_string();
     for d in [delimiter, "/"] {
@@ -93,13 +93,13 @@ fn imap_flags(m: &rustlook_import::MboxMessage) -> Option<String> {
     (!f.is_empty()).then(|| format!("({})", f.join(" ")))
 }
 
-/// Carpeta personal del usuario.
+/// The user's home folder.
 fn home() -> Option<PathBuf> {
     directories::BaseDirs::new().map(|d| d.home_dir().to_path_buf())
 }
 
 impl Service {
-    /// Perfiles de Thunderbird de este usuario (normal, Snap y Flatpak).
+    /// This user's Thunderbird profiles (regular, Snap and Flatpak).
     pub fn thunderbird_profiles(&self) -> Vec<ThunderbirdProfile> {
         home().map(|h| rustlook_import::scan::thunderbird_profiles(&h)).unwrap_or_default()
     }
@@ -109,11 +109,11 @@ impl Service {
         let path = path.to_path_buf();
         tokio::task::spawn_blocking(move || rustlook_import::open(kind, &path, &readpst))
             .await
-            .map_err(|e| crate::Error::Action(format!("importación interrumpida: {e}")))?
+            .map_err(|e| crate::Error::Action(trf!("import interrupted: {e}", e = e)))?
             .map_err(Into::into)
     }
 
-    /// Qué carpetas se importarían y dónde (sin tocar la cuenta).
+    /// Which folders would be imported and where (without touching the account).
     pub async fn import_plan(&self, kind: SourceKind, path: &Path) -> Result<Vec<PlannedFolder>> {
         let source = self.open_source(kind, path).await?;
         let root = self.settings().import.root_folder;
@@ -131,7 +131,7 @@ impl Service {
             .collect())
     }
 
-    /// Importa el correo de `path` en la cuenta y la sincroniza al acabar.
+    /// Imports the mail in `path` into the account and syncs it when finished.
     pub async fn import_mail(
         &self,
         account_id: i64,
@@ -142,8 +142,8 @@ impl Service {
         let account = self.store().account(account_id)?;
         let source = self.open_source(kind, path).await?;
         if source.folders.is_empty() {
-            return Err(crate::Error::Action(format!(
-                "no hay correo que importar en {}",
+            return Err(crate::Error::Action(trf!(
+                "there is no mail to import in {}",
                 path.display()
             )));
         }
@@ -188,7 +188,7 @@ impl Service {
                 let m = match m {
                     Ok(m) => m,
                     Err(e) => {
-                        tracing::warn!(carpeta = %name, error = %e, "no se pudo leer un mensaje");
+                        tracing::warn!(carpeta = %name, error = %e, "could not read a message");
                         report.failed += 1;
                         continue;
                     }
@@ -215,11 +215,11 @@ impl Service {
                         consecutive_failures = 0;
                     }
                     Err(e) => {
-                        tracing::warn!(carpeta = %target, error = %e, "el servidor rechazó un mensaje");
+                        tracing::warn!(carpeta = %target, error = %e, "the server rejected a message");
                         report.failed += 1;
                         consecutive_failures += 1;
                         if consecutive_failures >= MAX_CONSECUTIVE_FAILURES {
-                            // Se deja esta carpeta y se sigue con las demás.
+                            // This folder is abandoned and the rest go on.
                             report.skipped_folders.push(format!("{name}: {e}"));
                             break;
                         }
@@ -235,17 +235,17 @@ impl Service {
             messages: seen_messages,
         });
         if let Err(e) = client.logout().await {
-            tracing::debug!(error = %e, "logout IMAP");
+            tracing::debug!(error = %e, "IMAP logout");
         }
-        tracing::info!(?report, origen = %path.display(), "importación terminada");
-        // Lo subido ya está a salvo en el servidor: un fallo aquí no lo deshace.
+        tracing::info!(?report, origen = %path.display(), "import finished");
+        // What was uploaded is already safe on the server: a failure here does not undo it.
         if let Err(e) = self.sync_account(account_id).await {
-            tracing::warn!(error = %e, "sincronizar tras importar");
+            tracing::warn!(error = %e, "sync after importing");
         }
         Ok(report)
     }
 
-    /// Crea (si hace falta) la carpeta de destino y sus padres. Devuelve su ruta IMAP.
+    /// Creates (if needed) the destination folder and its parents. Returns its IMAP path.
     async fn ensure_folder(
         &self,
         client: &mut rustlook_mail::imap::ImapClient,
@@ -258,8 +258,8 @@ impl Service {
         for level in target_levels(root, &folder.path) {
             let prefix = if path.is_empty() { String::new() } else { format!("{path}{delimiter}") };
             let name = clean_level(&level, delimiter);
-            // Maildir++ (Dovecot, Courier) no admite puntos en los nombres
-            // («imap.gmail.com»): si no se puede crear, se prueba con «_».
+            // Maildir++ (Dovecot, Courier) does not allow dots in names ("imap.gmail.com"): if it
+            // cannot be created, "_" is tried.
             let mut candidates = vec![name.clone()];
             if name.contains('.') {
                 candidates.push(name.replace('.', "_"));
@@ -283,7 +283,7 @@ impl Service {
                     Err(e) => tracing::debug!(carpeta = %p, error = %e, "CREATE"),
                 }
             }
-            // Puede que exista sin que LIST la diera: APPEND dirá.
+            // It may exist without LIST having returned it: APPEND will tell.
             path = chosen.unwrap_or_else(|| full(&name));
         }
         path
@@ -296,9 +296,9 @@ mod tests {
 
     #[test]
     fn targets() {
-        assert_eq!(target_levels("Importado", &["Inbox".into()]), ["Importado", "Inbox"]);
+        assert_eq!(target_levels("Imported", &["Inbox".into()]), ["Imported", "Inbox"]);
         assert_eq!(target_levels(" A / B ", &["x".into()]), ["A", "B", "x"]);
-        assert_eq!(target_levels("", &[]), ["Importado"]);
+        assert_eq!(target_levels("", &[]), ["Imported"]);
         assert_eq!(clean_level("a.b/c", "."), "a_b_c");
         assert_eq!(clean_level("  ", "/"), "_");
     }

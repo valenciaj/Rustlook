@@ -1,6 +1,6 @@
 [package]
 name = "rustlook-crypto"
-description = "Cifrado y firma de correo de Rustlook: OpenPGP (PGP/MIME) y S/MIME"
+description = "Mail encryption and signing for Rustlook: OpenPGP (PGP/MIME) and S/MIME"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -8,6 +8,7 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+rustlook-i18n.workspace = true
 pgp = "0.23"
 openssl = "0.10"
 thiserror.workspace = true

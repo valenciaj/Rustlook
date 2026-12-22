@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 
 #[derive(Clone, Default)]
 struct Server {
-    /// Versión del canal: 1 = dos noticias, 2 = tres.
+    /// Feed version: 1 = two items, 2 = three.
     version: Arc<AtomicU32>,
     hits: Arc<AtomicU32>,
     ua: Arc<Mutex<String>>,
@@ -67,7 +67,7 @@ async fn subscribe_discover_refresh_and_opml() {
     let svc = Service::in_memory(Arc::new(MemorySecrets::default())).unwrap();
     let (base, srv) = start().await;
 
-    // Desde la página del blog: descubre el canal.
+    // From the blog page: discovers the feed.
     let f = svc.subscribe_feed(&format!("{base}/blog"), Some("Blogs")).await.unwrap();
     assert_eq!(f.url, format!("{base}/feed.xml"));
     assert_eq!((f.title.as_str(), f.unread, f.folder.as_deref()), ("Canal", 2, Some("Blogs")));
@@ -77,7 +77,7 @@ async fn subscribe_discover_refresh_and_opml() {
     assert!(svc.subscribe_feed(&format!("{base}/nada"), None).await.is_err());
     assert!(svc.subscribe_feed("ftp://x", None).await.is_err());
 
-    // Sin cambios: 304 gracias al ETag.
+    // No changes: 304 thanks to the ETag.
     let r = svc.refresh_feed(f.id).await.unwrap();
     assert!(r.not_modified && r.new_items == 0 && r.error.is_none(), "{r:?}");
     srv.version.store(2, Ordering::SeqCst);
@@ -85,7 +85,7 @@ async fn subscribe_discover_refresh_and_opml() {
     assert_eq!(r[0].new_items, 1);
     assert_eq!(svc.store().feed(f.id).unwrap().unread, 3);
 
-    // Solo se comprueba si le toca.
+    // Only checked if it is due.
     let hits = srv.hits.load(Ordering::SeqCst);
     assert!(svc.refresh_due_feeds().await.unwrap().is_empty());
     svc.store()
@@ -94,7 +94,7 @@ async fn subscribe_discover_refresh_and_opml() {
     assert!(svc.refresh_due_feeds().await.unwrap().is_empty());
     assert_eq!(srv.hits.load(Ordering::SeqCst), hits);
 
-    // Límite por canal.
+    // Limit per feed.
     let mut cfg = Config::default();
     cfg.feeds.max_items = 2;
     svc.set_settings(&cfg);
@@ -105,7 +105,7 @@ async fn subscribe_discover_refresh_and_opml() {
         ["Noticia 3", "Noticia 2"]
     );
 
-    // Errores: se apuntan en el canal.
+    // Errors: recorded on the feed.
     let bad = svc.store().add_feed(&format!("{base}/no-existe"), "", None).unwrap();
     let r = svc.refresh_feed(bad.id).await.unwrap();
     assert!(r.error.as_deref().unwrap().contains("404"), "{r:?}");

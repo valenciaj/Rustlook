@@ -1,6 +1,6 @@
 [package]
 name = "rustlook-feeds"
-description = "Noticias de Rustlook: lee canales RSS y Atom, los descubre en páginas web e importa/exporta OPML"
+description = "News for Rustlook: reads RSS and Atom feeds, discovers them in web pages and imports/exports OPML"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -8,6 +8,7 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+rustlook-i18n.workspace = true
 feed-rs = { version = "3", features = ["sanitize"] }
 quick-xml = "0.42"
 url = "2"

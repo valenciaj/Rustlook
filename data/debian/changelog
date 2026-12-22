@@ -1,13 +1,13 @@
 rustlook (0.1.0-1) noble; urgency=medium
 
-  * Primera versión.
-  * Correo: IMAP/SMTP, Gmail y Microsoft 365 (OAuth), varias cuentas con
-    bandeja unificada, IDLE, búsqueda, HTML seguro, adjuntos y borradores.
-  * Firmas, plantillas, reglas, notificaciones y respuesta automática
-    (en el servidor para Google y Microsoft).
-  * Calendario y contactos con repeticiones y autocompletado.
-  * Sincronización CalDAV/CardDAV, Google y Microsoft 365.
-  * Datos cifrados (SQLCipher), secretos en el llavero y API REST con
+  * First version.
+  * Mail: IMAP/SMTP, Gmail and Microsoft 365 (OAuth), several accounts with
+    a unified inbox, IDLE, search, safe HTML, attachments and drafts.
+  * Signatures, templates, rules, notifications and auto-reply
+    (on the server for Google and Microsoft).
+  * Calendar and contacts with recurrences and autocompletion.
+  * CalDAV/CardDAV, Google and Microsoft 365 sync.
+  * Encrypted data (SQLCipher), secrets in the keyring and a REST API with
     OpenAPI 3.2.
 
- -- Proyecto Rustlook <valenciaj@users.noreply.github.com>  Fri, 18 Dec 2026 20:00:00 +0100
+ -- Rustlook Project <valenciaj@users.noreply.github.com>  Fri, 18 Dec 2026 20:00:00 +0100

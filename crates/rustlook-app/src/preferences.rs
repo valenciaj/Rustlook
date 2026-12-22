@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Ventana de Preferencias: ajustes generales, API REST, tokens de acceso, aplicaciones
-//! OAuth y cuentas CalDAV/CardDAV.
+//! Preferences window: general settings, REST API, access tokens, OAuth
+//! applications and CalDAV/CardDAV accounts.
 //!
-//! Edita `~/.config/rustlook/config.toml`. Los cambios de la API se aplican al
-//! reiniciar Rustlook; los tokens valen al momento.
+//! Edits `~/.config/rustlook/config.toml`. API changes take effect when
+//! Rustlook restarts; tokens work right away.
 
 use adw::prelude::*;
 use rustlook_core::config::{Config, Layout};
 use rustlook_core::{AuthMethod, OAuthProvider};
+use rustlook_i18n::{tr, trf};
 use rustlook_service::{Service, config};
 use std::net::IpAddr;
 use std::sync::Arc;
@@ -16,7 +17,7 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>) {
     present_at(window, service, None);
 }
 
-/// Abre Preferencias en la página `page` (su nombre), si se da.
+/// Opens Preferences on the page `page` (its name), if given.
 pub fn present_at(window: &adw::ApplicationWindow, service: &Arc<Service>, open: Option<&str>) {
     let path = match config::default_config_path() {
         Ok(p) => p,
@@ -27,40 +28,41 @@ pub fn present_at(window: &adw::ApplicationWindow, service: &Arc<Service>, open:
         Err(e) => return error_dialog(window, &e.to_string()),
     };
 
-    let dialog = adw::PreferencesDialog::builder().title("Preferencias").build();
+    let dialog = adw::PreferencesDialog::builder().title(tr("Preferences")).build();
     let general = General::build(&dialog, &loaded, service);
     let appearance = crate::appearance::page(&dialog, &loaded);
     let task_prefs = crate::task_prefs::TaskPrefs::build(&dialog, &loaded);
     let page = adw::PreferencesPage::builder()
-        .title("API REST")
+        .title(tr("REST API"))
         .icon_name("network-server-symbolic")
         .build();
     dialog.add(&page);
 
     // ---------- API ----------
     let api = adw::PreferencesGroup::builder()
-        .title("API REST")
-        .description(format!(
-            "Otras aplicaciones pueden leer y enviar correo con esta API. \
-             Los cambios se aplican al reiniciar Rustlook.\n{}",
+        .title(tr("REST API"))
+        .description(trf!(
+            "Other applications can read and send mail with this API. Changes take effect \
+                when Rustlook restarts.\n{}",
             path.display()
         ))
         .build();
     let enabled =
-        adw::SwitchRow::builder().title("Activar la API").active(loaded.api.enabled).build();
+        adw::SwitchRow::builder().title(tr("Enable the API")).active(loaded.api.enabled).build();
     let network = adw::SwitchRow::builder()
-        .title("Acceso desde la red")
-        .subtitle(
-            "Si está apagado, solo se accede desde este equipo (127.0.0.1). En red se exige token.",
-        )
+        .title(tr("Network access"))
+        .subtitle(tr(
+            "If off, it can only be reached from this computer (127.0.0.1). Network access \
+                requires a token.",
+        ))
         .active(loaded.api.network)
         .build();
     let bind = adw::EntryRow::builder()
-        .title("Dirección en red")
+        .title(tr("Network address"))
         .text(loaded.api.bind.to_string())
         .build();
     let port = adw::SpinRow::with_range(1.0, 65535.0, 1.0);
-    port.set_title("Puerto");
+    port.set_title(tr("Port"));
     port.set_value(loaded.api.port.into());
     api.add(&enabled);
     api.add(&network);
@@ -88,12 +90,12 @@ pub fn present_at(window: &adw::ApplicationWindow, service: &Arc<Service>, open:
 
     // ---------- Tokens ----------
     let tokens = adw::PreferencesGroup::builder()
-        .title("Tokens de acceso")
-        .description("Cada aplicación usa su token en la cabecera Authorization: Bearer.")
+        .title(tr("Access tokens"))
+        .description(tr("Each application uses its token in the Authorization: Bearer header."))
         .build();
     page.add(&tokens);
     let new_token =
-        adw::EntryRow::builder().title("Nombre del token nuevo").show_apply_button(true).build();
+        adw::EntryRow::builder().title(tr("Name of the new token")).show_apply_button(true).build();
     let list = gtk::ListBox::builder()
         .css_classes(["boxed-list"])
         .selection_mode(gtk::SelectionMode::None)
@@ -120,23 +122,23 @@ pub fn present_at(window: &adw::ApplicationWindow, service: &Arc<Service>, open:
                     refresh_tokens(&list, &svc);
                     show_token(&d, &name, &token);
                 }
-                Err(e) => d.add_toast(adw::Toast::new(&format!("No se pudo crear: {e}"))),
+                Err(e) => d.add_toast(adw::Toast::new(&trf!("Could not create: {e}", e = e))),
             }
         });
     }
 
-    // ---------- Cuentas en la nube (OAuth) ----------
+    // ---------- Cloud accounts (OAuth) ----------
     let cloud = adw::PreferencesPage::builder()
-        .title("Cuentas en la nube")
+        .title(tr("Cloud accounts"))
         .icon_name("network-workgroup-symbolic")
         .build();
     dialog.add(&cloud);
     let google = adw::PreferencesGroup::builder()
         .title("Google")
-        .description(
-            "Client ID de una aplicación OAuth de tipo «Aplicación de escritorio» en Google \
-             Cloud, con la API de Gmail activada. Vacío: el incluido en esta versión, si lo hay.",
-        )
+        .description(tr(
+            "Client ID of a “Desktop app” OAuth application in Google Cloud, with the Gmail \
+                API enabled. Empty: the one built into this version, if any.",
+        ))
         .build();
     let g_id = adw::EntryRow::builder()
         .title("Client ID")
@@ -151,11 +153,11 @@ pub fn present_at(window: &adw::ApplicationWindow, service: &Arc<Service>, open:
     cloud.add(&google);
     let microsoft = adw::PreferencesGroup::builder()
         .title("Microsoft")
-        .description(
-            "Client ID (Application ID) de una app de Microsoft Entra registrada como cliente \
-             público, con redirección http://localhost y permisos IMAP.AccessAsUser.All, \
-             SMTP.Send, offline_access y MailboxSettings.ReadWrite (Graph).",
-        )
+        .description(tr(
+            "Client ID (Application ID) of a Microsoft Entra app registered as a public \
+                client, with redirect http://localhost and permissions IMAP.AccessAsUser.All, \
+                SMTP.Send, offline_access and MailboxSettings.ReadWrite (Graph).",
+        ))
         .build();
     let m_id = adw::EntryRow::builder()
         .title("Client ID")
@@ -174,7 +176,7 @@ pub fn present_at(window: &adw::ApplicationWindow, service: &Arc<Service>, open:
     }
     let sending = crate::send_later::page(&dialog, service, &loaded);
 
-    // Guardar al cerrar, solo si algo cambió.
+    // Save on close, only if something changed.
     {
         let (w, svc) = (window.clone(), service.clone());
         dialog.connect_closed(move |_| {
@@ -187,7 +189,7 @@ pub fn present_at(window: &adw::ApplicationWindow, service: &Arc<Service>, open:
                 Err(_) => {
                     return error_dialog(
                         &w,
-                        "La dirección en red no es válida; no se ha guardado.",
+                        tr("The network address is not valid; it has not been saved."),
                     );
                 }
             }
@@ -204,13 +206,13 @@ pub fn present_at(window: &adw::ApplicationWindow, service: &Arc<Service>, open:
             if c == loaded {
                 return;
             }
-            // Todo vale al momento salvo la API, que se aplica al reiniciar.
+            // Everything takes effect right away except the API, which applies on restart.
             svc.set_settings(&c);
-            // Lista y barra lateral (etiquetas, carpetas virtuales) con los ajustes nuevos.
+            // List and sidebar (labels, virtual folders) with the new settings.
             crate::labels::refresh_mail();
             crate::mail_view::refresh_layout();
             if let Err(e) = config::save(&path, &c) {
-                error_dialog(&w, &format!("No se pudo guardar la configuración: {e}"));
+                error_dialog(&w, &trf!("Could not save the configuration: {e}", e = e));
             }
         });
     }
@@ -218,19 +220,19 @@ pub fn present_at(window: &adw::ApplicationWindow, service: &Arc<Service>, open:
     dialog.present(Some(window));
 }
 
-/// Cuentas CalDAV/CardDAV: lista (sincronizar, quitar) y alta.
+/// CalDAV/CardDAV accounts: list (sync, remove) and adding.
 fn dav_page(dialog: &adw::PreferencesDialog, service: &Arc<Service>) {
     let page = adw::PreferencesPage::builder()
-        .title("Calendarios y contactos")
+        .title(tr("Calendars and contacts"))
         .icon_name("x-office-calendar-symbolic")
         .build();
     dialog.add(&page);
     let accounts = adw::PreferencesGroup::builder()
-        .title("Cuentas CalDAV/CardDAV")
-        .description(
-            "Nextcloud, Radicale, Fastmail, iCloud (con contraseña de aplicación)… \
-             Se sincronizan en los dos sentidos (el intervalo está en General).",
-        )
+        .title(tr("CalDAV/CardDAV accounts"))
+        .description(tr(
+            "Nextcloud, Radicale, Fastmail, iCloud (with an app password)… They sync both \
+                ways (the interval is in General).",
+        ))
         .build();
     page.add(&accounts);
     let list = gtk::ListBox::builder()
@@ -247,19 +249,19 @@ fn dav_page(dialog: &adw::PreferencesDialog, service: &Arc<Service>) {
     let list = DavLists { accounts: list, google };
     refresh_dav(&list, service, dialog);
 
-    let add = adw::PreferencesGroup::builder().title("Añadir cuenta").build();
+    let add = adw::PreferencesGroup::builder().title(tr("Add account")).build();
     page.add(&add);
-    let name = adw::EntryRow::builder().title("Nombre (opcional)").build();
-    let url = adw::EntryRow::builder().title("Dirección del servidor").build();
+    let name = adw::EntryRow::builder().title(tr("Name (optional)")).build();
+    let url = adw::EntryRow::builder().title(tr("Server address")).build();
     url.set_input_purpose(gtk::InputPurpose::Url);
-    let user = adw::EntryRow::builder().title("Usuario").build();
-    let password = adw::PasswordEntryRow::builder().title("Contraseña").build();
+    let user = adw::EntryRow::builder().title(tr("Username")).build();
+    let password = adw::PasswordEntryRow::builder().title(tr("Password")).build();
     for r in [&name, &url, &user] {
         add.add(r);
     }
     add.add(&password);
     let button = gtk::Button::builder()
-        .label("Añadir y sincronizar")
+        .label(tr("Add and sync"))
         .css_classes(["suggested-action", "pill"])
         .halign(gtk::Align::Center)
         .margin_top(12)
@@ -274,18 +276,18 @@ fn dav_page(dialog: &adw::PreferencesDialog, service: &Arc<Service>) {
             password.text().to_string(),
         );
         if u.is_empty() || us.is_empty() {
-            d.add_toast(adw::Toast::new("Escribe la dirección y el usuario"));
+            d.add_toast(adw::Toast::new(tr("Enter the address and the username")));
             return;
         }
         b.set_sensitive(false);
-        b.set_label("Conectando…");
+        b.set_label(tr("Connecting…"));
         let (svc, d, list, b) = (svc.clone(), d.clone(), list2.clone(), b.clone());
         let fields = (name.clone(), url.clone(), user.clone(), password.clone());
         gtk::glib::spawn_future_local(async move {
             let s2 = svc.clone();
             let r = crate::run_bg(async move { s2.add_dav_account(&n, &u, &us, &pw).await }).await;
             b.set_sensitive(true);
-            b.set_label("Añadir y sincronizar");
+            b.set_label(tr("Add and sync"));
             match r {
                 Ok((acc, rep)) => {
                     fields.0.set_text("");
@@ -293,25 +295,26 @@ fn dav_page(dialog: &adw::PreferencesDialog, service: &Arc<Service>) {
                     fields.2.set_text("");
                     fields.3.set_text("");
                     refresh_dav(&list, &svc, &d);
-                    d.add_toast(adw::Toast::new(&format!(
-                        "«{}» añadida: {} eventos y contactos",
-                        acc.name, rep.downloaded
+                    d.add_toast(adw::Toast::new(&trf!(
+                        "“{}” added: {} events and contacts",
+                        acc.name,
+                        rep.downloaded
                     )));
                 }
-                Err(e) => d.add_toast(adw::Toast::new(&format!("No se pudo añadir: {e}"))),
+                Err(e) => d.add_toast(adw::Toast::new(&trf!("Could not add: {e}", e = e))),
             }
         });
     });
 }
 
-/// Listas de la página: cuentas DAV y cuentas de Google o Microsoft sin enlazar.
+/// Lists on the page: DAV accounts and unlinked Google or Microsoft accounts.
 #[derive(Clone)]
 struct DavLists {
     accounts: gtk::ListBox,
     google: gtk::ListBox,
 }
 
-/// Cuentas de correo de Google o Microsoft cuyo calendario aún no está enlazado.
+/// Google or Microsoft mail accounts whose calendar is not linked yet.
 fn refresh_google(lists: &DavLists, service: &Arc<Service>, dialog: &adw::PreferencesDialog) {
     let list = &lists.google;
     list.remove_all();
@@ -333,29 +336,29 @@ fn refresh_google(lists: &DavLists, service: &Arc<Service>, dialog: &adw::Prefer
     for a in google {
         let what = match a.auth {
             AuthMethod::OAuth { provider: OAuthProvider::Microsoft } => {
-                "Calendario y Contactos de Microsoft 365, con la misma sesión que el correo"
+                tr("Microsoft 365 Calendar and Contacts, with the same sign-in as mail")
             }
-            _ => "Google Calendar y Contactos, con la misma sesión que el correo",
+            _ => tr("Google Calendar and Contacts, with the same sign-in as mail"),
         };
         let row = adw::ActionRow::builder().title(a.email.as_str()).subtitle(what).build();
         let link = gtk::Button::builder()
-            .label("Enlazar")
+            .label(tr("Link"))
             .valign(gtk::Align::Center)
             .css_classes(["suggested-action"])
             .build();
         let (svc, lists, d, id) = (service.clone(), lists.clone(), dialog.clone(), a.id);
         link.connect_clicked(move |b| {
             b.set_sensitive(false);
-            b.set_label("Enlazando…");
+            b.set_label(tr("Linking…"));
             let (svc, lists, d, b) = (svc.clone(), lists.clone(), d.clone(), b.clone());
             gtk::glib::spawn_future_local(async move {
                 let s2 = svc.clone();
                 let r = crate::run_bg(async move { s2.link_cloud(id).await }).await;
                 b.set_sensitive(true);
-                b.set_label("Enlazar");
+                b.set_label(tr("Link"));
                 let msg = match r {
-                    Ok((_, rep)) => format!("Enlazada: {} eventos y contactos", rep.downloaded),
-                    Err(e) => format!("No se pudo enlazar: {e}"),
+                    Ok((_, rep)) => trf!("Linked: {} events and contacts", rep.downloaded),
+                    Err(e) => trf!("Could not link: {e}", e = e),
                 };
                 refresh_dav(&lists, &svc, &d);
                 d.add_toast(adw::Toast::new(&msg));
@@ -374,26 +377,26 @@ fn refresh_dav(lists: &DavLists, service: &Arc<Service>, dialog: &adw::Preferenc
     if accounts.is_empty() {
         list.append(
             &adw::ActionRow::builder()
-                .title("Sin cuentas")
-                .subtitle("Calendarios y contactos se guardan solo en este equipo.")
+                .title(tr("No accounts"))
+                .subtitle(tr("Calendars and contacts are stored on this computer only."))
                 .build(),
         );
     }
     for a in accounts {
-        let last = a.last_sync.as_deref().map(fmt_date).unwrap_or_else(|| "nunca".into());
+        let last = a.last_sync.as_deref().map(fmt_date).unwrap_or_else(|| tr("never").into());
         let row = adw::ActionRow::builder()
             .title(a.name.as_str())
-            .subtitle(format!("{} · Última sincronización: {last}", a.username))
+            .subtitle(trf!("{} · Last sync: {last}", last = last, a.username))
             .build();
         let sync = gtk::Button::builder()
             .icon_name("view-refresh-symbolic")
-            .tooltip_text("Sincronizar ahora")
+            .tooltip_text(tr("Sync now"))
             .valign(gtk::Align::Center)
             .css_classes(["flat"])
             .build();
         let remove = gtk::Button::builder()
             .icon_name("user-trash-symbolic")
-            .tooltip_text("Quitar (no borra nada en el servidor)")
+            .tooltip_text(tr("Remove (deletes nothing on the server)"))
             .valign(gtk::Align::Center)
             .css_classes(["flat"])
             .build();
@@ -407,9 +410,11 @@ fn refresh_dav(lists: &DavLists, service: &Arc<Service>, dialog: &adw::Preferenc
                     let r = crate::run_bg(async move { s2.sync_dav(id).await }).await;
                     b.set_sensitive(true);
                     let msg = match r {
-                        Ok(r) => format!(
-                            "Sincronizada: {} bajados, {} subidos, {} borrados",
-                            r.downloaded, r.uploaded, r.deleted
+                        Ok(r) => trf!(
+                            "Synced: {} downloaded, {} uploaded, {} deleted",
+                            r.downloaded,
+                            r.uploaded,
+                            r.deleted
                         ),
                         Err(e) => format!("Error: {e}"),
                     };
@@ -423,18 +428,21 @@ fn refresh_dav(lists: &DavLists, service: &Arc<Service>, dialog: &adw::Preferenc
             let name = a.name.clone();
             remove.connect_clicked(move |_| {
                 let alert = adw::AlertDialog::builder()
-                    .heading(format!("¿Quitar «{name}»?"))
-                    .body("Se borran de este equipo sus calendarios y contactos. En el servidor no se toca nada.")
+                    .heading(trf!("Remove “{name}”?", name = name))
+                    .body(tr("Its calendars and contacts are deleted from this computer. Nothing \
+                        changes on the server."))
                     .build();
-                alert.add_responses(&[("cancel", "Cancelar"), ("remove", "Quitar")]);
+                alert.add_responses(&[("cancel", tr("Cancel")), ("remove", tr("Remove"))]);
                 alert.set_response_appearance("remove", adw::ResponseAppearance::Destructive);
                 let (svc, list, d2) = (svc.clone(), list.clone(), d.clone());
                 alert.connect_response(Some("remove"), move |_, _| {
                     let (svc, list, d2) = (svc.clone(), list.clone(), d2.clone());
                     gtk::glib::spawn_future_local(async move {
                         let s2 = svc.clone();
-                        if let Err(e) = crate::run_bg(async move { s2.remove_dav_account(id).await }).await {
-                            d2.add_toast(adw::Toast::new(&format!("No se pudo quitar: {e}")));
+                        if let Err(e) =
+                            crate::run_bg(async move { s2.remove_dav_account(id).await }).await
+                        {
+                            d2.add_toast(adw::Toast::new(&trf!("Could not remove: {e}", e = e)));
                         }
                         refresh_dav(&list, &svc, &d2);
                     });
@@ -448,8 +456,8 @@ fn refresh_dav(lists: &DavLists, service: &Arc<Service>, dialog: &adw::Preferenc
     }
 }
 
-/// Página «General»: correo, lectura, redacción, avisos, calendario y respuesta
-/// automática. Todo se aplica al cerrar Preferencias, sin reiniciar.
+/// "General" page: mail, reading, composing, notifications, calendar and auto-reply.
+/// Everything applies when Preferences closes, without restarting.
 struct General {
     mail_sync: adw::SpinRow,
     idle: adw::SwitchRow,
@@ -495,78 +503,78 @@ impl General {
         dialog.add(&page);
         let g = Self {
             mail_sync: spin(
-                "Sincronizar cada (minutos)",
-                "0: solo con el botón",
+                tr("Sync every (minutes)"),
+                tr("0: only with the button"),
                 0.0,
                 1440.0,
                 1.0,
                 c.mail.sync_minutes,
             ),
             idle: switch(
-                "Correo nuevo al instante",
-                "Mantiene abierta la bandeja de entrada (IMAP IDLE). Se aplica al reiniciar.",
+                tr("Instant new mail"),
+                tr("Keeps the inbox open (IMAP IDLE). Takes effect on restart."),
                 c.mail.idle,
             ),
             page_size: spin(
-                "Mensajes por lista",
-                "En cada carpeta y en las búsquedas",
+                tr("Messages per list"),
+                tr("In each folder and in searches"),
                 50.0,
                 5000.0,
                 50.0,
                 c.mail.page_size,
             ),
-            mark_read: switch("Marcar como leído al abrir", "", c.reading.mark_read_on_open),
+            mark_read: switch(tr("Mark as read when opened"), "", c.reading.mark_read_on_open),
             prefer_html: switch(
-                "Mostrar la versión HTML",
-                "Si no, se muestra el texto cuando lo hay",
+                tr("Show the HTML version"),
+                tr("Otherwise the text is shown, when there is any"),
                 c.reading.prefer_html,
             ),
             remote_images: switch(
-                "Cargar imágenes remotas",
-                "El remitente puede saber que has abierto el correo",
+                tr("Load remote images"),
+                tr("The sender can tell that you opened the message"),
                 c.reading.remote_images,
             ),
             autosave: spin(
-                "Guardar borrador cada (segundos)",
-                "0: solo al cerrar",
+                tr("Save draft every (seconds)"),
+                tr("0: only on close"),
                 0.0,
                 600.0,
                 5.0,
                 c.compose.autosave_seconds,
             ),
             suggestions: spin(
-                "Contactos sugeridos",
-                "Al escribir destinatarios",
+                tr("Suggested contacts"),
+                tr("While typing recipients"),
                 1.0,
                 20.0,
                 1.0,
                 c.compose.suggestions,
             ),
-            notify: switch("Avisar del correo nuevo", "", c.notifications.enabled),
+            notify: switch(tr("Notify about new mail"), "", c.notifications.enabled),
             notify_inactive: switch(
-                "Solo con la ventana en segundo plano",
+                tr("Only with the window in the background"),
                 "",
                 c.notifications.only_when_inactive,
             ),
             cal_sync: spin(
-                "Sincronizar cada (minutos)",
-                "Cuentas CalDAV/CardDAV, Google y Microsoft. 0: solo con el botón",
+                tr("Sync every (minutes)"),
+                tr("CalDAV/CardDAV, Google and Microsoft accounts. 0: only with the button"),
                 0.0,
                 1440.0,
                 1.0,
                 c.calendar.sync_minutes,
             ),
             agenda_days: spin(
-                "Días en la agenda",
-                "A partir del día elegido",
+                tr("Days in the agenda"),
+                tr("Starting from the chosen day"),
                 1.0,
                 60.0,
                 1.0,
                 c.calendar.agenda_days,
             ),
             repeat_days: spin(
-                "No repetir al mismo remitente durante (días)",
-                "Respuesta automática en cuentas IMAP",
+                tr("Do not reply again to the same sender for (days)"),
+                tr("Auto-reply on IMAP accounts"),
                 1.0,
                 60.0,
                 1.0,
@@ -574,38 +582,41 @@ impl General {
             ),
             threads: crate::thread_prefs::ThreadPrefs::new(c),
             spam_enabled: switch(
-                "Apartar el correo no deseado",
-                "Mira el correo nuevo de la bandeja de entrada y lo mueve a Correo no deseado",
+                tr("Set junk mail aside"),
+                tr("Checks new mail in the inbox and moves it to Junk"),
                 c.spam.enabled,
             ),
             spam_threshold: spin(
-                "Exigencia (%)",
-                "Puntuación a partir de la que es spam. Más alto: menos falsos positivos",
+                tr("Strictness (%)"),
+                tr("Score from which a message is spam. Higher: fewer false positives"),
                 50.0,
                 99.0,
                 1.0,
                 c.spam.threshold,
             ),
             spam_min: spin(
-                "Aprender antes de decidir",
-                "Mensajes de cada tipo (spam y bueno) que hay que marcar primero",
+                tr("Learn before deciding"),
+                tr("Messages of each kind (spam and good) that must be marked first"),
                 1.0,
                 1000.0,
                 1.0,
                 c.spam.min_trained,
             ),
             spam_server: switch(
-                "Hacer caso al servidor",
-                "Si el servidor ya lo marca como spam (X-Spam-Flag)",
+                tr("Trust the server"),
+                tr("If the server already marks it as spam (X-Spam-Flag)"),
                 c.spam.trust_server,
             ),
-            spam_read: switch("Marcarlo como leído", "", c.spam.mark_read),
+            spam_read: switch(tr("Mark it as read"), "", c.spam.mark_read),
             archive: crate::archive_prefs::ArchivePrefs::new(&c.archive, service),
             layout: {
                 let names: Vec<&str> = Layout::ALL.iter().map(|l| l.label()).collect();
                 let row = adw::ComboRow::builder()
-                    .title("Distribución de los paneles")
-                    .subtitle("Clásica: lista arriba y mensaje debajo. Ancha: mensaje a todo lo ancho, debajo de carpetas y lista. Vertical: tres columnas.")
+                    .title(tr("Pane layout"))
+                    .subtitle(tr(
+                        "Classic: list on top and message below. Wide: full-width message, below \
+                        folders and list. Vertical: three columns.",
+                    ))
                     .model(&gtk::StringList::new(&names))
                     .build();
                 let pos = Layout::ALL.iter().position(|l| *l == c.view.layout).unwrap_or(0);
@@ -620,21 +631,27 @@ impl General {
             }
             page.add(&gr);
         };
-        group("Vista", &[g.layout.upcast_ref()]);
-        group("Correo", &[g.mail_sync.upcast_ref(), g.idle.upcast_ref(), g.page_size.upcast_ref()]);
+        group(tr("Layout"), &[g.layout.upcast_ref()]);
         group(
-            "Lectura",
+            tr("Mail"),
+            &[g.mail_sync.upcast_ref(), g.idle.upcast_ref(), g.page_size.upcast_ref()],
+        );
+        group(
+            tr("Reading"),
             &[g.mark_read.upcast_ref(), g.prefer_html.upcast_ref(), g.remote_images.upcast_ref()],
         );
         page.add(&g.threads.group);
-        group("Redacción", &[g.autosave.upcast_ref(), g.suggestions.upcast_ref()]);
-        group("Avisos", &[g.notify.upcast_ref(), g.notify_inactive.upcast_ref()]);
-        group("Calendario y contactos", &[g.cal_sync.upcast_ref(), g.agenda_days.upcast_ref()]);
-        group("Respuesta automática", &[g.repeat_days.upcast_ref()]);
+        group(tr("Composing"), &[g.autosave.upcast_ref(), g.suggestions.upcast_ref()]);
+        group(tr("Notifications"), &[g.notify.upcast_ref(), g.notify_inactive.upcast_ref()]);
+        group(tr("Calendar and contacts"), &[g.cal_sync.upcast_ref(), g.agenda_days.upcast_ref()]);
+        group(tr("Auto-reply"), &[g.repeat_days.upcast_ref()]);
         {
             let gr = adw::PreferencesGroup::builder()
-                .title("Correo no deseado")
-                .description("Aprende de «Es spam» (J) y «No es spam» (Mayús+J), y de lo que muevas a o desde Correo no deseado. Lo que llega de tus contactos nunca se aparta.")
+                .title(tr("Junk"))
+                .description(tr(
+                    "Learns from “Spam” (J) and “Not spam” (Shift+J), and from what you move to \
+                    or from Junk. Mail from your contacts is never set aside.",
+                ))
                 .build();
             for r in [
                 g.spam_enabled.upcast_ref::<gtk::Widget>(),
@@ -646,22 +663,25 @@ impl General {
                 gr.add(r);
             }
             let learned = |svc: &Service| match svc.spam_stats() {
-                Ok(t) => format!("Aprendidos: {} spam y {} buenos", t.spam, t.ham),
+                Ok(t) => trf!("Learned: {} spam and {} good", t.spam, t.ham),
                 Err(_) => String::new(),
             };
             let stats = adw::ActionRow::builder().title(learned(service)).build();
             let reset = gtk::Button::builder()
-                .label("Olvidar lo aprendido")
+                .label(tr("Forget what was learned"))
                 .valign(gtk::Align::Center)
                 .css_classes(["destructive-action"])
                 .build();
             let (svc, row, d) = (service.clone(), stats.clone(), dialog.clone());
             reset.connect_clicked(move |_| {
                 let alert = adw::AlertDialog::new(
-                    Some("¿Olvidar lo aprendido?"),
-                    Some("El filtro empezará de cero y no apartará nada hasta que vuelvas a marcar mensajes."),
+                    Some(tr("Forget what was learned?")),
+                    Some(tr(
+                        "The filter will start from scratch and set nothing aside until you mark \
+                        messages again.",
+                    )),
                 );
-                alert.add_responses(&[("cancel", "Cancelar"), ("reset", "Olvidar")]);
+                alert.add_responses(&[("cancel", tr("Cancel")), ("reset", tr("Forget"))]);
                 alert.set_response_appearance("reset", adw::ResponseAppearance::Destructive);
                 let (svc, row) = (svc.clone(), row.clone());
                 alert.connect_response(None, move |_, r| {
@@ -732,20 +752,20 @@ fn refresh_tokens(list: &gtk::ListBox, service: &Arc<Service>) {
     if tokens.is_empty() {
         list.append(
             &adw::ActionRow::builder()
-                .title("Sin tokens")
-                .subtitle("En modo red la API no responde hasta que crees uno.")
+                .title(tr("No tokens"))
+                .subtitle(tr("In network mode the API does not respond until you create one."))
                 .build(),
         );
     }
     for t in tokens {
-        let used = t.last_used_at.as_deref().map(fmt_date).unwrap_or_else(|| "nunca".into());
+        let used = t.last_used_at.as_deref().map(fmt_date).unwrap_or_else(|| tr("never").into());
         let row = adw::ActionRow::builder()
             .title(t.name.as_str())
-            .subtitle(format!("Creado: {} · Último uso: {used}", fmt_date(&t.created_at)))
+            .subtitle(trf!("Created: {} · Last used: {used}", used = used, fmt_date(&t.created_at)))
             .build();
         let revoke = gtk::Button::builder()
             .icon_name("user-trash-symbolic")
-            .tooltip_text("Revocar")
+            .tooltip_text(tr("Revoke"))
             .valign(gtk::Align::Center)
             .css_classes(["flat"])
             .build();
@@ -759,7 +779,7 @@ fn refresh_tokens(list: &gtk::ListBox, service: &Arc<Service>) {
     }
 }
 
-/// Muestra el token una sola vez, con botón de copiar.
+/// Shows the token only once, with a copy button.
 fn show_token(parent: &adw::PreferencesDialog, name: &str, token: &str) {
     let label = gtk::Label::builder()
         .label(token)
@@ -770,11 +790,11 @@ fn show_token(parent: &adw::PreferencesDialog, name: &str, token: &str) {
         .margin_top(6)
         .build();
     let alert = adw::AlertDialog::builder()
-        .heading(format!("Token «{name}» creado"))
-        .body("Cópialo ahora: no se volverá a mostrar.")
+        .heading(trf!("Token “{name}” created", name = name))
+        .body(tr("Copy it now: it will not be shown again."))
         .extra_child(&label)
         .build();
-    alert.add_responses(&[("copy", "Copiar"), ("close", "Cerrar")]);
+    alert.add_responses(&[("copy", tr("Copy")), ("close", tr("Close"))]);
     alert.set_response_appearance("copy", adw::ResponseAppearance::Suggested);
     let token = token.to_string();
     alert.connect_response(Some("copy"), move |a, _| a.clipboard().set_text(&token));
@@ -782,12 +802,12 @@ fn show_token(parent: &adw::PreferencesDialog, name: &str, token: &str) {
 }
 
 fn error_dialog(window: &impl IsA<gtk::Widget>, msg: &str) {
-    let alert = adw::AlertDialog::builder().heading("Preferencias").body(msg).build();
-    alert.add_response("ok", "Aceptar");
+    let alert = adw::AlertDialog::builder().heading(tr("Preferences")).body(msg).build();
+    alert.add_response("ok", tr("OK"));
     alert.present(Some(window));
 }
 
-/// Fecha RFC 3339 en hora local, o tal cual si no se entiende.
+/// RFC 3339 date in local time, or as is if it is not understood.
 fn fmt_date(s: &str) -> String {
     chrono::DateTime::parse_from_rfc3339(s)
         .map(|d| d.with_timezone(&chrono::Local).format("%d/%m/%Y %H:%M").to_string())

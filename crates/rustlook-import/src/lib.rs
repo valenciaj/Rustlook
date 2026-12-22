@@ -1,28 +1,29 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Importar correo de otros programas: ficheros mbox (Thunderbird, Evolution,
-//! mutt, Google Takeout...), perfiles enteros de Thunderbird, carpetas Maildir
-//! y ficheros PST de Outlook.
+//! Import mail from other programs: mbox files (Thunderbird, Evolution,
+//! mutt, Google Takeout...), whole Thunderbird profiles, Maildir folders
+//! and Outlook PST files.
 //!
-//! Este crate solo lee: devuelve carpetas y mensajes. Subirlos a una cuenta
-//! (IMAP APPEND) lo hace `rustlook-service`.
+//! This crate only reads: it returns folders and messages. Uploading them to an account
+//! (IMAP APPEND) is done by `rustlook-service`.
 
 pub mod mbox;
 pub mod pst;
 pub mod scan;
 
 pub use mbox::{MboxMessage, MboxReader};
+use rustlook_i18n::trf;
 pub use scan::{FolderKind, SourceFolder, ThunderbirdProfile};
 use std::path::PathBuf;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error("no existe: {0}")]
+    #[error("{}", trf!("does not exist: {0}", .0.display()))]
     NotFound(PathBuf),
-    #[error("no parece correo (mbox, Maildir o perfil de Thunderbird): {0}")]
+    #[error("{}", trf!("does not look like mail (mbox, Maildir or Thunderbird profile): {0}", .0.display()))]
     NotMail(PathBuf),
-    #[error("para importar PST hace falta «{0}» (paquete pst-utils: sudo apt install pst-utils)")]
+    #[error("{}", trf!("importing PST requires “{0}” (pst-utils package: sudo apt install pst-utils)", .0))]
     NoReadpst(String),
-    #[error("readpst no pudo leer el PST: {0}")]
+    #[error("{}", trf!("readpst could not read the PST: {0}", .0))]
     Pst(String),
     #[error("{0}")]
     Io(#[from] std::io::Error),
@@ -30,18 +31,18 @@ pub enum Error {
 
 pub type Result<T> = std::result::Result<T, Error>;
 
-/// Qué se importa.
+/// What is imported.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SourceKind {
-    /// Un fichero mbox o un directorio con mbox/Maildir.
+    /// An mbox file or a directory with mbox/Maildir.
     Mbox,
-    /// Un perfil de Thunderbird (su directorio).
+    /// A Thunderbird profile (its directory).
     Thunderbird,
-    /// Un fichero PST u OST de Outlook.
+    /// An Outlook PST or OST file.
     Pst,
 }
 
-/// Mensajes de una carpeta de origen.
+/// Messages of a source folder.
 pub fn messages(
     folder: &SourceFolder,
 ) -> Result<Box<dyn Iterator<Item = Result<MboxMessage>> + Send>> {
@@ -55,14 +56,14 @@ pub fn messages(
     })
 }
 
-/// Carpetas de origen ya leídas. Si vienen de un PST, guarda el directorio
-/// temporal de la conversión mientras se usan.
+/// Source folders already read. If they come from a PST, keeps the temporary conversion
+/// directory while they are in use.
 pub struct Source {
     pub folders: Vec<SourceFolder>,
     _tmp: Option<tempfile::TempDir>,
 }
 
-/// Abre el origen: busca sus carpetas (y convierte el PST con `readpst`).
+/// Opens the source: finds its folders (and converts the PST with `readpst`).
 pub fn open(kind: SourceKind, path: &std::path::Path, readpst: &str) -> Result<Source> {
     match kind {
         SourceKind::Mbox => Ok(Source { folders: scan::scan(path)?, _tmp: None }),
@@ -73,8 +74,8 @@ pub fn open(kind: SourceKind, path: &std::path::Path, readpst: &str) -> Result<S
             let tmp = tempfile::Builder::new().prefix("rustlook-pst-").tempdir()?;
             pst::convert(readpst, path, tmp.path())?;
             let mut folders = scan::scan(tmp.path())?;
-            // readpst pone el nombre interno del PST como primer nivel
-            // («Personal folders», «Carpetas personales»...): sobra.
+            // readpst uses the PST's internal name as the first level ("Personal folders",
+            // "Carpetas personales"...): it is redundant.
             if !folders.is_empty() && folders.iter().all(|f| f.path.len() > 1) {
                 let first = folders[0].path[0].clone();
                 if folders.iter().all(|f| f.path[0] == first) {
@@ -97,7 +98,7 @@ mod tests {
     fn pst_with_fake_readpst() {
         let d = tempfile::tempdir().unwrap();
         let fake = d.path().join("readpst");
-        // Imita «readpst -q -r -b -o DIR FICHERO».
+        // Mimics "readpst -q -r -b -o DIR FILE".
         std::fs::write(
             &fake,
             "#!/bin/sh\nout=$5\nmkdir -p \"$out/Personal folders/Inbox\" \"$out/Personal folders/Sent Items\"\n\
@@ -121,7 +122,7 @@ mod tests {
         ));
     }
 
-    /// PST real: `RUSTLOOK_TEST_PST=/ruta/al.pst cargo test -p rustlook-import -- --ignored`
+    /// Real PST: `RUSTLOOK_TEST_PST=/path/to.pst cargo test -p rustlook-import -- --ignored`
     #[test]
     #[ignore]
     fn real_pst() {

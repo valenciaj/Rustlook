@@ -1,0 +1,47 @@
+.TH RUSTLOOK 1 "diciembre 2026" "rustlook 0.1.0" "Órdenes de usuario"
+.SH NOMBRE
+rustlook \- correo, calendario y contactos para GNOME con API REST local
+.SH SINOPSIS
+.B rustlook
+.RI [ orden ]
+.SH DESCRIPCIÓN
+Sin orden abre la aplicación. Guarda correo, calendario y contactos cifrados en
+.I ~/.local/share/rustlook
+y las contraseñas y tokens en el llavero de GNOME.
+.PP
+Admite cuentas IMAP/SMTP, Gmail y Microsoft 365 (OAuth), y sincroniza calendario y
+contactos con servidores CalDAV/CardDAV, Google y Microsoft 365.
+.SH ÓRDENES
+.TP
+.BI "token new " nombre
+Crea un token para la API REST y lo muestra una sola vez.
+.TP
+.B token list
+Lista los tokens.
+.TP
+.BI "token delete " id
+Revoca un token.
+.TP
+.B config
+Muestra la ruta y el contenido de la configuración.
+.TP
+.BI "import " "tipo ruta cuenta"
+Importa correo en la cuenta (su dirección). El tipo es mbox, thunderbird o pst.
+.TP
+.B help
+Muestra la ayuda.
+.PP
+Los nombres en castellano (token nuevo, token lista, token borrar, importar y ayuda)
+también valen.
+.SH ENTORNO
+El idioma es el del sistema (LC_ALL, LC_MESSAGES, LANG y LANGUAGE): castellano o inglés.
+.SH ARCHIVOS
+.TP
+.I ~/.config/rustlook/config.toml
+Configuración de la API REST y de las aplicaciones OAuth (también desde
+Menú > Preferencias).
+.TP
+.I ~/.local/share/rustlook
+Base de datos cifrada.
+.SH VÉASE TAMBIÉN
+https://github.com/valenciaj/Rustlook

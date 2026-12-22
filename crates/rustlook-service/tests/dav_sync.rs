@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Sincronización CalDAV/CardDAV contra el Radicale de `scripts/test-dav-server.sh`
-//! (usuario luis). Se salta sin `RUSTLOOK_TEST_DAV`.
+//! CalDAV/CardDAV sync against the Radicale from `scripts/test-dav-server.sh` (user luis).
+//! Skipped without `RUSTLOOK_TEST_DAV`.
 
 use chrono::{TimeZone, Utc};
 use rustlook_core::{NewContact, NewEvent};
@@ -15,11 +15,11 @@ use std::sync::Arc;
 #[tokio::test]
 async fn sync_both_ways() {
     let Ok(base) = std::env::var("RUSTLOOK_TEST_DAV") else {
-        eprintln!("RUSTLOOK_TEST_DAV no definido: prueba omitida");
+        eprintln!("RUSTLOOK_TEST_DAV not set: test skipped");
         return;
     };
     let tag = format!("{}{}", std::process::id(), Utc::now().timestamp_subsec_nanos());
-    // "Otro dispositivo" que escribe en el servidor directamente.
+    // "Another device" writing directly to the server.
     let other = Client::new(&base, "luis", "secreto").unwrap();
     let cal_url = format!("{base}/luis/cal{tag}/");
     let book_url = format!("{base}/luis/book{tag}/");
@@ -49,7 +49,7 @@ async fn sync_both_ways() {
     let secrets = Arc::new(MemorySecrets::default());
     let svc = Service::in_memory(secrets.clone()).unwrap();
 
-    // Contraseña mala: no se da de alta nada.
+    // Bad password: nothing is added.
     assert!(svc.add_dav_account("Casa", &base, "luis", "mala").await.is_err());
     assert!(svc.dav_accounts().unwrap().is_empty());
 
@@ -65,7 +65,7 @@ async fn sync_both_ways() {
         .unwrap()
         .into_iter()
         .find(|(_, u)| *u == cal_url)
-        .expect("calendario remoto creado aquí")
+        .expect("remote calendar created here")
         .0;
     let book = svc
         .store()
@@ -73,7 +73,7 @@ async fn sync_both_ways() {
         .unwrap()
         .into_iter()
         .find(|(_, u)| *u == book_url)
-        .expect("libreta remota creada aquí")
+        .expect("remote address book created here")
         .0;
     assert_eq!(svc.store().calendar(cal).unwrap().calendar.name, "Trabajo");
     let items = svc.store().sync_items(DavCollection::Calendar, cal).unwrap();
@@ -82,11 +82,11 @@ async fn sync_both_ways() {
     assert_eq!(svc.store().event(ev_id).unwrap().event.summary, "Reunión");
     let pepe_id = svc.store().sync_items(DavCollection::AddressBook, book).unwrap()[0].id;
 
-    // Sin cambios: no se mueve nada.
+    // No changes: nothing moves.
     let r = svc.sync_dav(acc.id).await.unwrap();
     assert_eq!((r.downloaded, r.uploaded, r.deleted), (0, 0, 0));
 
-    // Cambios aquí: editar el evento y crear un contacto.
+    // Changes here: edit the event and create a contact.
     let mut e: NewEvent = svc.store().event(ev_id).unwrap().event;
     e.summary = "Reunión movida".into();
     svc.store().update_event(ev_id, &e).unwrap();
@@ -109,12 +109,12 @@ async fn sync_both_ways() {
     assert_eq!(parse_event(got[0].data.as_deref().unwrap()).unwrap().summary, "Reunión movida");
     let cards = other.list(&book_url).await.unwrap();
     assert_eq!(cards.len(), 2);
-    // Lo subido no vuelve a bajar ni se borra (aunque el UID lleve «@»).
+    // What was uploaded is not downloaded again or deleted (even if the UID has "@").
     let r = svc.sync_dav(acc.id).await.unwrap();
     assert_eq!((r.downloaded, r.uploaded, r.deleted), (0, 0, 0), "{r:?}");
     assert_eq!(svc.store().contact(ana.id).unwrap().contact.full_name, "Ana");
 
-    // Cambios allí: borrar el evento y cambiar a Pepe.
+    // Changes there: delete the event and change Pepe.
     other.delete(&ev_url, None).await.unwrap();
     let etag = cards.iter().find(|c| c.url == pepe_url).unwrap().etag.clone();
     let pepe2 = Card { full_name: "Pepe García".into(), ..pepe.clone() };
@@ -124,7 +124,7 @@ async fn sync_both_ways() {
     assert!(svc.store().event(ev_id).is_err());
     assert_eq!(svc.store().contact(pepe_id).unwrap().contact.full_name, "Pepe García");
 
-    // Conflicto: los dos cambian a Pepe; gana el servidor.
+    // Conflict: both change Pepe; the server wins.
     let etag =
         other.list(&book_url).await.unwrap().into_iter().find(|c| c.url == pepe_url).unwrap().etag;
     let pepe3 = Card { full_name: "Pepe (servidor)".into(), ..pepe.clone() };
@@ -140,18 +140,18 @@ async fn sync_both_ways() {
         .unwrap();
     assert_eq!(parse_card(got[0].data.as_deref().unwrap()).unwrap().full_name, "Pepe (servidor)");
 
-    // Borrar aquí: se borra allí.
+    // Delete here: deleted there.
     svc.store().delete_contact(ana.id).unwrap();
     let r = svc.sync_dav(acc.id).await.unwrap();
     assert_eq!(r.deleted, 1, "{r:?}");
     assert_eq!(other.list(&book_url).await.unwrap().len(), 1);
 
-    // Calendario borrado en el servidor: desaparece aquí.
+    // Calendar deleted on the server: disappears here.
     other.delete(&cal_url, None).await.unwrap();
     svc.sync_dav(acc.id).await.unwrap();
     assert!(svc.store().calendar(cal).is_err());
 
-    // Quitar la cuenta: se van sus datos y la contraseña.
+    // Removing the account: its data and password go away.
     svc.remove_dav_account(acc.id).await.unwrap();
     assert!(svc.store().contact(pepe_id).is_err());
     assert!(
@@ -160,8 +160,8 @@ async fn sync_both_ways() {
     other.delete(&book_url, None).await.unwrap();
 }
 
-/// "Google" de pruebas: acepta `Bearer tok-g`, cambia `/{email}/…` por `/ana/` y
-/// reenvía a Radicale con usuario y contraseña.
+/// Test "Google": accepts `Bearer tok-g`, turns `/{email}/…` into `/ana/` and forwards to
+/// Radicale with username and password.
 async fn fake_google(radicale: String) -> String {
     use axum::{body::Bytes, extract::Request, http::StatusCode, response::IntoResponse};
     let http = reqwest::Client::new();
@@ -209,13 +209,14 @@ async fn fake_google(radicale: String) -> String {
 
 #[tokio::test]
 async fn google_account_uses_its_token() {
-    // Usuario ana: así no se cruza con `sync_both_ways` (luis), que corre a la vez.
+    // User ana: that way it does not clash with `sync_both_ways` (luis), which runs at the same
+    // time.
     use chrono::Duration;
     use rustlook_core::{AuthMethod, NewAccount, OAuthProvider, Security, ServerConfig};
     use rustlook_oauth::Tokens;
     use rustlook_service::{Error, cloud::CloudEndpoints};
     let Ok(base) = std::env::var("RUSTLOOK_TEST_DAV") else {
-        eprintln!("RUSTLOOK_TEST_DAV no definido: prueba omitida");
+        eprintln!("RUSTLOOK_TEST_DAV not set: test skipped");
         return;
     };
     let tag = format!("g{}{}", std::process::id(), Utc::now().timestamp_subsec_nanos());
@@ -249,7 +250,7 @@ async fn google_account_uses_its_token() {
         expires_at: Utc::now() + Duration::hours(1),
     };
 
-    // Token sin permiso de calendario: volver a autorizar, y no queda nada a medias.
+    // Token without calendar permission: authorise again, and nothing is left halfway.
     let g = svc.add_oauth_account(&new, &tokens("sin-permiso")).await.unwrap();
     let err = svc.link_cloud(g.id).await.unwrap_err();
     assert!(matches!(err, Error::ReauthRequired(id) if id == g.id), "{err}");
@@ -264,12 +265,12 @@ async fn google_account_uses_its_token() {
         .unwrap()
         .into_iter()
         .find(|c| c.calendar.name == "Google de pruebas")
-        .expect("calendario de Google descubierto");
+        .expect("Google calendar discovered");
     assert_eq!(cal.dav_account_id, Some(dav.id));
-    // Dos veces no.
+    // Not twice.
     assert!(svc.link_cloud(g.id).await.is_err());
 
-    // Un evento creado aquí sube con el token.
+    // An event created here is uploaded with the token.
     let start = Utc.with_ymd_and_hms(2026, 12, 20, 9, 0, 0).unwrap();
     svc.store()
         .add_event(&NewEvent {
@@ -287,7 +288,7 @@ async fn google_account_uses_its_token() {
     assert_eq!(svc.sync_dav(dav.id).await.unwrap().uploaded, 1);
     assert_eq!(other.list(&cal_url).await.unwrap().len(), 1);
 
-    // Borrar la cuenta de correo se lleva su calendario enlazado.
+    // Deleting the mail account takes its linked calendar with it.
     svc.remove_account(g.id).await.unwrap();
     assert!(svc.dav_accounts().unwrap().is_empty());
     other.delete(&cal_url, None).await.unwrap();

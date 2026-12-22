@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Noticias: suscribirse a canales RSS/Atom, comprobarlos y caducar lo viejo.
+//! News: subscribe to RSS/Atom feeds, check them and expire old items.
 
 use crate::{Error, Result, Service};
 use chrono::{Duration, Utc};
 use futures_util::StreamExt;
 use rustlook_core::{Feed, FeedRefresh, validate_feed_url};
 use rustlook_feeds::OpmlFeed;
+use rustlook_i18n::{tr, trf};
 use rustlook_store::{FeedMeta, NewFeedItem};
 
-/// Tamaño máximo de un canal o página (los canales grandes rondan 1-2 MB).
+/// Maximum size of a feed or page (large feeds are around 1-2 MB).
 const MAX_BYTES: usize = 10 * 1024 * 1024;
-/// Canales comprobados a la vez.
+/// Feeds checked at the same time.
 const PARALLEL: usize = 4;
 const USER_AGENT: &str =
     concat!("Rustlook/", env!("CARGO_PKG_VERSION"), " (+https://github.com/valenciaj/Rustlook)");
@@ -24,13 +25,13 @@ fn err(e: impl std::fmt::Display) -> Error {
     Error::Action(e.to_string())
 }
 
-/// Resultado de importar una lista OPML.
+/// Result of importing an OPML list.
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
 pub struct OpmlImport {
     pub added: u32,
-    /// Ya estabas suscrito.
+    /// You were already subscribed.
     pub skipped: u32,
-    /// Direcciones no válidas.
+    /// Invalid addresses.
     pub invalid: Vec<String>,
 }
 
@@ -62,12 +63,12 @@ impl Service {
         if let Some(m) = last_modified {
             req = req.header(header::IF_MODIFIED_SINCE, m);
         }
-        let mut resp = req.send().await.map_err(|e| err(format!("no se pudo descargar: {e}")))?;
+        let mut resp = req.send().await.map_err(|e| err(trf!("could not download: {e}", e = e)))?;
         if resp.status() == reqwest::StatusCode::NOT_MODIFIED {
             return Ok(Fetched::NotModified);
         }
         if !resp.status().is_success() {
-            return Err(err(format!("el servidor respondió {}", resp.status())));
+            return Err(err(trf!("the server responded {}", resp.status())));
         }
         let h = |n: header::HeaderName| {
             resp.headers().get(n).and_then(|v| v.to_str().ok()).map(str::to_string)
@@ -77,20 +78,20 @@ impl Service {
         let mut bytes = Vec::new();
         while let Some(chunk) = resp.chunk().await.map_err(err)? {
             if bytes.len() + chunk.len() > MAX_BYTES {
-                return Err(err("el canal es demasiado grande (más de 10 MB)"));
+                return Err(err(tr("the feed is too large (over 10 MB)")));
             }
             bytes.extend_from_slice(&chunk);
         }
         Ok(Fetched::Body { bytes, url, etag, last_modified })
     }
 
-    /// Se suscribe a un canal. `url` puede ser el canal o una página web que lo
-    /// anuncie. Lo descarga en el momento.
+    /// Subscribes to a feed. `url` can be the feed or a web page that announces it. It is
+    /// downloaded right away.
     pub async fn subscribe_feed(&self, url: &str, folder: Option<&str>) -> Result<Feed> {
         let url = validate_feed_url(url)?;
         if let Some(f) = self.store().feed_by_url(&url)? {
-            return Err(rustlook_store::Error::Conflict(format!(
-                "ya estás suscrito a {}",
+            return Err(rustlook_store::Error::Conflict(trf!(
+                "you are already subscribed to {}",
                 f.title
             ))
             .into());
@@ -98,27 +99,27 @@ impl Service {
         let Fetched::Body { mut bytes, url: mut final_url, mut etag, mut last_modified } =
             self.fetch(&url, None, None).await?
         else {
-            return Err(err("el servidor no devolvió nada"));
+            return Err(err(tr("the server returned nothing")));
         };
         if !rustlook_feeds::looks_like_feed(&bytes) {
             let html = String::from_utf8_lossy(&bytes).into_owned();
             let Some(found) = rustlook_feeds::discover(&html, &final_url).into_iter().next() else {
-                return Err(err("esa página no anuncia ningún canal RSS ni Atom"));
+                return Err(err(tr("that page does not announce any RSS or Atom feed")));
             };
             let Fetched::Body { bytes: b, url: u, etag: e, last_modified: m } =
                 self.fetch(&found, None, None).await?
             else {
-                return Err(err("el servidor no devolvió nada"));
+                return Err(err(tr("the server returned nothing")));
             };
             (bytes, final_url, etag, last_modified) = (b, u, e, m);
         }
         let parsed = rustlook_feeds::parse(&bytes, &final_url).map_err(err)?;
-        // La dirección con la que se queda es la del canal (tras redirecciones).
+        // The address kept is the feed's (after redirects).
         let feed = {
             let store = self.store();
             if let Some(f) = store.feed_by_url(&final_url)? {
-                return Err(rustlook_store::Error::Conflict(format!(
-                    "ya estás suscrito a {}",
+                return Err(rustlook_store::Error::Conflict(trf!(
+                    "you are already subscribed to {}",
                     f.title
                 ))
                 .into());
@@ -159,7 +160,7 @@ impl Service {
         Ok(self.store().save_feed_fetch(id, &meta, &items, Utc::now())?)
     }
 
-    /// Comprueba un canal. Los fallos se apuntan en el canal y se devuelven en `error`.
+    /// Checks a feed. Failures are recorded on the feed and returned in `error`.
     pub async fn refresh_feed(&self, id: i64) -> Result<FeedRefresh> {
         let feed = self.store().feed(id)?;
         let (etag, lm) = self.store().feed_http_state(id)?;
@@ -178,7 +179,7 @@ impl Service {
             Ok(Some(n)) => out.new_items = n,
             Ok(None) => {
                 out.not_modified = true;
-                // Solo apunta la hora: el canal no ha cambiado.
+                // Only records the time: the feed has not changed.
                 self.store().touch_feed(id, Utc::now())?;
             }
             Err(e) => {
@@ -201,19 +202,19 @@ impl Service {
         Ok(out)
     }
 
-    /// Comprueba todos los canales (también los pausados: es a mano).
+    /// Checks every feed (paused ones too: this is manual).
     pub async fn refresh_all_feeds(&self) -> Result<Vec<FeedRefresh>> {
         let ids = self.store().feeds()?.into_iter().map(|f| f.id).collect();
         self.refresh_many(ids).await
     }
 
-    /// Comprueba todos los canales que no están en pausa (al arrancar).
+    /// Checks every feed that is not paused (at startup).
     pub async fn refresh_active_feeds(&self) -> Result<Vec<FeedRefresh>> {
         let ids = self.store().feeds()?.into_iter().filter(|f| !f.paused).map(|f| f.id).collect();
         self.refresh_many(ids).await
     }
 
-    /// Comprueba los canales a los que les toca según sus minutos o los generales.
+    /// Checks the feeds that are due according to their own minutes or the general ones.
     pub async fn refresh_due_feeds(&self) -> Result<Vec<FeedRefresh>> {
         let every = self.settings().feeds.update_minutes;
         let now = Utc::now();
@@ -234,7 +235,7 @@ impl Service {
         self.refresh_many(ids).await
     }
 
-    /// Aplica «guardar N días» y «como mucho N por canal». Devuelve cuántas quitó.
+    /// Applies "keep N days" and "at most N per feed". Returns how many were removed.
     pub fn expire_feed_items(&self) -> Result<u32> {
         let c = self.settings().feeds;
         let store = self.store();
@@ -249,7 +250,7 @@ impl Service {
         Ok(n)
     }
 
-    /// Añade los canales de una lista OPML (sin descargarlos: se comprueban luego).
+    /// Adds the feeds of an OPML list (without downloading them: they are checked later).
     pub fn import_opml(&self, text: &str) -> Result<OpmlImport> {
         let list = rustlook_feeds::parse_opml(text).map_err(err)?;
         let mut out = OpmlImport::default();
@@ -268,7 +269,7 @@ impl Service {
         Ok(out)
     }
 
-    /// Lista OPML con todos los canales y sus carpetas.
+    /// OPML list with every feed and its folder.
     pub fn export_opml(&self) -> Result<String> {
         let feeds: Vec<OpmlFeed> = self
             .store()
@@ -281,7 +282,7 @@ impl Service {
                 folder: f.folder,
             })
             .collect();
-        Ok(rustlook_feeds::write_opml("Noticias de Rustlook", &feeds))
+        Ok(rustlook_feeds::write_opml(tr("Rustlook news"), &feeds))
     }
 }
 

@@ -1,25 +1,26 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Apariencia: tema claro/oscuro/del sistema, densidad y letra.
+//! Appearance: light/dark/system theme, density and font.
 //!
-//! Se aplica al arrancar y al momento desde Preferencias → Apariencia.
+//! Applied at startup and right away from Preferences → Appearance.
 
 use adw::prelude::*;
 use rustlook_core::config::{AppearanceConfig, Config, Density, Theme};
+use rustlook_i18n::tr;
 use std::cell::{Cell, OnceCell, RefCell};
 
 thread_local! {
-    /// Hoja de estilo de la densidad y el texto plano (una para toda la app).
+    /// Stylesheet for density and plain text (one for the whole app).
     static PROVIDER: OnceCell<gtk::CssProvider> = const { OnceCell::new() };
-    /// Letra del sistema antes de cambiarla, para volver a ella y escalar desde ella.
+    /// System font before changing it, to go back to it and scale from it.
     static SYSTEM_FONT: OnceCell<String> = const { OnceCell::new() };
     static DARK_MESSAGES: Cell<bool> = const { Cell::new(true) };
     static CURRENT: RefCell<Option<AppearanceConfig>> = const { RefCell::new(None) };
 }
 
-/// Clase CSS del cuerpo de los mensajes de texto plano.
+/// CSS class of the body of plain-text messages.
 pub const PLAIN_BODY_CLASS: &str = "rustlook-plain-body";
 
-/// Aplica el tema, la densidad y la letra a toda la aplicación.
+/// Applies the theme, density and font to the whole application.
 pub fn apply(a: &AppearanceConfig) {
     let same = CURRENT.with(|c| c.borrow().as_ref() == Some(a));
     if same {
@@ -54,12 +55,12 @@ fn color_scheme(t: Theme) -> adw::ColorScheme {
     }
 }
 
-/// ¿Hay que oscurecer el HTML de los mensajes ahora mismo?
+/// Should message HTML be darkened right now?
 pub fn dark_messages() -> bool {
     DARK_MESSAGES.with(Cell::get) && adw::StyleManager::default().is_dark()
 }
 
-/// Cambia la letra de la interfaz (`gtk-font-name`) partiendo de la del sistema.
+/// Changes the interface font (`gtk-font-name`) starting from the system one.
 fn apply_font(family: &str, scale: u32) {
     let Some(settings) = gtk::Settings::default() else { return };
     let system = SYSTEM_FONT.with(|s| {
@@ -71,7 +72,7 @@ fn apply_font(family: &str, scale: u32) {
     }
 }
 
-/// Nombre Pango de la letra resultante (`None`: dejar la del sistema tal cual).
+/// Pango name of the resulting font (`None`: leave the system one as is).
 fn font_name(system: &str, family: &str, scale: u32) -> Option<String> {
     if family.trim().is_empty() && scale == 100 {
         return (!system.is_empty()).then(|| system.to_string());
@@ -89,7 +90,7 @@ fn font_name(system: &str, family: &str, scale: u32) -> Option<String> {
     Some(desc.to_string())
 }
 
-/// CSS de la densidad y del texto plano.
+/// CSS for the density and plain text.
 fn css(density: Density, monospace_plain: bool) -> String {
     let mut css = String::new();
     match density {
@@ -116,15 +117,15 @@ fn css(density: Density, monospace_plain: bool) -> String {
     css
 }
 
-/// Estilo extra para el HTML del mensaje: invierte los colores en tema oscuro
-/// (las imágenes se vuelven a invertir para que se vean bien).
+/// Extra style for the message HTML: inverts the colours in the dark theme (images are
+/// inverted again so they look right).
 pub fn html_dark_style() -> &'static str {
     "html{filter:invert(1) hue-rotate(180deg);background:#fff}\
      img,video,picture,svg,[style*=\"background-image\"]\
      {filter:invert(1) hue-rotate(180deg)}"
 }
 
-/// Ajustes de Preferencias → Apariencia.
+/// Settings in Preferences → Appearance.
 pub struct Prefs {
     theme: adw::ComboRow,
     density: adw::ComboRow,
@@ -156,7 +157,7 @@ impl Prefs {
 
     fn show_family(&self) {
         let f = self.family.borrow();
-        self.family_row.set_subtitle(if f.is_empty() { "La del sistema" } else { f.as_str() });
+        self.family_row.set_subtitle(if f.is_empty() { tr("System font") } else { f.as_str() });
     }
 }
 
@@ -170,11 +171,11 @@ fn combo(title: &str, subtitle: &str, names: &[&str], selected: usize) -> adw::C
     row
 }
 
-/// Página Preferencias → Apariencia. Los cambios se ven al momento.
+/// Preferences → Appearance page. Changes are visible right away.
 pub fn page(dialog: &adw::PreferencesDialog, c: &Config) -> std::rc::Rc<Prefs> {
     let a = &c.appearance;
     let page = adw::PreferencesPage::builder()
-        .title("Apariencia")
+        .title(tr("Appearance"))
         .icon_name("applications-graphics-symbolic")
         .build();
     dialog.add(&page);
@@ -182,20 +183,20 @@ pub fn page(dialog: &adw::PreferencesDialog, c: &Config) -> std::rc::Rc<Prefs> {
     let themes: Vec<&str> = Theme::ALL.iter().map(|t| t.label()).collect();
     let densities: Vec<&str> = Density::ALL.iter().map(|d| d.label()).collect();
     let scale = adw::SpinRow::with_range(75.0, 200.0, 5.0);
-    scale.set_title("Tamaño de la letra");
-    scale.set_subtitle("En % del tamaño del sistema");
+    scale.set_title(tr("Font size"));
+    scale.set_subtitle(tr("As a % of the system size"));
     scale.set_value(a.font_scale.into());
-    let family_row = adw::ActionRow::builder().title("Letra de la interfaz").build();
+    let family_row = adw::ActionRow::builder().title(tr("Interface font")).build();
     let prefs = std::rc::Rc::new(Prefs {
         theme: combo(
-            "Tema",
-            "Del sistema: sigue el estilo claro u oscuro del escritorio",
+            tr("Theme"),
+            tr("System: follows the desktop's light or dark style"),
             &themes,
             Theme::ALL.iter().position(|t| *t == a.theme).unwrap_or(0),
         ),
         density: combo(
-            "Densidad",
-            "Espacio entre filas y botones",
+            tr("Density"),
+            tr("Space between rows and buttons"),
             &densities,
             Density::ALL.iter().position(|d| *d == a.density).unwrap_or(1),
         ),
@@ -203,28 +204,28 @@ pub fn page(dialog: &adw::PreferencesDialog, c: &Config) -> std::rc::Rc<Prefs> {
         family_row,
         scale,
         monospace: adw::SwitchRow::builder()
-            .title("Texto plano con letra de ancho fijo")
-            .subtitle("Para mensajes sin HTML (tablas en texto, parches…)")
+            .title(tr("Plain text in a fixed-width font"))
+            .subtitle(tr("For messages without HTML (text tables, patches…)"))
             .active(a.monospace_plain)
             .build(),
         dark_messages: adw::SwitchRow::builder()
-            .title("Oscurecer los mensajes HTML")
-            .subtitle("Con el tema oscuro, invierte los colores del mensaje (no las imágenes)")
+            .title(tr("Darken HTML messages"))
+            .subtitle(tr("With the dark theme, inverts the message colours (not the images)"))
             .active(a.dark_messages)
             .build(),
     });
     prefs.show_family();
 
-    // Elegir letra o volver a la del sistema.
+    // Choose a font or go back to the system one.
     let pick = gtk::Button::builder()
         .icon_name("document-edit-symbolic")
-        .tooltip_text("Elegir letra")
+        .tooltip_text(tr("Choose font"))
         .valign(gtk::Align::Center)
         .css_classes(["flat"])
         .build();
     let reset = gtk::Button::builder()
         .icon_name("edit-undo-symbolic")
-        .tooltip_text("Usar la del sistema")
+        .tooltip_text(tr("Use the system one"))
         .valign(gtk::Align::Center)
         .css_classes(["flat"])
         .build();
@@ -238,7 +239,7 @@ pub fn page(dialog: &adw::PreferencesDialog, c: &Config) -> std::rc::Rc<Prefs> {
     {
         let (p, f, d) = (prefs.clone(), live.clone(), dialog.clone());
         pick.connect_clicked(move |_| {
-            let fd = gtk::FontDialog::builder().title("Letra de la interfaz").modal(true).build();
+            let fd = gtk::FontDialog::builder().title(tr("Interface font")).modal(true).build();
             let root = d.root().and_then(|r| r.downcast::<gtk::Window>().ok());
             let (p, f) = (p.clone(), f.clone());
             fd.choose_family(
@@ -274,14 +275,14 @@ pub fn page(dialog: &adw::PreferencesDialog, c: &Config) -> std::rc::Rc<Prefs> {
     let f = live;
     prefs.dark_messages.connect_active_notify(move |_| f());
 
-    let colors = adw::PreferencesGroup::builder().title("Colores").build();
+    let colors = adw::PreferencesGroup::builder().title(tr("Colours")).build();
     colors.add(&prefs.theme);
     colors.add(&prefs.dark_messages);
     page.add(&colors);
-    let layout = adw::PreferencesGroup::builder().title("Densidad").build();
+    let layout = adw::PreferencesGroup::builder().title(tr("Density")).build();
     layout.add(&prefs.density);
     page.add(&layout);
-    let font = adw::PreferencesGroup::builder().title("Letra").build();
+    let font = adw::PreferencesGroup::builder().title(tr("Font")).build();
     font.add(&prefs.family_row);
     font.add(&prefs.scale);
     font.add(&prefs.monospace);

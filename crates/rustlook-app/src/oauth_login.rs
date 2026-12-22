@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Inicio de sesión OAuth: abre el navegador y espera a que el usuario autorice.
+//! OAuth sign-in: opens the browser and waits for the user to authorise.
 
 use crate::run_bg;
 use adw::prelude::*;
 use rustlook_core::OAuthProvider;
+use rustlook_i18n::{tr, trf};
 use rustlook_oauth::Tokens;
 use rustlook_service::Service;
 use std::sync::Arc;
 use std::time::Duration;
 
-/// Tiempo máximo para completar el inicio de sesión en el navegador.
+/// Maximum time to complete the sign-in in the browser.
 const TIMEOUT: Duration = Duration::from_secs(300);
 
-/// Abre el navegador con la página del proveedor y espera la vuelta. Mientras, muestra
-/// un aviso con el enlace (por si el navegador no se abre) y un botón Cancelar.
+/// Opens the browser at the provider's page and waits for the return. Meanwhile, shows a
+/// notice with the link (in case the browser does not open) and a Cancel button.
 pub async fn authorize(
     parent: &impl IsA<gtk::Widget>,
     service: &Arc<Service>,
@@ -26,13 +27,11 @@ pub async fn authorize(
         .map_err(|e| e.to_string())?;
     let url = auth.url().to_string();
 
-    let link = gtk::LinkButton::builder()
-        .uri(url.as_str())
-        .label("Abrir la página de inicio de sesión")
-        .build();
+    let link =
+        gtk::LinkButton::builder().uri(url.as_str()).label(tr("Open the sign-in page")).build();
     let copy = gtk::Button::builder()
         .icon_name("edit-copy-symbolic")
-        .tooltip_text("Copiar enlace")
+        .tooltip_text(tr("Copy link"))
         .css_classes(["flat"])
         .build();
     {
@@ -43,14 +42,12 @@ pub async fn authorize(
     row.append(&link);
     row.append(&copy);
     let alert = adw::AlertDialog::builder()
-        .heading(format!("Inicia sesión con {}", provider.label()))
-        .body(
-            "Continúa en el navegador y acepta el acceso de Rustlook al correo. \
-             Este aviso se cerrará solo al terminar.",
-        )
+        .heading(trf!("Sign in with {}", provider.label()))
+        .body(tr("Continue in the browser and allow Rustlook to access your mail. This notice \
+                closes by itself when finished."))
         .extra_child(&row)
         .build();
-    alert.add_response("cancel", "Cancelar");
+    alert.add_response("cancel", tr("Cancel"));
     alert.set_close_response("cancel");
     let (cancel_tx, cancel_rx) = tokio::sync::oneshot::channel::<()>();
     let cancel_tx = std::cell::RefCell::new(Some(cancel_tx));
@@ -66,7 +63,7 @@ pub async fn authorize(
         None::<&gtk::gio::Cancellable>,
         |r| {
             if let Err(e) = r {
-                tracing::warn!(error = %e, "no se pudo abrir el navegador");
+                tracing::warn!(error = %e, "could not open the browser");
             }
         },
     );
@@ -74,7 +71,7 @@ pub async fn authorize(
     let result = run_bg(async move {
         tokio::select! {
             r = auth.finish(TIMEOUT) => r.map_err(|e| e.to_string()),
-            _ = cancel_rx => Err("Inicio de sesión cancelado.".to_string()),
+            _ = cancel_rx => Err(tr("Sign-in cancelled.").to_string()),
         }
     })
     .await;

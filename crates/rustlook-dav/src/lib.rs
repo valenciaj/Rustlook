@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! CalDAV (RFC 4791) y CardDAV (RFC 6352) para Rustlook.
+//! CalDAV (RFC 4791) and CardDAV (RFC 6352) for Rustlook.
 
 pub mod client;
 pub mod ical;

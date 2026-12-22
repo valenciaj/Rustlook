@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Reglas contra un IMAP real. Se salta si no se define `RUSTLOOK_TEST_IMAP`.
+//! Rules against a real IMAP server. Skipped if `RUSTLOOK_TEST_IMAP` is not set.
 
 use rustlook_core::{
     FolderRole, NewAccount, NewRule, RuleAction, RuleField, Security, ServerConfig,
@@ -34,7 +34,7 @@ async fn rules_apply_only_to_new_inbox_mail() {
         )
         .await
         .unwrap();
-    // La primera sincronización no aplica reglas.
+    // The first sync does not apply rules.
     svc.sync_account(acc.id).await.unwrap();
     let folder = |role| {
         svc.store().folders(acc.id).unwrap().into_iter().find(|f| f.role == Some(role)).unwrap()
@@ -64,10 +64,10 @@ async fn rules_apply_only_to_new_inbox_mail() {
         store
             .add_rule(&rule("Jefa", RuleField::From, "jefa@example.com", RuleAction::Flag, None))
             .unwrap();
-        let trabajo = store.labels().unwrap().into_iter().find(|l| l.name == "Trabajo").unwrap();
+        let work = store.labels().unwrap().into_iter().find(|l| l.name == "Work").unwrap();
         store
             .add_rule(&NewRule {
-                label_id: Some(trabajo.id),
+                label_id: Some(work.id),
                 ..rule("Trabajo", RuleField::From, "jefa@example.com", RuleAction::Label, None)
             })
             .unwrap();
@@ -106,14 +106,14 @@ async fn rules_apply_only_to_new_inbox_mail() {
     assert!(find(FolderRole::Archive, &format!("Boletín {tag}")).is_some());
     let urgent = find(FolderRole::Inbox, &format!("Urgente {tag}")).unwrap();
     assert!(urgent.flags.flagged && urgent.flags.seen);
-    // La etiqueta sigue ahí tras volver a sincronizar (también está en el servidor).
+    // The label is still there after syncing again (it is on the server too).
     let labels = svc.store().message_labels(urgent.id).unwrap();
-    let trabajo = svc.store().labels().unwrap().into_iter().find(|l| l.name == "Trabajo").unwrap();
-    assert_eq!(labels, [trabajo.id]);
+    let work = svc.store().labels().unwrap().into_iter().find(|l| l.name == "Work").unwrap();
+    assert_eq!(labels, [work.id]);
     let normal = find(FolderRole::Inbox, &format!("Normal {tag}")).unwrap();
     assert!(!normal.flags.flagged && !normal.flags.seen);
 
-    // Limpieza: quitar las reglas para no afectar a otros tests.
+    // Clean-up: remove the rules so other tests are not affected.
     let rules = svc.store().rules().unwrap();
     for r in rules {
         svc.store().delete_rule(r.id).unwrap();

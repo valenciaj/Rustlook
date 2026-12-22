@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Rutas de cifrado y firma: claves, ajustes por cuenta y mensajes protegidos.
+//! Encryption and signing routes: keys, per-account settings and protected messages.
 
 use crate::{ApiError, ApiResult, AppState, with_store};
 use axum::{
@@ -56,7 +56,7 @@ async fn generate_key(
 
 #[derive(Deserialize)]
 struct Import {
-    /// Archivo en base64: OpenPGP (.asc), certificado PEM o PKCS#12.
+    /// File in base64: OpenPGP (.asc), PEM certificate or PKCS#12.
     #[serde(with = "rustlook_core::base64_bytes")]
     data: Vec<u8>,
     #[serde(default)]
@@ -104,7 +104,7 @@ async fn put_account_crypto(
     })
 }
 
-/// El mensaje descifrado y el estado de la firma; `null` si no viene protegido.
+/// The decrypted message and the signature status; `null` if it is not protected.
 async fn opened_message(
     State(st): State<AppState>,
     Path(id): Path<i64>,

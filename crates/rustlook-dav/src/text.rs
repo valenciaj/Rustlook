@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Líneas de contenido comunes a iCalendar (RFC 5545) y vCard (RFC 6350):
-//! plegado, parámetros y escapes.
+//! Content lines common to iCalendar (RFC 5545) and vCard (RFC 6350): folding, parameters and
+//! escapes.
 
-/// Una propiedad: `NOMBRE;PARAM=valor:VALOR`.
+/// A property: `NAME;PARAM=value:VALUE`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Property {
     pub name: String,
@@ -16,7 +16,7 @@ impl Property {
     }
 }
 
-/// Despliega las líneas (las que empiezan por espacio o tabulador siguen a la anterior).
+/// Unfolds the lines (those starting with a space or tab continue the previous one).
 pub fn unfold(text: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for line in text.split('\n') {
@@ -34,7 +34,7 @@ pub fn unfold(text: &str) -> Vec<String> {
     out
 }
 
-/// Separa nombre, parámetros y valor, respetando comillas en los parámetros.
+/// Splits name, parameters and value, honouring quotes in the parameters.
 pub fn parse_line(line: &str) -> Option<Property> {
     let mut in_quotes = false;
     let mut colon = None;
@@ -52,7 +52,7 @@ pub fn parse_line(line: &str) -> Option<Property> {
     let (head, value) = (&line[..colon], &line[colon + 1..]);
     let mut parts = split_unquoted(head, ';').into_iter();
     let name = parts.next()?.trim();
-    // Quita el grupo de vCard («item1.EMAIL»).
+    // Removes the vCard group ("item1.EMAIL").
     let name = name.rsplit('.').next().unwrap_or(name).to_ascii_uppercase();
     let params = parts
         .filter_map(|p| {
@@ -78,7 +78,7 @@ fn split_unquoted(s: &str, sep: char) -> Vec<&str> {
     out
 }
 
-/// Quita los escapes de un valor de texto (`\n`, `\,`, `\;`, `\\`).
+/// Removes the escapes of a text value (`\n`, `\,`, `\;`, `\\`).
 pub fn unescape(v: &str) -> String {
     let mut out = String::with_capacity(v.len());
     let mut chars = v.chars();
@@ -96,7 +96,7 @@ pub fn unescape(v: &str) -> String {
     out
 }
 
-/// Separa un valor compuesto (`N`, `ORG`) por `sep` sin escapar.
+/// Splits a compound value (`N`, `ORG`) at unescaped `sep`.
 pub fn split_escaped(v: &str, sep: char) -> Vec<String> {
     let (mut out, mut cur, mut esc) = (Vec::new(), String::new(), false);
     for c in v.chars() {
@@ -124,7 +124,7 @@ pub fn escape(v: &str) -> String {
         .replace('\n', "\\n")
 }
 
-/// Pliega una línea a 75 octetos sin partir caracteres UTF-8, con CRLF.
+/// Folds a line at 75 octets without splitting UTF-8 characters, with CRLF.
 pub fn fold(line: &str, out: &mut String) {
     let mut len = 0;
     for c in line.chars() {

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Acciones contra un IMAP real (ver `scripts/test-imap-server.sh`).
-//! Se salta si no se define `RUSTLOOK_TEST_IMAP`.
+//! Actions against a real IMAP server (see `scripts/test-imap-server.sh`). Skipped if
+//! `RUSTLOOK_TEST_IMAP` is not set.
 
 use rustlook_core::{Flags, FolderRole, NewAccount, Security, ServerConfig};
 use rustlook_secrets::MemorySecrets;
@@ -12,7 +12,7 @@ const USER: &str = "ana@example.com";
 #[tokio::test]
 async fn move_delete_archive_and_flags() {
     let Some(addr) = std::env::var("RUSTLOOK_TEST_IMAP").ok() else {
-        eprintln!("RUSTLOOK_TEST_IMAP no definido: prueba omitida");
+        eprintln!("RUSTLOOK_TEST_IMAP not set: test skipped");
         return;
     };
     let (host, port) = addr.rsplit_once(':').unwrap();
@@ -25,7 +25,7 @@ async fn move_delete_archive_and_flags() {
     let svc = Service::in_memory(Arc::new(MemorySecrets::default()))
         .unwrap()
         .with_insecure_tls_for_tests();
-    // Archivo sin subcarpetas (las prueba imap_archive.rs).
+    // Archive without subfolders (imap_archive.rs tests those).
     let mut conf = svc.settings();
     conf.archive.granularity = rustlook_core::config::ArchiveGranularity::Single;
     svc.set_settings(&conf);
@@ -66,19 +66,19 @@ async fn move_delete_archive_and_flags() {
         svc.store().folders(acc.id).unwrap().into_iter().find(|f| f.role == Some(r)).unwrap()
     };
 
-    // Flags: no leído -> leído + destacado, y llega al servidor.
+    // Flags: unread -> read + starred, and it reaches the server.
     let m = find(&svc, "Mover").unwrap();
     svc.set_message_flags(m.id, Flags { seen: true, flagged: true, ..m.flags }).await.unwrap();
     let st = c.select(&src).await.unwrap();
     let remote = c.uids_and_flags(&st).await.unwrap();
     assert!(remote.iter().any(|(_, f)| f.seen && f.flagged));
 
-    // Mover.
+    // Move.
     svc.move_message(m.id, folder(&svc, &dst).id).await.unwrap();
     svc.sync_account(acc.id).await.unwrap();
     assert_eq!(find(&svc, "Mover").unwrap().folder_id, folder(&svc, &dst).id);
 
-    // Borrar: a la Papelera; borrar otra vez: definitivo.
+    // Delete: to the Trash; delete again: permanent.
     let m = find(&svc, "Borrar").unwrap();
     svc.delete_message(m.id).await.unwrap();
     svc.sync_account(acc.id).await.unwrap();
@@ -88,15 +88,15 @@ async fn move_delete_archive_and_flags() {
     svc.sync_account(acc.id).await.unwrap();
     assert!(find(&svc, "Borrar").is_none());
 
-    // Archivar.
+    // Archive.
     let m = find(&svc, "Archivar").unwrap();
     svc.archive_message(m.id).await.unwrap();
     svc.sync_account(acc.id).await.unwrap();
     assert_eq!(find(&svc, "Archivar").unwrap().folder_id, role(&svc, FolderRole::Archive).id);
 
-    // Limpieza: vaciar Archive de este test y borrar carpetas.
+    // Clean-up: empty this test's Archive and delete folders.
     let m = find(&svc, "Archivar").unwrap();
-    svc.delete_message(m.id).await.unwrap(); // a la papelera
+    svc.delete_message(m.id).await.unwrap(); // to the trash
     c.select("INBOX").await.unwrap();
     c.delete_folder(&src).await.unwrap();
     c.delete_folder(&dst).await.unwrap();

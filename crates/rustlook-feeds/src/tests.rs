@@ -53,7 +53,7 @@ fn rss2() {
     let b = &f.items[1];
     assert!(!b.guid.is_empty());
     assert_eq!(b.link.as_deref(), Some("https://blog.example.com/2"));
-    // Volver a leer da los mismos identificadores (si no, se duplicarían).
+    // Reading again gives the same identifiers (otherwise they would be duplicated).
     let again = parse(RSS.as_bytes(), "https://blog.example.com/feed").unwrap();
     assert_eq!(again.items[1].guid, b.guid);
 }

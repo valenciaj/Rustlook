@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Contra el Radicale de `scripts/test-dav-server.sh`. Se salta sin `RUSTLOOK_TEST_DAV`.
+//! Against the Radicale from `scripts/test-dav-server.sh`. Skipped without `RUSTLOOK_TEST_DAV`.
 
 use chrono::{TimeZone, Utc};
 use rustlook_dav::ical::{IcalEvent, parse_event, to_ics};
@@ -13,7 +13,7 @@ fn server() -> Option<String> {
 #[tokio::test]
 async fn discover_put_get_delete() {
     let Some(base) = server() else {
-        eprintln!("RUSTLOOK_TEST_DAV no definido: prueba omitida");
+        eprintln!("RUSTLOOK_TEST_DAV not set: test skipped");
         return;
     };
     let tag = format!("{}{}", std::process::id(), Utc::now().timestamp_subsec_nanos());
@@ -28,7 +28,7 @@ async fn discover_put_get_delete() {
     c.create_collection(&cal_url, Kind::Calendar, "Trabajo & casa").await.unwrap();
     c.create_collection(&book_url, Kind::AddressBook, "Amigos").await.unwrap();
     let cols = c.discover().await.unwrap();
-    let cal = cols.iter().find(|x| x.url == cal_url).expect("calendario descubierto");
+    let cal = cols.iter().find(|x| x.url == cal_url).expect("calendar discovered");
     assert_eq!((cal.kind, cal.name.as_str()), (Kind::Calendar, "Trabajo & casa"));
     assert!(cols.iter().any(|x| x.url == book_url && x.kind == Kind::AddressBook));
 
@@ -44,7 +44,7 @@ async fn discover_put_get_delete() {
     };
     let ev_url = format!("{cal_url}{tag}.ics");
     c.put(&ev_url, Kind::Calendar, to_ics(&ev), None).await.unwrap();
-    // Crear otra vez el mismo: ya existe.
+    // Creating the same one again: it already exists.
     assert!(matches!(
         c.put(&ev_url, Kind::Calendar, to_ics(&ev), None).await,
         Err(Error::Conflict)
@@ -56,7 +56,7 @@ async fn discover_put_get_delete() {
     let got = c.multiget(&cal_url, Kind::Calendar, std::slice::from_ref(&ev_url)).await.unwrap();
     assert_eq!(parse_event(got[0].data.as_deref().unwrap()).unwrap(), ev);
 
-    // Cambiar con el ETag correcto vale; con uno viejo, conflicto.
+    // Changing with the right ETag works; with an old one, conflict.
     let old = list[0].etag.clone();
     let changed = IcalEvent { summary: "Reunión movida".into(), ..ev.clone() };
     c.put(&ev_url, Kind::Calendar, to_ics(&changed), Some(&old)).await.unwrap();
@@ -78,6 +78,6 @@ async fn discover_put_get_delete() {
     assert_eq!(parse_card(got[0].data.as_deref().unwrap()).unwrap(), card);
 
     c.delete(&ev_url, None).await.unwrap();
-    c.delete(&ev_url, None).await.unwrap(); // ya no está: no es error
+    c.delete(&ev_url, None).await.unwrap(); // no longer there: not an error
     assert!(c.list(&cal_url).await.unwrap().is_empty());
 }

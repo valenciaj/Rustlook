@@ -1,4 +1,4 @@
-name: Paquete .deb
+name: .deb package
 on:
   push:
     branches: [main]
@@ -18,28 +18,28 @@ jobs:
         with:
           key: deb
       - run: cargo install cargo-deb --locked
-      - name: Validar archivos de escritorio
+      - name: Validate desktop files
         run: |
           desktop-file-validate data/*.desktop
           appstreamcli validate --no-net data/*.metainfo.xml
-      - name: Comprobar versión de la etiqueta
+      - name: Check the tag version
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
           v=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name=="rustlook") | .version')
-          test "v$v" = "${GITHUB_REF_NAME}" || { echo "La etiqueta ${GITHUB_REF_NAME} no coincide con la versión $v"; exit 1; }
+          test "v$v" = "${GITHUB_REF_NAME}" || { echo "Tag ${GITHUB_REF_NAME} does not match version $v"; exit 1; }
       - run: cargo deb -p rustlook
-      - name: lintian (los errores paran la CI)
+      - name: lintian (errors fail the CI)
         run: lintian --fail-on error --suppress-tags initial-upload-closes-no-bugs target/debian/*.deb
-      - name: Instalar y arrancar la orden de ayuda
+      - name: Install and run the help command
         run: |
           sudo apt-get install -y ./target/debian/*.deb
-          rustlook ayuda
-      - name: Arrancar la app instalada (falla si se cierra sola)
+          rustlook help
+      - name: Start the installed app (fails if it exits by itself)
         run: |
           set +e
           GTK_A11Y=none xvfb-run -a timeout 10 rustlook
           code=$?
-          test $code -eq 124 || { echo "rustlook terminó con código $code"; exit 1; }
+          test $code -eq 124 || { echo "rustlook exited with code $code"; exit 1; }
       - uses: actions/upload-artifact@v4
         with:
           name: rustlook-deb
@@ -56,10 +56,10 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: rustlook-deb
-      - name: Publicar en Releases
+      - name: Publish to Releases
         env:
           GH_TOKEN: ${{ github.token }}
-        # Si la Release ya existe (creada desde la web de GitHub), solo se le añade el .deb.
+        # If the Release already exists (created on the GitHub website), only the .deb is added.
         run: |
           if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" *.deb --repo "$GITHUB_REPOSITORY" --clobber

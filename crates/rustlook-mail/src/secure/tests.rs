@@ -7,7 +7,7 @@ fn msg(sign: bool, encrypt: bool, method: CryptoMethod, attach: bool) -> Outgoin
     OutgoingMessage {
         to: vec![Address { name: None, email: "luis@example.com".into() }],
         subject: "Secreto".into(),
-        // Espacio al final de línea y «From » al principio: lo que rompe firmas.
+        // Trailing space on a line and "From " at the start: what breaks signatures.
         body_text: "Hola Luis, \nFrom here: ñandú.\n".into(),
         attachments: if attach {
             vec![AttachmentData {
@@ -55,7 +55,7 @@ fn pgp_signed_and_encrypted_roundtrip() {
                 .unwrap()
                 .formatted();
         assert_eq!(detect(&raw), Some((CryptoMethod::Pgp, encrypt)), "{sign} {encrypt}");
-        // En la lista no cuentan la firma ni el envoltorio como adjuntos.
+        // In the list, neither the signature nor the wrapper count as attachments.
         let listed = crate::parse::parse_message(1, Default::default(), 0, None, &raw);
         assert_eq!(listed.attachments.len(), usize::from(attach && !encrypt));
         let opened = open(&raw, &reader).unwrap().unwrap();
@@ -76,7 +76,7 @@ fn pgp_signed_and_encrypted_roundtrip() {
         let parsed = mail_parser::MessageParser::default().parse(&opened.raw).unwrap();
         assert_eq!(parsed.subject(), Some("Secreto"));
         assert_eq!(parsed.attachment_count(), usize::from(attach));
-        // Sin la clave de Luis no se puede leer.
+        // Without Luis's key it cannot be read.
         if encrypt {
             let other = ReadKeys {
                 pgp_secrets: vec![(pgp::generate("X", "x@example.com").unwrap(), String::new())],
@@ -101,7 +101,7 @@ fn pgp_tampered_signature_is_bad() {
     let reader = ReadKeys { pgp_known: vec![pgp::public_of(&ana).unwrap()], ..Default::default() };
     let opened = open(tampered.as_bytes(), &reader).unwrap().unwrap();
     assert!(matches!(opened.protection.signature, Some(Verification::Bad(_))));
-    // Sin la clave pública de Ana: firmante desconocido.
+    // Without Ana's public key: unknown signer.
     let opened = open(tampered.as_bytes(), &ReadKeys::default()).unwrap().unwrap();
     assert_eq!(opened.protection.signature, Some(Verification::UnknownKey));
 }
@@ -124,7 +124,7 @@ fn smime_signed_and_encrypted_roundtrip() {
         let opened = open(&raw, &reader).unwrap().unwrap();
         assert_eq!(opened.protection.encrypted, encrypt);
         if sign {
-            // Autofirmado: la firma cuadra pero el firmante no es de una autoridad.
+            // Self-signed: the signature matches but the signer is not from an authority.
             assert_eq!(opened.protection.signature, Some(Verification::UnknownKey));
             assert_eq!(opened.signer_cert.as_deref(), Some(ana.cert_pem.as_str()));
         }

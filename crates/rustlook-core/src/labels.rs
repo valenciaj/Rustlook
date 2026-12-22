@@ -1,25 +1,26 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Etiquetas de colores y carpetas virtuales (búsquedas guardadas).
+//! Coloured labels and virtual folders (saved searches).
 //!
-//! Cada etiqueta corresponde a una palabra clave IMAP (RFC 3501 §2.3.2), igual
-//! que en Thunderbird: las cinco de serie usan `$label1`…`$label5`, así que las
-//! etiquetas puestas en Thunderbird se ven aquí y al revés.
+//! Each label maps to an IMAP keyword (RFC 3501 §2.3.2), just like in
+//! Thunderbird: the five built-in ones use `$label1`…`$label5`, so labels set
+//! in Thunderbird show up here and vice versa.
 
+use rustlook_i18n::{msg, tr, trf};
 use serde::{Deserialize, Serialize};
 
-/// Etiqueta de color.
+/// Coloured label.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Label {
     pub id: i64,
     pub name: String,
-    /// Color en formato `#rrggbb`.
+    /// Colour in `#rrggbb` format.
     pub color: String,
-    /// Palabra clave IMAP que la representa en el servidor.
+    /// IMAP keyword that represents it on the server.
     pub keyword: String,
     pub position: i64,
 }
 
-/// Datos para crear o cambiar una etiqueta.
+/// Data to create or change a label.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NewLabel {
     pub name: String,
@@ -27,17 +28,17 @@ pub struct NewLabel {
 }
 
 impl NewLabel {
-    /// Comprueba nombre y color; devuelve el nombre sin espacios sobrantes.
+    /// Checks name and colour; returns the name without surrounding spaces.
     pub fn validate(&self) -> crate::Result<String> {
         let name = self.name.trim();
         if name.is_empty() || name.chars().count() > 64 {
             return Err(crate::Error::Invalid(
-                "el nombre de la etiqueta va de 1 a 64 letras".into(),
+                tr("the label name must have 1 to 64 characters").into(),
             ));
         }
         if !valid_color(&self.color) {
-            return Err(crate::Error::Invalid(format!(
-                "color no válido: {} (usa #rrggbb)",
+            return Err(crate::Error::Invalid(trf!(
+                "invalid colour: {} (use #rrggbb)",
                 self.color
             )));
         }
@@ -45,28 +46,28 @@ impl NewLabel {
     }
 }
 
-/// Etiquetas que se crean la primera vez (las mismas palabras clave que Thunderbird).
+/// Labels created the first time (same keywords as Thunderbird).
 pub const DEFAULT_LABELS: [(&str, &str, &str); 5] = [
-    ("Importante", "#e01b24", "$label1"),
-    ("Trabajo", "#ff7800", "$label2"),
+    (msg!("Important"), "#e01b24", "$label1"),
+    (msg!("Work"), "#ff7800", "$label2"),
     ("Personal", "#2ec27e", "$label3"),
-    ("Por hacer", "#3584e4", "$label4"),
-    ("Más tarde", "#9141ac", "$label5"),
+    (msg!("To-do"), "#3584e4", "$label4"),
+    (msg!("Later"), "#9141ac", "$label5"),
 ];
 
-/// Paleta que ofrece la app (colores de GNOME).
+/// Palette offered by the app (GNOME colours).
 pub const PALETTE: [&str; 10] = [
     "#e01b24", "#ff7800", "#f6d32d", "#2ec27e", "#26a269", "#3584e4", "#1c71d8", "#9141ac",
     "#986a44", "#77767b",
 ];
 
-/// `#rrggbb` en hexadecimal.
+/// `#rrggbb` in hexadecimal.
 pub fn valid_color(s: &str) -> bool {
     s.len() == 7 && s.starts_with('#') && s[1..].chars().all(|c| c.is_ascii_hexdigit())
 }
 
-/// Palabra clave IMAP para una etiqueta nueva: el nombre en minúsculas, sin
-/// acentos y solo con caracteres permitidos en un átomo IMAP (como Thunderbird).
+/// IMAP keyword for a new label: the name in lowercase, without accents and only with
+/// characters allowed in an IMAP atom (like Thunderbird).
 pub fn keyword_for(name: &str) -> String {
     let mut out = String::new();
     for c in name.trim().to_lowercase().chars() {
@@ -90,15 +91,15 @@ pub fn keyword_for(name: &str) -> String {
     if out.is_empty() { "etiqueta".into() } else { out }
 }
 
-/// ¿Es una palabra clave que guardamos? Las flags del sistema (`\Seen`…) no.
+/// Is it a keyword we store? System flags (`\Seen`…) are not.
 pub fn is_keyword(s: &str) -> bool {
     !s.is_empty()
         && !s.starts_with('\\')
         && s.chars().all(|c| c.is_ascii_graphic() && !"(){%*\"]".contains(c))
 }
 
-/// Carpeta virtual: una búsqueda guardada que se muestra en la barra lateral.
-/// Todos los criterios se combinan con Y.
+/// Virtual folder: a saved search shown in the sidebar. All the criteria are combined with
+/// AND.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SavedSearch {
     pub id: i64,
@@ -108,27 +109,27 @@ pub struct SavedSearch {
     pub position: i64,
 }
 
-/// Criterios de una carpeta virtual.
+/// Criteria of a virtual folder.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SearchCriteria {
-    /// Texto libre; admite `de:`, `para:`, `asunto:` y `cuerpo:` (o `from:`,
-    /// `to:`, `subject:`, `body:`). Vacío: cualquier mensaje.
+    /// Free text; accepts `from:`, `to:`, `subject:` and `body:` (or the Spanish `de:`, `para:`,
+    /// `asunto:`, `cuerpo:`). Empty: any message.
     pub query: String,
-    /// Solo esta cuenta (`None`: todas).
+    /// Only this account (`None`: all of them).
     pub account_id: Option<i64>,
-    /// Solo mensajes con esta etiqueta.
+    /// Only messages with this label.
     pub label_id: Option<i64>,
     pub unread_only: bool,
     pub flagged_only: bool,
     pub attachments_only: bool,
-    /// Solo los de los últimos N días (`None`: sin límite).
+    /// Only those from the last N days (`None`: no limit).
     pub newer_than_days: Option<u32>,
-    /// Incluir Papelera y Correo no deseado.
+    /// Include Trash and Junk.
     pub include_trash: bool,
 }
 
-/// Datos para crear o cambiar una carpeta virtual.
+/// Data to create or change a virtual folder.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NewSavedSearch {
     pub name: String,
@@ -141,7 +142,7 @@ impl NewSavedSearch {
         let name = self.name.trim();
         if name.is_empty() || name.chars().count() > 64 {
             return Err(crate::Error::Invalid(
-                "el nombre de la carpeta va de 1 a 64 letras".into(),
+                tr("the folder name must have 1 to 64 characters").into(),
             ));
         }
         Ok(name.to_string())

@@ -1,6 +1,6 @@
 [package]
 name = "rustlook-core"
-description = "Modelos de dominio de Rustlook"
+description = "Rustlook's domain models"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -8,6 +8,7 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+rustlook-i18n.workspace = true
 serde.workspace = true
 chrono.workspace = true
 thiserror.workspace = true

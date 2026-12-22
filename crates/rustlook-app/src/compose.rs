@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Ventana de redacción (nuevo mensaje y respuesta).
+//! Compose window (new message and reply).
 
 use crate::run_bg;
 use adw::prelude::*;
 use gtk::glib;
 use rustlook_core::AttachmentData;
 use rustlook_core::{Address, MessageSummary, OutgoingMessage, parse_address_list};
+use rustlook_i18n::{tr, trf};
 use rustlook_service::Service;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// Pinta la lista de adjuntos del redactor, cada uno con su botón de quitar.
+/// Draws the composer's attachment list, each one with its remove button.
 fn refresh_attachments(flow: &gtk::FlowBox, list: &Rc<RefCell<Vec<AttachmentData>>>) {
     flow.remove_all();
     for (i, a) in list.borrow().iter().enumerate() {
@@ -22,7 +23,7 @@ fn refresh_attachments(flow: &gtk::FlowBox, list: &Rc<RefCell<Vec<AttachmentData
         b.append(&gtk::Label::new(Some(&label)));
         let remove = gtk::Button::builder()
             .icon_name("window-close-symbolic")
-            .tooltip_text("Quitar")
+            .tooltip_text(tr("Remove"))
             .css_classes(["flat", "circular"])
             .build();
         let (flow2, list2) = (flow.clone(), list.clone());
@@ -35,7 +36,7 @@ fn refresh_attachments(flow: &gtk::FlowBox, list: &Rc<RefCell<Vec<AttachmentData
     }
 }
 
-/// Rellena una respuesta a `m` con el texto citado.
+/// Fills in a reply to `m` with the quoted text.
 pub fn reply_to(m: &MessageSummary, body: &str) -> OutgoingMessage {
     let subject = if m.subject.to_lowercase().starts_with("re:") {
         m.subject.clone()
@@ -47,14 +48,19 @@ pub fn reply_to(m: &MessageSummary, body: &str) -> OutgoingMessage {
         .as_ref()
         .map(|a| a.name.clone().unwrap_or_else(|| a.email.clone()))
         .unwrap_or_default();
-    let date = m.date.with_timezone(&chrono::Local).format("%d/%m/%Y a las %H:%M");
+    let date = m.date.with_timezone(&chrono::Local).format(tr("%d/%m/%Y at %H:%M"));
     let quoted = body.lines().map(|l| format!("> {l}")).collect::<Vec<_>>().join("\n");
     OutgoingMessage {
         to: m.from.clone().into_iter().collect(),
         subject,
-        body_text: format!("\n\nEl {date}, {who} escribió:\n{quoted}\n"),
+        body_text: trf!(
+            "\n\nOn {date}, {who} wrote:\n{quoted}\n",
+            date = date,
+            who = who,
+            quoted = quoted
+        ),
         in_reply_to: m.message_id.clone(),
-        // RFC 5322: References del original más su Message-ID, para mantener el hilo.
+        // RFC 5322: the original's References plus its Message-ID, to keep the thread.
         references: m.references.iter().cloned().chain(m.message_id.clone()).collect(),
         ..Default::default()
     }
@@ -70,8 +76,8 @@ fn fmt_list(list: &[Address]) -> String {
         .join(", ")
 }
 
-/// Muestra el redactor. `on_sent` recibe el aviso que mostrar tras enviar o programar.
-/// `draft_id` es el Message-ID del borrador que se está editando, si lo hay.
+/// Shows the composer. `on_sent` receives the toast to show after sending or scheduling.
+/// `draft_id` is the Message-ID of the draft being edited, if any.
 pub fn present(
     parent: &impl IsA<gtk::Widget>,
     service: &Arc<Service>,
@@ -92,10 +98,10 @@ fn present_dyn(
     on_sent: Rc<dyn Fn(adw::Toast)>,
 ) {
     let parent_widget: gtk::Widget = parent.clone();
-    let to = adw::EntryRow::builder().title("Para").text(fmt_list(&draft.to)).build();
-    let cc = adw::EntryRow::builder().title("CC").text(fmt_list(&draft.cc)).build();
-    let bcc = adw::EntryRow::builder().title("CCO").text(fmt_list(&draft.bcc)).build();
-    let subject = adw::EntryRow::builder().title("Asunto").text(&draft.subject).build();
+    let to = adw::EntryRow::builder().title(tr("To")).text(fmt_list(&draft.to)).build();
+    let cc = adw::EntryRow::builder().title(tr("Cc")).text(fmt_list(&draft.cc)).build();
+    let bcc = adw::EntryRow::builder().title(tr("Bcc")).text(fmt_list(&draft.bcc)).build();
+    let subject = adw::EntryRow::builder().title(tr("Subject")).text(&draft.subject).build();
     let fields = gtk::ListBox::builder()
         .css_classes(["boxed-list"])
         .selection_mode(gtk::SelectionMode::None)
@@ -108,7 +114,7 @@ fn present_dyn(
     }
 
     let buffer = gtk::TextBuffer::new(None);
-    // Firma de la cuenta: en mensajes nuevos y respuestas, no al reabrir un borrador.
+    // Account signature: on new messages and replies, not when reopening a draft.
     let signature = service.store().account(account_id).ok().and_then(|a| a.signature);
     match (&draft_id, &signature) {
         (None, Some(sig)) => {
@@ -116,7 +122,7 @@ fn present_dyn(
         }
         _ => buffer.set_text(&draft.body_text),
     }
-    // Lo que se escriba o inserte (plantillas) va encima de la firma y de la cita.
+    // Whatever is typed or inserted (templates) goes above the signature and the quote.
     buffer.place_cursor(&buffer.start_iter());
     let body = gtk::TextView::builder()
         .buffer(&buffer)
@@ -152,38 +158,38 @@ fn present_dyn(
     refresh_attachments(&att_box, &attached);
     content.append(&error);
 
-    let send = gtk::Button::builder().label("Enviar").css_classes(["suggested-action"]).build();
+    let send = gtk::Button::builder().label(tr("Send")).css_classes(["suggested-action"]).build();
     let title = match (&draft.in_reply_to, &draft_id) {
-        (Some(_), _) => "Responder",
-        (None, Some(_)) => "Borrador",
-        _ => "Mensaje nuevo",
+        (Some(_), _) => tr("Reply"),
+        (None, Some(_)) => tr("Draft"),
+        _ => tr("New message"),
     };
     let window_title = adw::WindowTitle::new(title, "");
     let header = adw::HeaderBar::builder().title_widget(&window_title).build();
     header.pack_end(&send);
     let attach = gtk::Button::builder()
         .icon_name("mail-attachment-symbolic")
-        .tooltip_text("Adjuntar archivos")
+        .tooltip_text(tr("Attach files"))
         .build();
     header.pack_start(&attach);
     let templates = gtk::MenuButton::builder()
         .icon_name("insert-text-symbolic")
-        .tooltip_text("Plantillas")
+        .tooltip_text(tr("Templates"))
         .build();
     header.pack_start(&templates);
-    // Firmar y cifrar (OpenPGP o S/MIME, según la cuenta).
+    // Sign and encrypt (OpenPGP or S/MIME, depending on the account).
     let sign = gtk::ToggleButton::builder().icon_name("document-edit-symbolic").build();
     let encrypt = gtk::ToggleButton::builder().icon_name("channel-secure-symbolic").build();
     header.pack_end(&encrypt);
     header.pack_end(&sign);
-    // Enviar más tarde y «recordarme si no contestan».
+    // Send later and "remind me if nobody replies".
     let later = crate::send_later::ComposeOptions::build(service);
     header.pack_end(&later.button);
     {
         let (send, later2) = (send.clone(), Rc::downgrade(&later));
         later.connect_changed(move || {
             let Some(l) = later2.upgrade() else { return };
-            send.set_label(if l.send_at().is_some() { "Programar" } else { "Enviar" });
+            send.set_label(if l.send_at().is_some() { tr("Schedule") } else { tr("Send") });
         });
     }
     let method = Rc::new(Cell::new(rustlook_core::CryptoMethod::Pgp));
@@ -218,7 +224,7 @@ fn present_dyn(
         .child(&view)
         .build();
 
-    // Cursor al principio en respuestas (encima de la cita), en "Para" si es nuevo.
+    // Cursor at the start on replies (above the quote), in "To" if it is new.
     if draft.in_reply_to.is_some() {
         buffer.place_cursor(&buffer.start_iter());
         body.grab_focus();
@@ -226,7 +232,7 @@ fn present_dyn(
         to.grab_focus();
     }
 
-    // Lee el formulario. Para borradores, una dirección mal escrita no impide guardar.
+    // Reads the form. For drafts, a mistyped address does not prevent saving.
     let collect: Rc<dyn Fn(bool) -> rustlook_core::Result<OutgoingMessage>> = {
         let (to, cc, bcc, subject, buffer, attached) = (
             to.clone(),
@@ -262,7 +268,7 @@ fn present_dyn(
         })
     };
 
-    // Estado del borrador: cambios sin guardar, guardado en curso y enviado.
+    // Draft state: unsaved changes, save in progress and sent.
     let state = Rc::new(DraftState {
         id: RefCell::new(draft_id),
         account: Cell::new(account_id),
@@ -270,14 +276,14 @@ fn present_dyn(
         saving: Cell::new(false),
         sent: Cell::new(false),
     });
-    // «De»: solo si hay varias cuentas.
+    // "From": only if there are several accounts.
     let accounts = service.store().accounts().unwrap_or_default();
     if accounts.len() > 1 {
         let names: Vec<String> =
             accounts.iter().map(|a| format!("{} <{}>", a.display_name, a.email)).collect();
         let names: Vec<&str> = names.iter().map(String::as_str).collect();
         let from = adw::ComboRow::builder()
-            .title("De")
+            .title(tr("From"))
             .model(&gtk::StringList::new(&names))
             .selected(accounts.iter().position(|a| a.id == account_id).unwrap_or(0) as u32)
             .build();
@@ -290,7 +296,7 @@ fn present_dyn(
             apply_crypto_defaults(&svc, a.id, &sign, &encrypt, &method);
             let old = st.account.replace(a.id);
             swap_signature(&buffer, &accounts, old, a);
-            // El borrador vive en la carpeta Borradores de la cuenta: se mueve a la nueva.
+            // The draft lives in the account's Drafts folder: it is moved to the new one.
             if let Some(id) = st.id.borrow_mut().take() {
                 discard(&svc, old, id);
             }
@@ -306,7 +312,7 @@ fn present_dyn(
         }
     }
     {
-        // Añadir o quitar adjuntos cambia los hijos del FlowBox.
+        // Adding or removing attachments changes the children of the FlowBox.
         let st = state.clone();
         let model = att_box.observe_children();
         model.connect_items_changed(move |_, _, _, _| st.dirty.set(true));
@@ -321,7 +327,7 @@ fn present_dyn(
             let Ok(out) = collect(false) else { return };
             st.dirty.set(false);
             st.saving.set(true);
-            wt.set_subtitle("Guardando borrador…");
+            wt.set_subtitle(tr("Saving draft…"));
             let (svc, st, wt) = (svc.clone(), st.clone(), wt.clone());
             let id = st.id.borrow().clone();
             let svc2 = svc.clone();
@@ -335,9 +341,9 @@ fn present_dyn(
                 match res {
                     Ok(new_id) => {
                         let time = chrono::Local::now().format("%H:%M");
-                        wt.set_subtitle(&format!("Borrador guardado a las {time}"));
-                        // Si se envió mientras se guardaba, el borrador sobra.
-                        // Igual si se cambió de remitente: se guardará en la otra cuenta.
+                        wt.set_subtitle(&trf!("Draft saved at {time}", time = time));
+                        // If it was sent while being saved, the draft is redundant. Same if the
+                        // sender was changed: it will be saved in the other account.
                         if st.sent.get() || st.account.get() != account_id {
                             discard(&svc2, account_id, new_id);
                         } else {
@@ -346,7 +352,7 @@ fn present_dyn(
                     }
                     Err(e) => {
                         st.dirty.set(true);
-                        wt.set_subtitle(&format!("No se pudo guardar el borrador: {e}"));
+                        wt.set_subtitle(&trf!("Could not save the draft: {e}", e = e));
                     }
                 }
             });
@@ -383,13 +389,13 @@ fn present_dyn(
         let send_at = later.send_at();
         let follow_up_days = later.follow_up_days();
         if send_at.is_some_and(|t| t <= chrono::Utc::now()) {
-            error.set_label("La hora de envío ya ha pasado");
+            error.set_label(tr("The sending time has already passed"));
             error.set_visible(true);
             return;
         }
         let label = btn.label().map(|l| l.to_string()).unwrap_or_default();
         btn.set_sensitive(false);
-        btn.set_label(if send_at.is_some() { "Programando…" } else { "Enviando…" });
+        btn.set_label(if send_at.is_some() { tr("Scheduling…") } else { tr("Sending…") });
         let (svc, d, btn, error, on_sent, st) =
             (svc.clone(), d.clone(), btn.clone(), error.clone(), on_sent.clone(), st.clone());
         let svc2 = svc.clone();
@@ -420,19 +426,19 @@ fn present_dyn(
                     }
                     d.close();
                     let toast = match (scheduled, report) {
-                        // Programado para más tarde.
+                        // Scheduled for later.
                         (Some(s), _) if send_at.is_some() => adw::Toast::builder()
-                            .title(format!("Se enviará {}", crate::send_later::when(s.send_at)))
-                            .button_label("Ver")
+                            .title(trf!("Will be sent {}", crate::send_later::when(s.send_at)))
+                            .button_label(tr("View"))
                             .action_name("app.scheduled")
                             .build(),
-                        // Retenido unos segundos para poder deshacerlo.
+                        // Held back a few seconds so it can be undone.
                         (Some(s), _) => {
                             let secs = svc2.settings().send_later.undo_seconds;
                             crate::send_later::run_after(&svc2, secs);
                             let t = adw::Toast::builder()
-                                .title("Enviando…")
-                                .button_label("Deshacer")
+                                .title(tr("Sending…"))
+                                .button_label(tr("Undo"))
                                 .timeout(secs.max(1))
                                 .build();
                             let (svc, parent) = (svc2.clone(), parent.clone());
@@ -446,18 +452,18 @@ fn present_dyn(
                                     Rc::new(|_| {}),
                                 ),
                                 Err(e) => {
-                                    tracing::warn!(error = %e, "no se pudo deshacer el envío")
+                                    tracing::warn!(error = %e, "could not undo the send")
                                 }
                             });
                             t
                         }
-                        (None, Some(r)) if r.saved_to_sent => adw::Toast::new("Mensaje enviado"),
-                        _ => adw::Toast::new("Mensaje enviado (no se pudo guardar en Enviados)"),
+                        (None, Some(r)) if r.saved_to_sent => adw::Toast::new(tr("Message sent")),
+                        _ => adw::Toast::new(tr("Message sent (could not be saved in Sent)")),
                     };
                     on_sent(toast);
                 }
                 Err(e) => {
-                    error.set_label(&format!("No se pudo enviar: {e}"));
+                    error.set_label(&trf!("Could not send: {e}", e = e));
                     error.set_visible(true);
                     btn.set_sensitive(true);
                     btn.set_label(&label);
@@ -471,14 +477,14 @@ fn present_dyn(
 
 struct DraftState {
     id: RefCell<Option<String>>,
-    /// Cuenta remitente (se puede cambiar en «De» si hay varias).
+    /// Sender account (can be changed in "From" if there are several).
     account: Cell<i64>,
     dirty: Cell<bool>,
     saving: Cell<bool>,
     sent: Cell<bool>,
 }
 
-/// Borra el borrador en segundo plano; si falla, queda en Borradores sin más.
+/// Deletes the draft in the background; if it fails, it just stays in Drafts.
 fn discard(svc: &Arc<Service>, account_id: i64, id: String) {
     let svc = svc.clone();
     glib::spawn_future_local(async move {
@@ -490,12 +496,12 @@ fn discard(svc: &Arc<Service>, account_id: i64, id: String) {
     });
 }
 
-/// Bloque de firma con el separador estándar «-- ».
+/// Signature block with the standard "-- " separator.
 fn signature_block(sig: &str) -> String {
     format!("\n\n-- \n{sig}")
 }
 
-/// Al cambiar de remitente, cambia la firma de la cuenta anterior por la nueva.
+/// On changing sender, swaps the previous account's signature for the new one.
 fn swap_signature(
     buffer: &gtk::TextBuffer,
     accounts: &[rustlook_core::Account],
@@ -512,7 +518,7 @@ fn swap_signature(
     }
 }
 
-/// Lista de plantillas: pulsar una la inserta; también guardar la actual.
+/// List of templates: clicking one inserts it; also save the current one.
 fn templates_menu(
     popover: &gtk::Popover,
     service: &Arc<Service>,
@@ -530,7 +536,7 @@ fn templates_menu(
     if templates.is_empty() {
         content.append(
             &gtk::Label::builder()
-                .label("Aún no hay plantillas")
+                .label(tr("No templates yet"))
                 .css_classes(["dim-label"])
                 .margin_top(6)
                 .build(),
@@ -548,7 +554,7 @@ fn templates_menu(
         );
         let delete = gtk::Button::builder()
             .icon_name("user-trash-symbolic")
-            .tooltip_text("Borrar plantilla")
+            .tooltip_text(tr("Delete template"))
             .css_classes(["flat", "circular"])
             .build();
         let (svc, p, id) = (service.clone(), popover.clone(), t.id);
@@ -572,8 +578,8 @@ fn templates_menu(
     }
     content.append(&list);
     content.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
-    let name = gtk::Entry::builder().placeholder_text("Nombre de la plantilla").build();
-    let save = gtk::Button::builder().label("Guardar este mensaje como plantilla").build();
+    let name = gtk::Entry::builder().placeholder_text(tr("Template name")).build();
+    let save = gtk::Button::builder().label(tr("Save this message as a template")).build();
     {
         let (svc, p, subject, buffer, name) =
             (service.clone(), popover.clone(), subject.clone(), buffer.clone(), name.clone());
@@ -594,8 +600,8 @@ fn templates_menu(
     content
 }
 
-/// Pone los botones de firmar y cifrar como diga la cuenta. Sin clave propia
-/// para su sistema quedan desactivados.
+/// Sets the sign and encrypt buttons as the account says. Without an own key for its system
+/// they are disabled.
 fn apply_crypto_defaults(
     service: &Arc<Service>,
     account_id: i64,
@@ -619,10 +625,10 @@ fn apply_crypto_defaults(
     sign.set_sensitive(has_key);
     encrypt.set_sensitive(has_key);
     let (st, et) = if has_key {
-        (format!("Firmar ({name})"), format!("Cifrar ({name})"))
+        (trf!("Sign ({name})", name = name), trf!("Encrypt ({name})", name = name))
     } else {
-        let hint = "Crea o elige una clave en Preferencias → Cifrado";
-        (format!("Firmar: {hint}"), format!("Cifrar: {hint}"))
+        let hint = tr("Create or choose a key in Preferences → Encryption");
+        (trf!("Sign: {hint}", hint = hint), trf!("Encrypt: {hint}", hint = hint))
     };
     sign.set_tooltip_text(Some(&st));
     encrypt.set_tooltip_text(Some(&et));

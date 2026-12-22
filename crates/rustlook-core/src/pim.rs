@@ -1,23 +1,24 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Calendario y contactos (Fase 4). Siguen la forma de iCalendar (RFC 5545) y vCard
-//! (RFC 6350) para poder sincronizarlos con CalDAV/CardDAV, Google y Microsoft.
+//! Calendar and contacts (Phase 4). They follow the shape of iCalendar (RFC 5545) and vCard
+//! (RFC 6350) so they can be synced with CalDAV/CardDAV, Google and Microsoft.
 
 use chrono::{DateTime, Utc};
+use rustlook_i18n::{tr, trf};
 use serde::{Deserialize, Serialize};
 
-/// Calendario. Sin `account_id` es local (solo en este equipo).
+/// Calendar. Without `account_id` it is local (this computer only).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Calendar {
     pub id: i64,
     #[serde(flatten)]
     pub calendar: NewCalendar,
-    /// Cuenta CalDAV con la que se sincroniza, si la hay.
+    /// CalDAV account it syncs with, if any.
     #[serde(default)]
     pub dav_account_id: Option<i64>,
-    /// Admite eventos (VEVENT).
+    /// Accepts events (VEVENT).
     #[serde(default = "yes")]
     pub events: bool,
-    /// Admite tareas (VTODO). Google y Microsoft no las guardan en el calendario.
+    /// Accepts tasks (VTODO). Google and Microsoft do not store them in the calendar.
     #[serde(default = "yes")]
     pub tasks: bool,
 }
@@ -29,18 +30,18 @@ fn yes() -> bool {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NewCalendar {
     pub name: String,
-    /// Color en `#rrggbb`.
+    /// Colour as `#rrggbb`.
     #[serde(default)]
     pub color: Option<String>,
     #[serde(default)]
     pub account_id: Option<i64>,
-    /// URL de la colección remota (CalDAV) o id del calendario en Google/Microsoft.
+    /// URL of the remote collection (CalDAV) or calendar id in Google/Microsoft.
     #[serde(default)]
     pub remote_id: Option<String>,
 }
 
-/// Evento. Las horas van en UTC; un evento de día completo usa 00:00 UTC y `end`
-/// exclusivo (como DTEND con VALUE=DATE).
+/// Event. Times are in UTC; an all-day event uses 00:00 UTC and an exclusive `end` (like
+/// DTEND with VALUE=DATE).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Event {
     pub id: i64,
@@ -51,7 +52,7 @@ pub struct Event {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NewEvent {
     pub calendar_id: i64,
-    /// UID de iCalendar; si se deja vacío se genera.
+    /// iCalendar UID; generated if left empty.
     #[serde(default)]
     pub uid: String,
     pub summary: String,
@@ -63,7 +64,7 @@ pub struct NewEvent {
     pub end: DateTime<Utc>,
     #[serde(default)]
     pub all_day: bool,
-    /// Regla de repetición RFC 5545 sin el prefijo `RRULE:` (p. ej. `FREQ=WEEKLY`).
+    /// RFC 5545 recurrence rule without the `RRULE:` prefix (e.g. `FREQ=WEEKLY`).
     #[serde(default)]
     pub rrule: Option<String>,
 }
@@ -72,22 +73,22 @@ impl NewEvent {
     pub fn validate(&self) -> crate::Result<()> {
         let invalid = |m: &str| Err(crate::Error::Invalid(m.into()));
         if self.summary.trim().is_empty() {
-            return invalid("el evento necesita un título");
+            return invalid(tr("the event needs a title"));
         }
         if self.end < self.start {
-            return invalid("el evento termina antes de empezar");
+            return invalid(tr("the event ends before it starts"));
         }
         if let Some(r) = &self.rrule
             && !r.trim().to_ascii_uppercase().starts_with("FREQ=")
             && !r.to_ascii_uppercase().contains(";FREQ=")
         {
-            return invalid("la repetición debe incluir FREQ=");
+            return invalid(tr("the recurrence must include FREQ="));
         }
         Ok(())
     }
 }
 
-/// Una aparición de un evento en la agenda (los que se repiten aparecen varias veces).
+/// One occurrence of an event in the agenda (recurring ones appear several times).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Occurrence {
     pub event: Event,
@@ -95,28 +96,28 @@ pub struct Occurrence {
     pub end: DateTime<Utc>,
 }
 
-/// Cuenta CalDAV/CardDAV (Nextcloud, Radicale, iCloud, Fastmail...). La contraseña
-/// vive en el llavero.
+/// CalDAV/CardDAV account (Nextcloud, Radicale, iCloud, Fastmail...). The password lives in
+/// the keyring.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DavAccount {
     pub id: i64,
     pub name: String,
     pub url: String,
     pub username: String,
-    /// Última sincronización correcta (RFC 3339).
+    /// Last successful sync (RFC 3339).
     #[serde(default)]
     pub last_sync: Option<String>,
-    /// Cuenta de correo OAuth cuyo token se usa (Google); sin ella, contraseña.
+    /// OAuth mail account whose token is used (Google); without it, password.
     #[serde(default)]
     pub mail_account_id: Option<i64>,
 }
 
-/// Libreta de direcciones. Sin `account_id` es local.
+/// Address book. Without `account_id` it is local.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AddressBook {
     pub id: i64,
     pub name: String,
-    /// Cuenta CardDAV con la que se sincroniza, si la hay.
+    /// CardDAV account it syncs with, if any.
     #[serde(default)]
     pub dav_account_id: Option<i64>,
     #[serde(default)]
@@ -135,7 +136,7 @@ pub struct Contact {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NewContact {
     pub address_book_id: i64,
-    /// UID de vCard; si se deja vacío se genera.
+    /// vCard UID; generated if left empty.
     #[serde(default)]
     pub uid: String,
     pub full_name: String,
@@ -152,16 +153,16 @@ pub struct NewContact {
 impl NewContact {
     pub fn validate(&self) -> crate::Result<()> {
         if self.full_name.trim().is_empty() && self.emails.iter().all(|e| e.trim().is_empty()) {
-            return Err(crate::Error::Invalid("el contacto necesita nombre o email".into()));
+            return Err(crate::Error::Invalid(tr("the contact needs a name or email").into()));
         }
         if let Some(e) = self.emails.iter().find(|e| !e.trim().is_empty() && !e.contains('@')) {
-            return Err(crate::Error::Invalid(format!("email no válido: {e}")));
+            return Err(crate::Error::Invalid(trf!("invalid email: {e}", e = e)));
         }
         Ok(())
     }
 }
 
-/// Estado de una tarea (STATUS de un VTODO).
+/// Status of a task (STATUS of a VTODO).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TaskStatus {
@@ -173,7 +174,7 @@ pub enum TaskStatus {
 }
 
 impl TaskStatus {
-    /// Valor de iCalendar (`NEEDS-ACTION`, `IN-PROCESS`...).
+    /// iCalendar value (`NEEDS-ACTION`, `IN-PROCESS`...).
     pub fn as_ical(self) -> &'static str {
         match self {
             Self::NeedsAction => "NEEDS-ACTION",
@@ -192,13 +193,13 @@ impl TaskStatus {
         }
     }
 
-    /// Ni hecha ni cancelada.
+    /// Neither completed nor cancelled.
     pub fn is_open(self) -> bool {
         matches!(self, Self::NeedsAction | Self::InProcess)
     }
 }
 
-/// Tarea pendiente (VTODO). Vive en un calendario, como en CalDAV.
+/// To-do task (VTODO). It lives in a calendar, as in CalDAV.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Task {
     pub id: i64,
@@ -209,26 +210,26 @@ pub struct Task {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NewTask {
     pub calendar_id: i64,
-    /// UID de iCalendar; si se deja vacío se genera.
+    /// iCalendar UID; generated if left empty.
     #[serde(default)]
     pub uid: String,
     pub summary: String,
     #[serde(default)]
     pub description: String,
-    /// Fecha límite en UTC. Con `all_day`, solo cuenta el día (00:00 UTC).
+    /// Due date in UTC. With `all_day`, only the day counts (00:00 UTC).
     #[serde(default)]
     pub due: Option<DateTime<Utc>>,
     #[serde(default)]
     pub all_day: bool,
-    /// Prioridad de iCalendar: 0 sin prioridad, 1 la más alta, 9 la más baja.
+    /// iCalendar priority: 0 none, 1 the highest, 9 the lowest.
     #[serde(default)]
     pub priority: u8,
     #[serde(default)]
     pub status: TaskStatus,
-    /// Porcentaje hecho (0-100).
+    /// Percentage done (0-100).
     #[serde(default)]
     pub percent: u8,
-    /// Cuándo se terminó (lo pone Rustlook al marcarla como hecha si falta).
+    /// When it was finished (set by Rustlook when marking it as completed, if missing).
     #[serde(default)]
     pub completed: Option<DateTime<Utc>>,
 }
@@ -237,19 +238,19 @@ impl NewTask {
     pub fn validate(&self) -> crate::Result<()> {
         let invalid = |m: &str| Err(crate::Error::Invalid(m.into()));
         if self.summary.trim().is_empty() {
-            return invalid("la tarea necesita un título");
+            return invalid(tr("the task needs a title"));
         }
         if self.priority > 9 {
-            return invalid("la prioridad va de 0 a 9");
+            return invalid(tr("the priority goes from 0 to 9"));
         }
         if self.percent > 100 {
-            return invalid("el porcentaje va de 0 a 100");
+            return invalid(tr("the percentage goes from 0 to 100"));
         }
         Ok(())
     }
 
-    /// Ajusta los campos que dependen del estado: hecha → 100 % y fecha de fin;
-    /// abierta → sin fecha de fin.
+    /// Adjusts the fields that depend on the status: completed → 100 % and completion date; open
+    /// → no completion date.
     pub fn normalized(mut self, now: DateTime<Utc>) -> Self {
         if self.status == TaskStatus::Completed {
             self.percent = 100;
@@ -263,8 +264,8 @@ impl NewTask {
         self
     }
 
-    /// Vencida en `now` (abierta y con la fecha límite pasada). Las de día completo
-    /// vencen al acabar su día.
+    /// Overdue at `now` (open and past its due date). All-day tasks fall due at the end of their
+    /// day.
     pub fn overdue(&self, now: DateTime<Utc>) -> bool {
         let Some(due) = self.due else { return false };
         let limit = if self.all_day { due + chrono::Duration::days(1) } else { due };

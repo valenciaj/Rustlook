@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Borradores contra un IMAP real. Se salta si no se define `RUSTLOOK_TEST_IMAP`.
+//! Drafts against a real IMAP server. Skipped if `RUSTLOOK_TEST_IMAP` is not set.
 
 use rustlook_core::{Address, FolderRole, NewAccount, OutgoingMessage, Security, ServerConfig};
 use rustlook_secrets::MemorySecrets;
@@ -52,7 +52,7 @@ async fn save_update_open_and_discard_draft() {
             .collect::<Vec<_>>()
     };
 
-    // Primer guardado, sin destinatarios.
+    // First save, without recipients.
     let mut out = OutgoingMessage {
         subject: format!("{tag} v1"),
         body_text: "primera".into(),
@@ -62,7 +62,7 @@ async fn save_update_open_and_discard_draft() {
     svc.sync_account(acc.id).await.unwrap();
     assert_eq!(in_drafts(&svc).len(), 1);
 
-    // Segundo guardado: sustituye al primero.
+    // Second save: replaces the first.
     out.subject = format!("{tag} v2");
     out.to = vec![Address { name: None, email: "pepe@example.org".into() }];
     out.body_text = "segunda".into();
@@ -74,13 +74,13 @@ async fn save_update_open_and_discard_draft() {
     assert!(list[0].subject.ends_with("v2"));
     assert!(list[0].flags.draft);
 
-    // Abrir para seguir editando.
+    // Open to keep editing.
     let (opened, opened_id) = svc.open_draft(list[0].id).unwrap();
     assert_eq!(opened_id.as_deref(), Some(id.as_str()));
     assert_eq!(opened.to[0].email, "pepe@example.org");
     assert!(opened.body_text.contains("segunda"));
 
-    // Descartar.
+    // Discard.
     svc.discard_draft(acc.id, &id).await.unwrap();
     svc.sync_account(acc.id).await.unwrap();
     assert!(in_drafts(&svc).is_empty());

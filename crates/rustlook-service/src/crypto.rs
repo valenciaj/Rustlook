@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Claves OpenPGP y certificados S/MIME: crear, importar, borrar, y usarlos al
-//! enviar y al leer.
+//! OpenPGP keys and S/MIME certificates: create, import, delete, and use them when sending
+//! and reading.
 
 use crate::{Error, Result, Service};
 use rustlook_core::{
     Address, CryptoKey, CryptoMethod, OpenedMessage, OutgoingMessage, Protection, SignatureStatus,
 };
 use rustlook_crypto::{Verification, pgp, smime};
+use rustlook_i18n::{tr, trf};
 use rustlook_mail::secure::{self, ReadKeys, SecureKeys, Signer};
 use rustlook_secrets::SecretKind;
 use rustlook_store::NewCryptoKey;
 use serde::{Deserialize, Serialize};
 
-/// Parte secreta guardada en el llavero.
+/// Secret part stored in the keyring.
 #[derive(Default, Serialize, Deserialize)]
 struct StoredSecret {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -31,13 +32,13 @@ fn crypto(e: rustlook_crypto::Error) -> Error {
     invalid(e.to_string())
 }
 
-/// Clave propia lista para firmar o descifrar.
+/// Own key ready to sign or decrypt.
 enum Own {
     Pgp { secret: String, passphrase: String },
     Smime(smime::Identity),
 }
 
-/// Fecha de OpenSSL («Dec 18 12:00:00 2027 GMT») a RFC 3339.
+/// OpenSSL date ("Dec 18 12:00:00 2027 GMT") to RFC 3339.
 fn openssl_date(s: &str) -> Option<String> {
     let s = s.trim().trim_end_matches(" GMT");
     let s = s.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -56,7 +57,7 @@ impl Service {
         let saved = self.store().add_crypto_key(&k)?;
         if let Some(secret) = secret {
             let kind = SecretKind::CryptoSecret { key_id: saved.id };
-            let label = format!("Rustlook: clave de {}", saved.label);
+            let label = trf!("Rustlook: key for {}", saved.label);
             let json = serde_json::to_string(&secret).expect("JSON");
             if let Err(e) = self.secrets.set(&kind, &label, &json).await {
                 if !existed {
@@ -68,21 +69,21 @@ impl Service {
         Ok(saved)
     }
 
-    /// Crea una clave OpenPGP nueva (Ed25519 + Curve25519) para una dirección.
-    /// La parte secreta va al llavero, sin frase de paso aparte.
+    /// Creates a new OpenPGP key (Ed25519 + Curve25519) for an address. The secret part goes to
+    /// the keyring, without a separate passphrase.
     pub async fn generate_pgp_key(&self, name: &str, email: &str) -> Result<CryptoKey> {
         if !email.contains('@') {
-            return Err(invalid("dirección no válida"));
+            return Err(invalid(tr("invalid address")));
         }
         let secret = pgp::generate(name.trim(), email.trim()).map_err(crypto)?;
         self.import_pgp(&secret, "").await
     }
 
-    /// Crea un certificado S/MIME autofirmado (válido 2 años). Sirve con quien
-    /// acepte el certificado a mano; para el resto hace falta uno de una autoridad.
+    /// Creates a self-signed S/MIME certificate (valid for 2 years). It works with whoever
+    /// accepts the certificate by hand; for everyone else, one from an authority is needed.
     pub async fn generate_smime_cert(&self, name: &str, email: &str) -> Result<CryptoKey> {
         if !email.contains('@') {
-            return Err(invalid("dirección no válida"));
+            return Err(invalid(tr("invalid address")));
         }
         let id = smime::self_signed(name.trim(), email.trim(), 730).map_err(crypto)?;
         self.import_smime_identity(id).await
@@ -91,9 +92,9 @@ impl Service {
     async fn import_pgp(&self, armored: &str, passphrase: &str) -> Result<CryptoKey> {
         let info = pgp::key_info(armored).map_err(crypto)?;
         let (public, secret) = if info.secret {
-            // Comprobar la frase de paso antes de guardarla.
+            // Check the passphrase before storing it.
             pgp::sign_detached(armored, passphrase, b"rustlook")
-                .map_err(|_| invalid("la frase de paso no es correcta"))?;
+                .map_err(|_| invalid(tr("the passphrase is not correct")))?;
             let secret = StoredSecret {
                 pgp_secret: Some(armored.to_string()),
                 passphrase: passphrase.to_string(),
@@ -106,7 +107,7 @@ impl Service {
         let k = NewCryptoKey {
             method: CryptoMethod::Pgp,
             fingerprint: info.fingerprint,
-            label: info.user_ids.first().cloned().unwrap_or_else(|| "Clave OpenPGP".into()),
+            label: info.user_ids.first().cloned().unwrap_or_else(|| tr("OpenPGP key").into()),
             emails: info.emails,
             public,
             has_secret: info.secret,
@@ -144,9 +145,9 @@ impl Service {
         self.save_key(k, None).await
     }
 
-    /// Importa una clave o certificado: OpenPGP (pública o secreta, en armadura),
-    /// certificado PEM (con o sin clave privada) o PKCS#12 (`.p12`/`.pfx`).
-    /// `password` es la frase de paso de la clave OpenPGP o la contraseña del PKCS#12.
+    /// Imports a key or certificate: OpenPGP (public or secret, armored), PEM certificate (with
+    /// or without private key) or PKCS#12 (`.p12`/`.pfx`). `password` is the passphrase of the
+    /// OpenPGP key or the PKCS#12 password.
     pub async fn import_crypto_key(&self, data: &[u8], password: &str) -> Result<CryptoKey> {
         let text = std::str::from_utf8(data).unwrap_or_default();
         if text.contains("-----BEGIN PGP PRIVATE KEY BLOCK-----")
@@ -174,13 +175,13 @@ impl Service {
         match smime::import_pkcs12(data, password) {
             Ok(id) => self.import_smime_identity(id).await,
             Err(_) if text.is_empty() || !text.is_ascii() => {
-                Err(invalid("no se pudo abrir el archivo .p12/.pfx (¿contraseña incorrecta?)"))
+                Err(invalid(tr("could not open the .p12/.pfx file (wrong password?)")))
             }
-            Err(_) => Err(invalid("el archivo no es una clave OpenPGP ni un certificado")),
+            Err(_) => Err(invalid(tr("the file is neither an OpenPGP key nor a certificate"))),
         }
     }
 
-    /// Borra una clave y, si es propia, su parte secreta del llavero.
+    /// Deletes a key and, if it is our own, its secret part from the keyring.
     pub async fn delete_crypto_key(&self, id: i64) -> Result<()> {
         let key = self.store().crypto_key(id)?;
         self.store().delete_crypto_key(id)?;
@@ -194,10 +195,10 @@ impl Service {
         let key = self.store().crypto_key(id)?;
         let json =
             self.secrets.get(&SecretKind::CryptoSecret { key_id: id }).await?.ok_or_else(|| {
-                invalid(format!("falta en el llavero la clave secreta de {}", key.label))
+                invalid(trf!("the secret key for {} is missing from the keyring", key.label))
             })?;
         let s: StoredSecret = serde_json::from_str(&json)
-            .map_err(|e| invalid(format!("clave secreta dañada: {e}")))?;
+            .map_err(|e| invalid(trf!("damaged secret key: {e}", e = e)))?;
         match (key.method, s.pgp_secret, s.smime_key) {
             (CryptoMethod::Pgp, Some(secret), _) => {
                 Ok(Own::Pgp { secret, passphrase: s.passphrase })
@@ -205,11 +206,11 @@ impl Service {
             (CryptoMethod::Smime, _, Some(key_pem)) => {
                 Ok(Own::Smime(smime::Identity { cert_pem: key.public, key_pem }))
             }
-            _ => Err(invalid("clave secreta dañada")),
+            _ => Err(invalid(tr("damaged secret key"))),
         }
     }
 
-    /// Direcciones de los destinatarios sin clave para cifrar con `method`.
+    /// Recipient addresses without a key to encrypt with `method`.
     pub fn missing_keys(
         &self,
         method: CryptoMethod,
@@ -224,7 +225,7 @@ impl Service {
         Ok(missing)
     }
 
-    /// Construye el mensaje firmado o cifrado según `out.security`.
+    /// Builds the signed or encrypted message according to `out.security`.
     pub(crate) async fn build_secure(
         &self,
         account: &rustlook_core::Account,
@@ -240,8 +241,9 @@ impl Service {
         let own = match own_id {
             Some(id) => Some(self.own_key(id).await?),
             None if req.sign || req.encrypt => {
-                return Err(invalid(format!(
-                    "la cuenta {} no tiene clave {}: créala o elígela en Preferencias → Cifrado",
+                return Err(invalid(trf!(
+                    "the account {} has no {} key: create or choose one in Preferences → \
+                        Encryption",
                     account.email,
                     if req.method == CryptoMethod::Pgp { "OpenPGP" } else { "S/MIME" }
                 )));
@@ -253,8 +255,8 @@ impl Service {
             let all: Vec<Address> = out.to.iter().chain(&out.cc).chain(&out.bcc).cloned().collect();
             let missing = self.missing_keys(req.method, &all)?;
             if !missing.is_empty() {
-                return Err(invalid(format!(
-                    "no se puede cifrar: falta la clave de {}",
+                return Err(invalid(trf!(
+                    "cannot encrypt: the key for {} is missing",
                     missing.join(", ")
                 )));
             }
@@ -262,7 +264,7 @@ impl Service {
                 let k = self.store().crypto_keys_for(req.method, &a.email)?;
                 recipients.push(k[0].public.clone());
             }
-            // También para nosotros: así se puede leer la copia de Enviados.
+            // For ourselves too: that way the copy in Sent can be read.
             if let Some(id) = own_id {
                 recipients.push(self.store().crypto_key(id)?.public);
             }
@@ -278,7 +280,7 @@ impl Service {
         Ok(rustlook_mail::smtp::build_secure(from, out, &keys)?)
     }
 
-    /// Claves para abrir mensajes: todas las propias y las públicas conocidas.
+    /// Keys to open messages: all our own and the known public ones.
     async fn read_keys(&self) -> Result<ReadKeys> {
         let mut keys = ReadKeys::default();
         let all = self.store().crypto_keys()?;
@@ -292,14 +294,14 @@ impl Service {
             match self.own_key(k.id).await {
                 Ok(Own::Pgp { secret, passphrase }) => keys.pgp_secrets.push((secret, passphrase)),
                 Ok(Own::Smime(id)) => keys.smime.push(id),
-                Err(e) => tracing::warn!(error = %e, key = k.id, "clave propia no disponible"),
+                Err(e) => tracing::warn!(error = %e, key = k.id, "own key not available"),
             }
         }
         Ok(keys)
     }
 
-    /// Si el mensaje viene firmado o cifrado, lo abre. `None` si es un mensaje normal.
-    /// Si no se puede descifrar, devuelve la protección con `error` y sin cuerpo.
+    /// If the message is signed or encrypted, opens it. `None` if it is a normal message. If it
+    /// cannot be decrypted, returns the protection with `error` and no body.
     pub async fn open_protected(&self, message_id: i64) -> Result<Option<OpenedMessage>> {
         let Some(raw) = self.store().message_raw(message_id)? else { return Ok(None) };
         let Some((method, encrypted)) = secure::detect(&raw) else { return Ok(None) };
@@ -321,11 +323,11 @@ impl Service {
             }
             None => return Ok(None),
         };
-        // El certificado de quien firma con S/MIME se guarda para poder cifrarle.
+        // The certificate of whoever signs with S/MIME is stored so we can encrypt to them.
         if let Some(pem) = &opened.signer_cert
             && let Err(e) = self.import_smime_cert(pem).await
         {
-            tracing::debug!(error = %e, "no se guardó el certificado del firmante");
+            tracing::debug!(error = %e, "the signer's certificate was not saved");
         }
         let parsed =
             rustlook_mail::parse::parse_message(0, Default::default(), 0, None, &opened.raw);

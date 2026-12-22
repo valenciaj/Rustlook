@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Tareas (VTODO).
+//! Tasks (VTODO).
 
 use crate::pim::{UID_SQL, conflict, invalid, parse_ts, ts};
 use crate::{Error, Result, Store};
 use chrono::{DateTime, Utc};
 use rusqlite::{OptionalExtension, Row, params};
 use rustlook_core::{NewTask, Task, TaskStatus};
+use rustlook_i18n::{tr, trf};
 
 const TASK_SELECT: &str = "SELECT id, calendar_id, uid, summary, description, due_at, all_day,
     priority, status, percent, completed_at FROM tasks";
@@ -56,11 +57,11 @@ fn row_to_task(r: &Row) -> rusqlite::Result<Result<Task>> {
     }))
 }
 
-/// Qué tareas listar.
+/// Which tasks to list.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct TaskFilter {
     pub calendar_id: Option<i64>,
-    /// Incluir las hechas y las canceladas.
+    /// Include completed and cancelled ones.
     pub include_closed: bool,
 }
 
@@ -72,7 +73,7 @@ impl Store {
             .ok_or(Error::NotFound)?
     }
 
-    /// Tareas ordenadas por fecha límite (sin fecha al final), prioridad y título.
+    /// Tasks sorted by due date (undated last), priority and title.
     pub fn tasks(&self, f: TaskFilter) -> Result<Vec<Task>> {
         let mut st = self.conn.prepare(&format!(
             "{TASK_SELECT} WHERE (?1 IS NULL OR calendar_id = ?1)
@@ -84,7 +85,7 @@ impl Store {
         rows.map(|r| r.map_err(Error::from).and_then(|x| x)).collect()
     }
 
-    /// Tareas abiertas con fecha límite en `[from, to)` (para la agenda).
+    /// Open tasks with a due date in `[from, to)` (for the agenda).
     pub fn tasks_due_between(&self, from: DateTime<Utc>, to: DateTime<Utc>) -> Result<Vec<Task>> {
         let mut st = self.conn.prepare(&format!(
             "{TASK_SELECT} WHERE status IN ('needs_action', 'in_process')
@@ -96,7 +97,7 @@ impl Store {
 
     fn check_task_calendar(&self, calendar_id: i64) -> Result<()> {
         if !self.calendar(calendar_id)?.tasks {
-            return Err(Error::Invalid("ese calendario no admite tareas".into()));
+            return Err(Error::Invalid(tr("that calendar does not accept tasks").into()));
         }
         Ok(())
     }
@@ -120,7 +121,7 @@ impl Store {
         if t.uid.trim().is_empty() {
             t.uid = old.task.uid;
         }
-        // Al volver a marcarla como hecha se conserva la fecha en que se terminó.
+        // Marking it as completed again keeps the date it was finished.
         if t.completed.is_none() && old.task.status == TaskStatus::Completed {
             t.completed = old.task.completed;
         }
@@ -128,7 +129,7 @@ impl Store {
         self.task(id)
     }
 
-    /// Cambia solo el estado (la casilla de «hecha»).
+    /// Changes only the status (the "done" checkbox).
     pub fn set_task_status(&self, id: i64, status: TaskStatus) -> Result<Task> {
         let old = self.task(id)?;
         self.update_task(id, &NewTask { status, ..old.task })
@@ -142,8 +143,8 @@ impl Store {
         }
     }
 
-    /// Borra las tareas hechas antes de `before` (y las apunta para borrar en el
-    /// servidor). Devuelve cuántas.
+    /// Deletes tasks completed before `before` (and records them for deletion on the server).
+    /// Returns how many.
     pub fn purge_completed_tasks(&self, before: DateTime<Utc>) -> Result<usize> {
         let ids: Vec<i64> = {
             let mut st = self
@@ -157,8 +158,8 @@ impl Store {
         Ok(ids.len())
     }
 
-    /// Inserta (`id` None) o actualiza. Con `remote` viene del servidor: guarda
-    /// `href`/`etag` y queda limpia; si no, queda pendiente de subir.
+    /// Inserts (`id` None) or updates. With `remote` it comes from the server: stores
+    /// `href`/`etag` and is left clean; otherwise it is pending upload.
     pub(crate) fn save_task(
         &self,
         id: Option<i64>,
@@ -182,10 +183,10 @@ impl Store {
             etag.flatten(),
             remote.is_none(),
         ];
-        let what = || format!("tarea {}", t.uid);
+        let what = || trf!("task {}", t.uid);
         match id {
             Some(id) => {
-                // Sin `remote` se conservan href/etag (para subirla encima).
+                // Without `remote`, href/etag are kept (to upload over it).
                 self.conn
                     .execute(
                         "UPDATE tasks SET calendar_id = ?2, uid = ?3, summary = ?4,

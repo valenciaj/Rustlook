@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Lo que ha aprendido el filtro de correo no deseado.
+//! What the junk mail filter has learned.
 
 use crate::{Result, Store};
 use rusqlite::{OptionalExtension, params};
@@ -13,7 +13,7 @@ impl Store {
         })?)
     }
 
-    /// Veces en spam y en correo bueno de cada palabra conocida.
+    /// Times each known word was seen in spam and in good mail.
     pub fn spam_counts<'a>(
         &self,
         tokens: impl IntoIterator<Item = &'a str>,
@@ -31,7 +31,7 @@ impl Store {
         Ok(out)
     }
 
-    /// Cómo se aprendió un mensaje, si se aprendió.
+    /// How a message was learned, if it was.
     pub fn spam_trained(&self, key: &str) -> Result<Option<bool>> {
         Ok(self
             .conn
@@ -41,8 +41,8 @@ impl Store {
             .optional()?)
     }
 
-    /// Aprende un mensaje como spam o como bueno. Si ya se había aprendido al
-    /// revés, lo deshace primero; si ya estaba igual, no hace nada (`false`).
+    /// Learns a message as spam or as good. If it had been learned the other way round, undoes
+    /// that first; if it was already the same, does nothing (`false`).
     pub fn spam_train(&self, key: &str, tokens: &[String], is_spam: bool) -> Result<bool> {
         let tx = self.conn.unchecked_transaction()?;
         let before: Option<(bool, String)> = tx
@@ -68,7 +68,7 @@ impl Store {
         Ok(true)
     }
 
-    /// Olvida un mensaje aprendido.
+    /// Forgets a learned message.
     pub fn spam_forget(&self, key: &str) -> Result<bool> {
         let tx = self.conn.unchecked_transaction()?;
         let before: Option<(bool, String)> = tx
@@ -85,7 +85,7 @@ impl Store {
         Ok(true)
     }
 
-    /// Borra todo lo aprendido.
+    /// Deletes everything learned.
     pub fn spam_reset(&self) -> Result<()> {
         self.conn.execute_batch(
             "DELETE FROM spam_tokens; DELETE FROM spam_trained;

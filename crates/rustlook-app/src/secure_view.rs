@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Estado de cifrado y firma de un mensaje en el lector.
+//! Encryption and signature status of a message in the reader.
 
 use adw::prelude::*;
 use rustlook_core::{CryptoMethod, Protection, SignatureStatus};
+use rustlook_i18n::trf;
 
-/// Texto del estado: (icono, frase, clase CSS).
+/// Status text: (icon, sentence, CSS class).
 pub fn describe(p: &Protection) -> (&'static str, String, &'static str) {
     let system = match p.method {
         CryptoMethod::Pgp => "OpenPGP",
@@ -13,33 +14,40 @@ pub fn describe(p: &Protection) -> (&'static str, String, &'static str) {
     if let Some(e) = &p.error {
         return (
             "dialog-error-symbolic",
-            format!("Cifrado con {system}. No se puede leer: {e}"),
+            trf!("Encrypted with {system}. Cannot be read: {e}", system = system, e = e),
             "error",
         );
     }
-    let enc =
-        if p.encrypted { format!("Cifrado con {system}") } else { format!("Firmado con {system}") };
+    let enc = if p.encrypted {
+        trf!("Encrypted with {system}", system = system)
+    } else {
+        trf!("Signed with {system}", system = system)
+    };
     match &p.signature {
-        None => ("channel-secure-symbolic", format!("{enc}. Sin firma."), "accent"),
+        None => ("channel-secure-symbolic", trf!("{enc}. Not signed.", enc = enc), "accent"),
         Some(SignatureStatus::Good { signer, .. }) => (
             "emblem-ok-symbolic",
             if p.encrypted {
-                format!("{enc} y firmado por {signer}.")
+                trf!("{enc} and signed by {signer}.", enc = enc, signer = signer)
             } else {
-                format!("Firma válida de {signer}.")
+                trf!("Valid signature from {signer}.", signer = signer)
             },
             "success",
         ),
         Some(SignatureStatus::Unknown) => (
             "dialog-question-symbolic",
-            format!(
-                "{enc}. La firma cuadra, pero no se puede comprobar quién firma (falta su clave o no es de una autoridad)."
+            trf!(
+                "{enc}. The signature matches, but the signer cannot be verified (their key \
+                    is missing or not from an authority).",
+                enc = enc
             ),
             "warning",
         ),
-        Some(SignatureStatus::Bad { reason }) => {
-            ("dialog-warning-symbolic", format!("{enc}. ¡Firma no válida! {reason}."), "error")
-        }
+        Some(SignatureStatus::Bad { reason }) => (
+            "dialog-warning-symbolic",
+            trf!("{enc}. Invalid signature! {reason}.", enc = enc, reason = reason),
+            "error",
+        ),
     }
 }
 
@@ -58,7 +66,7 @@ pub fn banner(p: &Protection) -> gtk::Widget {
     row.append(&image);
     row.append(&label);
     if let Some(SignatureStatus::Good { fingerprint, .. }) = &p.signature {
-        row.set_tooltip_text(Some(&format!("Huella: {fingerprint}")));
+        row.set_tooltip_text(Some(&trf!("Fingerprint: {fingerprint}", fingerprint = fingerprint)));
     }
     row.upcast()
 }

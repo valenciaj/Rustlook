@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Respuesta automática (vacaciones), siguiendo las precauciones de la RFC 3834:
-//! no contesta a listas, a mensajes automáticos ni a direcciones «noreply», solo
-//! si la cuenta está en Para/CC, y como mucho una vez cada 4 días por remitente.
+//! Auto-reply (holidays), following the precautions of RFC 3834: it does not answer lists,
+//! automatic messages or "noreply" addresses, only replies if the account is in To/Cc, and at
+//! most once every 4 days per sender.
 
 use crate::{Result, Service};
 use rustlook_core::{Address, NewMessage, OutgoingMessage};
 use rustlook_mail::{parse, smtp};
 
 impl Service {
-    /// Contesta a los mensajes recién llegados si la cuenta lo tiene activado.
-    /// Devuelve cuántas respuestas envió. Un fallo al enviar no para la sincronización.
+    /// Answers newly arrived messages if the account has it enabled. Returns how many replies
+    /// were sent. A send failure does not stop the sync.
     pub(crate) async fn auto_reply(
         &self,
         account_id: i64,
@@ -19,7 +19,7 @@ impl Service {
             let store = self.store();
             (store.autoreply(account_id)?, store.account(account_id)?)
         };
-        // En Google y Microsoft la respuesta la da el servidor (ver `cloud`).
+        // On Google and Microsoft the server sends the reply (see `cloud`).
         if matches!(account.auth, rustlook_core::AuthMethod::OAuth { .. }) {
             return Ok(0);
         }
@@ -60,11 +60,11 @@ impl Service {
                         &email,
                         &chrono::Utc::now().to_rfc3339(),
                     )?;
-                    tracing::info!(to = %email, "respuesta automática enviada");
+                    tracing::info!(to = %email, "auto-reply sent");
                     sent += 1;
                 }
                 Err(e) => {
-                    tracing::warn!(error = %e, to = %email, "no se pudo enviar la respuesta automática")
+                    tracing::warn!(error = %e, to = %email, "could not send the auto-reply")
                 }
             }
         }
@@ -90,7 +90,7 @@ impl Service {
     }
 }
 
-/// ¿Se puede contestar a este remitente sin riesgo de bucles ni de molestar a listas?
+/// Can this sender be answered without risking loops or bothering lists?
 fn should_answer(from: &Address, m: &NewMessage, own: &str) -> bool {
     let email = from.email.to_lowercase();
     let local = email.split('@').next().unwrap_or_default();
@@ -99,10 +99,10 @@ fn should_answer(from: &Address, m: &NewMessage, own: &str) -> bool {
     if email == own || robot.iter().any(|r| local.contains(r)) {
         return false;
     }
-    // Solo si nos escribieron directamente (no por CCO ni a una lista).
+    // Only if they wrote to us directly (not via Bcc or a list).
     if !m.to.iter().chain(&m.cc).any(|a| a.email.to_lowercase() == own) {
         return false;
     }
-    // Sin el mensaje en bruto no se pueden mirar las cabeceras: mejor no contestar.
+    // Without the raw message the headers cannot be checked: better not to answer.
     m.raw.as_deref().is_some_and(|raw| !parse::is_automated(raw))
 }

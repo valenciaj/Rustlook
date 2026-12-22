@@ -1,8 +1,10 @@
-# Licencias de Rustlook
+# Rustlook licenses
 
-Rustlook se distribuye con **licencia dual**:
+[Versión en castellano](LICENSING.ES.md)
 
-1. **GPL-3.0-or-later** ([LICENSE](LICENSE)). Puedes usar, estudiar, modificar y redistribuir el software bajo los términos de la GPLv3 o posterior.
-2. **Licencia comercial**. Para usos incompatibles con la GPL (por ejemplo, distribuir un producto derivado cerrado), el titular ofrece licencias comerciales. Contacta con el autor a través del repositorio.
+Rustlook is distributed under a **dual license**:
 
-Para poder mantener la licencia dual, las contribuciones externas requieren aceptar el [CLA](CLA.md).
+1. **GPL-3.0-or-later** ([LICENSE](LICENSE)). You may use, study, modify and redistribute the software under the terms of the GPLv3 or later.
+2. **Commercial license**. For uses incompatible with the GPL (for example, distributing a closed derivative product), the owner offers commercial licenses. Contact the author through the repository.
+
+To keep the dual license possible, external contributions require accepting the [CLA](CLA.md).

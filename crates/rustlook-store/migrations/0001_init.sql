@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: GPL-3.0-or-later
--- Esquema inicial de Rustlook (Fase 1).
+-- Rustlook's initial schema (Phase 1).
 
 CREATE TABLE accounts (
     id            INTEGER PRIMARY KEY,
@@ -82,8 +82,8 @@ CREATE TABLE api_tokens (
     last_used_at TEXT
 );
 
--- Búsqueda de texto completo. Contenido propio (no "external content") para
--- poder indexar remitente, destinatarios y cuerpo, que viven en tablas distintas.
+-- Full-text search. It has its own content (not "external content") so it can
+-- index sender, recipients and body, which live in different tables.
 CREATE VIRTUAL TABLE messages_fts USING fts5(
     subject, sender, recipients, body,
     tokenize = 'unicode61 remove_diacritics 2'

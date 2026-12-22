@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Rutas de tareas (VTODO).
+//! Task routes (VTODO).
 
 use crate::{ApiError, ApiResult, AppState, with_store};
 use axum::{
@@ -26,7 +26,7 @@ fn body<T>(b: Result<Json<T>, JsonRejection>) -> Result<T, ApiError> {
 #[derive(Deserialize)]
 struct TaskQuery {
     calendar_id: Option<i64>,
-    /// Sin indicar: lo que diga la configuración (`tasks.show_completed`).
+    /// If not given: whatever the configuration says (`tasks.show_completed`).
     include_closed: Option<bool>,
 }
 

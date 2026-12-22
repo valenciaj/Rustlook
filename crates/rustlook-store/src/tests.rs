@@ -154,7 +154,7 @@ fn encrypted_file_rejects_wrong_key() {
     assert!(matches!(Store::open(&path, "clave-mala"), Err(Error::BadKey)));
     let s = Store::open(&path, "clave-buena").unwrap();
     assert_eq!(s.accounts().unwrap().len(), 1);
-    // Ningún fichero de la base de datos contiene texto en claro.
+    // No database file contains plaintext.
     drop(s);
     for entry in std::fs::read_dir(dir.path()).unwrap() {
         let raw = std::fs::read(entry.unwrap().path()).unwrap();
@@ -304,7 +304,7 @@ mod pim {
         let cals = s.calendars().unwrap();
         assert_eq!(cals.len(), 1);
         assert_eq!(cals[0].calendar.name, "Personal");
-        assert_eq!(s.address_books().unwrap()[0].name, "Contactos");
+        assert_eq!(s.address_books().unwrap()[0].name, "Contacts");
         let bad = NewCalendar {
             name: "Trabajo".into(),
             color: Some("rojo".into()),
@@ -327,7 +327,7 @@ mod pim {
         let w = s.add_event(&weekly).unwrap();
         s.add_event(&ev(cal, "Otro día", at(20, 9), 1)).unwrap();
 
-        // Día 18 entero: los dos del día y el que se repite.
+        // The whole of day 18: the two on that day and the recurring one.
         let day: Vec<_> = s
             .events_between(at(18, 0), at(19, 0), None)
             .unwrap()
@@ -335,12 +335,12 @@ mod pim {
             .map(|e| e.id)
             .collect();
         assert_eq!(day, vec![w.id, a.id, b.id]);
-        // Termina justo cuando empieza el rango: no se solapa.
+        // Ends exactly when the range starts: no overlap.
         assert!(
             !s.events_between(at(18, 10), at(18, 12), None).unwrap().iter().any(|e| e.id == a.id)
         );
 
-        // Mismo UID en el mismo calendario: conflicto.
+        // Same UID in the same calendar: conflict.
         let dup = NewEvent { uid: a.event.uid.clone(), ..ev(cal, "X", at(19, 9), 1) };
         assert!(matches!(s.add_event(&dup), Err(Error::Conflict(_))));
 
@@ -442,12 +442,12 @@ fn dav_state() {
     };
     let href = "https://dav.example.com/c/u1.ics";
     let id = s.upsert_remote_event(href, Some("\"1\""), &new).unwrap();
-    // Otra vez: actualiza, no duplica.
+    // Again: updates, does not duplicate.
     assert_eq!(s.upsert_remote_event(href, Some("\"2\""), &new).unwrap(), id);
     let items = s.sync_items(DavCollection::Calendar, cal).unwrap();
     assert_eq!((items.len(), items[0].dirty, items[0].etag.as_deref()), (1, false, Some("\"2\"")));
 
-    // Editar lo marca; borrar deja el borrado pendiente para el servidor.
+    // Editing marks it; deleting leaves the deletion pending for the server.
     s.update_event(id, &new).unwrap();
     assert!(s.sync_items(DavCollection::Calendar, cal).unwrap()[0].dirty);
     s.delete_event(id).unwrap();
@@ -456,7 +456,7 @@ fn dav_state() {
     s.remove_tombstone(t[0].id).unwrap();
     assert!(s.tombstones(DavCollection::Calendar, cal).unwrap().is_empty());
 
-    // Un evento nunca subido no deja borrado pendiente.
+    // An event that was never uploaded leaves no pending deletion.
     let local = s.add_event(&rustlook_core::NewEvent { uid: String::new(), ..new }).unwrap();
     s.delete_event(local.id).unwrap();
     assert!(s.tombstones(DavCollection::Calendar, cal).unwrap().is_empty());
@@ -485,7 +485,7 @@ fn crypto_keys_and_account_settings() {
     let luis = s.add_crypto_key(&key("BB", &["luis@example.com"], false, None)).unwrap();
     s.add_crypto_key(&key("CC", &["luis@example.com"], false, Some("2000-01-01T00:00:00Z")))
         .unwrap();
-    // Reimportar la pública de una clave propia no le quita el secreto.
+    // Reimporting the public part of an own key does not remove its secret.
     let again =
         s.add_crypto_key(&key("AA", &["ana@example.com", "ana@casa.es"], false, None)).unwrap();
     assert_eq!(again.id, mine.id);
@@ -493,7 +493,7 @@ fn crypto_keys_and_account_settings() {
     assert_eq!(again.emails, ["ana@casa.es", "ana@example.com"]);
     assert_eq!(s.crypto_keys().unwrap().len(), 3);
     assert_eq!(s.crypto_keys().unwrap()[0].id, mine.id);
-    // La caducada no sirve para cifrar.
+    // The expired one is no use for encrypting.
     let found = s.crypto_keys_for(CryptoMethod::Pgp, "LUIS@example.com").unwrap();
     assert_eq!(found.iter().map(|k| k.id).collect::<Vec<_>>(), [luis.id]);
     assert!(s.crypto_keys_for(CryptoMethod::Smime, "luis@example.com").unwrap().is_empty());
@@ -508,7 +508,7 @@ fn crypto_keys_and_account_settings() {
     c.sign_by_default = true;
     s.set_account_crypto(&c).unwrap();
     assert_eq!(s.account_crypto(acc).unwrap(), c);
-    // Borrar la clave la quita de la cuenta.
+    // Deleting the key removes it from the account.
     s.delete_crypto_key(mine.id).unwrap();
     assert_eq!(s.account_crypto(acc).unwrap().pgp_key_id, None);
     assert!(matches!(s.delete_crypto_key(mine.id), Err(Error::NotFound)));
@@ -524,7 +524,7 @@ fn thread_across_folders() {
         references: refs.iter().map(|r| r.to_string()).collect(),
         ..msg(uid, "Re: Factura de diciembre", "ok", day)
     };
-    // 1 (bandeja) <- 50 (enviados) <- 51 (bandeja, solo References).
+    // 1 (inbox) <- 50 (sent) <- 51 (inbox, References only).
     s.upsert_message(sent, &reply(50, "<1@example.com>", &["<1@example.com>"], 2)).unwrap();
     s.upsert_message(
         inbox,
@@ -540,7 +540,7 @@ fn thread_across_folders() {
     assert_eq!(all[2].references, ["<1@example.com>", "<50@example.com>"]);
     let here = s.thread_of(first.id, false).unwrap();
     assert_eq!(here.iter().map(|m| m.uid).collect::<Vec<_>>(), vec![1, 51]);
-    // Desde la respuesta también se llega al original.
+    // The original is also reachable from the reply.
     assert_eq!(s.thread_of(all[2].id, true).unwrap().len(), 3);
 }
 
@@ -550,21 +550,21 @@ fn labels_from_keywords() {
     let labels = s.labels().unwrap();
     assert_eq!(labels.len(), 5);
     assert_eq!(labels[0].keyword, "$label1");
-    // Una palabra clave del servidor da la etiqueta; las desconocidas se guardan igual.
+    // A server keyword gives the label; unknown ones are stored as well.
     let mut m = msg(3, "Presupuesto", "Precio cerrado.", 3);
     m.keywords = vec!["$Label2".into(), "otra".into()];
     let id = s.upsert_message(inbox, &m).unwrap();
     assert_eq!(s.message(id).unwrap().labels, vec![labels[1].id]);
-    // Crear una etiqueta con el nombre de una palabra clave existente la muestra.
-    let otra = s.add_label(&NewLabel { name: "Otra".into(), color: "#77767B".into() }).unwrap();
-    assert_eq!((otra.keyword.as_str(), otra.color.as_str()), ("otra", "#77767b"));
-    assert_eq!(s.message(id).unwrap().labels, vec![labels[1].id, otra.id]);
-    // Nombres repetidos no; palabras clave repetidas llevan número.
+    // Creating a label named after an existing keyword shows it.
+    let other = s.add_label(&NewLabel { name: "Otra".into(), color: "#77767B".into() }).unwrap();
+    assert_eq!((other.keyword.as_str(), other.color.as_str()), ("otra", "#77767b"));
+    assert_eq!(s.message(id).unwrap().labels, vec![labels[1].id, other.id]);
+    // No duplicate names; duplicate keywords get a number.
     let dup = NewLabel { name: "otra".into(), color: "#000000".into() };
     assert!(matches!(s.add_label(&dup), Err(Error::Conflict(_))));
     let o2 = s.add_label(&NewLabel { name: "Otra!".into(), color: "#000000".into() }).unwrap();
     assert_eq!(o2.keyword, "otra_2");
-    let r = s.update_label(otra.id, &NewLabel { name: "Viajes".into(), color: "#3584e4".into() });
+    let r = s.update_label(other.id, &NewLabel { name: "Viajes".into(), color: "#3584e4".into() });
     assert_eq!(r.unwrap().keyword, "otra");
     s.set_keywords(id, &["$label1"]).unwrap();
     assert_eq!(s.message(id).unwrap().labels, vec![labels[0].id]);
@@ -587,22 +587,22 @@ fn virtual_folders() {
     s.upsert_message(inbox, &flagged).unwrap();
 
     let new = |name: &str, criteria: SearchCriteria| NewSavedSearch { name: name.into(), criteria };
-    let facturas = s
+    let invoices = s
         .add_saved_search(&new(
             "Facturas",
             SearchCriteria { query: "factura".into(), ..Default::default() },
         ))
         .unwrap();
-    // Sin la Papelera salvo que se pida.
-    assert_eq!(s.find_messages(&facturas.criteria, 50).unwrap().len(), 2);
-    let with_trash = SearchCriteria { include_trash: true, ..facturas.criteria.clone() };
+    // Without Trash unless requested.
+    assert_eq!(s.find_messages(&invoices.criteria, 50).unwrap().len(), 2);
+    let with_trash = SearchCriteria { include_trash: true, ..invoices.criteria.clone() };
     assert_eq!(s.find_messages(&with_trash, 50).unwrap().len(), 3);
-    // Por columna: solo el asunto.
+    // By column: subject only.
     let subject = SearchCriteria { query: "asunto:factura".into(), ..Default::default() };
     assert_eq!(s.find_messages(&subject, 50).unwrap()[0].subject, "Factura de diciembre");
     let to = SearchCriteria { query: "para:ana de:jose".into(), ..Default::default() };
     assert_eq!(s.find_messages(&to, 50).unwrap().len(), 3);
-    // Destacados con etiqueta "Por hacer".
+    // Starred with the "To do" label.
     let todo = s.labels().unwrap()[3].id;
     let c = SearchCriteria { flagged_only: true, label_id: Some(todo), ..Default::default() };
     let found = s.find_messages(&c, 50).unwrap();
@@ -611,12 +611,12 @@ fn virtual_folders() {
     let old = SearchCriteria { newer_than_days: Some(1), ..Default::default() };
     assert!(s.find_messages(&old, 50).unwrap().is_empty());
 
-    let upd = s.update_saved_search(facturas.id, &new("F", c.clone())).unwrap();
+    let upd = s.update_saved_search(invoices.id, &new("F", c.clone())).unwrap();
     assert_eq!((upd.name.as_str(), &upd.criteria), ("F", &c));
     assert_eq!(s.saved_searches().unwrap(), vec![upd]);
     s.delete_label(todo).unwrap();
-    assert_eq!(s.saved_search(facturas.id).unwrap().criteria.label_id, None);
-    s.delete_saved_search(facturas.id).unwrap();
+    assert_eq!(s.saved_search(invoices.id).unwrap().criteria.label_id, None);
+    s.delete_saved_search(invoices.id).unwrap();
     assert!(s.saved_searches().unwrap().is_empty());
 }
 
@@ -633,7 +633,7 @@ fn spam_training_is_idempotent_and_reversible() {
     assert_eq!(c["gratis"], (1, 1));
     assert_eq!(c["oferta"], (1, 0));
     assert!(!c.contains_key("nada"));
-    // Cambiar de opinión deshace lo anterior.
+    // Changing one's mind undoes the previous choice.
     assert!(s.spam_train("<a@x>", &toks(&["oferta", "gratis"]), false).unwrap());
     assert_eq!(s.spam_totals().unwrap(), SpamTotals { spam: 0, ham: 2 });
     assert_eq!(s.spam_counts(["oferta"]).unwrap()["oferta"], (0, 1));
@@ -669,7 +669,7 @@ fn archive_candidates_by_date_and_flags() {
     };
     assert_eq!(uids(true, true), vec![3]);
     assert_eq!(uids(true, false), vec![3, 4]);
-    // Del más antiguo al más reciente; los borradores nunca.
+    // From oldest to newest; never drafts.
     assert_eq!(uids(false, false), vec![1, 2, 3, 4]);
     let c = &s.archive_candidates(inbox, before, false, true).unwrap()[0];
     assert_eq!((c.folder_id, chrono::Datelike::day(&c.date)), (inbox, 1));
@@ -697,13 +697,13 @@ fn tasks_crud_order_and_sync() {
     let names = |f| s.tasks(f).unwrap().into_iter().map(|t| t.task.summary).collect::<Vec<_>>();
     assert_eq!(names(TaskFilter::default()), ["Pronto", "Después", "Sin fecha"]);
 
-    // Hecha: sale de la lista de abiertas, con fecha y 100 %.
+    // Completed: leaves the open list, with a date and 100 %.
     let done = s.set_task_status(soon.id, TaskStatus::Completed).unwrap();
     assert_eq!(done.task.percent, 100);
     let when = done.task.completed.unwrap();
     assert_eq!(names(TaskFilter::default()), ["Después", "Sin fecha"]);
     assert_eq!(names(TaskFilter { include_closed: true, ..Default::default() }).len(), 3);
-    // Editarla sin tocar el estado conserva cuándo se terminó.
+    // Editing it without touching the status keeps when it was finished.
     let edited =
         s.update_task(soon.id, &NewTask { summary: "Pronto!".into(), ..done.task }).unwrap();
     assert_eq!(edited.task.completed, Some(when));
@@ -712,7 +712,7 @@ fn tasks_crud_order_and_sync() {
     assert_eq!(s.purge_completed_tasks(when + chrono::Duration::seconds(1)).unwrap(), 1);
     assert!(matches!(s.task(soon.id), Err(Error::NotFound)));
 
-    // No caben en un calendario sin tareas.
+    // They do not fit in a calendar without tasks.
     let acc = s.add_dav_account("g", "https://dav.example.com/", "ana").unwrap();
     let remote = s
         .ensure_dav_collection(
@@ -733,14 +733,14 @@ fn tasks_crud_order_and_sync() {
     );
     s.set_calendar_components(remote, true, true).unwrap();
 
-    // Sincronización: bajada limpia, edición sucia, borrado pendiente.
+    // Sync: clean download, dirty edit, pending deletion.
     let href = "https://dav.example.com/c/t1.ics";
     let r = NewTask { calendar_id: remote, uid: "t1".into(), ..t("Remota", None, 0) };
     let id = s.upsert_remote_task(href, Some("\"1\""), &r).unwrap();
     assert_eq!(s.upsert_remote_task(href, Some("\"2\""), &r).unwrap(), id);
     let items = s.sync_items(DavCollection::Tasks, remote).unwrap();
     assert_eq!((items.len(), items[0].dirty, items[0].etag.as_deref()), (1, false, Some("\"2\"")));
-    // Los eventos del mismo calendario van aparte.
+    // Events of the same calendar are kept separate.
     assert!(s.sync_items(DavCollection::Calendar, remote).unwrap().is_empty());
     s.set_task_status(id, TaskStatus::InProcess).unwrap();
     let items = s.sync_items(DavCollection::Tasks, remote).unwrap();
@@ -783,7 +783,7 @@ fn scheduled_lifecycle() {
 
     assert_eq!(s.due_scheduled(at(7)).unwrap(), Vec::<i64>::new());
     assert_eq!(s.due_scheduled(at(9)).unwrap(), [b.id, a.id]);
-    // Solo uno puede cogerlo; mientras se envía no se cancela ni se cambia.
+    // Only one can take it; while sending it cannot be cancelled or changed.
     assert!(s.claim_scheduled(a.id).unwrap());
     assert!(!s.claim_scheduled(a.id).unwrap());
     assert!(matches!(s.delete_scheduled(a.id), Err(Error::Conflict(_))));
@@ -795,11 +795,11 @@ fn scheduled_lifecycle() {
     assert!(s.claim_scheduled(a.id).unwrap());
     s.scheduled_failed(a.id, "otra vez", None).unwrap();
     assert_eq!(s.scheduled(a.id).unwrap().status, ScheduleStatus::Failed);
-    // Reprogramar un fallido lo pone a cero.
+    // Rescheduling a failed one resets it to zero.
     let a3 = s.reschedule(a.id, at(11)).unwrap();
     assert_eq!((a3.status, a3.attempts, a3.last_error), (ScheduleStatus::Pending, 0, None));
 
-    // Cerrado a medias: pasa a fallido al arrancar.
+    // Closed halfway: becomes failed at startup.
     assert!(s.claim_scheduled(b.id).unwrap());
     assert_eq!(s.recover_interrupted_scheduled().unwrap(), 1);
     assert_eq!(s.scheduled(b.id).unwrap().status, ScheduleStatus::Failed);
@@ -821,7 +821,7 @@ fn follow_ups_resolve_with_replies() {
     assert_eq!(f1.status, FollowUpStatus::Waiting);
     assert_eq!(f1.recipients, to);
 
-    // Nuestra propia copia en Enviados no cuenta como respuesta; la de Pepe sí.
+    // Our own copy in Sent does not count as a reply; Pepe's does.
     let mut own = msg(50, "Re: Presupuesto", "x", 2);
     own.in_reply_to = Some("<a@ana>".into());
     s.upsert_message(sent, &own).unwrap();
@@ -834,13 +834,13 @@ fn follow_ups_resolve_with_replies() {
     let f1 = s.follow_up(f1.id, day(5)).unwrap();
     assert_eq!((f1.status, f1.replied_at), (FollowUpStatus::Replied, Some(day(2))));
 
-    // Vencido: se avisa una sola vez.
+    // Overdue: notified only once.
     assert!(s.take_due_follow_ups(day(2)).unwrap().is_empty());
     let due = s.take_due_follow_ups(day(3)).unwrap();
     assert_eq!(due.iter().map(|f| f.id).collect::<Vec<_>>(), [f2.id]);
     assert_eq!(due[0].status, FollowUpStatus::Due);
     assert!(s.take_due_follow_ups(day(9)).unwrap().is_empty());
-    // Posponer vuelve a avisar; quitar lo saca de los abiertos.
+    // Snoozing notifies again; dismissing removes it from the open ones.
     s.snooze_follow_up(f2.id, day(6)).unwrap();
     assert_eq!(s.take_due_follow_ups(day(6)).unwrap().len(), 1);
     assert_eq!(s.follow_ups(day(6), true).unwrap().len(), 1);
@@ -872,7 +872,7 @@ fn rule_with_label() {
     let r = s.add_rule(&NewRule { label_id: Some(label), ..base.clone() }).unwrap();
     assert_eq!(s.rules().unwrap()[0].rule.label_id, Some(label));
     assert_eq!(s.rules().unwrap()[0].rule.action, RuleAction::Label);
-    // Borrar la etiqueta borra la regla.
+    // Deleting the label deletes the rule.
     s.delete_label(label).unwrap();
     assert!(s.rules().unwrap().iter().all(|x| x.id != r.id));
 }

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Servidor SMTP de pruebas para Rustlook.
+"""Test SMTP server for Rustlook.
 
-- 127.0.0.1:1587 con STARTTLS obligatorio y 127.0.0.1:1465 con TLS implícito.
-- Usuario ana@example.com / secreto (AUTH PLAIN/LOGIN), o AUTH XOAUTH2 con el token
+- 127.0.0.1:1587 with mandatory STARTTLS and 127.0.0.1:1465 with implicit TLS.
+- User ana@example.com / secreto (AUTH PLAIN/LOGIN), or AUTH XOAUTH2 with the token
   "token-valido".
-- Guarda cada mensaje recibido como .eml en $RUSTLOOK_SMTP_DIR (por defecto /tmp/rustlook-smtp).
+- Stores each received message as .eml in $RUSTLOOK_SMTP_DIR (default /tmp/rustlook-smtp).
 
-Requiere: pip install aiosmtpd. Certificado: el "snakeoil" de Ubuntu (paquete ssl-cert).
+Requires: pip install aiosmtpd. Certificate: Ubuntu's "snakeoil" (ssl-cert package).
 """
 import asyncio, base64, os, ssl, time, uuid
 from aiosmtpd.controller import Controller
@@ -57,7 +57,7 @@ implicit = Controller(Sink(), hostname="127.0.0.1", port=1465, ssl_context=ctx()
                       authenticator=auth, auth_required=True, auth_require_tls=False)
 starttls.start()
 implicit.start()
-print(f"SMTP de pruebas en 127.0.0.1:1587 (STARTTLS) y 127.0.0.1:1465 (TLS); mensajes en {OUT}", flush=True)
+print(f"Test SMTP on 127.0.0.1:1587 (STARTTLS) and 127.0.0.1:1465 (TLS); messages in {OUT}", flush=True)
 try:
     asyncio.new_event_loop().run_forever()
 except KeyboardInterrupt:

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Importar un perfil de Thunderbird a una cuenta IMAP real. Se salta si no se
-//! define `RUSTLOOK_TEST_IMAP`.
+//! Import a Thunderbird profile into a real IMAP account. Skipped if `RUSTLOOK_TEST_IMAP` is
+//! not set.
 
 use rustlook_core::{NewAccount, Security, ServerConfig};
 use rustlook_import::SourceKind;
@@ -34,7 +34,7 @@ async fn import_thunderbird_profile() {
     cfg.import.root_folder = root.clone();
     svc.set_settings(&cfg);
 
-    // Perfil de Thunderbird con Carpetas locales: Inbox y Archivo/2023 (con «ñ»).
+    // Thunderbird profile with Local Folders: Inbox and Archivo/Año 2023 (with "ñ").
     let tmp = tempfile::tempdir().unwrap();
     let local = tmp.path().join("Mail/Local Folders");
     std::fs::create_dir_all(local.join("Archivo.sbd")).unwrap();
@@ -68,7 +68,7 @@ async fn import_thunderbird_profile() {
     )
     .unwrap();
 
-    // Cuenta IMAP de Thunderbird: el punto no vale en Maildir++ y se cambia por «_».
+    // Thunderbird IMAP account: the dot is not valid in Maildir++ and is replaced with "_".
     let imap = tmp.path().join("ImapMail/imap.ejemplo.es");
     std::fs::create_dir_all(&imap).unwrap();
     std::fs::write(
@@ -97,7 +97,7 @@ async fn import_thunderbird_profile() {
     assert!(report.skipped_folders.is_empty(), "{:?}", report.skipped_folders);
     assert!(steps.lock().unwrap().contains(&"Local Folders/Inbox".to_string()));
 
-    // La sincronización ya los ha bajado, con flags, etiqueta y fecha.
+    // The sync has already downloaded them, with flags, label and date.
     let folders = svc.store().folders(acc.id).unwrap();
     let find = |name: &str| folders.iter().find(|f| f.name == name).unwrap().id;
     let inbox = svc.store().messages(find("Inbox"), 50, 0).unwrap();
@@ -110,7 +110,7 @@ async fn import_thunderbird_profile() {
     let body = svc.store().message_body(old[0].id).unwrap().unwrap();
     assert_eq!(body.text.as_deref().map(str::trim), Some("From escapado"));
 
-    // Otra vez: todo repetido.
+    // Again: everything is a duplicate.
     let again =
         svc.import_mail(acc.id, SourceKind::Thunderbird, tmp.path(), &|_| {}).await.unwrap();
     assert_eq!((again.imported, again.duplicates), (0, 4));

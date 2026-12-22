@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Preferencias → General → Archivo: subcarpetas por fecha y archivado automático.
+//! Preferences → General → Archive: subfolders by date and automatic archiving.
 
 use adw::prelude::*;
 use rustlook_core::config::{ArchiveConfig, ArchiveGranularity, Config};
+use rustlook_i18n::{tr, trc, trf};
 use rustlook_service::Service;
 use std::sync::Arc;
 
@@ -24,43 +25,51 @@ pub struct ArchivePrefs {
 }
 
 impl ArchivePrefs {
-    /// Crea los controles; [`Self::attach`] los pone en la página.
+    /// Creates the controls; [`Self::attach`] puts them on the page.
     pub fn new(c: &ArchiveConfig, service: &Arc<Service>) -> Self {
         let granularity = adw::ComboRow::builder()
-            .title("Subcarpetas")
-            .subtitle("Según la fecha del mensaje: Archivo/2025 o Archivo/2025/2025-03")
-            .model(&gtk::StringList::new(&["Ninguna", "Por año", "Por año y mes"]))
+            .title(tr("Subfolders"))
+            .subtitle(tr("By message date: Archive/2025 or Archive/2025/2025-03"))
+            .model(&gtk::StringList::new(&[tr("None"), tr("By year"), tr("By year and month")]))
             .selected(GRANULARITIES.iter().position(|g| *g == c.granularity).unwrap_or(1) as u32)
             .build();
         let auto = adw::SwitchRow::builder()
-            .title("Archivar automáticamente")
-            .subtitle("Mueve al archivo los mensajes antiguos al sincronizar")
+            .title(tr("Archive automatically"))
+            .subtitle(tr("Moves old messages to the archive when syncing"))
             .active(c.auto)
             .build();
         let days = adw::SpinRow::with_range(1.0, 3650.0, 1.0);
-        days.set_title("Más antiguos de (días)");
+        days.set_title(tr("Older than (days)"));
         days.set_value(f64::from(c.older_than_days));
         let check = |label: &str, on: bool| {
             gtk::CheckButton::builder().label(label).active(on).valign(gtk::Align::Center).build()
         };
         let (inbox, sent, other) = (
-            check("Entrada", c.inbox),
-            check("Enviados", c.sent),
-            check("Las tuyas", c.other_folders),
+            check(trc("short", "Inbox"), c.inbox),
+            check(tr("Sent"), c.sent),
+            check(tr("Your own"), c.other_folders),
         );
         let folders = adw::ActionRow::builder()
-            .title("Carpetas")
-            .subtitle("«Las tuyas»: las que has creado tú (nunca papelera, spam ni borradores)")
+            .title(tr("Folders"))
+            .subtitle(tr("“Your own”: the ones you created (never trash, junk or drafts)"))
             .build();
         for b in [&inbox, &sent, &other] {
             folders.add_suffix(b);
         }
-        let keep_unread =
-            adw::SwitchRow::builder().title("Dejar los no leídos").active(c.keep_unread).build();
-        let keep_flagged =
-            adw::SwitchRow::builder().title("Dejar los destacados").active(c.keep_flagged).build();
-        let now = adw::ActionRow::builder().title("Archivar ya").subtitle(pending(service)).build();
-        let run = gtk::Button::builder().label("Archivar ahora").valign(gtk::Align::Center).build();
+        let keep_unread = adw::SwitchRow::builder()
+            .title(tr("Keep unread messages"))
+            .active(c.keep_unread)
+            .build();
+        let keep_flagged = adw::SwitchRow::builder()
+            .title(tr("Keep starred messages"))
+            .active(c.keep_flagged)
+            .build();
+        let now =
+            adw::ActionRow::builder().title(tr("Archive now")).subtitle(pending(service)).build();
+        let run = gtk::Button::builder()
+            .label(tr("Archive old mail now"))
+            .valign(gtk::Align::Center)
+            .build();
         now.add_suffix(&run);
 
         Self {
@@ -78,14 +87,14 @@ impl ArchivePrefs {
         }
     }
 
-    /// Añade el grupo «Archivo» a la página.
+    /// Adds the "Archive" group to the page.
     pub fn attach(&self, page: &adw::PreferencesPage, service: &Arc<Service>) {
         let gr = adw::PreferencesGroup::builder()
-            .title("Archivo")
-            .description(
-                "Archivar lleva el mensaje a la carpeta de archivo de su cuenta. \
-                 El archivado automático lo hace solo con lo antiguo cada vez que se sincroniza.",
-            )
+            .title(tr("Archive"))
+            .description(tr(
+                "Archiving takes the message to its account's archive folder. Automatic \
+                    archiving does it by itself with old mail on every sync.",
+            ))
             .build();
         for r in [
             self.granularity.upcast_ref::<gtk::Widget>(),
@@ -100,7 +109,7 @@ impl ArchivePrefs {
         }
         page.add(&gr);
 
-        // «Archivar ahora» usa lo que se ve en pantalla, aunque el automático esté apagado.
+        // "Archive now" uses what is on screen, even if automatic archiving is off.
         let snapshot = self.snapshot();
         let (svc, now) = (service.clone(), self.now.clone());
         self.run.connect_clicked(move |b| {
@@ -108,7 +117,7 @@ impl ArchivePrefs {
             snapshot(&mut c);
             svc.set_settings(&c);
             b.set_sensitive(false);
-            now.set_subtitle("Archivando…");
+            now.set_subtitle(tr("Archiving…"));
             let (svc, b, row) = (svc.clone(), b.clone(), now.clone());
             gtk::glib::spawn_future_local(async move {
                 let r = crate::run_bg({
@@ -119,7 +128,7 @@ impl ArchivePrefs {
                 b.set_sensitive(true);
                 match r {
                     Ok(n) => {
-                        row.set_subtitle(&format!("Archivados: {n}. {}", pending(&svc)));
+                        row.set_subtitle(&trf!("Archived: {n}. {}", n = n, pending(&svc)));
                         crate::labels::refresh_mail();
                     }
                     Err(e) => row.set_subtitle(&format!("Error: {e}")),
@@ -128,7 +137,7 @@ impl ArchivePrefs {
         });
     }
 
-    /// Copia de los controles para leerlos desde un callback.
+    /// Copy of the controls to read them from a callback.
     fn snapshot(&self) -> impl Fn(&mut Config) + 'static {
         let p = Self {
             granularity: self.granularity.clone(),
@@ -164,8 +173,8 @@ impl ArchivePrefs {
 
 fn pending(svc: &Service) -> String {
     match svc.auto_archive_pending() {
-        Ok(0) => "Nada que archivar con los ajustes guardados".into(),
-        Ok(n) => format!("{n} mensajes cumplen las condiciones guardadas"),
+        Ok(0) => tr("Nothing to archive with the saved settings").into(),
+        Ok(n) => trf!("{n} messages match the saved conditions", n = n),
         Err(e) => format!("Error: {e}"),
     }
 }

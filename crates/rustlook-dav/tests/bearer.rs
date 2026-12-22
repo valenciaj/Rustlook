@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! El token OAuth va en `Authorization: Bearer`.
+//! The OAuth token goes in `Authorization: Bearer`.
 
 use axum::{Router, http::HeaderMap, http::StatusCode, routing::delete};
 use rustlook_dav::{Auth, Client, Error};

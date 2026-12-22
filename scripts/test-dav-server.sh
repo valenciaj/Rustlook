@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Arranca un Radicale de pruebas (CalDAV/CardDAV) en http://127.0.0.1:5232
-# con los usuarios ana y luis (clave: secreto). Requiere: pip install radicale
-# Uso:
+# Starts a test Radicale (CalDAV/CardDAV) on http://127.0.0.1:5232
+# with users ana and luis (password: secreto). Requires: pip install radicale
+# Usage:
 #   scripts/test-dav-server.sh
 #   RUSTLOOK_TEST_DAV=http://127.0.0.1:5232 cargo test --workspace
 set -euo pipefail
@@ -26,4 +26,4 @@ for _ in $(seq 20); do
   curl -s -o /dev/null http://127.0.0.1:5232/ && break
   sleep 0.5
 done
-echo "Radicale de pruebas en http://127.0.0.1:5232 (ana y luis, clave secreto)"
+echo "Test Radicale on http://127.0.0.1:5232 (ana and luis, password secreto)"

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Envíos programados y seguimientos.
+//! Scheduled messages and follow-ups.
 
 use crate::{Error, Result, Store};
 use chrono::{DateTime, SecondsFormat, Utc};
@@ -8,6 +8,7 @@ use rustlook_core::{
     Address, FollowUp, FollowUpStatus, NewScheduled, OutgoingMessage, ScheduleStatus,
     ScheduledMessage,
 };
+use rustlook_i18n::{tr, trf};
 
 fn ts(d: DateTime<Utc>) -> String {
     d.to_rfc3339_opts(SecondsFormat::Secs, true)
@@ -83,7 +84,7 @@ fn collect<T>(rows: impl Iterator<Item = rusqlite::Result<Result<T>>>) -> Result
 }
 
 impl Store {
-    // ---- Envíos programados ----
+    // ---- Scheduled messages ----
 
     pub fn add_scheduled(&self, account_id: i64, new: &NewScheduled) -> Result<ScheduledMessage> {
         let json =
@@ -107,7 +108,7 @@ impl Store {
             .ok_or(Error::NotFound)?
     }
 
-    /// Todos los envíos programados, el próximo primero.
+    /// All scheduled messages, the next one first.
     pub fn scheduled_messages(&self) -> Result<Vec<ScheduledMessage>> {
         let mut st = self.conn.prepare(&format!(
             "SELECT {SCHEDULED_COLS} FROM scheduled_messages ORDER BY send_at, id"
@@ -115,7 +116,7 @@ impl Store {
         collect(st.query_map([], scheduled_row)?)
     }
 
-    /// Ids de los pendientes cuya hora ya llegó.
+    /// Ids of the pending ones whose time has come.
     pub fn due_scheduled(&self, now: DateTime<Utc>) -> Result<Vec<i64>> {
         let mut st = self.conn.prepare(
             "SELECT id FROM scheduled_messages WHERE status = 'pending' AND send_at <= ?1
@@ -124,7 +125,8 @@ impl Store {
         Ok(st.query_map([ts(now)], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// Pasa a «enviando» si seguía pendiente. `false` si otro ya lo cogió o se canceló.
+    /// Moves to "sending" if it was still pending. `false` if someone else took it already or it
+    /// was cancelled.
     pub fn claim_scheduled(&self, id: i64) -> Result<bool> {
         Ok(self.conn.execute(
             "UPDATE scheduled_messages SET status = 'sending' WHERE id = ?1 AND status = 'pending'",
@@ -132,7 +134,7 @@ impl Store {
         )? == 1)
     }
 
-    /// Fallo de envío: se reintenta en `retry_at`, o queda fallido si es `None`.
+    /// Send failure: retried at `retry_at`, or left as failed if it is `None`.
     pub fn scheduled_failed(
         &self,
         id: i64,
@@ -154,7 +156,8 @@ impl Store {
         if n == 0 { Err(Error::NotFound) } else { Ok(()) }
     }
 
-    /// Cambia la hora (y vuelve a pendiente, p. ej. tras un fallo). No vale mientras se envía.
+    /// Changes the time (and goes back to pending, e.g. after a failure). Not valid while it is
+    /// being sent.
     pub fn reschedule(&self, id: i64, send_at: DateTime<Utc>) -> Result<ScheduledMessage> {
         let n = self.conn.execute(
             "UPDATE scheduled_messages SET send_at = ?2, status = 'pending', attempts = 0,
@@ -163,15 +166,12 @@ impl Store {
         )?;
         if n == 0 {
             let s = self.scheduled(id)?;
-            return Err(Error::Conflict(format!(
-                "el mensaje «{}» se está enviando",
-                s.message.subject
-            )));
+            return Err(Error::Conflict(trf!("the message “{}” is being sent", s.message.subject)));
         }
         self.scheduled(id)
     }
 
-    /// Cancela (o da por enviado) un programado. No vale mientras se envía.
+    /// Cancels a scheduled message (or records it as sent). Not valid while it is being sent.
     pub fn delete_scheduled(&self, id: i64) -> Result<OutgoingMessage> {
         let s = self.scheduled(id)?;
         let n = self.conn.execute(
@@ -179,32 +179,29 @@ impl Store {
             [id],
         )?;
         if n == 0 {
-            return Err(Error::Conflict(format!(
-                "el mensaje «{}» se está enviando",
-                s.message.subject
-            )));
+            return Err(Error::Conflict(trf!("the message “{}” is being sent", s.message.subject)));
         }
         Ok(s.message)
     }
 
-    /// Quita un programado tras enviarlo.
+    /// Removes a scheduled message after sending it.
     pub fn finish_scheduled(&self, id: i64) -> Result<()> {
         self.conn.execute("DELETE FROM scheduled_messages WHERE id = ?1", [id])?;
         Ok(())
     }
 
-    /// Al arrancar: lo que quedó «enviando» (se cerró a medias) pasa a fallido, para
-    /// que el usuario mire Enviados antes de reenviarlo y no salga dos veces.
+    /// At startup: whatever was left "sending" (closed halfway) becomes failed, so the user
+    /// checks Sent before resending and it does not go out twice.
     pub fn recover_interrupted_scheduled(&self) -> Result<usize> {
         Ok(self.conn.execute(
             "UPDATE scheduled_messages SET status = 'failed',
-             last_error = 'se cerró Rustlook mientras se enviaba; mira Enviados antes de reintentar'
+             last_error = ?1
              WHERE status = 'sending'",
-            [],
+            [tr("Rustlook was closed while sending; check Sent before retrying")],
         )?)
     }
 
-    // ---- Seguimientos ----
+    // ---- Follow-ups ----
 
     pub fn add_follow_up(
         &self,
@@ -242,7 +239,7 @@ impl Store {
             .ok_or(Error::NotFound)?
     }
 
-    /// Seguimientos, el que vence antes primero. Con `open_only`, solo los que esperan o vencieron.
+    /// Follow-ups, the earliest due first. With `open_only`, only those waiting or overdue.
     pub fn follow_ups(&self, now: DateTime<Utc>, open_only: bool) -> Result<Vec<FollowUp>> {
         let filter = if open_only { "WHERE replied_at IS NULL AND dismissed = 0" } else { "" };
         let mut st = self.conn.prepare(&format!(
@@ -251,8 +248,8 @@ impl Store {
         collect(st.query_map([], follow_row(now))?)
     }
 
-    /// Marca como contestados los seguimientos con respuesta ya descargada
-    /// (un mensaje de la misma cuenta cuyo In-Reply-To es el enviado). Devuelve cuántos.
+    /// Marks as answered the follow-ups whose reply has been downloaded (a message in the same
+    /// account whose In-Reply-To is the sent one). Returns how many.
     pub fn resolve_replied_follow_ups(&self) -> Result<usize> {
         Ok(self.conn.execute(
             "UPDATE follow_ups SET replied_at = (
@@ -267,7 +264,7 @@ impl Store {
         )?)
     }
 
-    /// Vencidos sin respuesta que aún no se avisaron; quedan marcados como avisados.
+    /// Due without a reply and not yet notified; they get marked as notified.
     pub fn take_due_follow_ups(&self, now: DateTime<Utc>) -> Result<Vec<FollowUp>> {
         let tx = self.conn.unchecked_transaction()?;
         let list = {
@@ -284,13 +281,13 @@ impl Store {
         Ok(list)
     }
 
-    /// Quitar el recordatorio (no hace falta seguir esperando).
+    /// Dismiss the reminder (no need to keep waiting).
     pub fn dismiss_follow_up(&self, id: i64) -> Result<()> {
         let n = self.conn.execute("UPDATE follow_ups SET dismissed = 1 WHERE id = ?1", [id])?;
         if n == 0 { Err(Error::NotFound) } else { Ok(()) }
     }
 
-    /// Posponer: nueva fecha, y se volverá a avisar.
+    /// Snooze: new date, and it will notify again.
     pub fn snooze_follow_up(&self, id: i64, due_at: DateTime<Utc>) -> Result<()> {
         let n = self.conn.execute(
             "UPDATE follow_ups SET due_at = ?2, notified = 0, dismissed = 0 WHERE id = ?1",
@@ -299,7 +296,7 @@ impl Store {
         if n == 0 { Err(Error::NotFound) } else { Ok(()) }
     }
 
-    /// Borra los contestados o quitados hace más de `before`.
+    /// Deletes those answered or dismissed before `before`.
     pub fn purge_follow_ups(&self, before: DateTime<Utc>) -> Result<usize> {
         Ok(self.conn.execute(
             "DELETE FROM follow_ups WHERE (dismissed = 1 AND due_at < ?1)

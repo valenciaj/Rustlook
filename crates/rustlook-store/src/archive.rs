@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Consultas del archivado automático.
+//! Queries for automatic archiving.
 
 use crate::{Result, Store};
 use chrono::{DateTime, Utc};
 use rusqlite::params;
+use rustlook_i18n::trf;
 
-/// Mensaje que toca archivar.
+/// Message due for archiving.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ArchiveCandidate {
     pub id: i64,
@@ -15,8 +16,8 @@ pub struct ArchiveCandidate {
 }
 
 impl Store {
-    /// Mensajes de `folder_id` anteriores a `before`, del más antiguo al más reciente.
-    /// Los borradores nunca se archivan.
+    /// Messages in `folder_id` older than `before`, from oldest to newest. Drafts are never
+    /// archived.
     pub fn archive_candidates(
         &self,
         folder_id: i64,
@@ -45,7 +46,7 @@ impl Store {
         for row in rows {
             let (id, folder_id, uid, date) = row?;
             let date = DateTime::parse_from_rfc3339(&date)
-                .map_err(|e| crate::Error::Corrupt(format!("fecha {date}: {e}")))?
+                .map_err(|e| crate::Error::Corrupt(trf!("date {date}: {e}", date = date, e = e)))?
                 .with_timezone(&Utc);
             out.push(ArchiveCandidate { id, folder_id, uid, date });
         }

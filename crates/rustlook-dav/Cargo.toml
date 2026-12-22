@@ -1,6 +1,6 @@
 [package]
 name = "rustlook-dav"
-description = "CalDAV/CardDAV de Rustlook: cliente WebDAV, iCalendar y vCard"
+description = "CalDAV/CardDAV for Rustlook: WebDAV client, iCalendar and vCard"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -8,6 +8,7 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+rustlook-i18n.workspace = true
 rustlook-core.workspace = true
 reqwest = { version = "0.13", default-features = false, features = ["native-tls"] }
 roxmltree = "0.21"

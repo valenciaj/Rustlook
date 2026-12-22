@@ -1,6 +1,6 @@
 [package]
 name = "rustlook-oauth"
-description = "OAuth 2.0 (PKCE y retorno local) para cuentas de Google y Microsoft en Rustlook"
+description = "OAuth 2.0 (PKCE and local redirect) for Google and Microsoft accounts in Rustlook"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -8,6 +8,7 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+rustlook-i18n.workspace = true
 rustlook-core.workspace = true
 reqwest = { version = "0.13", default-features = false, features = ["native-tls", "json", "form"] }
 serde.workspace = true

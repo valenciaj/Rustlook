@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Filtro de spam contra un IMAP real. Se salta si no se define `RUSTLOOK_TEST_IMAP`.
+//! Spam filter against a real IMAP server. Skipped if `RUSTLOOK_TEST_IMAP` is not set.
 
 use rustlook_core::config::Config;
 use rustlook_core::{FolderRole, NewAccount, Security, ServerConfig};
@@ -72,10 +72,10 @@ async fn learns_from_moves_and_filters_new_mail() {
     let _ = client.logout().await;
     svc.sync_account(acc.id).await.unwrap();
 
-    // Enseñar: las ofertas a Correo no deseado (moviéndolas) y el resto como bueno.
+    // Teach: the offers to Junk (by moving them) and the rest as good.
     let inbox = folder(FolderRole::Inbox);
     let junk = folder(FolderRole::Junk);
-    // Sin guardar el bloqueo de la BD durante el bucle (move_message lo necesita).
+    // Without holding the DB lock during the loop (move_message needs it).
     let listed = svc.store().messages(inbox.id, 500, 0).unwrap();
     for m in listed {
         if m.subject.starts_with(&format!("Oferta {tag}")) {
@@ -87,8 +87,8 @@ async fn learns_from_moves_and_filters_new_mail() {
     let t = svc.spam_stats().unwrap();
     assert!(t.spam >= 2 && t.ham >= 2, "{t:?}");
 
-    // Llega correo nuevo: la oferta se aparta, lo del proyecto se queda, y lo que
-    // el servidor marca como spam también se aparta.
+    // New mail arrives: the offer is set aside, the project one stays, and what the server marks
+    // as spam is also set aside.
     let mut client = svc.imap_connect(&account).await.unwrap();
     for raw in [
         append("otra@ofertas.biz", format!("Nueva oferta {tag}"), spammy, ""),
@@ -109,7 +109,7 @@ async fn learns_from_moves_and_filters_new_mail() {
     assert!(jnk.contains(&format!("Nueva oferta {tag}")), "{jnk:?}");
     assert!(jnk.contains(&format!("Marcado {tag}")));
 
-    // «No es spam» lo devuelve a la bandeja de entrada.
+    // "Not spam" returns it to the inbox.
     let wrong = svc
         .store()
         .messages(junk.id, 500, 0)

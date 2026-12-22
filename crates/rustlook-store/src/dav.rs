@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Estado de sincronización CalDAV/CardDAV: cuentas, colecciones, `href`/`etag`,
-//! cambios pendientes de subir (`dirty`) y borrados pendientes (`dav_deleted`).
+//! CalDAV/CardDAV sync state: accounts, collections, `href`/`etag`, changes pending upload
+//! (`dirty`) and pending deletions (`dav_deleted`).
 
 use crate::{Error, Result, Store};
 use chrono::SecondsFormat;
 use rusqlite::{OptionalExtension, params};
 use rustlook_core::{DavAccount, NewContact, NewEvent, NewTask};
+use rustlook_i18n::tr;
 
-/// Tipo de colección remota.
+/// Kind of remote collection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DavCollection {
     Calendar,
     AddressBook,
-    /// Tareas de un calendario: misma colección que `Calendar`, otra tabla.
+    /// Tasks of a calendar: same collection as `Calendar`, different table.
     Tasks,
 }
 
@@ -44,7 +45,7 @@ impl DavCollection {
     }
 }
 
-/// Un evento o contacto visto desde la sincronización.
+/// An event or contact as seen by the sync.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SyncItem {
     pub id: i64,
@@ -54,7 +55,7 @@ pub struct SyncItem {
     pub dirty: bool,
 }
 
-/// Recurso borrado aquí que falta borrar en el servidor.
+/// Resource deleted here that still has to be deleted on the server.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Tombstone {
     pub id: i64,
@@ -63,7 +64,7 @@ pub struct Tombstone {
 }
 
 impl Store {
-    /// Si el elemento ya estaba en el servidor, apunta que hay que borrarlo allí.
+    /// If the item was already on the server, records that it must be deleted there.
     pub(crate) fn tombstone(&self, table: &str, kind: &str, id: i64) -> Result<()> {
         let fk = if table == "contacts" { "address_book_id" } else { "calendar_id" };
         self.conn.execute(
@@ -76,13 +77,13 @@ impl Store {
         Ok(())
     }
 
-    // ---------- Cuentas ----------
+    // ---------- Accounts ----------
 
     pub fn add_dav_account(&self, name: &str, url: &str, username: &str) -> Result<DavAccount> {
         self.add_dav_account_for(name, url, username, None)
     }
 
-    /// Alta con la cuenta de correo cuyo token OAuth se usa para entrar.
+    /// Adds an account, with the mail account whose OAuth token is used to sign in.
     pub fn add_dav_account_for(
         &self,
         name: &str,
@@ -91,7 +92,7 @@ impl Store {
         mail_account_id: Option<i64>,
     ) -> Result<DavAccount> {
         if url.trim().is_empty() {
-            return Err(Error::Invalid("falta la dirección del servidor".into()));
+            return Err(Error::Invalid(tr("the server address is missing").into()));
         }
         let name = if name.trim().is_empty() { url.trim() } else { name.trim() };
         self.conn.execute(
@@ -123,7 +124,7 @@ impl Store {
         self.dav_accounts()?.into_iter().find(|a| a.id == id).ok_or(Error::NotFound)
     }
 
-    /// Borra la cuenta con sus calendarios, libretas y lo que contienen (solo aquí).
+    /// Deletes the account with its calendars, address books and their contents (only here).
     pub fn delete_dav_account(&self, id: i64) -> Result<()> {
         let tx = self.conn.unchecked_transaction()?;
         for c in [DavCollection::Calendar, DavCollection::AddressBook] {
@@ -150,9 +151,9 @@ impl Store {
         Ok(())
     }
 
-    // ---------- Colecciones ----------
+    // ---------- Collections ----------
 
-    /// Colecciones locales de una cuenta: `(id, url remota)`.
+    /// Local collections of an account: `(id, remote url)`.
     pub fn dav_collections(&self, c: DavCollection, account: i64) -> Result<Vec<(i64, String)>> {
         let mut st = self.conn.prepare(&format!(
             "SELECT id, remote_id FROM {} WHERE dav_account_id = ?1 ORDER BY id",
@@ -162,7 +163,7 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// Crea la colección local para una remota, o devuelve la que ya hay.
+    /// Creates the local collection for a remote one, or returns the existing one.
     pub fn ensure_dav_collection(
         &self,
         c: DavCollection,
@@ -182,7 +183,7 @@ impl Store {
                 |r| r.get(0),
             )
             .optional()?;
-        let name = if name.trim().is_empty() { "Sin nombre" } else { name.trim() };
+        let name = if name.trim().is_empty() { tr("Unnamed") } else { name.trim() };
         if let Some(id) = found {
             self.conn.execute(
                 &format!("UPDATE {} SET name = ?2 WHERE id = ?1", c.table()),
@@ -204,7 +205,7 @@ impl Store {
         Ok(self.conn.last_insert_rowid())
     }
 
-    /// Qué admite un calendario remoto (eventos, tareas), según el servidor.
+    /// What a remote calendar accepts (events, tasks), according to the server.
     pub fn set_calendar_components(&self, id: i64, events: bool, tasks: bool) -> Result<()> {
         self.conn.execute(
             "UPDATE calendars SET has_events = ?2, has_tasks = ?3 WHERE id = ?1",
@@ -213,7 +214,7 @@ impl Store {
         Ok(())
     }
 
-    /// Borra una colección que ya no está en el servidor.
+    /// Deletes a collection that is no longer on the server.
     pub fn delete_dav_collection(&self, c: DavCollection, id: i64) -> Result<()> {
         self.conn.execute(
             "DELETE FROM dav_deleted WHERE kind = ?1 AND collection_id = ?2",
@@ -223,7 +224,7 @@ impl Store {
         Ok(())
     }
 
-    // ---------- Elementos ----------
+    // ---------- Items ----------
 
     pub fn sync_items(&self, c: DavCollection, collection: i64) -> Result<Vec<SyncItem>> {
         let mut st = self.conn.prepare(&format!(
@@ -243,7 +244,7 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// Tras subirlo: guarda dónde está y su versión, y lo marca como limpio.
+    /// After uploading it: stores where it is and its version, and marks it as clean.
     pub fn mark_synced(
         &self,
         c: DavCollection,
@@ -258,7 +259,8 @@ impl Store {
         Ok(())
     }
 
-    /// Borra aquí algo que ya no está en el servidor (sin apuntarlo para borrar allí).
+    /// Deletes here something that is no longer on the server (without recording it for deletion
+    /// there).
     pub fn delete_synced(&self, c: DavCollection, id: i64) -> Result<()> {
         self.conn.execute(&format!("DELETE FROM {} WHERE id = ?1", c.items()), [id])?;
         Ok(())
@@ -279,7 +281,7 @@ impl Store {
         Ok(())
     }
 
-    /// Guarda un evento bajado del servidor: busca por `href` y si no por UID.
+    /// Stores an event downloaded from the server: looks it up by `href`, then by UID.
     pub fn upsert_remote_event(&self, href: &str, etag: Option<&str>, e: &NewEvent) -> Result<i64> {
         let id = self.find_remote(DavCollection::Calendar, e.calendar_id, href, &e.uid)?;
         let rrule = e.rrule.as_deref().map(str::trim).filter(|r| !r.is_empty());
@@ -316,7 +318,7 @@ impl Store {
         }
     }
 
-    /// Guarda un contacto bajado del servidor: busca por `href` y si no por UID.
+    /// Stores a contact downloaded from the server: looks it up by `href`, then by UID.
     pub fn upsert_remote_contact(
         &self,
         href: &str,
@@ -358,7 +360,7 @@ impl Store {
         }
     }
 
-    /// Guarda una tarea bajada del servidor: busca por `href` y si no por UID.
+    /// Stores a task downloaded from the server: looks it up by `href`, then by UID.
     pub fn upsert_remote_task(&self, href: &str, etag: Option<&str>, t: &NewTask) -> Result<i64> {
         let id = self.find_remote(DavCollection::Tasks, t.calendar_id, href, &t.uid)?;
         self.save_task(id, t, Some((href, etag)))

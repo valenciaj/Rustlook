@@ -1,5 +1,5 @@
--- Claves OpenPGP y certificados S/MIME: propios (con parte secreta en el llavero)
--- y de contactos (solo la parte pública).
+-- OpenPGP keys and S/MIME certificates: own ones (with the secret part in the keyring)
+-- and contacts' (public part only).
 CREATE TABLE crypto_keys (
     id          INTEGER PRIMARY KEY,
     method      TEXT NOT NULL CHECK (method IN ('pgp', 'smime')),
@@ -18,7 +18,7 @@ CREATE TABLE crypto_key_emails (
 );
 CREATE INDEX crypto_key_emails_email ON crypto_key_emails(email);
 
--- Clave de cada cuenta y qué hacer por defecto al redactar.
+-- Each account's key and what to do by default when composing.
 CREATE TABLE account_crypto (
     account_id         INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
     method             TEXT NOT NULL DEFAULT 'pgp' CHECK (method IN ('pgp', 'smime')),

@@ -1,6 +1,6 @@
 [package]
 name = "rustlook-secrets"
-description = "Acceso al llavero del sistema (Secret Service) para Rustlook"
+description = "System keyring access (Secret Service) for Rustlook"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -8,6 +8,7 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+rustlook-i18n.workspace = true
 oo7 = { version = "0.7", default-features = false, features = ["tokio", "native_crypto"] }
 thiserror.workspace = true
 getrandom = "0.4"

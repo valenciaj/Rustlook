@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Lectura de ficheros mbox (mboxo/mboxrd, los de Thunderbird, mutt o readpst).
+//! Reading mbox files (mboxo/mboxrd, those of Thunderbird, mutt or readpst).
 //!
-//! Se lee línea a línea para no cargar en memoria ficheros de varios GB.
+//! They are read line by line so files of several GB are not loaded into memory.
 
 use crate::Result;
 use chrono::{DateTime, FixedOffset, NaiveDateTime, TimeZone, Utc};
@@ -9,30 +9,30 @@ use std::fs::File;
 use std::io::{BufRead, BufReader, Read};
 use std::path::Path;
 
-/// Mensaje sacado de un mbox, listo para subirlo por IMAP.
+/// Message taken from an mbox, ready to upload over IMAP.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct MboxMessage {
-    /// Mensaje RFC 5322 con saltos de línea CRLF, sin la línea `From ` ni las
-    /// cabeceras locales de Thunderbird (`X-Mozilla-*`).
+    /// RFC 5322 message with CRLF line endings, without the `From ` line or Thunderbird's local
+    /// headers (`X-Mozilla-*`).
     pub raw: Vec<u8>,
     pub seen: bool,
     pub answered: bool,
     pub flagged: bool,
     pub draft: bool,
-    /// Borrado en el programa de origen (pendiente de compactar).
+    /// Deleted in the source program (pending compaction).
     pub deleted: bool,
-    /// Etiquetas de Thunderbird (`X-Mozilla-Keys`, p. ej. `$label1`).
+    /// Thunderbird labels (`X-Mozilla-Keys`, e.g. `$label1`).
     pub keywords: Vec<String>,
-    /// Fecha de llegada (línea `From ` o, si no, cabecera `Date`).
+    /// Arrival date (`From ` line or, failing that, the `Date` header).
     pub date: Option<DateTime<FixedOffset>>,
-    /// Message-ID sin `<>`.
+    /// Message-ID without `<>`.
     pub message_id: Option<String>,
 }
 
-/// Recorre los mensajes de un mbox.
+/// Iterates over the messages of an mbox.
 pub struct MboxReader<R> {
     input: R,
-    /// Línea `From ` ya leída que abre el mensaje siguiente.
+    /// `From ` line already read that opens the next message.
     pending_from: Option<Vec<u8>>,
     done: bool,
 }
@@ -55,7 +55,7 @@ impl<R: BufRead> MboxReader<R> {
 
     fn next_message(&mut self) -> Result<Option<MboxMessage>> {
         let mut line = Vec::new();
-        // Buscar la primera línea `From ` (se ignora lo que haya antes).
+        // Look for the first `From ` line (anything before it is ignored).
         let from_line = match self.pending_from.take() {
             Some(l) => l,
             None => loop {
@@ -83,7 +83,7 @@ impl<R: BufRead> MboxReader<R> {
             prev_blank = content.is_empty();
             lines.push(std::mem::take(&mut line));
         }
-        // La línea en blanco que separa del siguiente mensaje no es del mensaje.
+        // The blank line that separates the next message is not part of the message.
         if lines.last().is_some_and(|l| trim_eol(l).is_empty()) {
             lines.pop();
         }
@@ -107,7 +107,7 @@ fn trim_eol(l: &[u8]) -> &[u8] {
     l.strip_suffix(b"\r").unwrap_or(l)
 }
 
-/// `From remitente Thu Aug 23 22:49:51 2001` (formato asctime al final).
+/// `From sender Thu Aug 23 22:49:51 2001` (asctime format at the end).
 fn looks_like_from_line(l: &[u8]) -> bool {
     let s = String::from_utf8_lossy(l);
     let parts: Vec<&str> = s.split_whitespace().collect();
@@ -116,11 +116,11 @@ fn looks_like_from_line(l: &[u8]) -> bool {
         && parts.last().is_some_and(|y| y.len() == 4 && y.bytes().all(|b| b.is_ascii_digit()))
 }
 
-/// Fecha de la línea `From ` (asctime, en UTC por convenio).
+/// Date of the `From ` line (asctime, in UTC by convention).
 fn from_line_date(l: &[u8]) -> Option<DateTime<FixedOffset>> {
     let s = String::from_utf8_lossy(trim_eol(l));
     let parts: Vec<&str> = s.split_whitespace().collect();
-    // Las 5 últimas: día-semana mes día hora año.
+    // The last 5: weekday month day time year.
     let tail = parts.get(parts.len().checked_sub(5)?..)?.join(" ");
     let naive = NaiveDateTime::parse_from_str(&tail, "%a %b %e %H:%M:%S %Y").ok()?;
     Some(Utc.from_utc_datetime(&naive).fixed_offset())
@@ -143,7 +143,7 @@ pub(crate) fn build(from_line: &[u8], lines: Vec<Vec<u8>>, unescape: bool) -> Mb
             if content.is_empty() {
                 in_headers = false;
             } else if content[0] == b' ' || content[0] == b'\t' {
-                // Continuación de la cabecera anterior.
+                // Continuation of the previous header.
                 if skipping_header {
                     continue;
                 }
@@ -179,7 +179,7 @@ pub(crate) fn build(from_line: &[u8], lines: Vec<Vec<u8>>, unescape: bool) -> Mb
                 }
             }
         }
-        // mboxrd: «>From », «>>From »... pierden un «>».
+        // mboxrd: ">From ", ">>From "... lose one ">".
         let body = if unescape && !in_headers && content.starts_with(b">") {
             let n = content.iter().take_while(|&&b| b == b'>').count();
             if content[n..].starts_with(b"From ") { &content[1..] } else { content }
@@ -203,13 +203,13 @@ pub(crate) fn build(from_line: &[u8], lines: Vec<Vec<u8>>, unescape: bool) -> Mb
     m
 }
 
-/// Caracteres válidos en una palabra clave IMAP (atom).
+/// Characters valid in an IMAP keyword (atom).
 fn is_atom_char(b: u8) -> bool {
     b.is_ascii_graphic() && !b"(){%*\"\\]".contains(&b)
 }
 
-/// Un mensaje suelto (fichero `.eml` o de un Maildir), con las flags de Maildir
-/// (`S` leído, `R` respondido, `F` destacado, `T` borrado, `D` borrador).
+/// A single message (`.eml` file or from a Maildir), with the Maildir flags (`S` read, `R`
+/// answered, `F` starred, `T` deleted, `D` draft).
 pub fn single_message(data: &[u8], maildir_flags: &str) -> MboxMessage {
     let lines = data.split_inclusive(|&b| b == b'\n').map(<[u8]>::to_vec).collect();
     let mut m = build(b"", lines, false);
@@ -221,7 +221,7 @@ pub fn single_message(data: &[u8], maildir_flags: &str) -> MboxMessage {
     m
 }
 
-/// ¿Empieza como un mbox? (primera línea `From `).
+/// Does it start like an mbox? (first line `From `).
 pub fn is_mbox(path: &Path) -> bool {
     let mut buf = [0u8; 5];
     File::open(path).and_then(|mut f| f.read_exact(&mut buf)).is_ok() && &buf == b"From "

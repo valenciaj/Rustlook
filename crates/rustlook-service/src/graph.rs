@@ -1,23 +1,24 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Calendario y contactos de Microsoft 365 por Microsoft Graph.
+//! Microsoft 365 calendar and contacts over Microsoft Graph.
 //!
-//! Se usa lo mismo que con CalDAV/CardDAV: `href` es el id de Graph y `etag` su
-//! `@odata.etag`. Los contactos van a la carpeta principal («Contactos»).
+//! Works the same as CalDAV/CardDAV: `href` is the Graph id and `etag` its
+//! `@odata.etag`. Contacts go to the main folder ("Contacts").
 
 use chrono::{DateTime, Datelike, Duration, NaiveDate, NaiveDateTime, Utc};
 use rustlook_dav::ical::{IcalEvent, IcalTodo};
 use rustlook_dav::vcard::Card;
 use rustlook_dav::{Collection, Kind};
+use rustlook_i18n::tr;
 use serde_json::{Value, json};
 
-/// Id local de la libreta principal de contactos.
+/// Local id of the main contacts folder.
 pub const CONTACTS: &str = "contacts";
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error("Microsoft Graph: sin permiso")]
+    #[error("{}", tr("Microsoft Graph: no permission"))]
     Auth,
-    #[error("Microsoft Graph: cambiado en el servidor")]
+    #[error("{}", tr("Microsoft Graph: changed on the server"))]
     Conflict,
     #[error("Microsoft Graph: {0}")]
     Other(String),
@@ -59,7 +60,7 @@ async fn check(resp: reqwest::Response) -> Result<Value> {
 }
 
 impl Graph {
-    /// `base`: `https://graph.microsoft.com` (o un servidor de pruebas).
+    /// `base`: `https://graph.microsoft.com` (or a test server).
     pub fn new(base: &str, token: String) -> Self {
         Self {
             http: reqwest::Client::builder()
@@ -83,7 +84,7 @@ impl Graph {
             .header("Prefer", "outlook.timezone=\"UTC\"")
     }
 
-    /// Todas las páginas de una lista (`@odata.nextLink`).
+    /// Every page of a list (`@odata.nextLink`).
     async fn all(&self, path: &str) -> Result<Vec<Value>> {
         let mut out = Vec::new();
         let mut next = Some(path.to_string());
@@ -106,10 +107,10 @@ impl Graph {
                 Some(Collection {
                     url: c["id"].as_str()?.to_string(),
                     kind: Kind::Calendar,
-                    name: c["name"].as_str().unwrap_or("Calendario").to_string(),
+                    name: c["name"].as_str().unwrap_or(tr("Calendar")).to_string(),
                     color: c["hexColor"].as_str().filter(|h| h.len() == 7).map(str::to_string),
                     events: true,
-                    // Las tareas de Microsoft van en To Do, no en el calendario.
+                    // Microsoft's tasks live in To Do, not in the calendar.
                     tasks: false,
                 })
             })
@@ -117,7 +118,7 @@ impl Graph {
         out.push(Collection {
             url: CONTACTS.into(),
             kind: Kind::AddressBook,
-            name: "Contactos".into(),
+            name: tr("Contacts").into(),
             color: None,
             events: false,
             tasks: false,
@@ -125,7 +126,7 @@ impl Graph {
         Ok(out)
     }
 
-    /// Elementos de una colección: `(id, etag, datos)`.
+    /// Items of a collection: `(id, etag, data)`.
     pub async fn list(
         &self,
         kind: Kind,
@@ -156,7 +157,7 @@ impl Graph {
             .collect())
     }
 
-    /// Crea (sin `id`) o cambia un elemento. Devuelve `(id, etag)`.
+    /// Creates (without `id`) or changes an item. Returns `(id, etag)`.
     pub async fn put(
         &self,
         collection: &str,
@@ -169,7 +170,9 @@ impl Graph {
                 (event_to_graph(e), format!("/me/calendars/{collection}/events"), "/me/events")
             }
             Item::Card(c) => (card_to_graph(c), "/me/contacts".to_string(), "/me/contacts"),
-            Item::Todo(_) => return Err(Error::Other("las tareas no van al calendario".into())),
+            Item::Todo(_) => {
+                return Err(Error::Other(tr("tasks do not go in the calendar").into()));
+            }
         };
         let req = match id {
             None => self.req(reqwest::Method::POST, &coll_path),
@@ -183,7 +186,7 @@ impl Graph {
         };
         let v = check(req.json(&body).send().await?).await?;
         let new_id = v["id"].as_str().map(str::to_string).or(id.map(str::to_string));
-        let new_id = new_id.ok_or_else(|| Error::Other("respuesta sin id".into()))?;
+        let new_id = new_id.ok_or_else(|| Error::Other(tr("response without id").into()))?;
         Ok((new_id, v["@odata.etag"].as_str().map(str::to_string)))
     }
 
@@ -204,12 +207,12 @@ impl Graph {
     }
 }
 
-/// Evento o contacto, ya en el formato común.
+/// Event or contact, already in the common format.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Item {
     Event(IcalEvent),
     Card(Card),
-    /// Solo CalDAV: Graph no guarda tareas en el calendario.
+    /// CalDAV only: Graph does not store tasks in the calendar.
     Todo(IcalTodo),
 }
 
@@ -219,8 +222,8 @@ fn parse_graph_time(v: &Value) -> Option<DateTime<Utc>> {
     NaiveDateTime::parse_from_str(s, "%Y-%m-%dT%H:%M:%S").ok().map(|d| d.and_utc())
 }
 
-/// Día de un evento de día completo. Graph lo da a medianoche de la zona del evento
-/// pasada a UTC: se redondea al día más cercano.
+/// Day of an all-day event. Graph gives it as midnight in the event's zone converted to UTC:
+/// it is rounded to the nearest day.
 fn round_day(d: DateTime<Utc>) -> DateTime<Utc> {
     (d + Duration::hours(12)).date_naive().and_hms_opt(0, 0, 0).unwrap_or_default().and_utc()
 }
@@ -237,7 +240,7 @@ const DAYS: [(&str, &str); 7] = [
 const INDEX: [(&str, i32); 5] =
     [("first", 1), ("second", 2), ("third", 3), ("fourth", 4), ("last", -1)];
 
-/// `recurrence` de Graph → RRULE. `None` si no se repite o no se entiende.
+/// Graph's `recurrence` → RRULE. `None` if it does not recur or is not understood.
 pub fn rrule_from_graph(r: &Value) -> Option<String> {
     let p = &r["pattern"];
     let interval = p["interval"].as_u64().unwrap_or(1).max(1);
@@ -294,7 +297,7 @@ pub fn rrule_from_graph(r: &Value) -> Option<String> {
     Some(parts.join(";"))
 }
 
-/// RRULE → `recurrence` de Graph. `None` si usa algo que Graph no admite.
+/// RRULE → Graph's `recurrence`. `None` if it uses something Graph does not support.
 pub fn rrule_to_graph(rrule: &str, start: NaiveDate) -> Option<Value> {
     let mut f: std::collections::HashMap<String, String> = std::collections::HashMap::new();
     for part in rrule.split(';') {
@@ -302,7 +305,7 @@ pub fn rrule_to_graph(rrule: &str, start: NaiveDate) -> Option<Value> {
         f.insert(k.trim().to_ascii_uppercase(), v.trim().to_ascii_uppercase());
     }
     let interval: u64 = f.get("INTERVAL").map(|i| i.parse().ok()).unwrap_or(Some(1))?;
-    // BYDAY puede llevar número delante (2TU, -1FR).
+    // BYDAY can carry a leading number (2TU, -1FR).
     let mut days = Vec::new();
     let mut index = None;
     if let Some(b) = f.get("BYDAY") {
@@ -354,7 +357,7 @@ pub fn rrule_to_graph(rrule: &str, start: NaiveDate) -> Option<Value> {
     Some(json!({"pattern": pattern, "range": range}))
 }
 
-/// Evento de Graph → común. Las apariciones sueltas de una serie se saltan.
+/// Graph event → common. Single occurrences of a series are skipped.
 pub fn event_from_graph(v: &Value) -> Option<IcalEvent> {
     if matches!(v["type"].as_str(), Some("occurrence" | "exception")) {
         return None;
@@ -431,7 +434,7 @@ pub fn card_to_graph(c: &Card) -> Value {
         "displayName": c.full_name,
         "givenName": first,
         "surname": rest,
-        // Graph admite como mucho 3 direcciones.
+        // Graph allows at most 3 addresses.
         "emailAddresses": c.emails.iter().take(3).map(|e| json!({"address": e, "name": c.full_name})).collect::<Vec<_>>(),
         "businessPhones": c.phones.iter().take(1).collect::<Vec<_>>(),
         "mobilePhone": c.phones.get(1),
@@ -441,7 +444,7 @@ pub fn card_to_graph(c: &Card) -> Value {
     })
 }
 
-/// Texto de un cuerpo HTML sencillo (Outlook guarda la descripción en HTML).
+/// Text of a simple HTML body (Outlook stores the description as HTML).
 fn strip_html(html: &str) -> String {
     let mut out = String::new();
     let mut in_tag = false;
@@ -479,7 +482,7 @@ mod tests {
 
     #[test]
     fn recurrence_both_ways() {
-        let start = NaiveDate::from_ymd_opt(2026, 12, 15).unwrap(); // martes
+        let start = NaiveDate::from_ymd_opt(2026, 12, 15).unwrap(); // Tuesday
         for r in [
             "FREQ=DAILY",
             "FREQ=WEEKLY;BYDAY=TU,TH;INTERVAL=2",
@@ -491,7 +494,7 @@ mod tests {
             let g = rrule_to_graph(r, start).unwrap();
             assert_eq!(rrule_from_graph(&g).as_deref(), Some(r), "{g}");
         }
-        // Semanal sin BYDAY: el día del inicio.
+        // Weekly without BYDAY: the start day.
         let g = rrule_to_graph("FREQ=WEEKLY", start).unwrap();
         assert_eq!(rrule_from_graph(&g).as_deref(), Some("FREQ=WEEKLY;BYDAY=TU"));
         assert!(rrule_to_graph("FREQ=HOURLY", start).is_none());
@@ -510,7 +513,7 @@ mod tests {
         let e = event_from_graph(&v).unwrap();
         assert_eq!((e.uid.as_str(), e.description.as_str()), ("uid-1", "Hola equipo\n\nFin"));
         assert_eq!(e.start, Utc.with_ymd_and_hms(2026, 12, 18, 9, 0, 0).unwrap());
-        // Día completo en Madrid (23:00 UTC del día anterior) → ese día a las 00:00 UTC.
+        // All-day in Madrid (23:00 UTC the day before) → that day at 00:00 UTC.
         let mut d = v.clone();
         d["isAllDay"] = json!(true);
         d["start"]["dateTime"] = json!("2026-12-17T23:00:00.0000000");

@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Vista de tareas: alta rápida arriba y la lista (con casilla para marcarlas como
-//! hechas). También los avisos de vencimiento y la limpieza de las hechas.
+//! Tasks view: quick add on top and the list (with a checkbox to mark them as done). Also the
+//! due notifications and the clean-up of completed ones.
 
 use adw::prelude::*;
 use chrono::{DateTime, Local, Utc};
 use gtk::glib;
 use rustlook_core::{Calendar, NewTask, Task, TaskStatus};
+use rustlook_i18n::{tr, trf};
 use rustlook_service::Service;
 use std::cell::Cell;
 use std::rc::Rc;
@@ -18,7 +19,7 @@ struct TasksView {
     show_closed: gtk::ToggleButton,
 }
 
-/// Texto de la fecha límite y si ya ha vencido.
+/// Due date text and whether it is already overdue.
 pub fn due_text(t: &NewTask, now: DateTime<Utc>) -> Option<(String, bool)> {
     let due = t.due?;
     let today = now.with_timezone(&Local).date_naive();
@@ -29,17 +30,20 @@ pub fn due_text(t: &NewTask, now: DateTime<Utc>) -> Option<(String, bool)> {
         (l.date_naive(), Some(l.format("%H:%M").to_string()))
     };
     let day_txt = match (day - today).num_days() {
-        0 => "hoy".to_string(),
-        1 => "mañana".to_string(),
-        -1 => "ayer".to_string(),
+        0 => tr("today").to_string(),
+        1 => tr("tomorrow").to_string(),
+        -1 => tr("yesterday").to_string(),
         _ => day.format("%d/%m/%Y").to_string(),
     };
     let when = match hour {
-        Some(h) => format!("{day_txt} a las {h}"),
+        Some(h) => trf!("{day_txt} at {h}", day_txt = day_txt, h = h),
         None => day_txt,
     };
     let overdue = t.overdue(now);
-    Some((if overdue { format!("Venció {when}") } else { format!("Vence {when}") }, overdue))
+    Some((
+        if overdue { trf!("Was due {when}", when = when) } else { trf!("Due {when}", when = when) },
+        overdue,
+    ))
 }
 
 impl TasksView {
@@ -52,14 +56,14 @@ impl TasksView {
         let calendars = self.service.store().calendars().unwrap_or_default();
         let open = tasks.iter().filter(|t| t.task.status.is_open()).count();
         self.title.set_subtitle(&match open {
-            0 => "Nada pendiente".to_string(),
-            1 => "1 pendiente".to_string(),
-            n => format!("{n} pendientes"),
+            0 => tr("Nothing pending").to_string(),
+            1 => tr("1 pending").to_string(),
+            n => trf!("{n} pending", n = n),
         });
         if tasks.is_empty() {
             let row = adw::ActionRow::builder()
-                .title("No hay tareas")
-                .subtitle("Escribe arriba para añadir una.")
+                .title(tr("No tasks"))
+                .subtitle(tr("Type above to add one."))
                 .activatable(false)
                 .build();
             self.list.append(&row);
@@ -86,7 +90,7 @@ fn task_row(
         overdue = late;
     }
     match task.status {
-        TaskStatus::InProcess => parts.push(format!("en curso, {} %", task.percent)),
+        TaskStatus::InProcess => parts.push(trf!("in progress, {} %", task.percent)),
         TaskStatus::Cancelled => parts.push("cancelada".into()),
         _ => {}
     }
@@ -110,14 +114,14 @@ fn task_row(
     let check = gtk::CheckButton::builder()
         .active(task.status == TaskStatus::Completed)
         .valign(gtk::Align::Center)
-        .tooltip_text("Hecha")
+        .tooltip_text(tr("Done"))
         .build();
     row.add_prefix(&check);
     if (1..=4).contains(&task.priority) {
         row.add_suffix(
             &gtk::Image::builder()
                 .icon_name("emblem-important-symbolic")
-                .tooltip_text("Prioridad alta")
+                .tooltip_text(tr("High priority"))
                 .build(),
         );
     }
@@ -127,9 +131,9 @@ fn task_row(
             let status =
                 if c.is_active() { TaskStatus::Completed } else { TaskStatus::NeedsAction };
             if let Err(e) = v.service.store().set_task_status(id, status) {
-                tracing::warn!(task = id, "no se pudo cambiar la tarea: {e}");
+                tracing::warn!(task = id, "could not change the task: {e}");
             }
-            // Dejar ver el cambio un momento antes de reordenar.
+            // Let the change be seen for a moment before reordering.
             let v = v.clone();
             glib::timeout_add_local_once(std::time::Duration::from_millis(300), move || {
                 v.refresh()
@@ -152,10 +156,10 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         .selection_mode(gtk::SelectionMode::None)
         .valign(gtk::Align::Start)
         .build();
-    let title = adw::WindowTitle::new("Tareas", "");
+    let title = adw::WindowTitle::new(tr("Tasks"), "");
     let show_closed = gtk::ToggleButton::builder()
         .icon_name("object-select-symbolic")
-        .tooltip_text("Mostrar las hechas")
+        .tooltip_text(tr("Show completed"))
         .active(service.settings().tasks.show_completed)
         .build();
     let view = Rc::new(TasksView {
@@ -165,8 +169,8 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         show_closed: show_closed.clone(),
     });
 
-    // Alta rápida: título y Intro (sin fecha, en la primera lista que admite tareas).
-    let quick = adw::EntryRow::builder().title("Añadir una tarea").show_apply_button(true).build();
+    // Quick add: title and Enter (no date, in the first list that accepts tasks).
+    let quick = adw::EntryRow::builder().title(tr("Add a task")).show_apply_button(true).build();
     let quick_box = gtk::ListBox::builder()
         .css_classes(["boxed-list"])
         .selection_mode(gtk::SelectionMode::None)
@@ -183,7 +187,7 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
             let cal =
                 v.service.store().calendars().unwrap_or_default().into_iter().find(|c| c.tasks);
             let Some(cal) = cal else {
-                toasts.add_toast(adw::Toast::new("No hay ningún calendario que admita tareas"));
+                toasts.add_toast(adw::Toast::new(tr("There is no calendar that accepts tasks")));
                 return;
             };
             let new = NewTask {
@@ -206,7 +210,7 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
 
     let add = gtk::Button::builder()
         .icon_name("list-add-symbolic")
-        .tooltip_text("Tarea nueva con fecha y detalles")
+        .tooltip_text(tr("New task with date and details"))
         .build();
     {
         let v = view.clone();
@@ -245,7 +249,7 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
             .build(),
     ));
     view.refresh();
-    // Al volver a la vista, por si hubo cambios (API, sincronización, calendario).
+    // On returning to the view, in case there were changes (API, sync, calendar).
     {
         let v = view.clone();
         content.connect_map(move |_| v.refresh());
@@ -254,13 +258,13 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
     toasts.upcast()
 }
 
-/// Avisa de las tareas que vencen (cada minuto) y borra las hechas antiguas si así
-/// se ha configurado (al arrancar y cada seis horas).
+/// Notifies about tasks falling due (every minute) and deletes old completed ones if so
+/// configured (at startup and every six hours).
 pub fn start_reminders(service: &Arc<Service>) {
     let purge = |svc: &Service| match svc.purge_completed_tasks() {
         Ok(0) => {}
-        Ok(n) => tracing::info!("borradas {n} tareas hechas antiguas"),
-        Err(e) => tracing::warn!("no se pudieron borrar las tareas hechas: {e}"),
+        Ok(n) => tracing::info!("deleted {n} old completed tasks"),
+        Err(e) => tracing::warn!("could not delete the completed tasks: {e}"),
     };
     purge(service);
     let svc = service.clone();
@@ -285,11 +289,11 @@ pub fn start_reminders(service: &Arc<Service>) {
 
 fn notify_due(t: &Task) {
     let Some(app) = gtk::gio::Application::default() else { return };
-    let n = gtk::gio::Notification::new(&format!("Vence: {}", t.task.summary));
+    let n = gtk::gio::Notification::new(&trf!("Due: {}", t.task.summary));
     if !t.task.description.is_empty() {
         n.set_body(Some(&t.task.description));
     }
     n.set_icon(&gtk::gio::ThemedIcon::new(crate::APP_ID));
     n.set_default_action("app.activate");
-    app.send_notification(Some(&format!("tarea-{}", t.id)), &n);
+    app.send_notification(Some(&format!("task-{}", t.id)), &n);
 }

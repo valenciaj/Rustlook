@@ -21,6 +21,7 @@ rustlook-dav = { path = "crates/rustlook-dav" }
 rustlook-crypto = { path = "crates/rustlook-crypto" }
 rustlook-spam = { path = "crates/rustlook-spam" }
 rustlook-feeds = { path = "crates/rustlook-feeds" }
+rustlook-i18n = { path = "crates/rustlook-i18n" }
 rustlook-import = { path = "crates/rustlook-import" }
 anyhow = "1"
 thiserror = "2"

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Rutas del filtro de correo no deseado.
+//! Junk mail filter routes.
 
 use crate::{ApiError, AppState};
 use axum::{
@@ -21,7 +21,7 @@ pub(crate) fn routes() -> Router<AppState> {
 #[derive(Serialize)]
 struct Stats {
     learned: SpamTotals,
-    /// Ya ha aprendido bastante para apartar correo.
+    /// It has already learned enough to set mail aside.
     ready: bool,
 }
 
@@ -39,7 +39,7 @@ struct Mark {
     is_spam: bool,
 }
 
-/// Aprende y mueve: a Correo no deseado, o de vuelta a la bandeja de entrada.
+/// Learns and moves: to Junk, or back to the inbox.
 async fn mark(
     State(st): State<AppState>,
     Path(id): Path<i64>,
@@ -52,7 +52,7 @@ async fn mark(
 
 #[derive(Serialize)]
 struct Score {
-    /// De 0 (bueno) a 1 (spam).
+    /// From 0 (good) to 1 (spam).
     score: f64,
 }
 

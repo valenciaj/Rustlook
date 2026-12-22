@@ -4,26 +4,38 @@
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
   <name>Rustlook</name>
-  <summary>Correo, calendario y contactos para GNOME</summary>
+  <summary>Mail, calendar and contacts for GNOME</summary>
+  <summary xml:lang="es">Correo, calendario y contactos para GNOME</summary>
   <description>
     <p>
+      Rustlook is a free mail, calendar and contacts client written in Rust with GTK4 and
+      libadwaita. It keeps its data encrypted on the computer and the passwords in the
+      GNOME keyring.
+    </p>
+    <p xml:lang="es">
       Rustlook es un cliente de correo, calendario y contactos libre escrito en Rust con
       GTK4 y libadwaita. Guarda los datos cifrados en el equipo y las contraseñas en el
       llavero de GNOME.
     </p>
     <ul>
-      <li>Varias cuentas IMAP/SMTP, Gmail y Microsoft 365 con bandeja unificada</li>
-      <li>Avisos al instante, búsqueda local y correo HTML sin contenido remoto</li>
-      <li>Firmas, plantillas, reglas y respuesta automática</li>
-      <li>Calendario y contactos sincronizados con CalDAV/CardDAV, Google y Microsoft 365</li>
-      <li>API REST local documentada con OpenAPI</li>
+      <li>Several IMAP/SMTP, Gmail and Microsoft 365 accounts with a unified inbox</li>
+      <li xml:lang="es">Varias cuentas IMAP/SMTP, Gmail y Microsoft 365 con bandeja unificada</li>
+      <li>Instant notifications, local search and HTML mail without remote content</li>
+      <li xml:lang="es">Avisos al instante, búsqueda local y correo HTML sin contenido remoto</li>
+      <li>Signatures, templates, rules and auto-reply</li>
+      <li xml:lang="es">Firmas, plantillas, reglas y respuesta automática</li>
+      <li>Calendar and contacts synced with CalDAV/CardDAV, Google and Microsoft 365</li>
+      <li xml:lang="es">Calendario y contactos sincronizados con CalDAV/CardDAV, Google y Microsoft 365</li>
+      <li>Local REST API documented with OpenAPI</li>
+      <li xml:lang="es">API REST local documentada con OpenAPI</li>
     </ul>
   </description>
   <launchable type="desktop-id">io.github.valenciaj.Rustlook.desktop</launchable>
   <url type="homepage">https://github.com/valenciaj/Rustlook</url>
   <url type="bugtracker">https://github.com/valenciaj/Rustlook/issues</url>
   <developer id="io.github.valenciaj">
-    <name>Proyecto Rustlook</name>
+    <name>Rustlook Project</name>
+    <name xml:lang="es">Proyecto Rustlook</name>
   </developer>
   <content_rating type="oars-1.1"/>
   <provides>
@@ -32,7 +44,9 @@
   <releases>
     <release version="0.1.0" date="2026-12-18">
       <description>
-        <p>Primera versión: correo (IMAP/SMTP, Gmail y Microsoft 365), calendario y contactos
+        <p>First version: mail (IMAP/SMTP, Gmail and Microsoft 365), synced calendar and
+        contacts, and REST API.</p>
+        <p xml:lang="es">Primera versión: correo (IMAP/SMTP, Gmail y Microsoft 365), calendario y contactos
         sincronizados, y API REST.</p>
       </description>
     </release>

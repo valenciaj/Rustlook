@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Etiquetas de los mensajes. Con `[labels] sync_to_server` se guardan también
-//! en el servidor como palabras clave IMAP; primero allí y después en local,
-//! como el resto de acciones.
+//! Message labels. With `[labels] sync_to_server` they are also stored on the server as IMAP
+//! keywords; first there and then locally, like the other actions.
 
 use crate::{Error, Result, Service};
 use std::collections::BTreeSet;
 
 impl Service {
-    /// Pone a un mensaje exactamente estas etiquetas (ids de `Label`). Las
-    /// palabras clave que no son etiquetas conocidas no se tocan.
+    /// Sets exactly these labels (`Label` ids) on a message. Keywords that are not known labels
+    /// are left alone.
     pub async fn set_message_labels(&self, message_id: i64, label_ids: &[i64]) -> Result<()> {
         let (current, wanted, all) = {
             let store = self.store();
@@ -51,7 +50,7 @@ impl Service {
         Ok(())
     }
 
-    /// Pone o quita una etiqueta de un mensaje.
+    /// Adds or removes a label on a message.
     pub async fn toggle_message_label(&self, message_id: i64, label_id: i64) -> Result<bool> {
         let mut labels = self.store().message_labels(message_id)?;
         let on = !labels.contains(&label_id);

@@ -1,6 +1,6 @@
 [package]
 name = "rustlook-store"
-description = "Almacenamiento SQLite/SQLCipher de Rustlook"
+description = "Rustlook's SQLite/SQLCipher storage"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -8,6 +8,7 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+rustlook-i18n.workspace = true
 rustlook-core.workspace = true
 rusqlite.workspace = true
 serde_json.workspace = true

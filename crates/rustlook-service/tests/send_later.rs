@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Envío programado real con seguimiento que se cierra al llegar la respuesta.
-//! Mismos servidores que `smtp_send.rs`; se salta si faltan `RUSTLOOK_TEST_SMTP` o
-//! `RUSTLOOK_TEST_IMAP`.
+//! Real scheduled send with a follow-up that closes when the reply arrives. Same servers as
+//! `smtp_send.rs`; skipped if `RUSTLOOK_TEST_SMTP` or `RUSTLOOK_TEST_IMAP` are missing.
 
 use chrono::{Duration, Utc};
 use rustlook_core::{
@@ -30,7 +29,7 @@ async fn scheduled_send_and_follow_up_closed_by_reply() {
         server("RUSTLOOK_TEST_IMAP", Security::Tls),
         server("RUSTLOOK_TEST_SMTP", Security::Starttls),
     ) else {
-        eprintln!("servidores de prueba no definidos: prueba omitida");
+        eprintln!("test servers not set: test skipped");
         return;
     };
     let outdir = std::env::var("RUSTLOOK_SMTP_DIR").unwrap_or("/tmp/rustlook-smtp".into());
@@ -65,9 +64,9 @@ async fn scheduled_send_and_follow_up_closed_by_reply() {
         follow_up_days: Some(3),
     };
     let s = svc.schedule_message(acc.id, &later).await.unwrap();
-    assert!(svc.send_due_scheduled().await.unwrap().is_empty(), "aún no es la hora");
+    assert!(svc.send_due_scheduled().await.unwrap().is_empty(), "it is not time yet");
 
-    // Llega la hora.
+    // The time comes.
     svc.reschedule(s.id, Utc::now() - Duration::seconds(1)).unwrap();
     let sent = svc.send_due_scheduled().await.unwrap();
     assert_eq!(sent.len(), 1);
@@ -77,9 +76,9 @@ async fn scheduled_send_and_follow_up_closed_by_reply() {
     let found = std::fs::read_dir(&outdir)
         .unwrap()
         .any(|e| std::fs::read_to_string(e.unwrap().path()).unwrap_or_default().contains(&tag));
-    assert!(found, "el mensaje no llegó al servidor SMTP");
+    assert!(found, "the message did not reach the SMTP server");
 
-    // Queda un seguimiento abierto con su Message-ID.
+    // An open follow-up remains with its Message-ID.
     let mid = report.message_id.unwrap();
     let open = svc.follow_ups(true).unwrap();
     assert_eq!(open.len(), 1);
@@ -88,7 +87,7 @@ async fn scheduled_send_and_follow_up_closed_by_reply() {
         (mid.as_str(), FollowUpStatus::Waiting)
     );
 
-    // Pepe contesta: al sincronizar, el seguimiento se cierra solo.
+    // Pepe replies: on sync, the follow-up closes by itself.
     let reply = format!(
         "From: Pepe <pepe@example.org>\r\nTo: {USER}\r\nSubject: Re: Programado {tag}\r\n\
          Message-ID: <re{tag}@example.org>\r\nIn-Reply-To: {mid}\r\n\r\nRecibido.\r\n"
