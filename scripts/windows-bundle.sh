@@ -13,6 +13,8 @@ mkdir -p "$out/bin" "$out/lib" "$out/share/glib-2.0/schemas" "$out/share/icons/h
 cp "$target/release/rustlook.exe" "$out/bin/"
 # GLib runs these to open links and for the session bus.
 cp "$prefix"/bin/gspawn-win64-helper{,-console}.exe "$prefix/bin/gdbus.exe" "$out/bin/"
+# Imports Outlook .pst files (MSYS2 package libpst).
+cp "$prefix/bin/readpst.exe" "$out/bin/"
 cp -r "$prefix/lib/gdk-pixbuf-2.0" "$out/lib/"
 
 # DLLs of the programs and of the image loaders, except Windows' own.
