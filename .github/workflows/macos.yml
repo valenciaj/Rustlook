@@ -57,8 +57,6 @@ jobs:
           sleep 3
           screencapture -x screen.png || true
           cat app.log
-          sips -Z 1200 -s format jpeg -s formatOptions 60 screen.png --out s.jpg >/dev/null || true
-          echo "== JPEG"; base64 -i s.jpg | fold -w 4000 | sed 's/^/IMG:/'
           kill -0 $pid && kill $pid
           test "${ok:-}" = 1
       - uses: actions/upload-artifact@v4
