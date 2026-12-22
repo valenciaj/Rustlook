@@ -298,7 +298,12 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         // Delete removes the open message.
         let v = view.clone();
         let keys = gtk::EventControllerKey::new();
-        keys.connect_key_pressed(move |_, key, _, _| {
+        keys.connect_key_pressed(move |_, key, _, mods| {
+            // Ctrl+1…5 switch views: only plain keys (or with Shift) act on the message.
+            use gtk::gdk::ModifierType as Mods;
+            if mods.intersects(Mods::CONTROL_MASK | Mods::ALT_MASK | Mods::SUPER_MASK) {
+                return glib::Propagation::Proceed;
+            }
             if key == gtk::gdk::Key::Delete && v.current_message.borrow().is_some() {
                 v.clone().act(Action::Delete);
                 return glib::Propagation::Stop;
