@@ -1,0 +1,30 @@
+name: tmp-gpg
+on:
+  push:
+    branches: [claude/project-thread-bxqyx5]
+jobs:
+  d:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          pacboy: gnupg:p
+      - run: |
+          set +e
+          which -a gpg gpg-agent gpgconf
+          /ucrt64/bin/gpgconf --list-dirs
+          find /ucrt64 -name 'gpgconf.ctl' -o -name 'gpg-agent*' -o -name '*keyboxd*'
+          export GNUPGHOME="$(cygpath -w /tmp/h1)"; mkdir -p /tmp/h1
+          echo "== native, env"; timeout 60 /ucrt64/bin/gpg --batch --yes --pinentry-mode loopback --passphrase '' --quick-gen-key 'A <a@x.org>' ed25519 default never; echo "exit $?"
+          unset GNUPGHOME; mkdir -p /tmp/h2
+          echo "== native, --homedir"; timeout 60 /ucrt64/bin/gpg --homedir "$(cygpath -w /tmp/h2)" --batch --yes --pinentry-mode loopback --passphrase '' --quick-gen-key 'A <a@x.org>' ed25519 default never; echo "exit $?"
+          echo "== agent"; timeout 15 /ucrt64/bin/gpg-agent -v --homedir "$(cygpath -w /tmp/h2)" --daemon; echo "exit $?"
+          mkdir -p /tmp/h3
+          echo "== msys, posix home"; GNUPGHOME=/tmp/h3 timeout 60 /usr/bin/gpg --batch --yes --pinentry-mode loopback --passphrase '' --quick-gen-key 'A <a@x.org>' ed25519 default never; echo "exit $?"
+          mkdir -p /tmp/h4
+          echo "== msys, C:/ home"; timeout 60 /usr/bin/gpg --homedir "$(cygpath -m /tmp/h4)" --batch --yes --pinentry-mode loopback --passphrase '' --quick-gen-key 'A <a@x.org>' ed25519 default never; echo "exit $?"

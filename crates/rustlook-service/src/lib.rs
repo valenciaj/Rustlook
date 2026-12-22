@@ -72,10 +72,11 @@ pub enum Error {
 
 pub type Result<T> = std::result::Result<T, Error>;
 
-/// Default data directory (`~/.local/share/rustlook`).
+/// Default data directory: `~/.local/share/rustlook`, or `%LOCALAPPDATA%` on Windows (the database
+/// is too large for the roaming profile).
 pub fn default_data_dir() -> Result<PathBuf> {
     directories::ProjectDirs::from("io.github", "valenciaj", "rustlook")
-        .map(|d| d.data_dir().to_path_buf())
+        .map(|d| d.data_local_dir().to_path_buf())
         .ok_or(Error::NoDataDir)
 }
 
