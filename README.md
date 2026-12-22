@@ -6,6 +6,12 @@ Free mail, calendar and contacts client for Ubuntu, written in Rust with GTK4 + 
 
 Status: the four phases of the [plan](PLAN.md) are done; about to release version 0.1.0.
 
+![Mail view: folders and labels, message list and an open message](docs/screenshots/mail-en.png)
+
+| Calendar | Tasks | Dark theme |
+|---|---|---|
+| ![Calendar with the agenda for the coming days](docs/screenshots/calendar-en.png) | ![Task list with due dates and priority](docs/screenshots/tasks-en.png) | ![Mail view with the dark theme](docs/screenshots/dark-en.png) |
+
 ## What it does
 
 - **Mail**: several IMAP/SMTP, Gmail and Outlook/Microsoft 365 accounts (OAuth, without

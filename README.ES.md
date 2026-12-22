@@ -6,6 +6,12 @@ Cliente de correo, calendario y contactos libre para Ubuntu, escrito en Rust con
 
 Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas; a punto para la versión 0.1.0.
 
+![Vista de correo: carpetas y etiquetas, lista de mensajes y un mensaje abierto](docs/screenshots/mail-es.png)
+
+| Calendario | Tareas | Tema oscuro |
+|---|---|---|
+| ![Calendario con la agenda de los próximos días](docs/screenshots/calendar-es.png) | ![Lista de tareas con vencimiento y prioridad](docs/screenshots/tasks-es.png) | ![Vista de correo con el tema oscuro](docs/screenshots/dark-es.png) |
+
 ## Qué hace
 
 - **Correo**: varias cuentas IMAP/SMTP, Gmail y Outlook/Microsoft 365 (OAuth, sin
