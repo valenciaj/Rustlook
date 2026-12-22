@@ -11,8 +11,9 @@ const FIELDS: [(RuleField, &str); 3] = [
     (RuleField::To, "Destinatario"),
     (RuleField::Subject, "Asunto"),
 ];
-const ACTIONS: [(RuleAction, &str); 4] = [
+const ACTIONS: [(RuleAction, &str); 5] = [
     (RuleAction::Move, "Mover a una carpeta"),
+    (RuleAction::Label, "Poner etiqueta"),
     (RuleAction::MarkRead, "Marcar como leído"),
     (RuleAction::Flag, "Destacar"),
     (RuleAction::Delete, "Mover a la Papelera"),
@@ -46,6 +47,8 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>) {
     let contains = adw::EntryRow::builder().title("contiene").build();
     let action = combo("Entonces", &ACTIONS.map(|a| a.1.to_string()));
     let folder = combo("Carpeta", &[]);
+    let labels = service.store().labels().unwrap_or_default();
+    let label = combo("Etiqueta", &labels.iter().map(|l| l.name.clone()).collect::<Vec<_>>());
     for w in [
         name.upcast_ref::<gtk::Widget>(),
         account.upcast_ref(),
@@ -53,6 +56,7 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>) {
         contains.upcast_ref(),
         action.upcast_ref(),
         folder.upcast_ref(),
+        label.upcast_ref(),
     ] {
         form.add(w);
     }
@@ -68,13 +72,14 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>) {
     // La carpeta solo tiene sentido al mover, y depende de la cuenta.
     let folders: std::rc::Rc<std::cell::RefCell<Vec<Folder>>> = Default::default();
     let update_folders = {
-        let (svc, account, action, folder, folders, accounts) = (
+        let (svc, account, action, folder, folders, accounts, label) = (
             service.clone(),
             account.clone(),
             action.clone(),
             folder.clone(),
             folders.clone(),
             accounts.clone(),
+            label.clone(),
         );
         move || {
             let acc = selected_account(&accounts, &account);
@@ -85,6 +90,7 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>) {
             *folders.borrow_mut() = list;
             let moving = ACTIONS[action.selected() as usize].0 == RuleAction::Move;
             folder.set_visible(moving);
+            label.set_visible(ACTIONS[action.selected() as usize].0 == RuleAction::Label);
             folder.set_sensitive(acc.is_some());
             folder.set_subtitle(if acc.is_some() { "" } else { "Elige una cuenta para mover" });
         }
@@ -109,6 +115,11 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>) {
                 action: act,
                 target_folder_id: if act == RuleAction::Move {
                     folders.borrow().get(folder.selected() as usize).map(|f| f.id)
+                } else {
+                    None
+                },
+                label_id: if act == RuleAction::Label {
+                    labels.get(label.selected() as usize).map(|l| l.id)
                 } else {
                     None
                 },
@@ -144,6 +155,10 @@ fn describe(service: &Service, r: &Rule) -> String {
         RuleAction::Move => {
             let folder = r.rule.target_folder_id.and_then(|id| service.store().folder(id).ok());
             format!("mover a {}", folder.map(|f| f.name).unwrap_or_else(|| "?".into()))
+        }
+        RuleAction::Label => {
+            let label = r.rule.label_id.and_then(|id| service.store().label(id).ok());
+            format!("etiqueta «{}»", label.map(|l| l.name).unwrap_or_else(|| "?".into()))
         }
         a => ACTIONS.iter().find(|x| x.0 == a).map(|x| x.1.to_lowercase()).unwrap_or_default(),
     };

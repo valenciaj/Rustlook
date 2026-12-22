@@ -2427,11 +2427,15 @@ components:
           description: null = todas las cuentas (no vale para mover)
         field: { type: string, enum: [from, to, subject] }
         contains: { type: string, description: Texto que debe contener (sin distinguir mayúsculas) }
-        action: { type: string, enum: [move, mark_read, flag, delete] }
+        action: { type: string, enum: [move, mark_read, flag, delete, label] }
         target_folder_id:
           type: [integer, 'null']
           format: int64
           description: Carpeta destino, obligatoria para move
+        label_id:
+          type: [integer, 'null']
+          format: int64
+          description: Etiqueta que se pone, obligatoria para label
     Rule:
       allOf:
         - $ref: '#/components/schemas/NewRule'

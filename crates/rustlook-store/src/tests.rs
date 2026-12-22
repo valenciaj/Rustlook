@@ -849,3 +849,30 @@ fn follow_ups_resolve_with_replies() {
     assert_eq!(s.follow_ups(day(6), false).unwrap().len(), 2);
     assert_eq!(s.purge_follow_ups(day(30)).unwrap(), 2);
 }
+
+#[test]
+fn rule_with_label() {
+    use rustlook_core::{NewRule, RuleAction, RuleField};
+    let s = Store::open_in_memory().unwrap();
+    let label = s.labels().unwrap()[0].id;
+    let base = NewRule {
+        name: "Facturas".into(),
+        account_id: None,
+        field: RuleField::Subject,
+        contains: "factura".into(),
+        action: RuleAction::Label,
+        target_folder_id: None,
+        label_id: None,
+    };
+    assert!(matches!(s.add_rule(&base), Err(Error::Invalid(_))));
+    assert!(matches!(
+        s.add_rule(&NewRule { label_id: Some(9999), ..base.clone() }),
+        Err(Error::Invalid(_))
+    ));
+    let r = s.add_rule(&NewRule { label_id: Some(label), ..base.clone() }).unwrap();
+    assert_eq!(s.rules().unwrap()[0].rule.label_id, Some(label));
+    assert_eq!(s.rules().unwrap()[0].rule.action, RuleAction::Label);
+    // Borrar la etiqueta borra la regla.
+    s.delete_label(label).unwrap();
+    assert!(s.rules().unwrap().iter().all(|x| x.id != r.id));
+}

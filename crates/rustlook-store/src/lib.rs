@@ -26,6 +26,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0013_tasks.sql"),
     include_str!("../migrations/0015_send_later.sql"),
     include_str!("../migrations/0016_feeds.sql"),
+    include_str!("../migrations/0017_rule_label.sql"),
 ];
 
 #[derive(Debug, thiserror::Error)]
@@ -267,16 +268,22 @@ impl Store {
 
     pub fn rules(&self) -> Result<Vec<Rule>> {
         let mut st = self.conn.prepare(
-            "SELECT id, name, account_id, field, contains, action, target_folder_id, enabled
+            "SELECT id, name, account_id, field, contains, action, target_folder_id, enabled, label_id
              FROM rules ORDER BY id",
         )?;
         let rows = st.query_map([], |r| {
             let field: String = r.get(3)?;
             let action: String = r.get(5)?;
-            Ok((r.get(0)?, r.get(1)?, r.get(2)?, field, r.get(4)?, action, r.get(6)?, r.get(7)?))
+            Ok((
+                (r.get(0)?, r.get(1)?, r.get(2)?, field, r.get(4)?, action, r.get(6)?, r.get(7)?),
+                r.get(8)?,
+            ))
         })?;
         rows.map(|r| {
-            let (id, name, account_id, field, contains, action, target_folder_id, enabled) = r?;
+            let (
+                (id, name, account_id, field, contains, action, target_folder_id, enabled),
+                label_id,
+            ) = r?;
             Ok(Rule {
                 id,
                 rule: NewRule {
@@ -286,6 +293,7 @@ impl Store {
                     contains,
                     action: RuleAction::parse(&action).ok_or(Error::Corrupt(action))?,
                     target_folder_id,
+                    label_id,
                 },
                 enabled,
             })
@@ -304,16 +312,22 @@ impl Store {
         {
             return Err(Error::Invalid("la carpeta no es de esa cuenta".into()));
         }
+        if let Some(l) = r.label_id
+            && self.label(l).is_err()
+        {
+            return Err(Error::Invalid("la etiqueta no existe".into()));
+        }
         self.conn.execute(
-            "INSERT INTO rules (name, account_id, field, contains, action, target_folder_id)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            "INSERT INTO rules (name, account_id, field, contains, action, target_folder_id, label_id)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             params![
                 r.name.trim(),
                 r.account_id,
                 r.field.as_str(),
                 r.contains.trim(),
                 r.action.as_str(),
-                r.target_folder_id
+                r.target_folder_id,
+                r.label_id
             ],
         )?;
         let id = self.conn.last_insert_rowid();
