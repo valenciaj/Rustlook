@@ -9,6 +9,9 @@ permissions:
 jobs:
   build:
     runs-on: windows-2025
+    env:
+      # The runner's own ~/.cargo/bin has rustup, whose MSVC `cargo clippy` would win.
+      CARGO_HOME: D:\cargo-home
     defaults:
       run:
         shell: msys2 {0}
@@ -20,11 +23,11 @@ jobs:
           update: true
           pacboy: >-
             rust:p gcc:p pkgconf:p openssl:p gtk4:p libadwaita:p adwaita-icon-theme:p librsvg:p
-      - run: rustc -vV; cargo clippy --version; pkg-config --modversion gtk4 libadwaita-1 openssl
+      - run: which cargo cargo-clippy; rustc -vV; cargo clippy --version; pkg-config --modversion gtk4 libadwaita-1 openssl
       - uses: actions/cache@v4
         with:
           path: |
-            ~/.cargo/registry
+            D:\cargo-home\registry
             target
           key: windows-${{ hashFiles('Cargo.lock') }}
           restore-keys: windows-
