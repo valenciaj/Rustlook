@@ -1,0 +1,69 @@
+# Experiment: Intel runner, for when there is no arm64 capacity. Homebrew no longer has GTK 4
+# packages for Intel, so the libraries come from conda-forge.
+name: macOS Intel
+on:
+  push:
+    branches: [claude/project-thread-de0baw]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash -leo pipefail {0}
+jobs:
+  adapted:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mamba-org/setup-micromamba@v2
+        with:
+          environment-name: gtk
+          create-args: --channel conda-forge gtk4 libadwaita adwaita-icon-theme pkg-config glib
+      - run: |
+          echo "PKG_CONFIG_PATH=$CONDA_PREFIX/lib/pkgconfig:$CONDA_PREFIX/share/pkgconfig" >> "$GITHUB_ENV"
+          echo "RUSTFLAGS=-C link-arg=-Wl,-rpath,$CONDA_PREFIX/lib" >> "$GITHUB_ENV"
+          echo "XDG_DATA_DIRS=$CONDA_PREFIX/share" >> "$GITHUB_ENV"
+          sw_vers; uname -m; pkg-config --modversion gtk4 libadwaita-1
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build -p rustlook
+      - name: Start the app
+        if: ${{ !cancelled() }}
+        run: |
+          RUST_LOG=info ./target/debug/rustlook > app.log 2>&1 &
+          pid=$!
+          sleep 15
+          screencapture -x screen.png || true
+          curl -sS -i http://127.0.0.1:8765/v1/accounts || true
+          cat app.log
+          ls -la "$HOME/Library/Application Support" | grep -i rustlook || true
+          kill -0 $pid && kill $pid
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos-intel-screen
+          path: |
+            screen.png
+            app.log
+      - run: cargo test --workspace --no-fail-fast
+        if: ${{ !cancelled() }}
+      - name: Real Keychain
+        if: ${{ !cancelled() }}
+        run: cargo test -p rustlook-secrets -- --ignored
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+        if: ${{ !cancelled() }}
+  unmodified:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: mamba-org/setup-micromamba@v2
+        with:
+          environment-name: gtk
+          create-args: --channel conda-forge gtk4 libadwaita adwaita-icon-theme pkg-config glib
+      - uses: dtolnay/rust-toolchain@stable
+      - run: |
+          export PKG_CONFIG_PATH=$CONDA_PREFIX/lib/pkgconfig:$CONDA_PREFIX/share/pkgconfig
+          cargo build --workspace --keep-going
