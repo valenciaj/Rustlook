@@ -13,11 +13,13 @@ fn gpg(home: &std::path::Path, args: &[&str], input: &[u8]) -> (bool, Vec<u8>) {
         .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
+        .stderr(Stdio::piped())
         .spawn()
         .unwrap();
     c.stdin.take().unwrap().write_all(input).unwrap();
     let o = c.wait_with_output().unwrap();
+    // Shown by the test runner only when the test fails.
+    println!("gpg {args:?}: {}\n{}", o.status, String::from_utf8_lossy(&o.stderr));
     (o.status.success(), o.stdout)
 }
 

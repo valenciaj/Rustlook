@@ -39,9 +39,13 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       # Without the IMAP, SMTP and DAV test servers: those run in the Linux CI.
       - run: cargo test --workspace --no-fail-fast
+      # A failing test does not hide whether the app is built and starts.
       - run: cargo build --release -p rustlook
+        if: ${{ !cancelled() }}
       - run: scripts/windows-bundle.sh target/windows/rustlook
+        if: ${{ !cancelled() }}
       - name: Start the bundled app without MSYS2 (fails if it exits by itself)
+        if: ${{ !cancelled() }}
         shell: pwsh
         run: |
           $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
@@ -72,6 +76,7 @@ jobs:
             screen.png
             app.log
       - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
         with:
           name: rustlook-windows
           path: target/windows/
