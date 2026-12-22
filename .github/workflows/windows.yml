@@ -1,0 +1,73 @@
+name: Windows
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2025
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          pacboy: >-
+            rust:p gcc:p pkgconf:p openssl:p gtk4:p libadwaita:p adwaita-icon-theme:p librsvg:p
+      - run: rustc -vV; cargo clippy --version; pkg-config --modversion gtk4 libadwaita-1 openssl
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: windows-${{ hashFiles('Cargo.lock') }}
+          restore-keys: windows-
+      - name: OpenSSL for SQLCipher
+        run: |
+          echo "OPENSSL_DIR=$(cygpath -m "$MINGW_PREFIX")" >> "$GITHUB_ENV"
+          echo "OPENSSL_STATIC=0" >> "$GITHUB_ENV"
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      # Without the IMAP, SMTP and DAV test servers: those run in the Linux CI.
+      - run: cargo test --workspace --no-fail-fast
+      - run: cargo build --release -p rustlook
+      - run: scripts/windows-bundle.sh target/windows/rustlook
+      - name: Start the bundled app without MSYS2 (fails if it exits by itself)
+        shell: pwsh
+        run: |
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $env:RUST_LOG = "info"
+          $exe = "target\windows\rustlook\bin\rustlook.exe"
+          $h = Start-Process $exe help -Wait -PassThru -RedirectStandardOutput help.log
+          Get-Content help.log
+          if ($h.ExitCode -ne 0) { throw "rustlook help: $($h.ExitCode)" }
+          $p = Start-Process $exe -PassThru -RedirectStandardError app.log -RedirectStandardOutput out.log
+          Start-Sleep 20
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size)
+          $i.Save("$pwd\screen.png")
+          Get-Content app.log
+          if ($p.HasExited) { throw "rustlook exited with code $($p.ExitCode)" }
+          Get-ChildItem -Recurse "$env:LOCALAPPDATA\valenciaj", "$env:APPDATA\valenciaj" | Select-Object FullName, Length
+          # The API answers only once the keyring and the database are open.
+          $r = Invoke-WebRequest http://127.0.0.1:8765/v1/accounts -SkipHttpErrorCheck
+          "$($r.StatusCode) $($r.Content)"
+          Stop-Process $p
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-screen
+          path: |
+            screen.png
+            app.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rustlook-windows
+          path: target/windows/

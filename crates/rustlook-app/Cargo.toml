@@ -28,12 +28,15 @@ chrono.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 
-# WebKitGTK does not exist for macOS: there, HTML is shown as text (see html_view.rs).
-[target.'cfg(not(target_os = "macos"))'.dependencies]
+# WebKitGTK is only packaged for Linux: elsewhere, HTML is shown as text (see html_view.rs).
+[target.'cfg(target_os = "linux")'.dependencies]
 webkit.workspace = true
 
-[target.'cfg(target_os = "macos")'.dependencies]
+[target.'cfg(not(target_os = "linux"))'.dependencies]
 mail-parser = "0.11"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_System_Console"] }
 
 [package.metadata.deb]
 name = "rustlook"

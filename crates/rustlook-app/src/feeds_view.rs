@@ -11,7 +11,7 @@ use rustlook_service::Service;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
 use webkit::prelude::*;
 
 const LIST_LIMIT: u32 = 1000;
@@ -155,7 +155,7 @@ fn item_row(i: &FeedItem, feed: Option<&str>) -> gtk::ListBoxRow {
 
 /// The item's web page: with JavaScript (like a browser), but new windows open in the system
 /// browser.
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
 fn web_page(url: &str) -> gtk::Widget {
     let settings = webkit::Settings::builder()
         .enable_developer_extras(false)
@@ -185,8 +185,8 @@ fn web_page(url: &str) -> gtk::Widget {
     view.upcast()
 }
 
-/// Without WebKitGTK (macOS), a button that opens the item in the browser.
-#[cfg(target_os = "macos")]
+/// Without WebKitGTK (macOS and Windows), a button that opens the item in the browser.
+#[cfg(not(target_os = "linux"))]
 fn web_page(url: &str) -> gtk::Widget {
     gtk::LinkButton::builder()
         .uri(url)

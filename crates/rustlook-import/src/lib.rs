@@ -92,8 +92,11 @@ pub fn open(kind: SourceKind, path: &std::path::Path, readpst: &str) -> Result<S
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt;
 
+    /// The fake `readpst` is a shell script.
+    #[cfg(unix)]
     #[test]
     fn pst_with_fake_readpst() {
         let d = tempfile::tempdir().unwrap();

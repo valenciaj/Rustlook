@@ -2,24 +2,24 @@
 //! HTML mail viewer with WebKitGTK, in safe mode: no JavaScript, no remote content (CSP), and
 //! links open in the browser.
 //!
-//! WebKitGTK does not exist for macOS: there, the message is shown as plain text.
+//! WebKitGTK is only packaged for Linux: on macOS and Windows, the message is shown as plain text.
 
 use gtk::prelude::*;
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
 use webkit::prelude::*;
 
 /// Security policy: nothing external; only inline styles and embedded images.
-#[cfg_attr(target_os = "macos", allow(dead_code))]
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub const CSP: &str =
     "default-src 'none'; style-src 'unsafe-inline'; img-src data: cid:; font-src data:";
 
 /// CSP that also allows loading remote images (if the user enables it).
-#[cfg_attr(target_os = "macos", allow(dead_code))]
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub const CSP_REMOTE_IMAGES: &str = "default-src 'none'; style-src 'unsafe-inline'; img-src data: cid: https: http:; font-src data:";
 
 /// Wraps the mail's HTML with the CSP and a readable base style. `extra_css` is appended to
 /// the base style (e.g. the dark theme's).
-#[cfg_attr(target_os = "macos", allow(dead_code))]
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub fn wrap_html(html: &str, remote_images: bool, extra_css: &str) -> String {
     let csp = if remote_images { CSP_REMOTE_IMAGES } else { CSP };
     format!(
@@ -31,7 +31,7 @@ pub fn wrap_html(html: &str, remote_images: bool, extra_css: &str) -> String {
 }
 
 /// Message as plain text, without loading anything external.
-#[cfg(target_os = "macos")]
+#[cfg(not(target_os = "linux"))]
 pub fn new(html: &str, _remote_images: bool) -> gtk::Widget {
     let buffer = gtk::TextBuffer::new(None);
     buffer.set_text(mail_parser::decoders::html::html_to_text(html).trim());
@@ -45,7 +45,7 @@ pub fn new(html: &str, _remote_images: bool) -> gtk::Widget {
     gtk::ScrolledWindow::builder().child(&text).vexpand(true).hexpand(true).build().upcast()
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
 pub fn new(html: &str, remote_images: bool) -> gtk::Widget {
     let settings = webkit::Settings::builder()
         .enable_javascript(false)
