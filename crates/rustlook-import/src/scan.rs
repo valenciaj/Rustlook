@@ -1,28 +1,28 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Buscar carpetas de correo: un mbox suelto, un árbol de Thunderbird
-//! (`Carpeta` + `Carpeta.sbd/`), la salida de `readpst -r` (`Carpeta/mbox`)
-//! o carpetas Maildir (`cur/`, `new/`), y los perfiles de Thunderbird.
+//! Find mail folders: a single mbox, a Thunderbird tree (`Folder` + `Folder.sbd/`), the
+//! output of `readpst -r` (`Folder/mbox`) or Maildir folders (`cur/`, `new/`), and
+//! Thunderbird profiles.
 
 use crate::{Error, Result};
 use std::path::{Path, PathBuf};
 
-/// Una carpeta de origen.
+/// A source folder.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SourceFolder {
-    /// Nombre de cada nivel, desde la raíz importada (p. ej. `["Archivo", "2023"]`).
+    /// Name of each level, from the imported root (e.g. `["Archive", "2023"]`).
     pub path: Vec<String>,
     pub kind: FolderKind,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FolderKind {
-    /// Fichero mbox.
+    /// Mbox file.
     Mbox(PathBuf),
-    /// Directorio Maildir (con `cur/` y `new/`).
+    /// Maildir directory (with `cur/` and `new/`).
     Maildir(PathBuf),
 }
 
-/// Ficheros de Thunderbird y readpst que no son correo.
+/// Thunderbird and readpst files that are not mail.
 fn is_metadata(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     const EXT: &[&str] = &[
@@ -38,7 +38,7 @@ fn is_maildir(dir: &Path) -> bool {
     dir.join("cur").is_dir() && dir.join("new").is_dir()
 }
 
-/// Busca carpetas de correo en `root` (un fichero mbox o un directorio).
+/// Finds mail folders in `root` (an mbox file or a directory).
 pub fn scan(root: &Path) -> Result<Vec<SourceFolder>> {
     if root.is_file() {
         if !crate::mbox::is_mbox(root) {
@@ -73,7 +73,7 @@ fn walk(dir: &Path, prefix: &[String], out: &mut Vec<SourceFolder>) -> Result<()
             if matches!(name.as_str(), "cur" | "new" | "tmp") && is_maildir(dir) {
                 continue;
             }
-            // Thunderbird: «Carpeta.sbd» guarda las subcarpetas de «Carpeta».
+            // Thunderbird: "Folder.sbd" holds the subfolders of "Folder".
             let level = name.strip_suffix(".sbd").unwrap_or(&name).to_string();
             let mut p = prefix.to_vec();
             p.push(level);
@@ -83,7 +83,7 @@ fn walk(dir: &Path, prefix: &[String], out: &mut Vec<SourceFolder>) -> Result<()
                 continue;
             }
             let mut p = prefix.to_vec();
-            // readpst -r: «Carpeta/mbox» es el correo de «Carpeta».
+            // readpst -r: "Folder/mbox" is the mail of "Folder".
             if !(name == "mbox" && !prefix.is_empty()) {
                 p.push(name.strip_suffix(".mbox").unwrap_or(&name).to_string());
             }
@@ -93,7 +93,7 @@ fn walk(dir: &Path, prefix: &[String], out: &mut Vec<SourceFolder>) -> Result<()
     Ok(())
 }
 
-/// Ficheros de un Maildir (`cur/` y `new/`), con las flags del nombre (`:2,FRS`).
+/// Files of a Maildir (`cur/` and `new/`), with the flags from the name (`:2,FRS`).
 pub fn maildir_files(dir: &Path) -> Result<Vec<(PathBuf, String)>> {
     let mut out = Vec::new();
     for sub in ["cur", "new"] {
@@ -111,7 +111,7 @@ pub fn maildir_files(dir: &Path) -> Result<Vec<(PathBuf, String)>> {
     Ok(out)
 }
 
-/// Perfil de Thunderbird encontrado en el equipo.
+/// Thunderbird profile found on the computer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ThunderbirdProfile {
     pub name: String,
@@ -119,7 +119,7 @@ pub struct ThunderbirdProfile {
     pub default: bool,
 }
 
-/// Directorios donde Thunderbird guarda `profiles.ini` (normal, Snap y Flatpak).
+/// Directories where Thunderbird keeps `profiles.ini` (regular, Snap and Flatpak).
 pub fn thunderbird_dirs(home: &Path) -> Vec<PathBuf> {
     vec![
         home.join(".thunderbird"),
@@ -128,7 +128,7 @@ pub fn thunderbird_dirs(home: &Path) -> Vec<PathBuf> {
     ]
 }
 
-/// Perfiles de Thunderbird de `home`.
+/// Thunderbird profiles in `home`.
 pub fn thunderbird_profiles(home: &Path) -> Vec<ThunderbirdProfile> {
     let mut out = Vec::new();
     for base in thunderbird_dirs(home) {
@@ -192,9 +192,9 @@ fn parse_profiles_ini(base: &Path, ini: &str) -> Vec<ThunderbirdProfile> {
         .collect()
 }
 
-/// Carpetas de correo de un perfil de Thunderbird: `Mail/` (cuentas POP y
-/// Carpetas locales) e `ImapMail/` (copias de cuentas IMAP). Cada cuenta queda
-/// como primer nivel (`Local Folders`, `imap.ejemplo.es`...).
+/// Mail folders of a Thunderbird profile: `Mail/` (POP accounts and Local Folders) and
+/// `ImapMail/` (copies of IMAP accounts). Each account becomes a first level (`Local
+/// Folders`, `imap.example.com`...).
 pub fn scan_thunderbird_profile(profile: &Path) -> Result<Vec<SourceFolder>> {
     let mut out = Vec::new();
     let mut found = false;
@@ -228,7 +228,7 @@ mod tests {
         mbox(&p.join("Mail/Local Folders/Inbox"));
         fs::write(p.join("Mail/Local Folders/Inbox.msf"), "// msf").unwrap();
         mbox(&p.join("Mail/Local Folders/Archivo.sbd/2023"));
-        fs::write(p.join("Mail/Local Folders/Archivo"), "").unwrap(); // vacío: no es mbox
+        fs::write(p.join("Mail/Local Folders/Archivo"), "").unwrap(); // empty: not an mbox
         fs::write(p.join("Mail/Local Folders/msgFilterRules.dat"), "x").unwrap();
         mbox(&p.join("ImapMail/imap.ejemplo.es/INBOX"));
         let found = scan_thunderbird_profile(&p).unwrap();

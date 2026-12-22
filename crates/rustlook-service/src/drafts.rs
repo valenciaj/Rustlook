@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Borradores en la carpeta Drafts del servidor.
+//! Drafts in the server's Drafts folder.
 //!
-//! Cada borrador tiene un Message-ID fijo (`draft_id`). Guardar de nuevo añade la
-//! versión nueva y borra la anterior, así nunca se pierde contenido.
+//! Each draft has a fixed Message-ID (`draft_id`). Saving again appends the new
+//! version and deletes the previous one, so content is never lost.
 
 use crate::{Error, Result, Service};
 use rustlook_core::{Account, Address, Folder, FolderRole, OutgoingMessage};
+use rustlook_i18n::tr;
 use rustlook_mail::smtp;
 
 impl Service {
-    /// Guarda (o actualiza) un borrador y devuelve su `draft_id`.
+    /// Saves (or updates) a draft and returns its `draft_id`.
     pub async fn save_draft(
         &self,
         account_id: i64,
@@ -33,7 +34,7 @@ impl Service {
         Ok(id)
     }
 
-    /// Borra el borrador (tras enviarlo o descartarlo).
+    /// Deletes the draft (after sending or discarding it).
     pub async fn discard_draft(&self, account_id: i64, draft_id: &str) -> Result<()> {
         let (account, drafts) = self.drafts_folder(account_id)?;
         let mut client = self.imap_connect(&account).await?;
@@ -44,8 +45,8 @@ impl Service {
         self.forget_local(account_id, &drafts, draft_id)
     }
 
-    /// Reconstruye un borrador guardado para seguir editándolo.
-    /// Devuelve el mensaje y su `draft_id` (si tiene Message-ID).
+    /// Rebuilds a saved draft to keep editing it. Returns the message and its `draft_id` (if it
+    /// has a Message-ID).
     pub fn open_draft(&self, message_id: i64) -> Result<(OutgoingMessage, Option<String>)> {
         let store = self.store();
         let m = store.message(message_id)?;
@@ -80,13 +81,13 @@ impl Service {
             .find(|f| f.role == Some(FolderRole::Drafts))
             .ok_or_else(|| {
                 Error::Invalid(rustlook_core::Error::Invalid(
-                    "la cuenta no tiene carpeta de borradores (sincroniza primero)".into(),
+                    tr("the account has no drafts folder (sync first)").into(),
                 ))
             })?;
         Ok((account, drafts))
     }
 
-    /// Quita de la copia local las versiones viejas; la nueva llega al sincronizar.
+    /// Removes the old versions from the local copy; the new one arrives on sync.
     fn forget_local(&self, account_id: i64, drafts: &Folder, draft_id: &str) -> Result<()> {
         let store = self.store();
         for (id, _) in store.find_by_message_id(account_id, draft_id)? {

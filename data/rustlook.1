@@ -1,39 +1,44 @@
-.TH RUSTLOOK 1 "diciembre 2026" "rustlook 0.1.0" "Órdenes de usuario"
-.SH NOMBRE
-rustlook \- correo, calendario y contactos para GNOME con API REST local
-.SH SINOPSIS
+.TH RUSTLOOK 1 "December 2026" "rustlook 0.1.0" "User Commands"
+.SH NAME
+rustlook \- mail, calendar and contacts for GNOME with a local REST API
+.SH SYNOPSIS
 .B rustlook
-.RI [ orden ]
-.SH DESCRIPCIÓN
-Sin orden abre la aplicación. Guarda correo, calendario y contactos cifrados en
+.RI [ command ]
+.SH DESCRIPTION
+Without a command, opens the application. It keeps mail, calendar and contacts encrypted in
 .I ~/.local/share/rustlook
-y las contraseñas y tokens en el llavero de GNOME.
+and the passwords and tokens in the GNOME keyring.
 .PP
-Admite cuentas IMAP/SMTP, Gmail y Microsoft 365 (OAuth), y sincroniza calendario y
-contactos con servidores CalDAV/CardDAV, Google y Microsoft 365.
-.SH ÓRDENES
+It supports IMAP/SMTP, Gmail and Microsoft 365 (OAuth) accounts, and syncs calendar and
+contacts with CalDAV/CardDAV servers, Google and Microsoft 365.
+.SH COMMANDS
 .TP
-.BI "token nuevo " nombre
-Crea un token para la API REST y lo muestra una sola vez.
+.BI "token new " name
+Creates a token for the REST API and shows it only once.
 .TP
-.B token lista
-Lista los tokens.
+.B token list
+Lists the tokens.
 .TP
-.BI "token borrar " id
-Revoca un token.
+.BI "token delete " id
+Revokes a token.
 .TP
 .B config
-Muestra la ruta y el contenido de la configuración.
+Shows the path and contents of the configuration.
 .TP
-.B ayuda
-Muestra la ayuda.
-.SH ARCHIVOS
+.BI "import " "type path account"
+Imports mail into the account (its address). The type is mbox, thunderbird or pst.
+.TP
+.B help
+Shows the help.
+.SH ENVIRONMENT
+The language is the system one (LC_ALL, LC_MESSAGES, LANG and LANGUAGE): English or Spanish.
+.SH FILES
 .TP
 .I ~/.config/rustlook/config.toml
-Configuración de la API REST y de las aplicaciones OAuth (también desde
-Menú > Preferencias).
+Configuration of the REST API and the OAuth applications (also from
+Menu > Preferences).
 .TP
 .I ~/.local/share/rustlook
-Base de datos cifrada.
-.SH VÉASE TAMBIÉN
+Encrypted database.
+.SH SEE ALSO
 https://github.com/valenciaj/Rustlook

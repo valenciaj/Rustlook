@@ -1,5 +1,5 @@
--- Reglas: acción nueva «poner etiqueta». SQLite no deja cambiar un CHECK, así
--- que se rehace la tabla conservando los datos.
+-- Rules: new "apply label" action. SQLite does not allow changing a CHECK, so the
+-- table is rebuilt keeping the data.
 CREATE TABLE rules_new (
     id               INTEGER PRIMARY KEY,
     name             TEXT NOT NULL,

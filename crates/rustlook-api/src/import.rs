@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Rutas para importar correo (mbox, Thunderbird, PST). Las rutas son de
-//! ficheros del equipo donde corre Rustlook.
+//! Routes for importing mail (mbox, Thunderbird, PST). Paths refer to files on the computer
+//! running Rustlook.
 
 use crate::{ApiError, AppState};
 use axum::{

@@ -1,27 +1,28 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Cliente IMAP: conexión (TLS o STARTTLS), carpetas y descarga de mensajes.
+//! IMAP client: connection (TLS or STARTTLS), folders and message download.
 
 use crate::{Credential, Error, Result, parse};
 use async_imap::types::{Fetch, Flag, NameAttribute};
 use futures_util::TryStreamExt;
 use rustlook_core::{Flags, FolderRole, NewMessage, Security, ServerConfig};
+use rustlook_i18n::tr;
 use tokio::net::TcpStream;
 use tokio_native_tls::TlsStream;
 
 type Session = async_imap::Session<TlsStream<TcpStream>>;
 
-/// Carpeta tal como la anuncia el servidor.
+/// Folder as announced by the server.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RemoteFolder {
-    /// Nombre en el servidor (UTF-7 modificado), el que se usa en los comandos.
+    /// Name on the server (modified UTF-7), the one used in commands.
     pub path: String,
-    /// Nombre legible (último segmento, decodificado).
+    /// Readable name (last segment, decoded).
     pub name: String,
     pub role: Option<FolderRole>,
     pub selectable: bool,
 }
 
-/// Estado de una carpeta tras seleccionarla.
+/// State of a folder after selecting it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FolderStatus {
     pub uidvalidity: u32,
@@ -29,8 +30,8 @@ pub struct FolderStatus {
     pub exists: u32,
 }
 
-/// SASL XOAUTH2: la primera respuesta lleva el token; si el servidor contesta con un
-/// reto (JSON con el error), se responde vacío para que cierre con NO.
+/// SASL XOAUTH2: the first response carries the token; if the server answers with a challenge
+/// (JSON with the error), an empty reply is sent so it closes with NO.
 struct XOAuth2 {
     initial: Option<String>,
 }
@@ -48,13 +49,13 @@ pub struct ImapClient {
 }
 
 impl ImapClient {
-    /// Conecta y se autentica con la verificación TLS normal del sistema.
+    /// Connects and authenticates with the system's normal TLS verification.
     pub async fn connect(server: &ServerConfig, credential: &Credential) -> Result<Self> {
         Self::connect_with(server, credential, native_tls::TlsConnector::new()?).await
     }
 
-    /// Igual que [`connect`](Self::connect) con un conector TLS propio
-    /// (por ejemplo, para aceptar el certificado de un servidor de pruebas).
+    /// Same as [`connect`](Self::connect) with a custom TLS connector (for example, to accept a
+    /// test server's certificate).
     pub async fn connect_with(
         server: &ServerConfig,
         credential: &Credential,
@@ -77,7 +78,7 @@ impl ImapClient {
                 plain.read_response().await?.ok_or(Error::Closed)?;
                 plain.run_command_and_check_ok("STARTTLS", None).await?;
                 let stream = tls.connect(&server.host, plain.into_inner()).await?;
-                // Tras STARTTLS no hay saludo nuevo.
+                // After STARTTLS there is no new greeting.
                 async_imap::Client::new(stream)
             }
         };
@@ -96,10 +97,10 @@ impl ImapClient {
         Ok(Self { session })
     }
 
-    /// Lista todas las carpetas, con su rol especial (RFC 6154) o deducido del nombre.
+    /// Lists every folder, with its special role (RFC 6154) or one inferred from the name.
     pub async fn list_folders(&mut self) -> Result<Vec<RemoteFolder>> {
         let names: Vec<_> = self.session.list(Some(""), Some("*")).await?.try_collect().await?;
-        // (carpeta, rol declarado por el servidor con SPECIAL-USE)
+        // (folder, role declared by the server with SPECIAL-USE)
         let mut out: Vec<(RemoteFolder, bool)> = names
             .iter()
             .map(|n| {
@@ -117,8 +118,8 @@ impl ImapClient {
                     if path.eq_ignore_ascii_case("INBOX") {
                         Some(FolderRole::Inbox)
                     } else if parent.is_empty() || parent.eq_ignore_ascii_case("INBOX") {
-                        // Por el nombre solo en el primer nivel (o bajo INBOX, como en
-                        // Courier): «Importado/Sent» no es la carpeta de Enviados.
+                        // By name only at the first level (or under INBOX, as in Courier):
+                        // "Imported/Sent" is not the Sent folder.
                         role_from_name(&name)
                     } else {
                         None
@@ -132,8 +133,8 @@ impl ImapClient {
                 (RemoteFolder { path, name, role, selectable }, by_attr.is_some())
             })
             .collect();
-        // Un rol solo puede tenerlo una carpeta: antes la que lo declara el
-        // servidor y, si no, la primera por el nombre.
+        // Only one folder can have a role: the one declared by the server takes precedence and,
+        // failing that, the first by name.
         let mut seen = Vec::new();
         for declared in [true, false] {
             for (f, by_attr) in &mut out {
@@ -153,25 +154,25 @@ impl ImapClient {
         Ok(out)
     }
 
-    /// Selecciona una carpeta en modo lectura/escritura.
+    /// Selects a folder in read/write mode.
     pub async fn select(&mut self, path: &str) -> Result<FolderStatus> {
         let mb = self.session.select(path).await?;
         Ok(FolderStatus {
-            uidvalidity: mb
-                .uid_validity
-                .ok_or_else(|| Error::Protocol("el servidor no envía UIDVALIDITY".into()))?,
+            uidvalidity: mb.uid_validity.ok_or_else(|| {
+                Error::Protocol(tr("the server does not send UIDVALIDITY").into())
+            })?,
             uidnext: mb.uid_next,
             exists: mb.exists,
         })
     }
 
-    /// UID y flags de todos los mensajes de la carpeta seleccionada.
+    /// UID and flags of every message in the selected folder.
     pub async fn uids_and_flags(&mut self, status: &FolderStatus) -> Result<Vec<(u32, Flags)>> {
         let all = self.uids_flags_keywords(status).await?;
         Ok(all.into_iter().map(|(uid, flags, _)| (uid, flags)).collect())
     }
 
-    /// UID, flags y palabras clave (etiquetas) de todos los mensajes de la carpeta.
+    /// UID, flags and keywords (labels) of every message in the folder.
     pub async fn uids_flags_keywords(
         &mut self,
         status: &FolderStatus,
@@ -184,7 +185,7 @@ impl ImapClient {
         Ok(fetches.iter().filter_map(|f| Some((f.uid?, flags_of(f), keywords_of(f)))).collect())
     }
 
-    /// Añade y quita palabras clave (etiquetas) de un mensaje de la carpeta seleccionada.
+    /// Adds and removes keywords (labels) on a message in the selected folder.
     pub async fn store_keywords(&mut self, uid: u32, add: &[&str], remove: &[&str]) -> Result<()> {
         for (op, list) in [("+", add), ("-", remove)] {
             let list: Vec<&str> =
@@ -199,7 +200,7 @@ impl ImapClient {
         Ok(())
     }
 
-    /// Descarga mensajes completos por UID sin marcarlos como leídos.
+    /// Downloads full messages by UID without marking them as read.
     pub async fn fetch_messages(&mut self, uids: &[u32]) -> Result<Vec<NewMessage>> {
         if uids.is_empty() {
             return Ok(Vec::new());
@@ -223,13 +224,13 @@ impl ImapClient {
         Ok(out)
     }
 
-    /// Añade un mensaje a una carpeta (Enviados, borradores, tests).
+    /// Appends a message to a folder (Sent, drafts, tests).
     pub async fn append(&mut self, path: &str, flags: Option<&str>, raw: &[u8]) -> Result<()> {
         self.session.append(path, flags, None, raw).await?;
         Ok(())
     }
 
-    /// Añade un mensaje con su fecha de llegada (`INTERNALDATE`), p. ej. al importar.
+    /// Appends a message with its arrival date (`INTERNALDATE`), e.g. when importing.
     pub async fn append_dated(
         &mut self,
         path: &str,
@@ -242,9 +243,9 @@ impl ImapClient {
         Ok(())
     }
 
-    /// Separador de niveles de carpeta del servidor (`/` o `.`).
+    /// The server's folder level separator (`/` or `.`).
     pub async fn delimiter(&mut self) -> Result<String> {
-        // Sin patrón, async-imap manda `""` (con `Some("")` el argumento iría vacío).
+        // Without a pattern, async-imap sends `""` (with `Some("")` the argument would be empty).
         let names: Vec<_> = self.session.list(Some(""), None).await?.try_collect().await?;
         Ok(names
             .iter()
@@ -253,8 +254,8 @@ impl ImapClient {
             .unwrap_or_else(|| "/".into()))
     }
 
-    /// Cambia \Seen, \Flagged, \Answered y \Draft de un mensaje en la carpeta
-    /// seleccionada. Con +FLAGS/-FLAGS, para no borrar las palabras clave (etiquetas).
+    /// Changes \Seen, \Flagged, \Answered and \Draft of a message in the selected folder. With
+    /// +FLAGS/-FLAGS, so keywords (labels) are not erased.
     pub async fn store_flags(&mut self, uid: u32, flags: Flags) -> Result<()> {
         let all = [
             ("\\Seen", flags.seen),
@@ -274,7 +275,7 @@ impl ImapClient {
         Ok(())
     }
 
-    /// Borra mensajes de la carpeta seleccionada (marca \Deleted y hace EXPUNGE).
+    /// Deletes messages from the selected folder (marks \Deleted and does EXPUNGE).
     pub async fn delete_messages(&mut self, uids: &[u32]) -> Result<()> {
         if uids.is_empty() {
             return Ok(());
@@ -286,8 +287,8 @@ impl ImapClient {
         Ok(())
     }
 
-    /// Mueve mensajes de la carpeta seleccionada a `target` (MOVE, o COPY + borrar
-    /// si el servidor no admite MOVE).
+    /// Moves messages from the selected folder to `target` (MOVE, or COPY + delete if the server
+    /// does not support MOVE).
     pub async fn move_messages(&mut self, uids: &[u32], target: &str) -> Result<()> {
         if uids.is_empty() {
             return Ok(());
@@ -302,7 +303,7 @@ impl ImapClient {
         Ok(())
     }
 
-    /// UIDs de la carpeta seleccionada con ese Message-ID.
+    /// UIDs in the selected folder with that Message-ID.
     pub async fn find_by_message_id(&mut self, message_id: &str) -> Result<Vec<u32>> {
         let clean: String =
             message_id.chars().filter(|c| !matches!(c, '"' | '\\' | '\r' | '\n')).collect();
@@ -315,7 +316,7 @@ impl ImapClient {
         Ok(())
     }
 
-    /// Suscribe la carpeta (para que la vean otros programas que solo muestran las suscritas).
+    /// Subscribes to the folder (so other programs that only show subscribed ones can see it).
     pub async fn subscribe(&mut self, path: &str) -> Result<()> {
         self.session.subscribe(path).await?;
         Ok(())
@@ -326,14 +327,14 @@ impl ImapClient {
         Ok(())
     }
 
-    /// ¿El servidor anuncia IDLE (RFC 2177)?
+    /// Does the server announce IDLE (RFC 2177)?
     pub async fn supports_idle(&mut self) -> Result<bool> {
         Ok(self.session.capabilities().await?.has_str("IDLE"))
     }
 
-    /// Espera en IDLE sobre la carpeta seleccionada hasta que haya cambios o
-    /// pase `timeout`. Devuelve el cliente (listo para otros comandos) y si hubo
-    /// cambios. Los servidores cortan IDLE a los 30 min: usa menos de eso.
+    /// Waits in IDLE on the selected folder until there are changes or `timeout` passes. Returns
+    /// the client (ready for other commands) and whether there were changes. Servers cut IDLE at
+    /// 30 min: use less than that.
     pub async fn idle_wait(self, timeout: std::time::Duration) -> Result<(Self, bool)> {
         use async_imap::extensions::idle::IdleResponse;
         let mut handle = self.session.idle();
@@ -364,7 +365,7 @@ fn flags_of(f: &Fetch) -> Flags {
     out
 }
 
-/// Palabras clave IMAP (todo lo que no es una flag del sistema).
+/// IMAP keywords (anything that is not a system flag).
 fn keywords_of(f: &Fetch) -> Vec<String> {
     f.flags()
         .filter_map(|flag| match flag {
@@ -385,7 +386,7 @@ fn role_from_attr(a: &NameAttribute) -> Option<FolderRole> {
     })
 }
 
-/// Nombres habituales cuando el servidor no anuncia SPECIAL-USE.
+/// Usual names when the server does not announce SPECIAL-USE.
 pub fn role_from_name(name: &str) -> Option<FolderRole> {
     let n = name.to_lowercase();
     Some(match n.as_str() {

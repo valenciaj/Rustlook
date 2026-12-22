@@ -1,45 +1,49 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Órdenes de terminal: tokens de la API e importar correo.
+//! Terminal commands: API tokens and importing mail.
 
 use crate::{RUNTIME, open_service};
+use rustlook_i18n::{msg, tr, trf};
 
-const HELP: &str = "\
-Uso: rustlook [orden]
+const HELP: &str = msg!(
+    "\
+Usage: rustlook [command]
 
-Sin orden abre la aplicación.
+Without a command, opens the application.
 
-Órdenes:
-  token nuevo <nombre>   Crea un token para la API y lo muestra una sola vez
-  token lista            Lista los tokens
-  token borrar <id>      Revoca un token
-  config                 Muestra la ruta y el contenido de la configuración
-  importar <tipo> <ruta> <cuenta>
-                         Importa correo en la cuenta (su dirección). Tipo:
-                         mbox (fichero o carpeta), thunderbird (perfil) o
-                         pst (Outlook, necesita readpst: paquete pst-utils)
-  ayuda                  Muestra esta ayuda
-";
+Commands:
+  token new <name>       Create a token for the API and show it only once
+  token list             List the tokens
+  token delete <id>      Revoke a token
+  config                 Show the path and contents of the configuration
+  import <type> <path> <account>
+                         Import mail into the account (its address). Type:
+                         mbox (file or folder), thunderbird (profile) or
+                         pst (Outlook, needs readpst: pst-utils package)
+  help                   Show this help
+"
+);
 
-/// Ejecuta una orden si la hay. Devuelve `None` si hay que abrir la interfaz.
+/// Runs a command if there is one. Returns `None` if the interface must be opened.
 pub fn run(args: &[String]) -> Option<i32> {
     let words: Vec<&str> = args.iter().skip(1).map(String::as_str).collect();
     let result = match words.as_slice() {
         [] => return None,
-        // Opciones de GTK/GApplication: dejar que las procese GTK.
+        // The Spanish command names still work: versions up to 0.1.0 only had those.
+        // GTK/GApplication options: let GTK process them.
         [first, ..] if first.starts_with('-') && !matches!(*first, "-h" | "--help") => return None,
-        ["ayuda"] | ["help"] | ["-h"] | ["--help"] => {
-            print!("{HELP}");
+        ["help"] | ["ayuda"] | ["-h"] | ["--help"] => {
+            print!("{}", tr(HELP));
             Ok(())
         }
         ["config"] => show_config(),
-        ["importar", kind, path, account] => import(kind, path, account),
-        ["token", "nuevo", name] => token_new(name),
-        ["token", "lista"] => token_list(),
-        ["token", "borrar", id] => match id.parse() {
+        ["import" | "importar", kind, path, account] => import(kind, path, account),
+        ["token", "new" | "nuevo", name] => token_new(name),
+        ["token", "list" | "lista"] => token_list(),
+        ["token", "delete" | "borrar", id] => match id.parse() {
             Ok(id) => token_delete(id),
-            Err(_) => Err(format!("id no válido: {id}")),
+            Err(_) => Err(trf!("invalid id: {id}", id = id)),
         },
-        _ => Err(format!("orden desconocida\n\n{HELP}")),
+        _ => Err(format!("{}\n\n{}", tr("unknown command"), tr(HELP))),
     };
     Some(match result {
         Ok(()) => 0,
@@ -68,7 +72,7 @@ fn token_new(name: &str) -> Result<(), String> {
     let svc = RUNTIME.block_on(open_service())?;
     let token = svc.create_api_token(name).map_err(|e| e.to_string())?;
     println!("{token}");
-    eprintln!("Guárdalo ahora: no se volverá a mostrar.");
+    eprintln!("{}", trf!("Save it now: it will not be shown again."));
     Ok(())
 }
 
@@ -76,15 +80,18 @@ fn token_list() -> Result<(), String> {
     let svc = RUNTIME.block_on(open_service())?;
     let list = svc.store().api_tokens().map_err(|e| e.to_string())?;
     if list.is_empty() {
-        println!("No hay tokens.");
+        println!("{}", trf!("There are no tokens."));
     }
     for t in list {
         println!(
-            "{}\t{}\tcreado {}\túltimo uso {}",
-            t.id,
-            t.name,
-            t.created_at,
-            t.last_used_at.as_deref().unwrap_or("nunca")
+            "{}",
+            trf!(
+                "{}\t{}\tcreated {}\tlast used {}",
+                t.id,
+                t.name,
+                t.created_at,
+                t.last_used_at.as_deref().unwrap_or(tr("never"))
+            )
         );
     }
     Ok(())
@@ -93,7 +100,7 @@ fn token_list() -> Result<(), String> {
 fn token_delete(id: i64) -> Result<(), String> {
     let svc = RUNTIME.block_on(open_service())?;
     svc.store().delete_api_token(id).map_err(|e| e.to_string())?;
-    println!("Token {id} revocado.");
+    println!("{}", trf!("Token {id} revoked.", id = id));
     Ok(())
 }
 
@@ -103,7 +110,9 @@ fn import(kind: &str, path: &str, account: &str) -> Result<(), String> {
         "mbox" => SourceKind::Mbox,
         "thunderbird" => SourceKind::Thunderbird,
         "pst" => SourceKind::Pst,
-        other => return Err(format!("tipo desconocido: {other} (mbox, thunderbird o pst)")),
+        other => {
+            return Err(trf!("unknown type: {other} (mbox, thunderbird or pst)", other = other));
+        }
     };
     let svc = RUNTIME.block_on(open_service())?;
     let config = rustlook_service::config::default_config_path()
@@ -116,13 +125,15 @@ fn import(kind: &str, path: &str, account: &str) -> Result<(), String> {
         .map_err(|e| e.to_string())?
         .into_iter()
         .find(|a| a.email.eq_ignore_ascii_case(account))
-        .ok_or_else(|| format!("no hay ninguna cuenta {account}"))?;
+        .ok_or_else(|| trf!("there is no account {account}", account = account))?;
     let path = std::path::PathBuf::from(path);
     let progress = |p: rustlook_service::import::ImportProgress| {
         if !p.folder.is_empty() {
             eprint!(
-                "\r\x1b[K[{}/{}] {} · {} mensajes",
-                p.folder_index, p.folder_count, p.folder, p.messages
+                "\r\x1b[K[{}/{}] {}",
+                p.folder_index,
+                p.folder_count,
+                trf!("{folder} · {n} messages", folder = p.folder, n = p.messages)
             );
         }
     };
@@ -132,11 +143,18 @@ fn import(kind: &str, path: &str, account: &str) -> Result<(), String> {
     eprintln!();
     let r = r?;
     println!(
-        "Importados {} mensajes en {} carpetas ({} ya estaban, {} borrados, {} fallidos).",
-        r.imported, r.folders, r.duplicates, r.deleted, r.failed
+        "{}",
+        trf!(
+            "Imported {} messages into {} folders ({} already there, {} deleted, {} failed).",
+            r.imported,
+            r.folders,
+            r.duplicates,
+            r.deleted,
+            r.failed
+        )
     );
     for f in &r.skipped_folders {
-        eprintln!("Carpeta a medias: {f}");
+        eprintln!("{}", trf!("Incomplete folder: {f}", f = f));
     }
     Ok(())
 }

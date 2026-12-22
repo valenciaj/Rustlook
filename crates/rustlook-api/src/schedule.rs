@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Rutas de enviar más tarde y seguimientos.
+//! Send later and follow-up routes.
 
 use crate::{ApiError, ApiResult, AppState};
 use axum::{
@@ -59,7 +59,7 @@ async fn reschedule(
     Ok(Json(st.service.reschedule(id, t.send_at)?))
 }
 
-/// Cancela y devuelve el mensaje, por si se quiere volver a editar.
+/// Cancels and returns the message, in case it is to be edited again.
 async fn cancel(State(st): State<AppState>, Path(id): Path<i64>) -> ApiResult<OutgoingMessage> {
     Ok(Json(st.service.cancel_scheduled(id)?))
 }
@@ -70,7 +70,7 @@ struct Outcome {
     message_id: Option<String>,
     saved_to_sent: bool,
     error: Option<String>,
-    /// Falló y ya no se reintentará.
+    /// It failed and will not be retried any more.
     gave_up: bool,
 }
 

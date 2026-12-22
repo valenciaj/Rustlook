@@ -1,8 +1,8 @@
 -- SPDX-License-Identifier: GPL-3.0-or-later
--- Enviar más tarde y recordatorios de seguimiento.
+-- Send later and follow-up reminders.
 
--- Mensajes que esperan su hora. `message` es el OutgoingMessage en JSON
--- (adjuntos incluidos), cifrado con el resto de la base de datos.
+-- Messages waiting for their time. `message` is the OutgoingMessage as JSON
+-- (attachments included), encrypted with the rest of the database.
 CREATE TABLE scheduled_messages (
     id             INTEGER PRIMARY KEY,
     account_id     INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
@@ -17,7 +17,7 @@ CREATE TABLE scheduled_messages (
 );
 CREATE INDEX scheduled_messages_due ON scheduled_messages(status, send_at);
 
--- Mensajes enviados que esperan respuesta.
+-- Sent messages awaiting a reply.
 CREATE TABLE follow_ups (
     id         INTEGER PRIMARY KEY,
     account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,

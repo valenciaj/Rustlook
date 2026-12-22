@@ -1,6 +1,6 @@
 [package]
 name = "rustlook-api"
-description = "API REST local de Rustlook (OpenAPI 3.2)"
+description = "Rustlook's local REST API (OpenAPI 3.2)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

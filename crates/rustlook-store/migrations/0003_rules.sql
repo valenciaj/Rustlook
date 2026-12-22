@@ -1,4 +1,4 @@
--- Reglas que se aplican al correo nuevo de la bandeja de entrada.
+-- Rules applied to new mail in the inbox.
 CREATE TABLE rules (
     id               INTEGER PRIMARY KEY,
     name             TEXT NOT NULL,

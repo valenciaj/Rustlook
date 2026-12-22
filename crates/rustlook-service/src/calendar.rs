@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Agenda: eventos de un intervalo con las repeticiones (RRULE) ya expandidas.
+//! Agenda: events in an interval with recurrences (RRULE) already expanded.
 
 use crate::{Result, Service};
 use chrono::{DateTime, Utc};
 use rustlook_core::{Event, Occurrence};
 
-/// Como mucho estas apariciones por evento repetido y consulta.
+/// At most this many occurrences per recurring event and query.
 const MAX_OCCURRENCES: u16 = 1000;
 
-/// Zona horaria del sistema (IANA), para que «cada lunes a las 18:00» siga siendo a
-/// las 18:00 en verano y en invierno. Si no se sabe, UTC.
+/// System time zone (IANA), so that "every Monday at 18:00" stays at 18:00 in summer and
+/// winter. UTC if unknown.
 pub fn local_tz() -> String {
     iana_time_zone::get_timezone().unwrap_or_else(|_| "UTC".into())
 }
 
-/// Apariciones de `event` que se solapan con `[from, to)`, repitiendo en la zona `tz`.
+/// Occurrences of `event` that overlap `[from, to)`, recurring in the `tz` zone.
 pub fn expand(event: &Event, from: DateTime<Utc>, to: DateTime<Utc>, tz: &str) -> Vec<Occurrence> {
     let e = &event.event;
     let duration = e.end - e.start;
@@ -26,7 +26,7 @@ pub fn expand(event: &Event, from: DateTime<Utc>, to: DateTime<Utc>, tz: &str) -
     let Some(rule) = e.rrule.as_deref() else {
         return if overlaps(e.start) { vec![one(e.start)] } else { vec![] };
     };
-    // Los de día completo se repiten en UTC (son fechas, sin hora).
+    // All-day ones recur in UTC (they are dates, without a time).
     let tz: rrule::Tz = if e.all_day {
         rrule::Tz::UTC
     } else {
@@ -43,7 +43,7 @@ pub fn expand(event: &Event, from: DateTime<Utc>, to: DateTime<Utc>, tz: &str) -
     let set: rrule::RRuleSet = match format!("{dtstart}\nRRULE:{rule}").parse() {
         Ok(s) => s,
         Err(err) => {
-            tracing::warn!(event = event.id, error = %err, "RRULE no válida; se muestra una vez");
+            tracing::warn!(event = event.id, error = %err, "invalid RRULE; shown once");
             return if overlaps(e.start) { vec![one(e.start)] } else { vec![] };
         }
     };
@@ -61,7 +61,7 @@ pub fn expand(event: &Event, from: DateTime<Utc>, to: DateTime<Utc>, tz: &str) -
 }
 
 impl Service {
-    /// Agenda de `[from, to)`, ordenada por hora de inicio.
+    /// Agenda of `[from, to)`, sorted by start time.
     pub fn agenda(
         &self,
         from: DateTime<Utc>,
@@ -112,11 +112,11 @@ mod tests {
 
     #[test]
     fn weekly_keeps_local_hour_across_dst() {
-        // Lunes 16 de marzo de 2026 a las 18:00 en Madrid (17:00 UTC, invierno).
+        // Monday 16 March 2026 at 18:00 in Madrid (17:00 UTC, winter).
         let e = event(utc(2026, 3, 16, 17), 1, Some("FREQ=WEEKLY;COUNT=3"));
         let occ = expand(&e, utc(2026, 3, 1, 0), utc(2026, 4, 30, 0), "Europe/Madrid");
         let starts: Vec<_> = occ.iter().map(|o| o.start).collect();
-        // El 29 de marzo cambia la hora: el 30 sigue siendo a las 18:00 locales (16:00 UTC).
+        // The clocks change on 29 March: the 30th is still at 18:00 local (16:00 UTC).
         assert_eq!(starts, vec![utc(2026, 3, 16, 17), utc(2026, 3, 23, 17), utc(2026, 3, 30, 16)]);
         assert_eq!(occ[2].end, utc(2026, 3, 30, 17));
     }
@@ -124,8 +124,8 @@ mod tests {
     #[test]
     fn range_cuts_and_overlap() {
         let e = event(utc(2026, 12, 1, 23), 2, Some("FREQ=DAILY"));
-        // Del día 10 a mediodía al 12: la del 9 (termina el 10 a la 1:00) no entra,
-        // la del 10 y la del 11 sí.
+        // From noon on the 10th to the 12th: the one on the 9th (ends on the 10th at 1:00) is out,
+        // those on the 10th and 11th are in.
         let occ = expand(
             &e,
             utc(2026, 12, 10, 0) + chrono::Duration::hours(2),
@@ -134,7 +134,7 @@ mod tests {
         );
         let starts: Vec<_> = occ.iter().map(|o| o.start).collect();
         assert_eq!(starts, vec![utc(2026, 12, 10, 23), utc(2026, 12, 11, 23)]);
-        // Una que empezó antes del rango y sigue dentro sí cuenta.
+        // One that started before the range and is still going does count.
         let occ = expand(&e, utc(2026, 12, 11, 0), utc(2026, 12, 11, 1), "UTC");
         assert_eq!(occ.len(), 1);
         assert_eq!(occ[0].start, utc(2026, 12, 10, 23));

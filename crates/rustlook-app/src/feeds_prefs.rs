@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Preferencias → Noticias: todos los ajustes de `[feeds]` en config.toml.
+//! Preferences → News: every setting of `[feeds]` in config.toml.
 
 use adw::prelude::*;
 use rustlook_core::config::{Config, FeedOpen};
+use rustlook_i18n::tr;
 
 pub struct FeedsPrefs {
     update: adw::SpinRow,
@@ -31,9 +32,9 @@ fn switch(title: &str, subtitle: &str, active: bool) -> adw::SwitchRow {
 pub fn page(dialog: &adw::PreferencesDialog, c: &Config) -> FeedsPrefs {
     let f = &c.feeds;
     let open_as = adw::ComboRow::builder()
-        .title("Al abrir una noticia")
-        .subtitle("Con W se cambia en cada noticia")
-        .model(&gtk::StringList::new(&["Mostrar el resumen", "Mostrar la página web"]))
+        .title(tr("When opening a news item"))
+        .subtitle(tr("Press W to switch on each item"))
+        .model(&gtk::StringList::new(&[tr("Show the summary"), tr("Show the web page")]))
         .selected(match f.open_as {
             FeedOpen::Summary => 0,
             FeedOpen::WebPage => 1,
@@ -41,39 +42,47 @@ pub fn page(dialog: &adw::PreferencesDialog, c: &Config) -> FeedsPrefs {
         .build();
     let p = FeedsPrefs {
         update: spin(
-            "Comprobar cada (minutos)",
-            "0: solo con el botón. Cada canal puede tener los suyos en sus propiedades",
+            tr("Check every (minutes)"),
+            tr("0: only with the button. Each feed can have its own in its properties"),
             7.0 * 24.0 * 60.0,
             5.0,
             f.update_minutes,
         ),
-        on_start: switch("Comprobar al arrancar", "", f.check_on_start),
+        on_start: switch(tr("Check at startup"), "", f.check_on_start),
         keep_days: spin(
-            "Guardar las noticias (días)",
-            "0: siempre. Las destacadas no se borran nunca",
+            tr("Keep news for (days)"),
+            tr("0: forever. Starred items are never deleted"),
             3650.0,
             1.0,
             f.keep_days,
         ),
-        keep_unread: switch("No borrar las no leídas", "Aunque pasen los días", f.keep_unread),
+        keep_unread: switch(
+            tr("Do not delete unread items"),
+            tr("Even when their days are up"),
+            f.keep_unread,
+        ),
         max_items: spin(
-            "Noticias por canal como mucho",
-            "0: sin límite. Las destacadas no cuentan",
+            tr("Maximum items per feed"),
+            tr("0: no limit. Starred items do not count"),
             100_000.0,
             50.0,
             f.max_items,
         ),
         open_as,
         images: switch(
-            "Cargar imágenes",
-            "En el resumen. La web del canal puede saber que lo has leído",
+            tr("Load images"),
+            tr("In the summary. The feed's website can tell that you have read it"),
             f.remote_images,
         ),
-        mark_read: switch("Marcar como leída al abrir", "", f.mark_read_on_open),
-        notify: switch("Avisar de noticias nuevas", "Con la ventana en segundo plano", f.notify),
+        mark_read: switch(tr("Mark news as read when opened"), "", f.mark_read_on_open),
+        notify: switch(
+            tr("Notify about new items"),
+            tr("With the window in the background"),
+            f.notify,
+        ),
     };
     let page = adw::PreferencesPage::builder()
-        .title("Noticias")
+        .title(tr("News"))
         .icon_name("application-rss+xml-symbolic")
         .build();
     let group = |title: &str, rows: &[&gtk::Widget]| {
@@ -83,10 +92,13 @@ pub fn page(dialog: &adw::PreferencesDialog, c: &Config) -> FeedsPrefs {
         }
         page.add(&g);
     };
-    group("Comprobar", &[p.update.upcast_ref(), p.on_start.upcast_ref(), p.notify.upcast_ref()]);
-    group("Lectura", &[p.open_as.upcast_ref(), p.images.upcast_ref(), p.mark_read.upcast_ref()]);
+    group(tr("Checking"), &[p.update.upcast_ref(), p.on_start.upcast_ref(), p.notify.upcast_ref()]);
     group(
-        "Guardar",
+        tr("Reading"),
+        &[p.open_as.upcast_ref(), p.images.upcast_ref(), p.mark_read.upcast_ref()],
+    );
+    group(
+        tr("Save"),
         &[p.keep_days.upcast_ref(), p.keep_unread.upcast_ref(), p.max_items.upcast_ref()],
     );
     let dep = p.keep_unread.clone();

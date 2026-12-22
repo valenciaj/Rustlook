@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Enviar más tarde y recordatorios de seguimiento.
+//! Send later and follow-up reminders.
 
 use crate::{Address, OutgoingMessage};
 use chrono::{DateTime, Datelike, Duration, Local, NaiveTime, TimeZone, Utc, Weekday};
+use rustlook_i18n::tr;
 use serde::{Deserialize, Serialize};
 
-/// Estado de un envío programado.
+/// Status of a scheduled message.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ScheduleStatus {
-    /// Espera su hora (o el siguiente reintento).
+    /// Waiting for its time (or for the next retry).
     Pending,
-    /// Enviándose ahora mismo.
+    /// Being sent right now.
     Sending,
-    /// Se agotaron los reintentos o se cortó a medio enviar: hay que revisarlo.
+    /// Ran out of retries or was interrupted while sending: it needs a look.
     Failed,
 }
 
@@ -36,15 +37,15 @@ impl ScheduleStatus {
     }
 }
 
-/// Mensaje que se enviará más tarde.
+/// Message that will be sent later.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScheduledMessage {
     pub id: i64,
     pub account_id: i64,
-    /// Cuándo se envía (o se reintenta).
+    /// When it is sent (or retried).
     pub send_at: DateTime<Utc>,
     pub message: OutgoingMessage,
-    /// Días para recordar si nadie contesta (tras enviarlo).
+    /// Days after which to remind if nobody replies (once sent).
     pub follow_up_days: Option<u32>,
     pub status: ScheduleStatus,
     pub attempts: u32,
@@ -52,7 +53,7 @@ pub struct ScheduledMessage {
     pub created_at: DateTime<Utc>,
 }
 
-/// Petición para programar un envío.
+/// Request to schedule a message.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NewScheduled {
     pub send_at: DateTime<Utc>,
@@ -61,57 +62,55 @@ pub struct NewScheduled {
     pub follow_up_days: Option<u32>,
 }
 
-/// Estado de un seguimiento.
+/// Status of a follow-up.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum FollowUpStatus {
-    /// Aún no vence y nadie ha contestado.
+    /// Not due yet and nobody has replied.
     Waiting,
-    /// Venció sin respuesta: toca escribir otra vez.
+    /// Fell due without a reply: time to write again.
     Due,
-    /// Llegó una respuesta.
+    /// A reply arrived.
     Replied,
-    /// Lo quitó el usuario.
+    /// Dismissed by the user.
     Dismissed,
 }
 
-/// Recordatorio de un mensaje enviado que espera respuesta.
+/// Reminder for a sent message that expects a reply.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FollowUp {
     pub id: i64,
     pub account_id: i64,
-    /// Message-ID del mensaje enviado, con `<>`.
+    /// Message-ID of the sent message, with `<>`.
     pub message_id: String,
     pub subject: String,
     pub recipients: Vec<Address>,
     pub sent_at: DateTime<Utc>,
     pub due_at: DateTime<Utc>,
     pub status: FollowUpStatus,
-    /// Cuándo llegó la respuesta, si llegó.
+    /// When the reply arrived, if it did.
     pub replied_at: Option<DateTime<Utc>>,
 }
 
-/// Validación común de los días de seguimiento.
+/// Common validation of the follow-up days.
 pub fn check_follow_up_days(days: Option<u32>) -> crate::Result<()> {
     match days {
-        Some(0) => Err(crate::Error::Invalid("los días de seguimiento deben ser 1 o más".into())),
-        Some(d) if d > 365 => {
-            Err(crate::Error::Invalid("como mucho 365 días de seguimiento".into()))
-        }
+        Some(0) => Err(crate::Error::Invalid(tr("the follow-up days must be 1 or more").into())),
+        Some(d) if d > 365 => Err(crate::Error::Invalid(tr("at most 365 follow-up days").into())),
         _ => Ok(()),
     }
 }
 
-/// Atajos de «Enviar más tarde», calculados en hora local.
+/// "Send later" shortcuts, computed in local time.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SendLaterPreset {
-    /// Dentro de una hora.
+    /// In one hour.
     InOneHour,
-    /// Esta tarde (a las `afternoon_hour`), o mañana a esa hora si ya pasó.
+    /// This afternoon (at `afternoon_hour`), or tomorrow at that time if it has passed.
     ThisAfternoon,
-    /// Mañana a las `morning_hour`.
+    /// Tomorrow at `morning_hour`.
     TomorrowMorning,
-    /// El lunes que viene a las `morning_hour`.
+    /// Next Monday at `morning_hour`.
     NextMonday,
 }
 
@@ -121,14 +120,14 @@ impl SendLaterPreset {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::InOneHour => "Dentro de una hora",
-            Self::ThisAfternoon => "Esta tarde",
-            Self::TomorrowMorning => "Mañana por la mañana",
-            Self::NextMonday => "El lunes por la mañana",
+            Self::InOneHour => tr("In one hour"),
+            Self::ThisAfternoon => tr("This afternoon"),
+            Self::TomorrowMorning => tr("Tomorrow morning"),
+            Self::NextMonday => tr("Monday morning"),
         }
     }
 
-    /// Momento del atajo visto desde `now`.
+    /// Moment of the shortcut as seen from `now`.
     pub fn resolve<Tz: TimeZone>(
         self,
         now: DateTime<Tz>,
@@ -139,7 +138,7 @@ impl SendLaterPreset {
         let at = |days: i64, hour: u32| {
             let date = now.date_naive() + Duration::days(days);
             let naive = date.and_time(NaiveTime::from_hms_opt(hour.min(23), 0, 0).unwrap());
-            // Cambio de hora: si esa hora no existe, la siguiente válida.
+            // Clock change: if that time does not exist, the next valid one.
             tz.from_local_datetime(&naive)
                 .earliest()
                 .or_else(|| tz.from_local_datetime(&(naive + Duration::hours(1))).earliest())
@@ -163,7 +162,7 @@ impl SendLaterPreset {
         }
     }
 
-    /// Igual que [`resolve`](Self::resolve) con la hora local del equipo.
+    /// Same as [`resolve`](Self::resolve) with the computer's local time.
     pub fn resolve_local(self, morning_hour: u32, afternoon_hour: u32) -> DateTime<Utc> {
         self.resolve(Local::now(), morning_hour, afternoon_hour)
     }
@@ -180,7 +179,7 @@ mod tests {
 
     #[test]
     fn presets() {
-        // Viernes 18 de diciembre de 2026, 10:30 en Madrid (UTC+1).
+        // Friday 18 December 2026, 10:30 in Madrid (UTC+1).
         let now = madrid(2026, 12, 18, 10, 30);
         let utc = |d: DateTime<FixedOffset>| d.with_timezone(&Utc);
         assert_eq!(
@@ -199,7 +198,7 @@ mod tests {
             SendLaterPreset::NextMonday.resolve(now, 9, 16),
             utc(madrid(2026, 12, 21, 9, 0))
         );
-        // Por la tarde, «esta tarde» pasa a mañana; un lunes, «el lunes» es el siguiente.
+        // In the evening, "this afternoon" becomes tomorrow; on a Monday, "Monday" is the next one.
         let late = madrid(2026, 12, 21, 17, 0);
         assert_eq!(
             SendLaterPreset::ThisAfternoon.resolve(late, 8, 16),

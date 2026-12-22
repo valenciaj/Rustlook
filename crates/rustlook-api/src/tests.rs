@@ -207,10 +207,10 @@ async fn message_actions_validate() {
     )
     .await;
     assert_eq!(s, StatusCode::NOT_FOUND);
-    // Sin carpeta de archivo en la cuenta de prueba.
+    // No archive folder in the test account.
     let (s, _) = send(app.clone(), "POST", "/v1/messages/1/archive", None, None).await;
     assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
-    // Mismas flags: no hace falta contactar con el servidor.
+    // Same flags: no need to contact the server.
     let (s, v) =
         send(app, "PATCH", "/v1/messages/1/flags", None, Some(serde_json::json!({"seen": false})))
             .await;
@@ -374,7 +374,7 @@ async fn calendar_and_contacts() {
     let id = created["id"].as_i64().unwrap();
     assert!(created["uid"].as_str().unwrap().ends_with("@rustlook"));
 
-    // Diciembre: 5 martes (1, 8, 15, 22, 29).
+    // December: 5 Tuesdays (1, 8, 15, 22, 29).
     let (s, ag) =
         get(app.clone(), "/v1/agenda?from=2026-12-01T00:00:00Z&to=2027-01-01T00:00:00Z", None)
             .await;
@@ -447,7 +447,7 @@ async fn crypto_keys_and_account_settings() {
     assert_eq!(k["emails"][0], "ana@example.com");
     let id = k["id"].as_i64().unwrap();
 
-    // Importar una clave pública en base64.
+    // Import a public key in base64.
     let other = rustlook_crypto_public();
     use base64::Engine;
     let data = base64::engine::general_purpose::STANDARD.encode(other);
@@ -473,7 +473,7 @@ async fn crypto_keys_and_account_settings() {
     let (_, list) = get(app(), "/v1/crypto/keys", None).await;
     assert_eq!(list.as_array().unwrap().len(), 2);
 
-    // Ajustes de la cuenta: solo claves propias.
+    // Account settings: own keys only.
     let put = |key: i64| serde_json::json!({"account_id": 0, "method": "pgp", "pgp_key_id": key, "sign_by_default": true});
     let (s, _) = send(
         app(),
@@ -492,7 +492,7 @@ async fn crypto_keys_and_account_settings() {
     let (s, _) = get(app(), "/v1/accounts/999/crypto", None).await;
     assert_eq!(s, StatusCode::NOT_FOUND);
 
-    // Un mensaje normal no está protegido.
+    // A normal message is not protected.
     let msg = st.service.store().search("Hola", None, 10).unwrap()[0].id;
     let (s, v) = get(app(), &format!("/v1/messages/{msg}/opened"), None).await;
     assert_eq!((s, v), (StatusCode::OK, serde_json::Value::Null));
@@ -503,7 +503,7 @@ async fn crypto_keys_and_account_settings() {
     assert_eq!(s, StatusCode::NOT_FOUND);
 }
 
-/// Clave pública OpenPGP de otra persona.
+/// Someone else's OpenPGP public key.
 fn rustlook_crypto_public() -> String {
     let st = state(false);
     let svc = st.service.clone();
@@ -559,7 +559,7 @@ async fn threads() {
 #[tokio::test]
 async fn labels_and_virtual_folders() {
     let st = state(false);
-    // Sin servidor IMAP de verdad: etiquetas solo en local.
+    // Without a real IMAP server: labels only locally.
     let mut conf = st.service.settings();
     conf.labels.sync_to_server = false;
     st.service.set_settings(&conf);
@@ -570,10 +570,10 @@ async fn labels_and_virtual_folders() {
     let label = serde_json::json!({"name": "Viajes", "color": "#3584e4"});
     let (s, v) = send(app(), "POST", "/v1/labels", None, Some(label.clone())).await;
     assert_eq!((s, &v["keyword"]), (StatusCode::CREATED, &serde_json::json!("viajes")));
-    let viajes = v["id"].as_i64().unwrap();
+    let trips = v["id"].as_i64().unwrap();
     assert_eq!(send(app(), "POST", "/v1/labels", None, Some(label)).await.0, StatusCode::CONFLICT);
     let bad = serde_json::json!({"name": "X", "color": "azul"});
-    let (s, _) = send(app(), "PUT", &format!("/v1/labels/{viajes}"), None, Some(bad)).await;
+    let (s, _) = send(app(), "PUT", &format!("/v1/labels/{trips}"), None, Some(bad)).await;
     assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
 
     let (s, v) = send(
@@ -581,11 +581,11 @@ async fn labels_and_virtual_folders() {
         "PUT",
         "/v1/messages/1/labels",
         None,
-        Some(serde_json::json!({"labels": [viajes, 1]})),
+        Some(serde_json::json!({"labels": [trips, 1]})),
     )
     .await;
-    assert_eq!((s, &v["labels"]), (StatusCode::OK, &serde_json::json!([1, viajes])));
-    let (_, v) = get(app(), &format!("/v1/labels/{viajes}/messages"), None).await;
+    assert_eq!((s, &v["labels"]), (StatusCode::OK, &serde_json::json!([1, trips])));
+    let (_, v) = get(app(), &format!("/v1/labels/{trips}/messages"), None).await;
     assert_eq!(v[0]["subject"], "Hola mundo");
     let (s, _) = send(
         app(),
@@ -598,7 +598,7 @@ async fn labels_and_virtual_folders() {
     assert_eq!(s, StatusCode::NOT_FOUND);
 
     let folder =
-        serde_json::json!({"name": "Viajes sin leer", "label_id": viajes, "unread_only": true});
+        serde_json::json!({"name": "Viajes sin leer", "label_id": trips, "unread_only": true});
     let (s, v) = send(app(), "POST", "/v1/virtual-folders", None, Some(folder)).await;
     assert_eq!((s, &v["unread_only"]), (StatusCode::CREATED, &serde_json::json!(true)));
     let id = v["id"].as_i64().unwrap();
@@ -611,7 +611,7 @@ async fn labels_and_virtual_folders() {
     assert!(v.as_array().unwrap().is_empty());
     let (s, _) = send(app(), "DELETE", &format!("/v1/virtual-folders/{id}"), None, None).await;
     assert_eq!(s, StatusCode::NO_CONTENT);
-    let (s, _) = send(app(), "DELETE", &format!("/v1/labels/{viajes}"), None, None).await;
+    let (s, _) = send(app(), "DELETE", &format!("/v1/labels/{trips}"), None, None).await;
     assert_eq!(s, StatusCode::NO_CONTENT);
     assert_eq!(get(app(), "/v1/virtual-folders/1", None).await.0, StatusCode::NOT_FOUND);
 }
@@ -634,7 +634,7 @@ async fn spam_endpoints() {
         send(app(), "POST", &format!("/v1/messages/{msg}/spam"), None, Some(serde_json::json!({})))
             .await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
-    // La cuenta de prueba no tiene carpeta de correo no deseado.
+    // The test account has no junk folder.
     let (s, e) = send(
         app(),
         "POST",
@@ -644,7 +644,7 @@ async fn spam_endpoints() {
     )
     .await;
     assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY, "{e}");
-    assert!(e["error"].as_str().unwrap().contains("correo no deseado"));
+    assert!(e["error"].as_str().unwrap().contains("junk folder"));
     let (s, _) = get(app(), "/v1/messages/999/spam", None).await;
     assert_eq!(s, StatusCode::NOT_FOUND);
     let (s, _) = send(app(), "DELETE", "/v1/spam", None, None).await;
@@ -659,7 +659,7 @@ async fn archive_status_and_errors() {
     let (s, v) = send(app.clone(), "GET", "/v1/archive", None, None).await;
     assert_eq!(s, StatusCode::OK);
     assert_eq!((v["auto"].as_bool(), v["older_than_days"].as_u64()), (Some(false), Some(180)));
-    // La cuenta de prueba no tiene carpeta de archivo: no hay nada pendiente.
+    // The test account has no archive folder: nothing is pending.
     assert_eq!(v["pending"], 0);
     let (s, v) = send(app.clone(), "POST", "/v1/archive/run", None, None).await;
     assert_eq!((s, v["archived"].as_u64()), (StatusCode::OK, Some(0)));
@@ -695,12 +695,12 @@ async fn import_endpoints() {
     let body = serde_json::json!({"kind": "mbox", "path": mbox});
     let (s, v) = send(app(), "POST", "/v1/import/plan", None, Some(body)).await;
     assert_eq!(s, StatusCode::OK, "{v}");
-    assert_eq!(v, serde_json::json!([{"source": "Archivo", "target": "Importado/Archivo"}]));
+    assert_eq!(v, serde_json::json!([{"source": "Archivo", "target": "Imported/Archivo"}]));
 
     let body = serde_json::json!({"kind": "pst", "path": dir.path().join("no.pst")});
     let (s, v) = send(app(), "POST", "/v1/import/plan", None, Some(body)).await;
     assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
-    assert!(v["error"].as_str().unwrap().contains("no existe"));
+    assert!(v["error"].as_str().unwrap().contains("does not exist"));
     let body = serde_json::json!({"kind": "zip", "path": "/tmp"});
     assert_eq!(
         send(app(), "POST", "/v1/import/plan", None, Some(body)).await.0,
@@ -778,7 +778,7 @@ async fn scheduled_and_follow_up_endpoints() {
     let msg = serde_json::json!({
         "to": [{"email": "pepe@example.org"}], "subject": "Luego", "body_text": "hola"
     });
-    // Sin destinatarios → 422; JSON roto → 400.
+    // Without recipients → 422; broken JSON → 400.
     let (s, _) = send(
         app(),
         "POST",
@@ -820,7 +820,7 @@ async fn scheduled_and_follow_up_endpoints() {
     assert_eq!((s, v["subject"].as_str()), (StatusCode::OK, Some("Luego")));
     let (s, _) = get(app(), &format!("/v1/scheduled/{id}"), None).await;
     assert_eq!(s, StatusCode::NOT_FOUND);
-    // Días de seguimiento fuera de rango al enviar.
+    // Follow-up days out of range when sending.
     let (s, _) = send(
         app(),
         "POST",

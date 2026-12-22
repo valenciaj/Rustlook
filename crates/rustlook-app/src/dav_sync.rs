@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Sincronización de calendarios y contactos (CalDAV/CardDAV) desde la interfaz.
+//! Calendar and contacts sync (CalDAV/CardDAV) from the interface.
 
 use adw::prelude::*;
 use gtk::glib;
+use rustlook_i18n::{tr, trf};
 use rustlook_service::Service;
 use std::cell::Cell;
 use std::sync::Arc;
@@ -11,15 +12,15 @@ thread_local! {
     static RUNNING: Cell<bool> = const { Cell::new(false) };
 }
 
-/// Sincroniza todas las cuentas DAV en segundo plano. `done` recibe un texto para
-/// mostrar si hubo errores o cambios (o `None` si no hay nada que contar).
+/// Syncs every DAV account in the background. `done` receives a text to show if there were
+/// errors or changes (or `None` if there is nothing to tell).
 pub fn sync_all(service: &Arc<Service>, done: impl FnOnce(Option<String>) + 'static) {
     if RUNNING.get() {
         return;
     }
     if service.dav_accounts().map(|v| v.is_empty()).unwrap_or(true) {
         return done(Some(
-            "Añade una cuenta CalDAV/CardDAV en Preferencias → Calendarios y contactos".into(),
+            tr("Add a CalDAV/CardDAV account in Preferences → Calendars and contacts").into(),
         ));
     }
     RUNNING.set(true);
@@ -47,14 +48,14 @@ pub fn sync_all(service: &Arc<Service>, done: impl FnOnce(Option<String>) + 'sta
         done(if !errors.is_empty() {
             Some(errors.join("\n"))
         } else if changes > 0 {
-            Some(format!("Calendarios y contactos al día ({changes} cambios)"))
+            Some(trf!("Calendars and contacts up to date ({changes} changes)", changes = changes))
         } else {
             None
         });
     });
 }
 
-/// Botón «Sincronizar» para las vistas de calendario y contactos.
+/// "Sync" button for the calendar and contacts views.
 pub fn button(
     service: &Arc<Service>,
     toasts: &adw::ToastOverlay,
@@ -62,7 +63,7 @@ pub fn button(
 ) -> gtk::Button {
     let b = gtk::Button::builder()
         .icon_name("view-refresh-symbolic")
-        .tooltip_text("Sincronizar calendarios y contactos")
+        .tooltip_text(tr("Sync calendars and contacts"))
         .build();
     let (svc, toasts) = (service.clone(), toasts.clone());
     b.connect_clicked(move |b| {
@@ -79,7 +80,7 @@ pub fn button(
     b
 }
 
-/// Sincroniza al arrancar y cada `calendar.sync_minutes` minutos (en silencio).
+/// Syncs at startup and every `calendar.sync_minutes` minutes (silently).
 pub fn start_auto(service: &Arc<Service>) {
     let has = |s: &Service| s.dav_accounts().map(|v| !v.is_empty()).unwrap_or(false);
     if has(service) {
@@ -94,7 +95,7 @@ pub fn start_auto(service: &Arc<Service>) {
             minutes.set(0);
             sync_all(&svc, |m| {
                 if let Some(m) = m {
-                    tracing::warn!("sincronización DAV: {m}");
+                    tracing::warn!("DAV sync: {m}");
                 }
             });
         }

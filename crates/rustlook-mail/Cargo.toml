@@ -1,6 +1,6 @@
 [package]
 name = "rustlook-mail"
-description = "Proveedores de correo de Rustlook (IMAP/SMTP)"
+description = "Rustlook's mail providers (IMAP/SMTP)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -8,6 +8,7 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+rustlook-i18n.workspace = true
 rustlook-core.workspace = true
 rustlook-crypto.workspace = true
 async-imap = { version = "0.12", default-features = false, features = ["runtime-tokio"] }

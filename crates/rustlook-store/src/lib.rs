@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Almacenamiento local cifrado (SQLCipher) con búsqueda FTS5.
+//! Encrypted local storage (SQLCipher) with FTS5 search.
 
 use chrono::{DateTime, Utc};
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -8,6 +8,7 @@ use rustlook_core::{
     MessageSummary, NewAccount, NewMessage, NewRule, Rule, RuleAction, RuleField, Security,
     ServerConfig, Template,
 };
+use rustlook_i18n::{tr, trf};
 use std::path::Path;
 
 const MIGRATIONS: &[&str] = &[
@@ -29,17 +30,22 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0017_rule_label.sql"),
 ];
 
+/// Schema version that creates the address book (`0006_calendar_contacts.sql`).
+const CONTACTS_VERSION: usize = 6;
+/// Schema version that creates the labels (`0011_labels.sql`).
+const LABELS_VERSION: usize = 11;
+
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error("error de SQLite: {0}")]
+    #[error("{}", trf!("SQLite error: {0}", .0))]
     Sqlite(#[from] rusqlite::Error),
-    #[error("clave de cifrado incorrecta o base de datos dañada")]
+    #[error("{}", tr("wrong encryption key or damaged database"))]
     BadKey,
-    #[error("no encontrado")]
+    #[error("{}", tr("not found"))]
     NotFound,
-    #[error("ya existe: {0}")]
+    #[error("{}", trf!("already exists: {0}", .0))]
     Conflict(String),
-    #[error("dato corrupto en la base de datos: {0}")]
+    #[error("{}", trf!("corrupt data in the database: {0}", .0))]
     Corrupt(String),
     #[error("{0}")]
     Invalid(String),
@@ -51,7 +57,7 @@ pub struct Store {
     conn: Connection,
 }
 
-/// Token de la API (el secreto nunca se guarda en claro).
+/// API token (the secret is never stored in the clear).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ApiToken {
     pub id: i64,
@@ -60,7 +66,7 @@ pub struct ApiToken {
     pub last_used_at: Option<String>,
 }
 
-/// Estado de sincronización IMAP de una carpeta.
+/// IMAP sync state of a folder.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct FolderSync {
     pub uidvalidity: Option<u32>,
@@ -68,18 +74,18 @@ pub struct FolderSync {
 }
 
 impl Store {
-    /// Abre (o crea) la base de datos cifrada en `path` con la clave `key`.
-    /// La clave debe venir del llavero del sistema, nunca de disco.
+    /// Opens (or creates) the encrypted database at `path` with the key `key`. The key must come
+    /// from the system keyring, never from disk.
     pub fn open(path: impl AsRef<Path>, key: &str) -> Result<Self> {
         let conn = Connection::open(path)?;
         conn.pragma_update(None, "key", key)?;
-        // Con clave incorrecta, la primera lectura falla.
+        // With a wrong key, the first read fails.
         conn.query_row("SELECT count(*) FROM sqlite_master", [], |r| r.get::<_, i64>(0))
             .map_err(|_| Error::BadKey)?;
         Self::init(conn)
     }
 
-    /// Base de datos en memoria, sin cifrar (tests).
+    /// In-memory database, unencrypted (tests).
     pub fn open_in_memory() -> Result<Self> {
         Self::init(Connection::open_in_memory()?)
     }
@@ -97,6 +103,18 @@ impl Store {
         for (i, sql) in MIGRATIONS.iter().enumerate().skip(current) {
             let tx = self.conn.transaction()?;
             tx.execute_batch(sql)?;
+            // A new database gets its built-in names in the user's language.
+            if i + 1 == CONTACTS_VERSION {
+                tx.execute("UPDATE address_books SET name = ?1", [tr("Contacts")])?;
+            }
+            if i + 1 == LABELS_VERSION {
+                for (name, _, keyword) in rustlook_core::labels::DEFAULT_LABELS {
+                    tx.execute(
+                        "UPDATE labels SET name = ?1 WHERE keyword = ?2",
+                        [tr(name), keyword],
+                    )?;
+                }
+            }
             tx.pragma_update(None, "user_version", (i + 1) as i64)?;
             tx.commit()?;
         }
@@ -107,7 +125,7 @@ impl Store {
         Ok(self.conn.query_row("PRAGMA user_version", [], |r| r.get(0))?)
     }
 
-    // ---------- Cuentas ----------
+    // ---------- Accounts ----------
 
     pub fn create_account(&self, a: &NewAccount) -> Result<Account> {
         self.conn
@@ -132,7 +150,7 @@ impl Store {
             )
             .map_err(|e| match e.sqlite_error_code() {
                 Some(rusqlite::ErrorCode::ConstraintViolation) => {
-                    Error::Conflict(format!("cuenta {}", a.email))
+                    Error::Conflict(trf!("account {}", a.email))
                 }
                 _ => e.into(),
             })?;
@@ -152,7 +170,7 @@ impl Store {
         rows.map(|r| r.map_err(Error::from).and_then(|x| x)).collect()
     }
 
-    /// Cambia los datos de una cuenta. Su correo local se conserva.
+    /// Changes the data of an account. Its local mail is kept.
     pub fn update_account(&self, id: i64, a: &NewAccount) -> Result<Account> {
         let n = self
             .conn
@@ -179,7 +197,7 @@ impl Store {
             )
             .map_err(|e| match e.sqlite_error_code() {
                 Some(rusqlite::ErrorCode::ConstraintViolation) => {
-                    Error::Conflict(format!("cuenta {}", a.email))
+                    Error::Conflict(trf!("account {}", a.email))
                 }
                 _ => e.into(),
             })?;
@@ -189,7 +207,7 @@ impl Store {
         self.account(id)
     }
 
-    /// Firma de la cuenta; vacía o `None` la quita.
+    /// Account signature; empty or `None` removes it.
     pub fn set_signature(&self, account_id: i64, signature: Option<&str>) -> Result<()> {
         let sig = signature.map(str::trim_end).filter(|s| !s.trim().is_empty());
         match self
@@ -201,7 +219,7 @@ impl Store {
         }
     }
 
-    // ---------- Respuesta automática ----------
+    // ---------- Auto-reply ----------
 
     pub fn autoreply(&self, account_id: i64) -> Result<AutoReply> {
         self.account(account_id)?;
@@ -227,7 +245,7 @@ impl Store {
     pub fn set_autoreply(&self, account_id: i64, a: &AutoReply) -> Result<()> {
         self.account(account_id)?;
         if a.enabled && a.body.trim().is_empty() {
-            return Err(Error::Invalid("escribe el texto de la respuesta automática".into()));
+            return Err(Error::Invalid(tr("enter the text of the auto-reply").into()));
         }
         self.conn.execute(
             "INSERT INTO autoreplies (account_id, enabled, subject, body, until)
@@ -236,14 +254,14 @@ impl Store {
                 subject = excluded.subject, body = excluded.body, until = excluded.until",
             params![account_id, a.enabled, a.subject, a.body, a.until.map(|d| d.to_string())],
         )?;
-        // Al reactivarla se vuelve a contestar a todos.
+        // Turning it back on replies to everyone again.
         if a.enabled {
             self.conn.execute("DELETE FROM autoreply_log WHERE account_id = ?1", [account_id])?;
         }
         Ok(())
     }
 
-    /// Fecha (RFC 3339) de la última respuesta automática a ese remitente.
+    /// Date (RFC 3339) of the last auto-reply to that sender.
     pub fn autoreply_last_sent(&self, account_id: i64, email: &str) -> Result<Option<String>> {
         Ok(self
             .conn
@@ -264,7 +282,7 @@ impl Store {
         Ok(())
     }
 
-    // ---------- Reglas ----------
+    // ---------- Rules ----------
 
     pub fn rules(&self) -> Result<Vec<Rule>> {
         let mut st = self.conn.prepare(
@@ -310,12 +328,12 @@ impl Store {
         if let (Some(acc), Some(f)) = (r.account_id, r.target_folder_id)
             && self.folder(f)?.account_id != acc
         {
-            return Err(Error::Invalid("la carpeta no es de esa cuenta".into()));
+            return Err(Error::Invalid(tr("the folder does not belong to that account").into()));
         }
         if let Some(l) = r.label_id
             && self.label(l).is_err()
         {
-            return Err(Error::Invalid("la etiqueta no existe".into()));
+            return Err(Error::Invalid(tr("the label does not exist").into()));
         }
         self.conn.execute(
             "INSERT INTO rules (name, account_id, field, contains, action, target_folder_id, label_id)
@@ -351,7 +369,7 @@ impl Store {
         }
     }
 
-    // ---------- Plantillas ----------
+    // ---------- Templates ----------
 
     pub fn templates(&self) -> Result<Vec<Template>> {
         let mut st =
@@ -362,11 +380,11 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// Crea la plantilla o, si ya hay una con ese nombre, la sustituye.
+    /// Creates the template or, if there is already one with that name, replaces it.
     pub fn save_template(&self, name: &str, subject: &str, body: &str) -> Result<Template> {
         let name = name.trim();
         if name.is_empty() {
-            return Err(Error::Invalid("la plantilla necesita un nombre".into()));
+            return Err(Error::Invalid(tr("the template needs a name").into()));
         }
         let id = self.conn.query_row(
             "INSERT INTO templates (name, subject, body) VALUES (?1, ?2, ?3)
@@ -392,9 +410,9 @@ impl Store {
         }
     }
 
-    // ---------- Carpetas ----------
+    // ---------- Folders ----------
 
-    /// Inserta o actualiza una carpeta por (cuenta, ruta) y devuelve su id.
+    /// Inserts or updates a folder by (account, path) and returns its id.
     pub fn upsert_folder(
         &self,
         account_id: i64,
@@ -411,7 +429,7 @@ impl Store {
         )?)
     }
 
-    /// Carpetas de una cuenta: primero la bandeja de entrada, luego las especiales, luego el resto.
+    /// Folders of an account: the inbox first, then the special ones, then the rest.
     pub fn folders(&self, account_id: i64) -> Result<Vec<Folder>> {
         let mut st = self.conn.prepare(&format!(
             "{FOLDER_SELECT} WHERE f.account_id = ?1 GROUP BY f.id
@@ -432,7 +450,7 @@ impl Store {
             .ok_or(Error::NotFound)?
     }
 
-    /// Estado de sincronización IMAP guardado para la carpeta.
+    /// Stored IMAP sync state of the folder.
     pub fn folder_sync_state(&self, folder_id: i64) -> Result<FolderSync> {
         self.conn
             .query_row("SELECT uidvalidity, uidnext FROM folders WHERE id = ?1", [folder_id], |r| {
@@ -450,12 +468,12 @@ impl Store {
         Ok(())
     }
 
-    /// Borra todos los mensajes locales de una carpeta (p. ej. si cambia UIDVALIDITY).
+    /// Deletes every local message in a folder (e.g. if UIDVALIDITY changes).
     pub fn clear_folder(&self, folder_id: i64) -> Result<usize> {
         Ok(self.conn.execute("DELETE FROM messages WHERE folder_id = ?1", [folder_id])?)
     }
 
-    /// Borra las carpetas locales de la cuenta que ya no existen en el servidor.
+    /// Deletes the account's local folders that no longer exist on the server.
     pub fn delete_folders_except(&self, account_id: i64, keep: &[i64]) -> Result<usize> {
         let mut st = self.conn.prepare("SELECT id FROM folders WHERE account_id = ?1")?;
         let ids: Vec<i64> =
@@ -467,7 +485,7 @@ impl Store {
         Ok(n)
     }
 
-    /// (id local, UID, flags) de los mensajes guardados en la carpeta.
+    /// (local id, UID, flags) of the messages stored in the folder.
     pub fn local_uids(&self, folder_id: i64) -> Result<Vec<(i64, u32, Flags)>> {
         let mut st = self.conn.prepare(
             "SELECT id, uid, seen, flagged, answered, draft FROM messages WHERE folder_id = ?1",
@@ -487,9 +505,9 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    // ---------- Mensajes ----------
+    // ---------- Messages ----------
 
-    /// Guarda un mensaje (o lo sustituye si ya existe el mismo UID) y lo indexa.
+    /// Stores a message (or replaces it if the same UID already exists) and indexes it.
     pub fn upsert_message(&mut self, folder_id: i64, m: &NewMessage) -> Result<i64> {
         let tx = self.conn.transaction()?;
         let snippet = make_snippet(m.body_text.as_deref().unwrap_or(""));
@@ -565,7 +583,7 @@ impl Store {
         Ok(id)
     }
 
-    /// Mensajes de una carpeta, del más reciente al más antiguo.
+    /// Messages in a folder, from newest to oldest.
     pub fn messages(&self, folder_id: i64, limit: i64, offset: i64) -> Result<Vec<MessageSummary>> {
         let mut st = self.conn.prepare(&format!(
             "{MESSAGE_SELECT} WHERE m.folder_id = ?1
@@ -577,7 +595,7 @@ impl Store {
         rows.into_iter().map(|s| self.with_addresses(s?)).collect()
     }
 
-    /// Bandeja unificada: mensajes de las carpetas con ese rol en todas las cuentas.
+    /// Unified inbox: messages of the folders with that role in all accounts.
     pub fn messages_by_role(
         &self,
         role: FolderRole,
@@ -594,7 +612,7 @@ impl Store {
         rows.into_iter().map(|s| self.with_addresses(s?)).collect()
     }
 
-    /// No leídos de las carpetas con ese rol en todas las cuentas.
+    /// Unread messages of the folders with that role in all accounts.
     pub fn unread_by_role(&self, role: FolderRole) -> Result<i64> {
         Ok(self.conn.query_row(
             "SELECT COUNT(*) FROM messages m JOIN folders f ON f.id = m.folder_id
@@ -613,7 +631,7 @@ impl Store {
         self.with_addresses(s)
     }
 
-    /// Mensajes de la cuenta con ese Message-ID (puede estar en varias carpetas).
+    /// Messages of the account with that Message-ID (it can be in several folders).
     pub fn find_by_message_id(
         &self,
         account_id: i64,
@@ -638,7 +656,7 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// Adjuntos de un mensaje (sin contenido), incluidas las imágenes incrustadas.
+    /// Attachments of a message (without content), including embedded images.
     pub fn attachments(&self, message_id: i64) -> Result<Vec<Attachment>> {
         let mut st = self.conn.prepare(
             "SELECT id, message_id, filename, content_type, size, content_id
@@ -648,7 +666,7 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// Un adjunto con su contenido.
+    /// One attachment with its content.
     pub fn attachment_data(&self, id: i64) -> Result<(Attachment, Vec<u8>)> {
         self.conn
             .query_row(
@@ -663,7 +681,7 @@ impl Store {
             .ok_or(Error::NotFound)
     }
 
-    /// Mensaje completo en bruto (RFC 5322), si se ha descargado.
+    /// Full raw message (RFC 5322), if it has been downloaded.
     pub fn message_raw(&self, id: i64) -> Result<Option<Vec<u8>>> {
         Ok(self
             .conn
@@ -696,9 +714,8 @@ impl Store {
         }
     }
 
-    /// Búsqueda de texto completo. `query` es texto libre del usuario: se
-    /// convierte en términos entre comillas para evitar errores de sintaxis FTS5.
-    /// Cada término admite coincidencia por prefijo.
+    /// Full-text search. `query` is free text from the user: it is turned into quoted terms to
+    /// avoid FTS5 syntax errors. Each term allows prefix matching.
     pub fn search(
         &self,
         query: &str,
@@ -741,9 +758,9 @@ impl Store {
         Ok(s)
     }
 
-    // ---------- Tokens de la API ----------
+    // ---------- API tokens ----------
 
-    /// Guarda el hash de un token y devuelve su id.
+    /// Stores the hash of a token and returns its id.
     pub fn add_api_token(&self, name: &str, token: &str) -> Result<i64> {
         self.conn.execute(
             "INSERT INTO api_tokens (name, token_sha256) VALUES (?1, ?2)",
@@ -752,7 +769,7 @@ impl Store {
         Ok(self.conn.last_insert_rowid())
     }
 
-    /// Tokens guardados (sin el secreto): (id, nombre, creado, último uso).
+    /// Stored tokens (without the secret): (id, name, created, last used).
     pub fn api_tokens(&self) -> Result<Vec<ApiToken>> {
         let mut st = self
             .conn
@@ -775,7 +792,7 @@ impl Store {
         }
     }
 
-    /// Comprueba un token buscando por su hash (el secreto en claro nunca se guarda).
+    /// Checks a token by looking up its hash (the secret is never stored in the clear).
     pub fn verify_api_token(&self, token: &str) -> Result<bool> {
         let n = self.conn.execute(
             "UPDATE api_tokens SET last_used_at = strftime('%Y-%m-%dT%H:%M:%SZ','now')
@@ -904,8 +921,8 @@ fn make_snippet(text: &str) -> String {
     collapsed.chars().take(200).collect()
 }
 
-/// Convierte texto libre en una consulta FTS5 segura: `"term1"* "term2"*`.
-/// `de:`, `para:`, `asunto:` y `cuerpo:` (o en inglés) limitan el término a esa columna.
+/// Turns free text into a safe FTS5 query: `"term1"* "term2"*`. `from:`, `to:`, `subject:`
+/// and `body:` (or their Spanish forms) restrict the term to that column.
 pub(crate) fn to_fts_query(input: &str) -> String {
     input
         .split_whitespace()

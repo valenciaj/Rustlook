@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Tareas: orden de la lista, avisos de vencimiento y limpieza de las hechas.
+//! Tasks: list order, due notifications and clean-up of completed ones.
 
 use crate::{Result, Service};
 use chrono::{DateTime, Local, NaiveTime, TimeZone, Utc};
@@ -8,8 +8,7 @@ use rustlook_core::{NewTask, Task};
 use rustlook_store::TaskFilter;
 use std::cmp::Ordering;
 
-/// Cuándo vence: la hora límite, o el comienzo de su día (hora local) si es de día
-/// completo.
+/// When it is due: the due time, or the start of its day (local time) if it is all-day.
 pub fn due_instant(t: &NewTask) -> Option<DateTime<Utc>> {
     let due = t.due?;
     if !t.all_day {
@@ -19,9 +18,9 @@ pub fn due_instant(t: &NewTask) -> Option<DateTime<Utc>> {
     Some(Local.from_local_datetime(&start).earliest().map(|d| d.to_utc()).unwrap_or(due))
 }
 
-/// Ordena como pide la configuración. Las abiertas siempre antes que las cerradas.
+/// Sorts as configured. Open ones always before closed ones.
 pub fn sort_tasks(tasks: &mut [Task], sort: TaskSort) {
-    // Sin prioridad (0) va después de la más baja (9).
+    // No priority (0) goes after the lowest (9).
     let prio = |t: &Task| if t.task.priority == 0 { 10 } else { t.task.priority };
     let due = |a: &Task, b: &Task| match (a.task.due, b.task.due) {
         (Some(x), Some(y)) => x.cmp(&y),
@@ -43,8 +42,8 @@ pub fn sort_tasks(tasks: &mut [Task], sort: TaskSort) {
 }
 
 impl Service {
-    /// Tareas de la lista, con el orden de la configuración. `include_closed`:
-    /// `None` usa el ajuste «mostrar las hechas».
+    /// Tasks for the list, in the configured order. `include_closed`: `None` uses the "show
+    /// completed" setting.
     pub fn tasks(
         &self,
         calendar_id: Option<i64>,
@@ -60,13 +59,13 @@ impl Service {
         Ok(v)
     }
 
-    /// Tareas abiertas que vencen en `(after, until]`: las que hay que avisar.
+    /// Open tasks due in `(after, until]`: the ones to notify about.
     pub fn tasks_coming_due(
         &self,
         after: DateTime<Utc>,
         until: DateTime<Utc>,
     ) -> Result<Vec<Task>> {
-        // Las de día completo pueden vencer hasta un día antes en hora local.
+        // All-day ones can be due up to a day earlier in local time.
         let wide = self.store().tasks_due_between(
             after - chrono::Duration::days(1),
             until + chrono::Duration::days(1),
@@ -77,7 +76,7 @@ impl Service {
             .collect())
     }
 
-    /// Borra las tareas hechas hace más de `tasks.purge_completed_days` días.
+    /// Deletes tasks completed more than `tasks.purge_completed_days` days ago.
     pub fn purge_completed_tasks(&self) -> Result<usize> {
         let days = self.settings().tasks.purge_completed_days;
         if days == 0 {
@@ -166,7 +165,7 @@ mod tests {
         assert_eq!(svc.tasks(None, None).unwrap().len(), 3);
         assert_eq!(svc.tasks(None, Some(true)).unwrap().len(), 4);
 
-        // Sin días configurados no se borra nada; con días, solo las viejas.
+        // Without days configured nothing is deleted; with days, only the old ones.
         assert_eq!(svc.purge_completed_tasks().unwrap(), 0);
         let mut c = svc.settings();
         c.tasks.purge_completed_days = 1;

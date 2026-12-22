@@ -1,20 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Diálogo para crear o editar un evento.
+//! Dialog to create or edit an event.
 
 use adw::prelude::*;
 use chrono::{DateTime, Duration, Local, NaiveDate, NaiveTime, TimeZone, Utc};
 use rustlook_core::{Event, NewEvent};
+use rustlook_i18n::{msg, tr, trf};
 use rustlook_service::Service;
 use std::sync::Arc;
 
-/// Repeticiones que se ofrecen (etiqueta, RRULE).
+/// Recurrences offered (label, RRULE).
 const REPEATS: [(&str, Option<&str>); 6] = [
-    ("No se repite", None),
-    ("Cada día", Some("FREQ=DAILY")),
-    ("Cada semana", Some("FREQ=WEEKLY")),
-    ("Cada día laborable", Some("FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR")),
-    ("Cada mes", Some("FREQ=MONTHLY")),
-    ("Cada año", Some("FREQ=YEARLY")),
+    (msg!("Does not repeat"), None),
+    (msg!("Every day"), Some("FREQ=DAILY")),
+    (msg!("Every week"), Some("FREQ=WEEKLY")),
+    (msg!("Every weekday"), Some("FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR")),
+    (msg!("Every month"), Some("FREQ=MONTHLY")),
+    (msg!("Every year"), Some("FREQ=YEARLY")),
 ];
 
 fn local(d: DateTime<Utc>) -> chrono::DateTime<Local> {
@@ -30,8 +31,8 @@ fn to_utc(date: NaiveDate, time: NaiveTime) -> DateTime<Utc> {
         .unwrap_or_else(|| naive.and_utc())
 }
 
-/// Abre el diálogo. `existing` = editar; si no, crea uno el día `day`.
-/// `on_saved` se llama tras guardar o borrar.
+/// Opens the dialog. `existing` = edit; otherwise, creates one on `day`. `on_saved` is called
+/// after saving or deleting.
 pub fn present(
     parent: &impl IsA<gtk::Widget>,
     service: &Arc<Service>,
@@ -39,7 +40,7 @@ pub fn present(
     day: NaiveDate,
     on_saved: impl Fn() + 'static,
 ) {
-    // Solo calendarios con eventos (no listas de tareas), salvo el del propio evento.
+    // Only calendars with events (not task lists), except the event's own.
     let calendars: Vec<_> = service
         .store()
         .calendars()
@@ -49,10 +50,10 @@ pub fn present(
         .collect();
     let page = adw::PreferencesPage::new();
     let main = adw::PreferencesGroup::new();
-    let title = adw::EntryRow::builder().title("Título").build();
-    let location = adw::EntryRow::builder().title("Lugar").build();
+    let title = adw::EntryRow::builder().title(tr("Title")).build();
+    let location = adw::EntryRow::builder().title(tr("Place")).build();
     let calendar = adw::ComboRow::builder()
-        .title("Calendario")
+        .title(tr("Calendar"))
         .model(&gtk::StringList::new(
             &calendars.iter().map(|c| c.calendar.name.as_str()).collect::<Vec<_>>(),
         ))
@@ -63,14 +64,14 @@ pub fn present(
     main.add(&calendar);
     page.add(&main);
 
-    let when = adw::PreferencesGroup::builder().title("Cuándo").build();
-    let date = adw::EntryRow::builder().title("Día (AAAA-MM-DD)").build();
-    let all_day = adw::SwitchRow::builder().title("Todo el día").build();
-    let start = adw::EntryRow::builder().title("Empieza (HH:MM)").build();
-    let end = adw::EntryRow::builder().title("Termina (HH:MM)").build();
+    let when = adw::PreferencesGroup::builder().title(tr("When")).build();
+    let date = adw::EntryRow::builder().title(tr("Day (YYYY-MM-DD)")).build();
+    let all_day = adw::SwitchRow::builder().title(tr("All day")).build();
+    let start = adw::EntryRow::builder().title(tr("Starts (HH:MM)")).build();
+    let end = adw::EntryRow::builder().title(tr("Ends (HH:MM)")).build();
     let repeat = adw::ComboRow::builder()
-        .title("Repetir")
-        .model(&gtk::StringList::new(&REPEATS.map(|r| r.0)))
+        .title(tr("Repeat"))
+        .model(&gtk::StringList::new(&REPEATS.map(|r| tr(r.0))))
         .build();
     for w in [
         date.upcast_ref::<gtk::Widget>(),
@@ -85,7 +86,7 @@ pub fn present(
     all_day.bind_property("active", &start, "visible").invert_boolean().sync_create().build();
     all_day.bind_property("active", &end, "visible").invert_boolean().sync_create().build();
 
-    let notes = adw::PreferencesGroup::builder().title("Notas").build();
+    let notes = adw::PreferencesGroup::builder().title(tr("Notes")).build();
     let buffer = gtk::TextBuffer::new(None);
     notes.add(
         &gtk::TextView::builder()
@@ -101,7 +102,7 @@ pub fn present(
     );
     page.add(&notes);
 
-    // Valores iniciales.
+    // Initial values.
     let mut custom_rrule = None;
     match &existing {
         Some(ev) => {
@@ -123,9 +124,9 @@ pub fn present(
             }
             match REPEATS.iter().position(|r| r.1 == e.rrule.as_deref()) {
                 Some(i) => repeat.set_selected(i as u32),
-                // Regla que no está en la lista (p. ej. de CalDAV): se conserva tal cual.
+                // Rule that is not in the list (e.g. from CalDAV): kept as is.
                 None => {
-                    repeat.set_subtitle(&format!("Personalizada: {}", e.rrule.clone().unwrap()));
+                    repeat.set_subtitle(&trf!("Custom: {}", e.rrule.clone().unwrap()));
                     repeat.set_sensitive(false);
                     custom_rrule = e.rrule.clone();
                 }
@@ -133,7 +134,7 @@ pub fn present(
         }
         None => {
             date.set_text(&day.to_string());
-            // Siguiente hora en punto.
+            // Next full hour.
             let next = (Local::now() + Duration::hours(1)).format("%H:00").to_string();
             start.set_text(&next);
             let h: u32 = next[..2].parse().unwrap_or(9);
@@ -148,14 +149,14 @@ pub fn present(
         .margin_bottom(12)
         .build();
     let save = gtk::Button::builder()
-        .label(if existing.is_some() { "Guardar" } else { "Crear" })
+        .label(if existing.is_some() { tr("Save") } else { tr("Create") })
         .css_classes(["suggested-action"])
         .build();
     let header = adw::HeaderBar::new();
     header.pack_end(&save);
     let delete = gtk::Button::builder()
         .icon_name("user-trash-symbolic")
-        .tooltip_text("Borrar evento")
+        .tooltip_text(tr("Delete event"))
         .visible(existing.is_some())
         .css_classes(["destructive-action"])
         .build();
@@ -168,7 +169,7 @@ pub fn present(
     view.add_top_bar(&header);
     view.set_content(Some(&content));
     let dialog = adw::Dialog::builder()
-        .title(if existing.is_some() { "Editar evento" } else { "Evento nuevo" })
+        .title(if existing.is_some() { tr("Edit event") } else { tr("New event") })
         .content_width(460)
         .content_height(640)
         .child(&view)
@@ -194,7 +195,7 @@ pub fn present(
             error.set_visible(true);
         };
         let Ok(day) = date.text().trim().parse::<NaiveDate>() else {
-            return fail("El día debe ser AAAA-MM-DD.");
+            return fail(tr("The day must be YYYY-MM-DD."));
         };
         let (s, e) = if all_day.is_active() {
             let s = day.and_time(NaiveTime::MIN).and_utc();
@@ -202,10 +203,10 @@ pub fn present(
         } else {
             let parse = |r: &adw::EntryRow| NaiveTime::parse_from_str(r.text().trim(), "%H:%M");
             let (Ok(a), Ok(b)) = (parse(&start), parse(&end)) else {
-                return fail("Las horas deben ser HH:MM.");
+                return fail(tr("Times must be HH:MM."));
             };
             let s = to_utc(day, a);
-            // Si termina «antes» de empezar, es que acaba al día siguiente.
+            // If it ends "before" it starts, it finishes the next day.
             let mut e = to_utc(day, b);
             if e < s {
                 e += Duration::days(1);
@@ -213,7 +214,7 @@ pub fn present(
             (s, e)
         };
         let Some(cal) = calendars.get(calendar.selected() as usize) else {
-            return fail("No hay ningún calendario.");
+            return fail(tr("There is no calendar."));
         };
         let rrule =
             custom_rrule.clone().or_else(|| REPEATS[repeat.selected() as usize].1.map(Into::into));

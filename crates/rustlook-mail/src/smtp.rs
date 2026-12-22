@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Envío por SMTP (TLS implícito o STARTTLS, nunca en claro).
+//! Sending over SMTP (implicit TLS or STARTTLS, never in the clear).
 
 use crate::secure::{self, Part, SecureKeys};
 use crate::{Credential, Error, Result};
@@ -18,18 +18,18 @@ fn mailbox(a: &Address) -> Result<Mailbox> {
     Ok(Mailbox::new(a.name.clone(), email))
 }
 
-/// Construye el mensaje RFC 5322. Devuelve el mensaje listo para enviar.
+/// Builds the RFC 5322 message. Returns the message ready to send.
 pub fn build(from: &Address, m: &OutgoingMessage) -> Result<Message> {
     build_with(from, m, None, false, false, None)
 }
 
-/// Como [`build`], pero firma o cifra según `m.security` con las claves dadas.
+/// Like [`build`], but signs or encrypts according to `m.security` with the given keys.
 pub fn build_secure(from: &Address, m: &OutgoingMessage, keys: &SecureKeys) -> Result<Message> {
     build_with(from, m, None, false, false, Some(keys))
 }
 
-/// Respuesta automática: lleva `Auto-Submitted: auto-replied` (RFC 3834) para
-/// que otros sistemas no contesten a su vez.
+/// Auto-reply: carries `Auto-Submitted: auto-replied` (RFC 3834) so other systems do not
+/// reply in turn.
 pub fn build_auto_reply(from: &Address, m: &OutgoingMessage) -> Result<Message> {
     build_with(from, m, None, false, true, None)
 }
@@ -48,13 +48,13 @@ impl lettre::message::header::Header for AutoSubmitted {
         lettre::message::header::HeaderValue::new(Self::name(), "auto-replied".into())
     }
 }
-/// Construye un borrador: conserva el CCO, admite no tener destinatarios y
-/// usa `message_id` para poder localizarlo y sustituirlo al volver a guardarlo.
+/// Builds a draft: keeps the Bcc, allows having no recipients and uses `message_id` so it can
+/// be found and replaced when saved again.
 pub fn build_draft(from: &Address, m: &OutgoingMessage, message_id: &str) -> Result<Message> {
     build_with(from, m, Some(message_id.to_string()), true, false, None)
 }
 
-/// Genera un Message-ID nuevo para el dominio del remitente.
+/// Generates a new Message-ID for the sender's domain.
 pub fn new_message_id(from: &Address) -> String {
     let domain = from.email.rsplit_once('@').map(|x| x.1).unwrap_or("rustlook.invalid");
     format!("<{}@{domain}>", unique_id())
@@ -97,7 +97,7 @@ fn build_with(
     b = b.message_id(Some(message_id.unwrap_or_else(|| new_message_id(from))));
     let secure = keys.filter(|_| !m.security.is_plain());
     let text = if secure.is_some() {
-        // Texto en quoted-printable: ningún servidor lo toca y la firma sigue valiendo.
+        // Text in quoted-printable: no server touches it and the signature stays valid.
         SinglePart::builder()
             .header(ContentType::TEXT_PLAIN)
             .header(ContentTransferEncoding::QuotedPrintable)
@@ -134,7 +134,7 @@ fn build_with(
     .map_err(|e| Error::Build(e.to_string()))
 }
 
-/// Envía el mensaje. `tls` permite cambiar la verificación (solo para tests).
+/// Sends the message. `tls` allows changing the verification (tests only).
 pub async fn send(
     server: &ServerConfig,
     credential: &Credential,
@@ -170,7 +170,7 @@ pub async fn send(
     Ok(())
 }
 
-/// Parámetros TLS que aceptan cualquier certificado. Solo para servidores de prueba.
+/// TLS parameters that accept any certificate. Only for test servers.
 pub fn insecure_tls_for_tests(host: &str) -> Result<TlsParameters> {
     TlsParameters::builder(host.to_string())
         .dangerous_accept_invalid_certs(true)
@@ -275,7 +275,7 @@ mod tests {
         assert!(raw.contains("References: <abc@example.org>"));
         assert!(raw.contains("Message-ID: <"));
         assert!(raw.contains("@example.com>"));
-        assert!(!raw.contains("oculto@example.org"), "BCC no debe ir en las cabeceras");
+        assert!(!raw.contains("oculto@example.org"), "Bcc must not be in the headers");
         let parsed = crate::parse::parse_message(1, Default::default(), 0, None, raw.as_bytes());
         assert_eq!(parsed.subject, "Re: Reunión");
         assert_eq!(parsed.to[0].name.as_deref(), Some("José Pérez"));

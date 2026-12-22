@@ -1,22 +1,23 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Vista principal de correo: carpetas, lista de mensajes y lector, en la distribución
-//! elegida en Preferencias (clásica, ancha o vertical, como en Thunderbird).
+//! Main mail view: folders, message list and reader, in the layout chosen in Preferences
+//! (classic, wide or vertical, as in Thunderbird).
 
 use crate::run_bg;
 use adw::prelude::*;
 use gtk::glib;
 use rustlook_core::config::Layout;
 use rustlook_core::{Account, Folder, FolderRole, Label, MessageSummary};
+use rustlook_i18n::{msg, tr, trf};
 
-/// Entrada seleccionable de la barra lateral.
+/// Selectable sidebar entry.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Entry {
-    /// Bandejas de entrada de todas las cuentas.
+    /// Inboxes of every account.
     Unified,
     Folder(i64),
-    /// Mensajes con una etiqueta, en todas las cuentas.
+    /// Messages with a label, in every account.
     Label(i64),
-    /// Carpeta virtual (búsqueda guardada).
+    /// Virtual folder (saved search).
     Virtual(i64),
 }
 use rustlook_service::Service;
@@ -29,27 +30,27 @@ struct MailView {
     accounts: RefCell<Vec<Account>>,
     toasts: adw::ToastOverlay,
     folders: gtk::ListBox,
-    /// Una por fila de la barra lateral; `None` en las cabeceras de cuenta.
+    /// One per sidebar row; `None` on account headers.
     entries: RefCell<Vec<Option<Entry>>>,
     messages: gtk::ListBox,
-    /// Mensaje que abre cada fila (en hilos, el primero sin leer).
+    /// Message opened by each row (in threads, the first unread one).
     message_rows: RefCell<Vec<MessageSummary>>,
-    /// Conversación de cada fila (de un mensaje si no se agrupa).
+    /// Conversation of each row (of one message if not grouped).
     thread_rows: RefCell<Vec<rustlook_core::Thread>>,
-    /// La propia vista, para las señales creadas al cargar la lista.
+    /// The view itself, for the signals created when loading the list.
     this: RefCell<std::rc::Weak<MailView>>,
-    /// Hilos desplegados (por su primer mensaje), para mantenerlos al recargar la lista.
+    /// Expanded threads (by their first message), to keep them when the list reloads.
     expanded: RefCell<std::collections::HashSet<String>>,
     list_page: adw::NavigationPage,
     reader_page: adw::NavigationPage,
     folders_page: adw::NavigationPage,
-    /// Cabeceras de carpetas, lista y lector, para colocar los botones de la ventana.
+    /// Headers of folders, list and reader, to place the window buttons.
     headers: [adw::HeaderBar; 3],
-    /// Distribución aplicada ahora.
+    /// Layout currently applied.
     layout: Cell<Option<Layout>>,
     reader: gtk::Box,
     current: Cell<Option<Entry>>,
-    /// Conexión IDLE; se corta al cerrar la vista (p. ej. al editar la cuenta).
+    /// IDLE connection; cut when the view closes (e.g. when editing the account).
     idle_tasks: RefCell<Vec<tokio::task::AbortHandle>>,
     sync_button: gtk::Button,
     spinner: gtk::Spinner,
@@ -60,9 +61,9 @@ struct MailView {
     spam_button: gtk::Button,
     move_menu: gtk::MenuButton,
     label_menu: gtk::MenuButton,
-    /// Etiquetas del mensaje abierto, bajo la cabecera.
+    /// Labels of the open message, under the header.
     reader_labels: gtk::Box,
-    /// Etiquetas conocidas (para pintar la lista sin consultar por fila).
+    /// Known labels (to draw the list without a query per row).
     labels: RefCell<Vec<Label>>,
     search: gtk::SearchEntry,
     current_message: RefCell<Option<(MessageSummary, String)>>,
@@ -73,45 +74,45 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
     let folders = gtk::ListBox::builder().css_classes(["navigation-sidebar"]).build();
     let messages = gtk::ListBox::builder().css_classes(["navigation-sidebar"]).build();
     let reader = gtk::Box::new(gtk::Orientation::Vertical, 12);
-    let sync_button = gtk::Button::builder()
-        .icon_name("view-refresh-symbolic")
-        .tooltip_text("Sincronizar")
-        .build();
+    let sync_button =
+        gtk::Button::builder().icon_name("view-refresh-symbolic").tooltip_text(tr("Sync")).build();
     let spinner = gtk::Spinner::builder().spinning(true).visible(false).build();
 
     let compose_button = gtk::Button::builder()
         .icon_name("document-edit-symbolic")
-        .tooltip_text("Mensaje nuevo")
+        .tooltip_text(tr("New message"))
         .build();
     let reply_button = gtk::Button::builder()
         .icon_name("mail-reply-sender-symbolic")
-        .tooltip_text("Responder")
+        .tooltip_text(tr("Reply"))
         .sensitive(false)
         .build();
     let actions = gtk::Box::builder().spacing(2).sensitive(false).build();
     let archive_button = gtk::Button::builder()
         .icon_name("folder-download-symbolic")
-        .tooltip_text("Archivar")
+        .tooltip_text(tr("Archive message"))
         .build();
     let delete_button = gtk::Button::builder()
         .icon_name("user-trash-symbolic")
-        .tooltip_text("Borrar (Supr)")
+        .tooltip_text(tr("Delete (Del)"))
         .build();
     let unread_button = gtk::Button::builder()
         .icon_name("mail-unread-symbolic")
-        .tooltip_text("Marcar como no leído")
+        .tooltip_text(tr("Mark as unread"))
         .build();
     let star_button =
-        gtk::Button::builder().icon_name("non-starred-symbolic").tooltip_text("Destacar").build();
-    let move_menu =
-        gtk::MenuButton::builder().icon_name("folder-symbolic").tooltip_text("Mover a…").build();
+        gtk::Button::builder().icon_name("non-starred-symbolic").tooltip_text(tr("Star")).build();
+    let move_menu = gtk::MenuButton::builder()
+        .icon_name("folder-symbolic")
+        .tooltip_text(tr("Move to…"))
+        .build();
     let label_menu = gtk::MenuButton::builder()
         .icon_name("user-bookmarks-symbolic")
-        .tooltip_text("Etiquetas (teclas 1 a 9)")
+        .tooltip_text(tr("Labels (keys 1 to 9)"))
         .build();
     let spam_button = gtk::Button::builder()
         .icon_name("mail-mark-junk-symbolic")
-        .tooltip_text("Es spam (J)")
+        .tooltip_text(tr("Spam (J)"))
         .build();
     for w in [
         archive_button.upcast_ref::<gtk::Widget>(),
@@ -125,15 +126,15 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         actions.append(w);
     }
     let menu = gtk::gio::Menu::new();
-    menu.append(Some("Cuentas"), Some("app.accounts"));
-    menu.append(Some("Reglas"), Some("app.rules"));
-    menu.append(Some("Importar correo…"), Some("app.import"));
-    menu.append(Some("Programados y seguimiento"), Some("app.scheduled"));
-    menu.append(Some("Preferencias"), Some("app.preferences"));
-    menu.append(Some("Acerca de Rustlook"), Some("app.about"));
+    menu.append(Some(tr("Accounts")), Some("app.accounts"));
+    menu.append(Some(tr("Rules")), Some("app.rules"));
+    menu.append(Some(tr("Import mail…")), Some("app.import"));
+    menu.append(Some(tr("Scheduled and follow-up")), Some("app.scheduled"));
+    menu.append(Some(tr("Preferences")), Some("app.preferences"));
+    menu.append(Some(tr("About Rustlook")), Some("app.about"));
     let menu_button = gtk::MenuButton::builder()
         .icon_name("open-menu-symbolic")
-        .tooltip_text("Menú principal")
+        .tooltip_text(tr("Main menu"))
         .menu_model(&menu)
         .primary(true)
         .build();
@@ -149,13 +150,11 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         })
         .child(&toolbar(&folders_header, &scrolled(&folders)))
         .build();
-    let search = gtk::SearchEntry::builder()
-        .placeholder_text("Buscar en todo el correo")
-        .hexpand(true)
-        .build();
+    let search =
+        gtk::SearchEntry::builder().placeholder_text(tr("Search all mail")).hexpand(true).build();
     let save_search = gtk::Button::builder()
         .icon_name("folder-saved-search-symbolic")
-        .tooltip_text("Guardar como carpeta virtual")
+        .tooltip_text(tr("Save as virtual folder"))
         .css_classes(["flat"])
         .build();
     let search_box = gtk::Box::new(gtk::Orientation::Horizontal, 6);
@@ -165,7 +164,7 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
     search_bar.connect_entry(&search);
     let search_toggle = gtk::ToggleButton::builder()
         .icon_name("system-search-symbolic")
-        .tooltip_text("Buscar (Ctrl+F)")
+        .tooltip_text(tr("Search (Ctrl+F)"))
         .build();
     search_toggle
         .bind_property("active", &search_bar, "search-mode-enabled")
@@ -177,8 +176,8 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
     list_view.add_top_bar(&list_header);
     list_view.add_top_bar(&search_bar);
     list_view.set_content(Some(&scrolled(&messages)));
-    let list_page = adw::NavigationPage::builder().title("Correo").child(&list_view).build();
-    // Ctrl+F abre la búsqueda.
+    let list_page = adw::NavigationPage::builder().title(tr("Mail")).child(&list_view).build();
+    // Ctrl+F opens the search.
     let shortcut = gtk::ShortcutController::new();
     shortcut.set_scope(gtk::ShortcutScope::Global);
     {
@@ -196,7 +195,7 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
     reader_header.pack_start(&reply_button);
     reader_header.pack_start(&actions);
     let reader_page = adw::NavigationPage::builder()
-        .title("Mensaje")
+        .title(tr("Message"))
         .child(&toolbar(&reader_header, &reader))
         .build();
     let toasts = adw::ToastOverlay::new();
@@ -296,7 +295,7 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
             let in_junk = v.current_in_junk();
             v.clone().act(Action::Spam(!in_junk));
         });
-        // Supr borra el mensaje abierto.
+        // Delete removes the open message.
         let v = view.clone();
         let keys = gtk::EventControllerKey::new();
         keys.connect_key_pressed(move |_, key, _, _| {
@@ -304,7 +303,7 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
                 v.clone().act(Action::Delete);
                 return glib::Propagation::Stop;
             }
-            // 1…9 ponen o quitan la etiqueta N; 0 las quita todas (como Thunderbird).
+            // 1…9 add or remove label N; 0 removes them all (like Thunderbird).
             let digit = key.to_unicode().and_then(|c| c.to_digit(10));
             if let Some(d) = digit.filter(|_| v.current_message.borrow().is_some()) {
                 let action = match d {
@@ -316,7 +315,7 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
                     return glib::Propagation::Stop;
                 }
             }
-            // J: es spam; Mayús+J: no es spam.
+            // J: spam; Shift+J: not spam.
             let open = v.current_message.borrow().is_some();
             if open && key == gtk::gdk::Key::j {
                 v.clone().act(Action::Spam(true));
@@ -339,7 +338,7 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
             crate::labels::folder_editor(b, &v.service, None, &query, || {});
         });
     }
-    // Preferencias → Etiquetas pide recargar al cambiar etiquetas o carpetas virtuales.
+    // Preferences → Labels asks to reload when labels or virtual folders change.
     if let Some(app) = gtk::gio::Application::default() {
         let action = gtk::gio::SimpleAction::new(crate::labels::REFRESH_ACTION, None);
         let weak = Rc::downgrade(&view);
@@ -357,10 +356,10 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
             v.load_messages();
         });
     }
-    // Sincronización automática periódica.
+    // Periodic automatic sync.
     {
         let weak = Rc::downgrade(&view);
-        // Cada minuto se mira si toca, así un cambio en Preferencias vale al momento.
+        // Checked every minute, so a change in Preferences takes effect right away.
         let minutes = std::cell::Cell::new(0u32);
         glib::timeout_add_seconds_local(60, move || match weak.upgrade() {
             Some(v) => {
@@ -376,10 +375,10 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         });
     }
 
-    // Correo nuevo al instante (IMAP IDLE); la sincronización periódica sigue de respaldo.
+    // Instant new mail (IMAP IDLE); the periodic sync stays as a backup.
     {
         let (tx, mut rx) = tokio::sync::mpsc::channel::<()>(1);
-        // Sin IDLE en Preferencias no se vigila la bandeja (queda la sincronización periódica).
+        // Without IDLE in Preferences the inbox is not watched (the periodic sync remains).
         let ids: Vec<i64> = if view.service.settings().mail.idle {
             view.accounts.borrow().iter().map(|a| a.id).collect()
         } else {
@@ -410,11 +409,11 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
 }
 
 thread_local! {
-    /// Vistas abiertas, para cambiarles la distribución desde Preferencias.
+    /// Open views, to change their layout from Preferences.
     static VIEWS: RefCell<Vec<std::rc::Weak<MailView>>> = RefCell::default();
 }
 
-/// Aplica la distribución guardada en los ajustes a las vistas de correo abiertas.
+/// Applies the layout saved in the settings to the open mail views.
 pub fn refresh_layout() {
     let views: Vec<_> = VIEWS.with(|l| {
         let mut l = l.borrow_mut();
@@ -426,7 +425,7 @@ pub fn refresh_layout() {
     }
 }
 
-/// Saca las páginas de los contenedores de la distribución anterior.
+/// Takes the pages out of the previous layout's containers.
 fn detach(w: &gtk::Widget) {
     if let Some(split) = w.downcast_ref::<adw::NavigationSplitView>() {
         for page in [split.sidebar(), split.content()].into_iter().flatten() {
@@ -441,7 +440,7 @@ fn detach(w: &gtk::Widget) {
         paned.set_start_child(None::<&gtk::Widget>);
         paned.set_end_child(None::<&gtk::Widget>);
     } else if let Some(page) = w.downcast_ref::<adw::NavigationPage>() {
-        // Solo los envoltorios propios; las páginas de la vista se conservan.
+        // Only our own wrappers; the view's pages are kept.
         if page.tag().as_deref() == Some(WRAPPER) {
             if let Some(child) = page.child() {
                 detach(&child);
@@ -453,12 +452,12 @@ fn detach(w: &gtk::Widget) {
 
 const WRAPPER: &str = "rustlook-wrapper";
 
-/// Página sin título propio que envuelve un contenedor dentro de un `NavigationSplitView`.
+/// Page without a title of its own that wraps a container inside a `NavigationSplitView`.
 fn wrapper(child: &impl IsA<gtk::Widget>) -> adw::NavigationPage {
     adw::NavigationPage::builder().title("Rustlook").tag(WRAPPER).child(child).build()
 }
 
-/// Panel dividido que, la primera vez que tiene tamaño, da `fraction` al primer hijo.
+/// Split pane that, the first time it has a size, gives `fraction` to the first child.
 fn paned(
     orientation: gtk::Orientation,
     start: &impl IsA<gtk::Widget>,
@@ -493,7 +492,7 @@ impl Drop for MailView {
 }
 
 impl MailView {
-    /// Coloca carpetas, lista y lector según la distribución elegida.
+    /// Places folders, list and reader according to the chosen layout.
     fn apply_layout(&self) {
         let layout = self.service.settings().view.layout;
         if self.layout.get() == Some(layout) {
@@ -505,8 +504,8 @@ impl MailView {
             self.toasts.set_child(None::<&gtk::Widget>);
         }
         let (folders, list, reader) = (&self.folders_page, &self.list_page, &self.reader_page);
-        // Botones de la ventana: a la izquierda en el panel de arriba a la izquierda y a la
-        // derecha en el de arriba a la derecha. En tres columnas los coloca el NavigationSplitView.
+        // Window buttons: left ones in the top-left pane and right ones in the top-right pane. With
+        // three columns the NavigationSplitView places them.
         let [fh, lh, rh] = &self.headers;
         let buttons = |h: &adw::HeaderBar, start: bool, end: bool| {
             h.set_show_start_title_buttons(start);
@@ -556,7 +555,7 @@ impl MailView {
         self.compose_with_id(draft, None, account);
     }
 
-    /// Notificación de escritorio si la ventana no está en primer plano.
+    /// Desktop notification if the window is not in the foreground.
     fn notify_new_mail(&self, title: &str) {
         let n = self.service.settings().notifications;
         if !n.enabled {
@@ -578,16 +577,16 @@ impl MailView {
         }
         n.set_icon(&gtk::gio::ThemedIcon::new(crate::APP_ID));
         n.set_default_action("app.activate");
-        app.send_notification(Some("correo-nuevo"), &n);
+        app.send_notification(Some("new-mail"), &n);
     }
 
-    /// Cuenta de una carpeta (para responder o mover desde la cuenta correcta).
+    /// Account of a folder (to reply or move from the right account).
     fn account_of_folder(&self, folder_id: i64) -> i64 {
         let folder = self.service.store().folder(folder_id);
         folder.map(|f| f.account_id).unwrap_or_else(|_| self.default_account())
     }
 
-    /// Cuenta de la carpeta abierta, o la primera.
+    /// Account of the open folder, or the first one.
     fn default_account(&self) -> i64 {
         if let Some(Entry::Folder(id)) = self.current.get() {
             let folder = self.service.store().folder(id);
@@ -611,14 +610,14 @@ impl MailView {
         });
     }
 
-    /// ¿La carpeta abierta es la de borradores?
+    /// Is the open folder the drafts one?
     fn in_drafts(&self) -> bool {
         let Some(Entry::Folder(id)) = self.current.get() else { return false };
         let folder = self.service.store().folder(id);
         folder.map(|f| f.role == Some(FolderRole::Drafts)).unwrap_or(false)
     }
 
-    /// Abre un borrador guardado en el redactor para seguir con él.
+    /// Opens a saved draft in the composer to continue with it.
     fn edit_draft(self: Rc<Self>, message_id: i64) {
         let opened = self.service.open_draft(message_id);
         match opened {
@@ -630,7 +629,7 @@ impl MailView {
             }
             Err(e) => self
                 .toasts
-                .add_toast(adw::Toast::new(&format!("No se pudo abrir el borrador: {e}"))),
+                .add_toast(adw::Toast::new(&trf!("Could not open the draft: {e}", e = e))),
         }
     }
 
@@ -641,7 +640,7 @@ impl MailView {
             self.accounts.borrow().iter().map(|a| (a.id, a.email.clone())).collect();
         let svc = self.service.clone();
         glib::spawn_future_local(async move {
-            // Una cuenta que falla no impide sincronizar las demás.
+            // One failing account does not prevent syncing the others.
             let res = run_bg(async move {
                 let (mut new_messages, mut archived, mut errors) = (0, 0, Vec::new());
                 for (id, email) in accounts {
@@ -663,14 +662,14 @@ impl MailView {
             if archived > 0 {
                 self.load_messages();
                 self.toasts.add_toast(adw::Toast::new(&match archived {
-                    1 => "1 mensaje antiguo archivado".to_string(),
-                    n => format!("{n} mensajes antiguos archivados"),
+                    1 => tr("1 old message archived").to_string(),
+                    n => trf!("{n} old messages archived", n = n),
                 }));
             }
             if new_messages > 0 {
                 let msg = match new_messages {
-                    1 => "1 mensaje nuevo".to_string(),
-                    n => format!("{n} mensajes nuevos"),
+                    1 => tr("1 new message").to_string(),
+                    n => trf!("{n} new messages", n = n),
                 };
                 self.toasts.add_toast(adw::Toast::new(&msg));
                 self.notify_new_mail(&msg);
@@ -678,7 +677,7 @@ impl MailView {
             for e in errors {
                 self.toasts.add_toast(
                     adw::Toast::builder()
-                        .title(format!("Error al sincronizar {e}"))
+                        .title(trf!("Error syncing {e}", e = e))
                         .timeout(8)
                         .build(),
                 );
@@ -707,7 +706,7 @@ impl MailView {
         }
         let labels = self.service.store().labels().unwrap_or_default();
         if !labels.is_empty() {
-            self.folders.append(&section_header("Etiquetas"));
+            self.folders.append(&section_header(tr("Labels")));
             entries.push(None);
             for l in &labels {
                 self.folders.append(&gtk::ListBoxRow::builder().child(&label_content(l)).build());
@@ -718,7 +717,7 @@ impl MailView {
         let settings = self.service.settings().labels;
         let virtual_folders = self.service.store().saved_searches().unwrap_or_default();
         if settings.show_virtual_folders && !virtual_folders.is_empty() {
-            self.folders.append(&section_header("Carpetas virtuales"));
+            self.folders.append(&section_header(tr("Virtual folders")));
             entries.push(None);
             for f in &virtual_folders {
                 let content = virtual_content(&self.service, f, settings.virtual_unread_counts);
@@ -738,7 +737,7 @@ impl MailView {
             Some(pos) => {
                 self.current.set(selected);
                 self.folders.select_row(self.folders.row_at_index(pos as i32).as_ref());
-                // select_row no emite la señal si ya estaba seleccionada.
+                // select_row does not emit the signal if it was already selected.
                 self.load_messages();
             }
             None => self.load_messages(),
@@ -751,42 +750,45 @@ impl MailView {
         let page = i64::from(self.service.settings().mail.page_size);
         let store = self.service.store();
         let (list, empty) = if !query.is_empty() {
-            self.list_page.set_title("Resultados");
+            self.list_page.set_title(tr("Results"));
             let r = store.search(query, None, page).unwrap_or_default();
-            (r, "Sin resultados")
+            (r, tr("No results"))
         } else if let Some(Entry::Unified) = self.current.get() {
-            self.list_page.set_title(UNIFIED_TITLE);
-            (store.messages_by_role(FolderRole::Inbox, page, 0).unwrap_or_default(), "Sin mensajes")
+            self.list_page.set_title(tr(UNIFIED_TITLE));
+            (
+                store.messages_by_role(FolderRole::Inbox, page, 0).unwrap_or_default(),
+                tr("No messages"),
+            )
         } else if let Some(Entry::Folder(folder_id)) = self.current.get() {
             if let Ok(f) = store.folder(folder_id) {
                 self.list_page.set_title(&display_name(&f));
             }
-            (store.messages(folder_id, page, 0).unwrap_or_default(), "Carpeta vacía")
+            (store.messages(folder_id, page, 0).unwrap_or_default(), tr("Empty folder"))
         } else if let Some(Entry::Label(id)) = self.current.get() {
             if let Ok(l) = store.label(id) {
                 self.list_page.set_title(&l.name);
             }
             (
                 store.messages_with_label(id, page).unwrap_or_default(),
-                "Sin mensajes con esta etiqueta",
+                tr("No messages with this label"),
             )
         } else if let Some(Entry::Virtual(id)) = self.current.get() {
             match store.saved_search(id) {
                 Ok(f) => {
                     self.list_page.set_title(&f.name);
-                    (store.find_messages(&f.criteria, page).unwrap_or_default(), "Sin mensajes")
+                    (store.find_messages(&f.criteria, page).unwrap_or_default(), tr("No messages"))
                 }
-                Err(_) => (Vec::new(), "Sin mensajes"),
+                Err(_) => (Vec::new(), tr("No messages")),
             }
         } else {
-            (Vec::new(), "Carpeta vacía")
+            (Vec::new(), tr("Empty folder"))
         };
         drop(store);
         self.messages.remove_all();
         let labels = self.labels.borrow();
         let shown: &[Label] =
             if self.service.settings().labels.show_in_list { &labels } else { &[] };
-        // Las búsquedas y los borradores no se agrupan en conversaciones.
+        // Searches and drafts are not grouped into conversations.
         let threads = if query.is_empty() && !self.in_drafts() {
             crate::thread_view::group(&self.service, list)
         } else {
@@ -820,11 +822,11 @@ impl MailView {
                 b.set_active(true);
             }
         }
-        // Al recargar (p. ej. tras sincronizar) sigue marcado el mensaje abierto.
+        // On reload (e.g. after a sync) the open message stays selected.
         let open = self.current_message.borrow().as_ref().map(|(m, _)| m.id);
         let pos = open.and_then(|id| {
             let rows = self.message_rows.borrow();
-            // De abajo arriba: en un hilo desplegado, la fila propia del mensaje.
+            // From the bottom up: in an expanded thread, the message's own row.
             rows.iter().rposition(|m| m.id == id)
         });
         match pos {
@@ -833,8 +835,8 @@ impl MailView {
         }
     }
 
-    /// Vista anidada: mete (o quita) bajo la fila del hilo una fila por mensaje,
-    /// en árbol. Las filas nuevas abren su mensaje como cualquier otra.
+    /// Nested view: inserts (or removes) under the thread's row one row per message, as a tree.
+    /// The new rows open their message like any other.
     fn toggle_thread(&self, row: &gtk::ListBoxRow, open: bool) {
         let idx = row.index();
         if idx < 0 {
@@ -856,7 +858,7 @@ impl MailView {
             }
         } else {
             self.expanded.borrow_mut().remove(&key);
-            // Se quitan las filas desplegadas que siguen a la del hilo.
+            // The expanded rows following the thread's row are removed.
             loop {
                 let Some(child) = self.messages.row_at_index(at as i32) else { break };
                 if !child.has_css_class("thread-child") {
@@ -880,7 +882,7 @@ impl MailView {
         self.reader.set_margin_end(18);
 
         let subject = gtk::Label::builder()
-            .label(if m.subject.is_empty() { "(sin asunto)" } else { &m.subject })
+            .label(if m.subject.is_empty() { tr("(no subject)") } else { &m.subject })
             .wrap(true)
             .xalign(0.0)
             .selectable(true)
@@ -896,8 +898,10 @@ impl MailView {
             .unwrap_or_default();
         let to = m.to.iter().map(|a| a.email.as_str()).collect::<Vec<_>>().join(", ");
         let meta = gtk::Label::builder()
-            .label(format!(
-                "De: {from}\nPara: {to}\nFecha: {}",
+            .label(trf!(
+                "From: {from}\nTo: {to}\nDate: {}",
+                from = from,
+                to = to,
                 m.date.with_timezone(&chrono::Local).format("%d/%m/%Y %H:%M")
             ))
             .xalign(0.0)
@@ -909,18 +913,18 @@ impl MailView {
         let atts = self.service.store().attachments(m.id).unwrap_or_default();
         let reading = self.service.settings().reading;
         let (text, html) = match body {
-            // Sin HTML preferido se muestra el texto, salvo que no lo haya.
+            // Without a preference for HTML the text is shown, unless there is none.
             Some(b) => {
                 let text = b.text.unwrap_or_default();
                 let html = b.html.filter(|_| reading.prefer_html || text.trim().is_empty());
                 (text, html)
             }
-            None => ("(el cuerpo aún no se ha descargado)".into(), None),
+            None => (tr("(the body has not been downloaded yet)").into(), None),
         };
         *self.current_message.borrow_mut() = Some((m.clone(), text.clone()));
         self.reply_button.set_sensitive(true);
         self.actions.set_sensitive(true);
-        // Al abrirlo se marca como leído (si así está configurado).
+        // Opening it marks it as read (if so configured).
         let mark = reading.mark_read_on_open;
         self.update_action_icons(&rustlook_core::Flags { seen: m.flags.seen || mark, ..m.flags });
         self.move_menu.set_popover(Some(&self.move_popover(m.folder_id)));
@@ -956,7 +960,7 @@ impl MailView {
         let on_open: Rc<dyn Fn(MessageSummary)> = {
             let (v, row) = (self.clone(), row.clone());
             Rc::new(move |other| {
-                // Se abre después: la tira que llama se destruye al abrir otro mensaje.
+                // Opened afterwards: the calling strip is destroyed when another message opens.
                 let (v, row) = (v.clone(), row.clone());
                 glib::idle_add_local_once(move || v.open_message(other, &row));
             })
@@ -965,7 +969,7 @@ impl MailView {
             self.reader.append(&strip);
         }
         self.reader.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
-        // Lo que sigue se sustituye si el mensaje viene firmado o cifrado.
+        // What follows is replaced if the message is signed or encrypted.
         let slot = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .spacing(12)
@@ -979,8 +983,8 @@ impl MailView {
         self.open_protected(m.id, &slot, reading.prefer_html, reading.remote_images);
 
         if !m.flags.seen && mark {
-            // En un hilo, la fila sigue en negrita mientras quede algo sin leer.
-            // Cada fila desplegada guarda su copia del hilo: se actualizan todas.
+            // In a thread, the row stays bold while anything is unread. Each expanded row keeps its
+            // own copy of the thread: all of them are updated.
             let thread_unread = {
                 let mut threads = self.thread_rows.borrow_mut();
                 for t in threads.iter_mut() {
@@ -988,7 +992,7 @@ impl MailView {
                 }
                 threads.get(row.index() as usize).map(|t| t.unread).unwrap_or(0)
             };
-            // La fila del hilo: la misma o, en la vista anidada, la de encima.
+            // The thread's row: the same one or, in the nested view, the one above.
             let mut thread_row = Some(row.clone());
             if row.has_css_class("thread-child") {
                 crate::thread_view::mark_child_read(row);
@@ -1021,22 +1025,22 @@ impl MailView {
                 })
                 .await;
                 if let Err(e) = res {
-                    tracing::warn!(error = %e, "no se pudo marcar como leído en el servidor");
+                    tracing::warn!(error = %e, "could not mark as read on the server");
                 }
                 v.refresh_folder_counts();
             });
         }
     }
 
-    /// Si el mensaje viene firmado o cifrado, lo abre en segundo plano y pone
-    /// el estado y el contenido descifrado en `slot`.
+    /// If the message is signed or encrypted, opens it in the background and puts the status and
+    /// the decrypted content in `slot`.
     fn open_protected(self: &Rc<Self>, id: i64, slot: &gtk::Box, prefer_html: bool, remote: bool) {
         let (svc, v, slot) = (self.service.clone(), self.clone(), slot.clone());
         glib::spawn_future_local(async move {
             let s2 = svc.clone();
             let r =
                 run_bg(async move { s2.open_protected(id).await.map_err(|e| e.to_string()) }).await;
-            // ¿Sigue abierto el mismo mensaje?
+            // Is the same message still open?
             if v.current_message.borrow().as_ref().map(|(m, _)| m.id) != Some(id) {
                 return;
             }
@@ -1044,7 +1048,7 @@ impl MailView {
                 Ok(Some(o)) => o,
                 Ok(None) => return,
                 Err(e) => {
-                    tracing::warn!(error = %e, "no se pudo abrir el mensaje protegido");
+                    tracing::warn!(error = %e, "could not open the protected message");
                     return;
                 }
             };
@@ -1081,14 +1085,14 @@ impl MailView {
                 }
             };
             slot.append(&body);
-            // Responder cita el texto descifrado.
+            // Reply quotes the decrypted text.
             if let Some((_, t)) = v.current_message.borrow_mut().as_mut() {
                 *t = text;
             }
         });
     }
 
-    /// ¿El mensaje abierto está en Correo no deseado?
+    /// Is the open message in Junk?
     fn current_in_junk(&self) -> bool {
         let Some(folder) = self.current_message.borrow().as_ref().map(|(m, _)| m.folder_id) else {
             return false;
@@ -1105,9 +1109,9 @@ impl MailView {
             "mail-mark-junk-symbolic"
         });
         self.spam_button.set_tooltip_text(Some(if junk {
-            "No es spam (Mayús+J)"
+            tr("Not spam (Shift+J)")
         } else {
-            "Es spam (J)"
+            tr("Spam (J)")
         }));
         let seen = f.seen;
         self.unread_button.set_icon_name(if seen {
@@ -1116,20 +1120,16 @@ impl MailView {
             "mail-read-symbolic"
         });
         self.unread_button.set_tooltip_text(Some(if seen {
-            "Marcar como no leído"
+            tr("Mark as unread")
         } else {
-            "Marcar como leído"
+            tr("Mark as read")
         }));
         self.star_button.set_icon_name(if f.flagged {
             "starred-symbolic"
         } else {
             "non-starred-symbolic"
         });
-        self.star_button.set_tooltip_text(Some(if f.flagged {
-            "Quitar destacado"
-        } else {
-            "Destacar"
-        }));
+        self.star_button.set_tooltip_text(Some(if f.flagged { tr("Unstar") } else { tr("Star") }));
     }
 
     fn move_popover(self: &Rc<Self>, current: i64) -> gtk::Popover {
@@ -1158,22 +1158,20 @@ impl MailView {
         popover
     }
 
-    /// Ejecuta una acción sobre el mensaje abierto, en segundo plano.
+    /// Runs an action on the open message, in the background.
     fn act(self: Rc<Self>, action: Action) {
         let Some((m, _)) = self.current_message.borrow().clone() else { return };
-        // Estado actual: tras abrirlo, el mensaje está leído.
+        // Current state: after opening it, the message is read.
         let current = self.service.store().message(m.id).map(|x| x.flags).unwrap_or(m.flags);
         let svc = self.service.clone();
         let id = m.id;
         self.actions.set_sensitive(false);
         let (done_msg, removes) = match action {
-            Action::Archive => ("Archivado", true),
-            Action::Delete => ("Borrado", true),
-            Action::Move(_) => ("Movido", true),
-            Action::Spam(true) => ("Movido a correo no deseado. El filtro ha aprendido.", true),
-            Action::Spam(false) => {
-                ("Devuelto a la bandeja de entrada. El filtro ha aprendido.", true)
-            }
+            Action::Archive => (tr("Archived"), true),
+            Action::Delete => (tr("Deleted"), true),
+            Action::Move(_) => (tr("Moved"), true),
+            Action::Spam(true) => (tr("Moved to junk. The filter has learned."), true),
+            Action::Spam(false) => (tr("Returned to the inbox. The filter has learned."), true),
             Action::ToggleSeen
             | Action::ToggleFlag
             | Action::ToggleLabel(_)
@@ -1216,8 +1214,8 @@ impl MailView {
                     self.toasts.add_toast(adw::Toast::new(done_msg));
                 }
                 Ok(()) => {
-                    // Ojo: no encadenar con otro store() dentro del if-let (el guard
-                    // temporal vive todo el bloque y bloquearía el mutex).
+                    // Careful: do not chain another store() inside the if-let (the temporary guard
+                    // lives for the whole block and would deadlock the mutex).
                     let updated = self.service.store().message(id);
                     if let Ok(updated) = updated {
                         self.update_action_icons(&updated.flags);
@@ -1234,7 +1232,7 @@ impl MailView {
                         *self.current_message.borrow_mut() = Some((updated, body));
                     }
                     self.load_messages();
-                    // La lista se ha rehecho: vuelve a marcar el mensaje abierto.
+                    // The list was rebuilt: select the open message again.
                     let pos = self.message_rows.borrow().iter().position(|m| m.id == id);
                     if let Some(row) = pos.and_then(|p| self.messages.row_at_index(p as i32)) {
                         self.messages.select_row(Some(&row));
@@ -1245,7 +1243,7 @@ impl MailView {
         });
     }
 
-    /// Etiquetas del mensaje abierto bajo la cabecera.
+    /// Labels of the open message under the header.
     fn show_reader_labels(&self, ids: &[i64]) {
         while let Some(c) = self.reader_labels.first_child() {
             self.reader_labels.remove(&c);
@@ -1257,7 +1255,7 @@ impl MailView {
         }
     }
 
-    /// Menú de etiquetas del mensaje abierto: una casilla por etiqueta.
+    /// Label menu of the open message: one checkbox per label.
     fn label_popover(self: &Rc<Self>, current: &[i64]) -> gtk::Popover {
         let list = gtk::Box::new(gtk::Orientation::Vertical, 2);
         let popover = gtk::Popover::builder().child(&list).build();
@@ -1284,7 +1282,7 @@ impl MailView {
         }
         list.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
         let manage = gtk::Button::builder()
-            .label("Gestionar etiquetas…")
+            .label(tr("Manage labels…"))
             .css_classes(["flat"])
             .action_name("app.preferences")
             .build();
@@ -1296,14 +1294,14 @@ impl MailView {
         while let Some(child) = self.reader.first_child() {
             self.reader.remove(&child);
         }
-        self.reader_page.set_title("Mensaje");
+        self.reader_page.set_title(tr("Message"));
         *self.current_message.borrow_mut() = None;
         self.reply_button.set_sensitive(false);
         self.actions.set_sensitive(false);
         self.update_action_icons(&rustlook_core::Flags { seen: true, ..Default::default() });
     }
 
-    /// Actualiza los contadores de no leídos sin perder la selección.
+    /// Updates the unread counters without losing the selection.
     fn refresh_folder_counts(&self) {
         for (i, e) in self.entries.borrow().iter().enumerate() {
             let Some(row) = self.folders.row_at_index(i as i32) else { continue };
@@ -1331,7 +1329,7 @@ impl MailView {
 #[derive(Clone, Copy)]
 enum Action {
     Archive,
-    /// `true`: es spam; `false`: no lo es.
+    /// `true`: it is spam; `false`: it is not.
     Spam(bool),
     Delete,
     Move(i64),
@@ -1341,7 +1339,7 @@ enum Action {
     ClearLabels,
 }
 
-const UNIFIED_TITLE: &str = "Todas las bandejas";
+const UNIFIED_TITLE: &str = msg!("All inboxes");
 
 fn unified_row(service: &Service) -> gtk::ListBoxRow {
     gtk::ListBoxRow::builder().child(&unified_content(service)).build()
@@ -1349,10 +1347,10 @@ fn unified_row(service: &Service) -> gtk::ListBoxRow {
 
 fn unified_content(service: &Service) -> gtk::Box {
     let unread = service.store().unread_by_role(FolderRole::Inbox).unwrap_or(0);
-    sidebar_content("mail-send-receive-symbolic", UNIFIED_TITLE, unread)
+    sidebar_content("mail-send-receive-symbolic", tr(UNIFIED_TITLE), unread)
 }
 
-/// Cabecera no seleccionable (email de la cuenta, «Etiquetas»…).
+/// Non-selectable header (account email, "Labels"…).
 fn section_header(text: &str) -> gtk::ListBoxRow {
     let label = gtk::Label::builder()
         .label(text)
@@ -1422,15 +1420,15 @@ fn sidebar_content(icon: &str, name: &str, unread: i64) -> gtk::Box {
     b
 }
 
-/// Nombre en español para las carpetas especiales; el del servidor para el resto.
+/// Translated name for special folders; the server's for the rest.
 fn display_name(f: &Folder) -> String {
     match f.role {
-        Some(FolderRole::Inbox) => "Bandeja de entrada".into(),
-        Some(FolderRole::Sent) => "Enviados".into(),
-        Some(FolderRole::Drafts) => "Borradores".into(),
-        Some(FolderRole::Trash) => "Papelera".into(),
-        Some(FolderRole::Junk) => "Correo no deseado".into(),
-        Some(FolderRole::Archive) => "Archivo".into(),
+        Some(FolderRole::Inbox) => tr("Inbox").into(),
+        Some(FolderRole::Sent) => tr("Sent").into(),
+        Some(FolderRole::Drafts) => tr("Drafts").into(),
+        Some(FolderRole::Trash) => tr("Trash").into(),
+        Some(FolderRole::Junk) => tr("Junk").into(),
+        Some(FolderRole::Archive) => tr("Archive").into(),
         _ => f.name.clone(),
     }
 }
@@ -1440,7 +1438,7 @@ fn message_row(m: &MessageSummary, labels: &[Label]) -> gtk::ListBoxRow {
         .from
         .as_ref()
         .map(|a| a.name.clone().unwrap_or_else(|| a.email.clone()))
-        .unwrap_or_else(|| "(sin remitente)".into());
+        .unwrap_or_else(|| tr("(no sender)").into());
     let date = m.date.with_timezone(&chrono::Local);
     let today = chrono::Local::now().date_naive();
     let date = if date.date_naive() == today {
@@ -1455,7 +1453,7 @@ fn message_row(m: &MessageSummary, labels: &[Label]) -> gtk::ListBoxRow {
         top.append(&gtk::Image::from_icon_name("mail-attachment-symbolic"));
     }
     top.append(&gtk::Label::builder().label(date).css_classes(["dim-label", "caption"]).build());
-    let subject = if m.subject.is_empty() { "(sin asunto)" } else { &m.subject };
+    let subject = if m.subject.is_empty() { tr("(no subject)") } else { &m.subject };
     let b = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(2)
@@ -1482,7 +1480,7 @@ fn label(text: &str, expand: bool, classes: &[&str]) -> gtk::Label {
         .build()
 }
 
-/// Negrita en asunto para los no leídos (el remitente ya va en "heading").
+/// Bold subject for unread messages (the sender already uses "heading").
 fn set_bold(w: &gtk::Widget, bold: bool) {
     if let Some(subject) = w.first_child().and_then(|t| t.next_sibling()) {
         let attrs = gtk::pango::AttrList::new();

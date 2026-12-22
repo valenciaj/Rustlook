@@ -4,7 +4,7 @@ use axum::{Form, Json, Router, routing::post};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-/// Servidor de tokens falso: comprueba PKCE y devuelve tokens fijos.
+/// Fake token server: checks PKCE and returns fixed tokens.
 async fn fake_provider(challenge: Arc<Mutex<Option<String>>>) -> String {
     let app = Router::new().route(
         "/token",
@@ -69,7 +69,7 @@ async fn full_flow_and_refresh() {
     assert_eq!(param(&url, "access_type").unwrap(), "offline");
     *challenge.lock().unwrap() = param(&url, "code_challenge");
 
-    // "Navegador": primero pide el favicon, luego vuelve con el código.
+    // "Browser": first asks for the favicon, then returns with the code.
     let redirect = param(&url, "redirect_uri").unwrap();
     let state = param(&url, "state").unwrap();
     let browser = tokio::spawn(async move {
@@ -85,7 +85,7 @@ async fn full_flow_and_refresh() {
             .unwrap()
     });
     let tokens = auth.finish(std::time::Duration::from_secs(10)).await.unwrap();
-    assert!(browser.await.unwrap().contains("puedes cerrar"));
+    assert!(browser.await.unwrap().contains("you can close"));
     assert_eq!(tokens.access_token, "acceso-1");
     assert_eq!(tokens.refresh_token.as_deref(), Some("refresco-1"));
     assert!(!tokens.needs_refresh(Utc::now()));
@@ -94,7 +94,7 @@ async fn full_flow_and_refresh() {
     let c = client(&base);
     let t2 = refresh(&c, "refresco-1").await.unwrap();
     assert_eq!(t2.access_token, "acceso-2");
-    // Se conserva el token de refresco anterior.
+    // The previous refresh token is kept.
     assert_eq!(t2.refresh_token.as_deref(), Some("refresco-1"));
     let err = refresh(&c, "otro").await.unwrap_err();
     assert!(matches!(err, Error::Provider(ref m) if m.contains("revocado")), "{err}");
@@ -157,7 +157,7 @@ fn providers() {
 
 #[test]
 fn pkce_is_base64url_sha256() {
-    // SHA-256("abc") = ba7816bf…, en base64url sin relleno.
+    // SHA-256("abc") = ba7816bf…, in unpadded base64url.
     assert_eq!(pkce_challenge("abc"), "ungWv48Bz-pBQUDeXa4iI7ADYaOWF3qctBD_YfIAFa0");
 }
 

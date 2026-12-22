@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Calendarios, eventos, libretas y contactos.
+//! Calendars, events, address books and contacts.
 
 use crate::{Error, Result, Store};
 use chrono::{DateTime, SecondsFormat, Utc};
 use rusqlite::{OptionalExtension, Row, params};
 use rustlook_core::{AddressBook, Calendar, Contact, Event, NewCalendar, NewContact, NewEvent};
+use rustlook_i18n::{tr, trf};
 
 pub(crate) fn ts(d: DateTime<Utc>) -> String {
     d.to_rfc3339_opts(SecondsFormat::Secs, true)
@@ -28,7 +29,7 @@ fn split(s: String) -> Vec<String> {
     s.lines().map(str::to_string).collect()
 }
 
-/// UID nuevo si viene vacío (`<32 hex>@rustlook`).
+/// New UID if it comes empty (`<32 hex>@rustlook`).
 pub(crate) const UID_SQL: &str =
     "CASE WHEN ?1 = '' THEN lower(hex(randomblob(16))) || '@rustlook' ELSE ?1 END";
 
@@ -101,7 +102,7 @@ pub(crate) fn conflict(e: rusqlite::Error, what: &str) -> Error {
 }
 
 impl Store {
-    // ---------- Calendarios ----------
+    // ---------- Calendars ----------
 
     pub fn calendars(&self) -> Result<Vec<Calendar>> {
         let mut st = self.conn.prepare(&format!("{CALENDAR_SELECT} ORDER BY id"))?;
@@ -118,14 +119,14 @@ impl Store {
 
     pub fn add_calendar(&self, c: &NewCalendar) -> Result<Calendar> {
         if c.name.trim().is_empty() {
-            return Err(Error::Invalid("el calendario necesita un nombre".into()));
+            return Err(Error::Invalid(tr("the calendar needs a name").into()));
         }
         if let Some(color) = &c.color
             && !(color.len() == 7
                 && color.starts_with('#')
                 && color[1..].chars().all(|ch| ch.is_ascii_hexdigit()))
         {
-            return Err(Error::Invalid("el color debe ser #rrggbb".into()));
+            return Err(Error::Invalid(tr("the colour must be #rrggbb").into()));
         }
         self.conn.execute(
             "INSERT INTO calendars (name, color, account_id, remote_id) VALUES (?1, ?2, ?3, ?4)",
@@ -134,7 +135,7 @@ impl Store {
         self.calendar(self.conn.last_insert_rowid())
     }
 
-    /// Borra el calendario y sus eventos.
+    /// Deletes the calendar and its events.
     pub fn delete_calendar(&self, id: i64) -> Result<()> {
         match self.conn.execute("DELETE FROM calendars WHERE id = ?1", [id])? {
             0 => Err(Error::NotFound),
@@ -142,7 +143,7 @@ impl Store {
         }
     }
 
-    // ---------- Eventos ----------
+    // ---------- Events ----------
 
     pub fn event(&self, id: i64) -> Result<Event> {
         self.conn
@@ -173,7 +174,7 @@ impl Store {
                     e.rrule.as_deref().map(str::trim).filter(|r| !r.is_empty()),
                 ],
             )
-            .map_err(|err| conflict(err, &format!("evento {}", e.uid)))?;
+            .map_err(|err| conflict(err, &trf!("event {}", e.uid)))?;
         self.event(self.conn.last_insert_rowid())
     }
 
@@ -181,7 +182,8 @@ impl Store {
         e.validate().map_err(invalid)?;
         self.calendar(e.calendar_id)?;
         let old = self.event(id)?;
-        // Cambiar de calendario: en el servidor es borrar del viejo y crear en el nuevo.
+        // Changing calendar: on the server that means deleting from the old one and creating in the
+        // new one.
         if old.event.calendar_id != e.calendar_id {
             self.tombstone("events", "calendar", id)?;
             self.conn.execute("UPDATE events SET href = NULL, etag = NULL WHERE id = ?1", [id])?;
@@ -205,7 +207,7 @@ impl Store {
                     e.rrule.as_deref().map(str::trim).filter(|r| !r.is_empty()),
                 ],
             )
-            .map_err(|err| conflict(err, &format!("evento {uid}")))?;
+            .map_err(|err| conflict(err, &trf!("event {uid}", uid = uid)))?;
         self.event(id)
     }
 
@@ -217,8 +219,8 @@ impl Store {
         }
     }
 
-    /// Eventos que se solapan con `[from, to)`. Los que se repiten se devuelven siempre
-    /// que empiecen antes de `to`: hay que expandir su `rrule` para ver si caen dentro.
+    /// Events that overlap `[from, to)`. Recurring ones are returned whenever they start before
+    /// `to`: their `rrule` must be expanded to see whether they fall inside.
     pub fn events_between(
         &self,
         from: DateTime<Utc>,
@@ -235,7 +237,7 @@ impl Store {
         rows.map(|r| r.map_err(Error::from).and_then(|x| x)).collect()
     }
 
-    // ---------- Contactos ----------
+    // ---------- Contacts ----------
 
     pub fn address_books(&self) -> Result<Vec<AddressBook>> {
         let mut st = self.conn.prepare(
@@ -260,7 +262,7 @@ impl Store {
         remote_id: Option<&str>,
     ) -> Result<AddressBook> {
         if name.trim().is_empty() {
-            return Err(Error::Invalid("la libreta necesita un nombre".into()));
+            return Err(Error::Invalid(tr("the address book needs a name").into()));
         }
         self.conn.execute(
             "INSERT INTO address_books (name, account_id, remote_id) VALUES (?1, ?2, ?3)",
@@ -303,7 +305,7 @@ impl Store {
                     c.notes,
                 ],
             )
-            .map_err(|e| conflict(e, &format!("contacto {}", c.uid)))?;
+            .map_err(|e| conflict(e, &trf!("contact {}", c.uid)))?;
         self.contact(self.conn.last_insert_rowid())
     }
 
@@ -331,7 +333,7 @@ impl Store {
                     c.notes,
                 ],
             )
-            .map_err(|e| conflict(e, &format!("contacto {uid}")))?;
+            .map_err(|e| conflict(e, &trf!("contact {uid}", uid = uid)))?;
         self.contact(id)
     }
 
@@ -343,7 +345,7 @@ impl Store {
         }
     }
 
-    /// ¿Hay algún contacto con esta dirección?
+    /// Is there any contact with this address?
     pub fn contact_exists(&self, email: &str) -> Result<bool> {
         let email = email.trim().to_lowercase();
         if email.is_empty() {
@@ -358,8 +360,8 @@ impl Store {
         Ok(n > 0)
     }
 
-    /// Contactos cuyo nombre, email u organización contienen `query` (sin distinguir
-    /// mayúsculas). Vacío: todos. Ordenados por nombre; como mucho `limit`.
+    /// Contacts whose name, email or organisation contain `query` (case-insensitive). Empty: all.
+    /// Sorted by name; at most `limit`.
     pub fn search_contacts(&self, query: &str, limit: usize) -> Result<Vec<Contact>> {
         let pattern = format!(
             "%{}%",

@@ -1,107 +1,111 @@
-# Plan de Rustlook
+# Rustlook plan
 
-Cliente libre de correo, calendario y contactos para Ubuntu, inspirado en la experiencia de Outlook.
-Rust + GTK4/libadwaita, datos offline en SQLite cifrado, API REST local documentada con OpenAPI 3.2.
+[Versión en castellano](PLAN.ES.md)
 
-## Decisiones clave
+Free mail, calendar and contacts client for Ubuntu, inspired by the Outlook experience.
+Rust + GTK4/libadwaita, offline data in encrypted SQLite, local REST API documented with OpenAPI 3.2.
 
-| Tema | Decisión |
+## Key decisions
+
+| Topic | Decision |
 |---|---|
-| Alcance | Correo, calendario y contactos |
-| Protocolos | IMAP/SMTP, Gmail API, Microsoft 365/Exchange (Graph) |
-| UI | Nativa, GTK4 + libadwaita (`gtk4-rs`, `libadwaita-rs`) |
-| Datos | SQLite cifrado con SQLCipher, offline completo, búsqueda FTS5 |
-| Secretos | Contraseñas y tokens en el llavero GNOME (Secret Service, crate `oo7`) |
-| Clave de la BD | Aleatoria, guardada en el llavero; nunca en disco |
-| API | REST + OpenAPI 3.2 desde la Fase 1. Solo `127.0.0.1` por defecto; en red solo con token |
-| Cuentas | Multicuenta con bandeja unificada e individuales (Fase 2) |
-| Empaquetado | `.deb` primero; Flatpak/Snap después |
-| Licencia | GPL-3.0-or-later + licencia comercial dual del autor, con CLA |
+| Scope | Mail, calendar and contacts |
+| Protocols | IMAP/SMTP, Gmail API, Microsoft 365/Exchange (Graph) |
+| UI | Native, GTK4 + libadwaita (`gtk4-rs`, `libadwaita-rs`) |
+| Data | SQLite encrypted with SQLCipher, fully offline, FTS5 search |
+| Secrets | Passwords and tokens in the GNOME keyring (Secret Service, `oo7` crate) |
+| DB key | Random, stored in the keyring; never on disk |
+| API | REST + OpenAPI 3.2 from Phase 1. Only `127.0.0.1` by default; on the network only with a token |
+| Accounts | Multiple accounts with unified and individual inboxes (Phase 2) |
+| Packaging | `.deb` first; Flatpak/Snap later |
+| License | GPL-3.0-or-later + the author's dual commercial license, with a CLA |
+| Languages | Code and documentation in English; Spanish translation of the app and the Markdown files |
 
-## Arquitectura
+## Architecture
 
 ```
 ┌──────────────┐     ┌──────────────┐
 │ rustlook-app │     │ rustlook-api │  (axum, OpenAPI 3.2)
-│  GTK4 / adw  │     │  REST local  │
+│  GTK4 / adw  │     │  local REST  │
 └──────┬───────┘     └──────┬───────┘
        └────────┬───────────┘
          ┌──────▼───────┐
-         │ rustlook-core│  modelos, servicios, sincronización
+         │ rustlook-core│  models, services, sync
          └──┬────────┬──┘
    ┌────────▼─┐   ┌──▼─────────────┐   ┌──────────────────┐
-   │  store   │   │ mail (IMAP/SMTP)│   │ secrets (llavero)│
+   │  store   │   │ mail (IMAP/SMTP)│   │ secrets (keyring)│
    │ SQLCipher│   │ Gmail, Graph…   │   │  Secret Service  │
    └──────────┘   └────────────────┘   └──────────────────┘
 ```
 
-La UI y la API comparten el mismo núcleo y la misma base de datos. La sincronización corre en segundo plano (tokio) y la UI solo lee de SQLite, así todo funciona offline.
+The UI and the API share the same core and the same database. Sync runs in the background (tokio) and the UI only reads from SQLite, so everything works offline.
 
-## Workspace de crates
+## Crate workspace
 
-| Crate | Función |
+| Crate | Purpose |
 |---|---|
-| `rustlook-core` | Modelos de dominio (cuenta, carpeta, mensaje, dirección), errores, configuración |
-| `rustlook-store` | SQLite/SQLCipher, migraciones, consultas, FTS5 |
-| `rustlook-secrets` | Acceso al llavero GNOME (Secret Service, crate `oo7`) |
-| `rustlook-service` | Une BD y llavero: apertura con clave del llavero, alta/baja de cuentas. Lo usan app y API |
-| `rustlook-mail` | Proveedores: IMAP (`async-imap`), SMTP (`lettre`), parseo MIME (`mail-parser`). Luego Gmail y Graph |
-| `rustlook-sync` | Motor de sincronización incremental (UIDVALIDITY/UIDNEXT, CONDSTORE si existe) |
-| `rustlook-api` | Servidor REST (axum), auth por token, `openapi/rustlook.yaml` (OpenAPI 3.2.0) |
-| `rustlook-app` | Binario de escritorio GTK4/libadwaita; arranca la API si está activada |
+| `rustlook-core` | Domain models (account, folder, message, address), errors, configuration |
+| `rustlook-store` | SQLite/SQLCipher, migrations, queries, FTS5 |
+| `rustlook-secrets` | Access to the GNOME keyring (Secret Service, `oo7` crate) |
+| `rustlook-service` | Joins DB and keyring: opening with the keyring's key, adding/removing accounts. Used by the app and the API |
+| `rustlook-mail` | Providers: IMAP (`async-imap`), SMTP (`lettre`), MIME parsing (`mail-parser`). Gmail and Graph later |
+| `rustlook-sync` | Incremental sync engine (UIDVALIDITY/UIDNEXT, CONDSTORE if available) |
+| `rustlook-api` | REST server (axum), token auth, `openapi/rustlook.yaml` (OpenAPI 3.2.0) |
+| `rustlook-app` | GTK4/libadwaita desktop binary; starts the API if enabled |
+| `rustlook-i18n` | Translation of the user-facing texts (`po/es.po`) |
 
-## Esquema SQLite (Fase 1)
+## SQLite schema (Phase 1)
 
-Ver `crates/rustlook-store/migrations/`. Tablas principales:
+See `crates/rustlook-store/migrations/`. Main tables:
 
-- `accounts`: id, nombre, email, servidores IMAP/SMTP, puertos, seguridad, usuario. La contraseña va al llavero.
-- `folders`: id, account_id, ruta, nombre, rol (`inbox`, `sent`, `drafts`, `trash`, `junk`, `archive`), `uidvalidity`, `uidnext`.
-- `messages`: id, folder_id, uid, message_id, in_reply_to, asunto, remitente, fecha, flags (leído, destacado, respondido), tamaño, snippet.
-- `message_addresses`: destinatarios (`to`, `cc`, `bcc`, `reply_to`).
-- `message_bodies`: texto plano, HTML y MIME crudo (descarga diferida).
-- `attachments`: nombre, tipo, tamaño, contenido opcional.
-- `messages_fts`: tabla virtual FTS5 (asunto, remitente, destinatarios, cuerpo) mantenida con triggers.
-- `api_tokens`: hash SHA-256 de tokens de la API, nombre, fecha de creación y último uso.
+- `accounts`: id, name, email, IMAP/SMTP servers, ports, security, username. The password goes to the keyring.
+- `folders`: id, account_id, path, name, role (`inbox`, `sent`, `drafts`, `trash`, `junk`, `archive`), `uidvalidity`, `uidnext`.
+- `messages`: id, folder_id, uid, message_id, in_reply_to, subject, sender, date, flags (read, starred, answered), size, snippet.
+- `message_addresses`: recipients (`to`, `cc`, `bcc`, `reply_to`).
+- `message_bodies`: plain text, HTML and raw MIME (deferred download).
+- `attachments`: name, type, size, optional content.
+- `messages_fts`: FTS5 virtual table (subject, sender, recipients, body) maintained with triggers.
+- `api_tokens`: SHA-256 hash of API tokens, name, creation and last-used dates.
 
-Fases posteriores añaden `rules`, `signatures`, `templates`, `calendars`, `events`, `address_books`, `contacts` y `dav_accounts`. Estado: las cuatro fases están hechas (PRs #1–#15).
+Later phases add `rules`, `signatures`, `templates`, `calendars`, `events`, `address_books`, `contacts` and `dav_accounts`. Status: the four phases are done (PRs #1–#15).
 
-## Fases
+## Phases
 
-### Fase 1: MVP
-- Una cuenta IMAP/SMTP.
-- Sincronizar carpetas y mensajes, leer, marcar, mover, borrar.
-- Redactar y enviar (SMTP), guardar en Enviados.
-- Búsqueda FTS5.
-- API REST (cuentas, carpetas, mensajes, búsqueda, envío) con OpenAPI 3.2.
-- Paquete `.deb`.
+### Phase 1: MVP
+- One IMAP/SMTP account.
+- Sync folders and messages, read, mark, move, delete.
+- Compose and send (SMTP), store in Sent.
+- FTS5 search.
+- REST API (accounts, folders, messages, search, sending) with OpenAPI 3.2.
+- `.deb` package.
 
-Orden de PRs:
-1. Plan, licencia, CLA, workspace, esquema SQLite + FTS5, esqueleto de API y app. *(hecho)*
-2. Llavero + clave SQLCipher + configuración de cuenta. *(hecho)*
-3. IMAP: carpetas y sincronización incremental (mensajes completos). *(hecho, con UI de lectura)*
-4. SMTP: envío, respuestas y copia en Enviados. *(hecho)*
-5. UI: lista de carpetas, lista de mensajes, lector, redactor, búsqueda. *(hecho)*
-6. API completa + tokens + modo red. *(hecho: config.toml y `rustlook token`)*
-7. Extras: HTML, adjuntos, acciones, borradores, IDLE, Preferencias y Cuentas. *(hecho)*
-8. Empaquetado `.deb` y CI (Releases al etiquetar `vX.Y.Z`). *(hecho)*
+PR order:
+1. Plan, license, CLA, workspace, SQLite + FTS5 schema, API and app skeleton. *(done)*
+2. Keyring + SQLCipher key + account setup. *(done)*
+3. IMAP: folders and incremental sync (full messages). *(done, with a reading UI)*
+4. SMTP: sending, replies and copy in Sent. *(done)*
+5. UI: folder list, message list, reader, composer, search. *(done)*
+6. Full API + tokens + network mode. *(done: config.toml and `rustlook token`)*
+7. Extras: HTML, attachments, actions, drafts, IDLE, Preferences and Accounts. *(done)*
+8. `.deb` packaging and CI (Releases when tagging `vX.Y.Z`). *(done)*
 
-### Fase 2: multicuenta y extras
-Multicuenta, bandeja unificada, firmas, plantillas, notificaciones de escritorio, reglas. *(hecho, más respuesta automática)*
+### Phase 2: multiple accounts and extras
+Multiple accounts, unified inbox, signatures, templates, desktop notifications, rules. *(done, plus auto-reply)*
 
-### Fase 3: proveedores
-Gmail API y Microsoft 365/Exchange (Graph, OAuth2), respuestas automáticas.
+### Phase 3: providers
+Gmail API and Microsoft 365/Exchange (Graph, OAuth2), automatic replies.
 
-### Fase 4: calendario y contactos
-CalDAV/CardDAV, Microsoft 365 y Google.
+### Phase 4: calendar and contacts
+CalDAV/CardDAV, Microsoft 365 and Google.
 
-## Seguridad de la API
-- Escucha en `127.0.0.1:8765` por defecto.
-- Modo red solo si se activa en la configuración, y entonces exige `Authorization: Bearer <token>` en todas las rutas salvo `/health`.
-- Los tokens se guardan hasheados; comparación en tiempo constante.
-- Se recomienda TLS (proxy inverso) cuando se expone en red.
+## API security
+- Listens on `127.0.0.1:8765` by default.
+- Network mode only if enabled in the configuration, and then it requires `Authorization: Bearer <token>` on every route except `/health`.
+- Tokens are stored hashed; constant-time comparison.
+- TLS (reverse proxy) is recommended when exposed on the network.
 
-## Requisitos de compilación (Ubuntu 24.04)
+## Build requirements (Ubuntu 24.04)
 ```
 sudo apt install build-essential pkg-config libgtk-4-dev libadwaita-1-dev libwebkitgtk-6.0-dev libssl-dev
 ```
-SQLCipher se compila incluido (`rusqlite` con `bundled-sqlcipher`).
+SQLCipher is compiled in (`rusqlite` with `bundled-sqlcipher`).

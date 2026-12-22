@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Enviar más tarde, deshacer el envío y recordatorios de seguimiento:
-//! opciones del redactor, ventana «Programados y seguimiento», comprobación
-//! periódica y Preferencias → Envío.
+//! Send later, undo send and follow-up reminders: composer options, "Scheduled and follow-up"
+//! window, periodic check and Preferences → Sending.
 
 use crate::run_bg;
 use adw::prelude::*;
@@ -9,28 +8,29 @@ use chrono::{DateTime, Local, TimeZone, Utc};
 use gtk::glib;
 use rustlook_core::config::Config;
 use rustlook_core::{FollowUp, FollowUpStatus, ScheduleStatus, ScheduledMessage, SendLaterPreset};
+use rustlook_i18n::{tr, trf};
 use rustlook_service::Service;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// Segundos entre comprobaciones de envíos y seguimientos.
+/// Seconds between checks of scheduled messages and follow-ups.
 const TICK_SECONDS: u32 = 30;
 
-/// Fecha y hora local corta: «hoy 16:00», «mañana 08:00», «lun 21/12 08:00».
+/// Short local date and time: "today at 16:00", "tomorrow at 08:00", "on Mon 21/12 at 08:00".
 pub fn when(d: DateTime<Utc>) -> String {
     let l = d.with_timezone(&Local);
     let today = Local::now().date_naive();
     let day = l.date_naive();
     let time = l.format("%H:%M");
     if day == today {
-        format!("hoy a las {time}")
+        trf!("today at {time}", time = time)
     } else if day == today.succ_opt().unwrap_or(today) {
-        format!("mañana a las {time}")
+        trf!("tomorrow at {time}", time = time)
     } else {
-        let wd = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"]
+        let wd = [tr("Mon"), tr("Tue"), tr("Wed"), tr("Thu"), tr("Fri"), tr("Sat"), tr("Sun")]
             [l.format("%u").to_string().parse::<usize>().unwrap_or(1) - 1];
-        format!("el {wd} {} a las {time}", l.format("%d/%m"))
+        trf!("on {wd} {} at {time}", wd = wd, time = time, l.format("%d/%m"))
     }
 }
 
@@ -42,10 +42,10 @@ fn names(list: &[rustlook_core::Address]) -> String {
 }
 
 // ---------------------------------------------------------------------------
-// Redactor
+// Composer
 // ---------------------------------------------------------------------------
 
-/// Opciones de envío del redactor: botón con reloj en la barra.
+/// The composer's sending options: clock button in the bar.
 pub struct ComposeOptions {
     pub button: gtk::MenuButton,
     later: gtk::Switch,
@@ -54,7 +54,7 @@ pub struct ComposeOptions {
     minute: gtk::SpinButton,
     follow: gtk::Switch,
     days: gtk::SpinButton,
-    /// Se avisa al cambiar algo (para cambiar «Enviar» por «Programar»).
+    /// Notified when something changes (to swap "Send" for "Schedule").
     on_change: RefCell<Option<Box<dyn Fn()>>>,
 }
 
@@ -68,7 +68,7 @@ impl ComposeOptions {
         for s in [&hour, &minute] {
             s.set_orientation(gtk::Orientation::Vertical);
             s.set_wrap(true);
-            // Siempre con dos cifras.
+            // Always two digits.
             s.connect_output(|s| {
                 s.set_text(&format!("{:02}", s.value() as u32));
                 glib::Propagation::Stop
@@ -81,7 +81,7 @@ impl ComposeOptions {
 
         let button = gtk::MenuButton::builder()
             .icon_name("alarm-symbolic")
-            .tooltip_text("Enviar más tarde y seguimiento")
+            .tooltip_text(tr("Send later and follow-up"))
             .build();
         let this = Rc::new(Self {
             button,
@@ -98,7 +98,7 @@ impl ComposeOptions {
                 .resolve_local(conf.send_later.morning_hour, conf.send_later.afternoon_hour),
         );
 
-        // ---- Contenido del desplegable ----
+        // ---- Popover contents ----
         let content = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .spacing(8)
@@ -121,7 +121,7 @@ impl ComposeOptions {
             b.append(sw);
             b
         };
-        content.append(&title_row("Enviar más tarde", &this.later));
+        content.append(&title_row(tr("Send later"), &this.later));
         let presets = gtk::FlowBox::builder()
             .selection_mode(gtk::SelectionMode::None)
             .max_children_per_line(2)
@@ -147,22 +147,23 @@ impl ComposeOptions {
         content.append(&presets);
         content.append(&this.calendar);
         let time = gtk::Box::builder().spacing(4).halign(gtk::Align::Center).build();
-        time.append(&gtk::Label::new(Some("Hora")));
+        time.append(&gtk::Label::new(Some(tr("Time"))));
         time.append(&this.hour);
         time.append(&gtk::Label::new(Some(":")));
         time.append(&this.minute);
         content.append(&time);
         content.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
-        content.append(&title_row("Recordarme si no contestan", &this.follow));
+        content.append(&title_row(tr("Remind me if nobody replies"), &this.follow));
         let days_row = gtk::Box::builder().spacing(8).build();
-        days_row.append(&gtk::Label::builder().label("Tras").xalign(0.0).build());
+        days_row.append(&gtk::Label::builder().label(tr("After")).xalign(0.0).build());
         days_row.append(&this.days);
-        days_row.append(&gtk::Label::builder().label("días sin respuesta").xalign(0.0).build());
+        days_row
+            .append(&gtk::Label::builder().label(tr("days without a reply")).xalign(0.0).build());
         content.append(&days_row);
         let popover = gtk::Popover::builder().child(&content).build();
         this.button.set_popover(Some(&popover));
 
-        // Cambiar la fecha o la hora activa «más tarde».
+        // Changing the date or time enables "later".
         let activate = {
             let t = Rc::downgrade(&this);
             move || {
@@ -195,7 +196,7 @@ impl ComposeOptions {
                 }
             });
         }
-        // set_time ha activado «más tarde»: se empieza apagado.
+        // set_time has enabled "later": it starts switched off.
         this.later.set_active(false);
         this.refresh();
         this
@@ -213,10 +214,12 @@ impl ComposeOptions {
             self.button.remove_css_class("accent");
         }
         let tip = match (self.send_at(), self.follow_up_days()) {
-            (Some(at), Some(d)) => format!("Se enviará {} · recordatorio a los {d} días", when(at)),
-            (Some(at), None) => format!("Se enviará {}", when(at)),
-            (None, Some(d)) => format!("Recordatorio si no contestan en {d} días"),
-            (None, None) => "Enviar más tarde y seguimiento".into(),
+            (Some(at), Some(d)) => {
+                trf!("Will be sent {} · reminder after {d} days", d = d, when(at))
+            }
+            (Some(at), None) => trf!("Will be sent {}", when(at)),
+            (None, Some(d)) => trf!("Reminder if nobody replies in {d} days", d = d),
+            (None, None) => tr("Send later and follow-up").into(),
         };
         self.button.set_tooltip_text(Some(&tip));
         if let Some(f) = &*self.on_change.borrow() {
@@ -241,7 +244,7 @@ impl ComposeOptions {
         self.minute.set_value((m / 5.0).round() * 5.0);
     }
 
-    /// Hora elegida, si «Enviar más tarde» está activo.
+    /// Chosen time, if "Send later" is on.
     pub fn send_at(&self) -> Option<DateTime<Utc>> {
         if !self.later.is_active() {
             return None;
@@ -259,7 +262,7 @@ impl ComposeOptions {
 }
 
 // ---------------------------------------------------------------------------
-// Comprobación periódica
+// Periodic check
 // ---------------------------------------------------------------------------
 
 fn notify(id: &str, title: &str, body: &str) {
@@ -275,7 +278,7 @@ thread_local! {
     static RUNNING: Cell<bool> = const { Cell::new(false) };
 }
 
-/// Envía lo que toca y revisa los seguimientos (una vez a la vez).
+/// Sends what is due and reviews the follow-ups (one run at a time).
 pub fn run_now(service: &Arc<Service>) {
     if RUNNING.with(|r| r.replace(true)) {
         return;
@@ -298,22 +301,23 @@ pub fn run_now(service: &Arc<Service>) {
                     changed = true;
                     match &o.result {
                         Ok(_) if conf.send_later.notify && !o.undo_delay => notify(
-                            &format!("programado-{}", o.id),
-                            "Mensaje programado enviado",
+                            &format!("scheduled-{}", o.id),
+                            tr("Scheduled message sent"),
                             &o.subject,
                         ),
                         Ok(_) => {}
-                        // Los fallos se avisan siempre: si no, el mensaje se queda sin salir.
+                        // Failures are always notified: otherwise the message would silently stay
+                        // unsent.
                         Err(e) if o.gave_up => notify(
-                            &format!("programado-{}", o.id),
-                            "No se pudo enviar un mensaje programado",
+                            &format!("scheduled-{}", o.id),
+                            tr("Could not send a scheduled message"),
                             &format!("{}: {e}", o.subject),
                         ),
                         Err(_) => {}
                     }
                 }
             }
-            Err(e) => tracing::warn!(error = %e, "no se pudieron revisar los envíos programados"),
+            Err(e) => tracing::warn!(error = %e, "could not check the scheduled messages"),
         }
         match due {
             Ok(list) => {
@@ -321,14 +325,14 @@ pub fn run_now(service: &Arc<Service>) {
                     changed = true;
                     if conf.follow_up.notify {
                         notify(
-                            &format!("seguimiento-{}", f.id),
-                            "Sin respuesta",
+                            &format!("follow-up-{}", f.id),
+                            tr("No reply"),
                             &format!("{} · {}", f.subject, names(&f.recipients)),
                         );
                     }
                 }
             }
-            Err(e) => tracing::warn!(error = %e, "no se pudieron revisar los seguimientos"),
+            Err(e) => tracing::warn!(error = %e, "could not check the follow-ups"),
         }
         if changed {
             crate::labels::refresh_mail();
@@ -341,7 +345,7 @@ pub fn run_now(service: &Arc<Service>) {
     });
 }
 
-/// Al arrancar y cada 30 s.
+/// At startup and every 30 s.
 pub fn start_auto(service: &Arc<Service>) {
     run_now(service);
     let svc = service.clone();
@@ -351,20 +355,20 @@ pub fn start_auto(service: &Arc<Service>) {
     });
 }
 
-/// Tras un envío retenido para deshacer: comprueba justo cuando vence.
+/// After a message held back for undo: checks exactly when it is due.
 pub fn run_after(service: &Arc<Service>, seconds: u32) {
     let svc = service.clone();
     glib::timeout_add_seconds_local_once(seconds + 1, move || run_now(&svc));
 }
 
 // ---------------------------------------------------------------------------
-// Ventana «Programados y seguimiento»
+// "Scheduled and follow-up" window
 // ---------------------------------------------------------------------------
 
 type Refresh = Rc<RefCell<Option<Rc<dyn Fn()>>>>;
 
 thread_local! {
-    /// Recarga la ventana abierta (si la hay) tras un envío o un aviso.
+    /// Reloads the open window (if any) after a send or a notice.
     static LIST_REFRESH: RefCell<Option<Rc<dyn Fn()>>> = RefCell::new(None);
 }
 
@@ -372,12 +376,12 @@ pub fn present_list(parent: &impl IsA<gtk::Widget>, service: &Arc<Service>) {
     let parent: gtk::Widget = parent.as_ref().clone();
     let page = adw::PreferencesPage::new();
     let scheduled = adw::PreferencesGroup::builder()
-        .title("Programados")
-        .description("Salen mientras Rustlook está abierto; si estaba cerrado, al abrirlo.")
+        .title(tr("Scheduled"))
+        .description(tr("Sent while Rustlook is open; if it was closed, when you open it."))
         .build();
     let follow = adw::PreferencesGroup::builder()
-        .title("Esperando respuesta")
-        .description("Se quitan solos cuando llega la respuesta.")
+        .title(tr("Awaiting reply"))
+        .description(tr("They go away by themselves when the reply arrives."))
         .build();
     page.add(&scheduled);
     page.add(&follow);
@@ -387,7 +391,7 @@ pub fn present_list(parent: &impl IsA<gtk::Widget>, service: &Arc<Service>) {
     view.add_top_bar(&adw::HeaderBar::new());
     view.set_content(Some(&toasts));
     let dialog = adw::Dialog::builder()
-        .title("Programados y seguimiento")
+        .title(tr("Scheduled and follow-up"))
         .content_width(560)
         .content_height(560)
         .child(&view)
@@ -414,7 +418,7 @@ pub fn present_list(parent: &impl IsA<gtk::Widget>, service: &Arc<Service>) {
             let again = refresh.borrow().clone().unwrap_or_else(|| Rc::new(|| {}));
             let list = svc.scheduled_messages().unwrap_or_default();
             if list.is_empty() {
-                let r = adw::ActionRow::builder().title("Nada programado").build();
+                let r = adw::ActionRow::builder().title(tr("Nothing scheduled")).build();
                 sg.add(&r);
                 rows.borrow_mut().push(r.upcast());
             }
@@ -425,7 +429,7 @@ pub fn present_list(parent: &impl IsA<gtk::Widget>, service: &Arc<Service>) {
             }
             let list = svc.follow_ups(true).unwrap_or_default();
             if list.is_empty() {
-                let r = adw::ActionRow::builder().title("Nada pendiente").build();
+                let r = adw::ActionRow::builder().title(tr("Nothing pending")).build();
                 fg.add(&r);
                 rows.borrow_mut().push(r.upcast());
             }
@@ -441,7 +445,7 @@ pub fn present_list(parent: &impl IsA<gtk::Widget>, service: &Arc<Service>) {
     LIST_REFRESH.with(|r| *r.borrow_mut() = Some(do_refresh.clone()));
     dialog.connect_closed(move |_| {
         LIST_REFRESH.with(|r| r.borrow_mut().take());
-        // Rompe el ciclo cierre → refresco → cierre.
+        // Breaks the close → refresh → close cycle.
         refresh.borrow_mut().take();
     });
     dialog.present(Some(&parent));
@@ -464,21 +468,22 @@ fn scheduled_row(
     parent: &gtk::Widget,
     refresh: Rc<dyn Fn()>,
 ) -> adw::ActionRow {
-    let subject = if s.message.subject.is_empty() { "(sin asunto)" } else { &s.message.subject };
+    let subject =
+        if s.message.subject.is_empty() { tr("(no subject)") } else { &s.message.subject };
     let to = names(&s.message.to);
     let mut subtitle = match s.status {
         ScheduleStatus::Pending if s.attempts > 0 => {
-            format!("Para {to} · reintento {}", when(s.send_at))
+            trf!("To {to} · retry {}", to = to, when(s.send_at))
         }
-        ScheduleStatus::Pending => format!("Para {to} · {}", when(s.send_at)),
-        ScheduleStatus::Sending => format!("Para {to} · enviándose…"),
-        ScheduleStatus::Failed => format!("Para {to} · no se pudo enviar"),
+        ScheduleStatus::Pending => trf!("To {to} · {}", to = to, when(s.send_at)),
+        ScheduleStatus::Sending => trf!("To {to} · sending…", to = to),
+        ScheduleStatus::Failed => trf!("To {to} · could not be sent", to = to),
     };
     if let Some(e) = &s.last_error {
         subtitle.push_str(&format!("\n{e}"));
     }
     if let Some(d) = s.follow_up_days {
-        subtitle.push_str(&format!("\nRecordatorio a los {d} días sin respuesta"));
+        subtitle.push_str(&trf!("\nReminder after {d} days without a reply", d = d));
     }
     let row = adw::ActionRow::builder()
         .title(glib::markup_escape_text(subject).as_str())
@@ -493,9 +498,9 @@ fn scheduled_row(
         return row;
     }
 
-    let send = icon_button("mail-send-symbolic", "Enviar ya");
-    let edit = icon_button("document-edit-symbolic", "Editar (deja de estar programado)");
-    let cancel = icon_button("user-trash-symbolic", "Cancelar el envío");
+    let send = icon_button("mail-send-symbolic", tr("Send now"));
+    let edit = icon_button("document-edit-symbolic", tr("Edit (it stops being scheduled)"));
+    let cancel = icon_button("user-trash-symbolic", tr("Cancel sending"));
     let id = s.id;
     {
         let (svc, t, r) = (service.clone(), toasts.clone(), refresh.clone());
@@ -507,8 +512,8 @@ fn scheduled_row(
                 let res = run_bg(async move { s2.send_scheduled_now(id).await }).await;
                 let msg = match res {
                     Ok(o) => match o.result {
-                        Ok(_) => "Mensaje enviado".to_string(),
-                        Err(e) => format!("No se pudo enviar: {e}"),
+                        Ok(_) => tr("Message sent").to_string(),
+                        Err(e) => trf!("Could not send: {e}", e = e),
                     },
                     Err(e) => e.to_string(),
                 };
@@ -535,7 +540,7 @@ fn scheduled_row(
         let (svc, t, r) = (service.clone(), toasts.clone(), refresh);
         cancel.connect_clicked(move |_| {
             match svc.cancel_scheduled(id) {
-                Ok(_) => t.add_toast(adw::Toast::new("Envío cancelado")),
+                Ok(_) => t.add_toast(adw::Toast::new(tr("Sending cancelled"))),
                 Err(e) => t.add_toast(adw::Toast::new(&e.to_string())),
             }
             r();
@@ -553,11 +558,11 @@ fn follow_row(
     toasts: &adw::ToastOverlay,
     refresh: Rc<dyn Fn()>,
 ) -> adw::ActionRow {
-    let subject = if f.subject.is_empty() { "(sin asunto)" } else { &f.subject };
+    let subject = if f.subject.is_empty() { tr("(no subject)") } else { &f.subject };
     let who = names(&f.recipients);
     let subtitle = match f.status {
-        FollowUpStatus::Due => format!("{who} · sin respuesta desde {}", when(f.sent_at)),
-        _ => format!("{who} · aviso {}", when(f.due_at)),
+        FollowUpStatus::Due => trf!("{who} · no reply since {}", who = who, when(f.sent_at)),
+        _ => trf!("{who} · reminder {}", who = who, when(f.due_at)),
     };
     let row = adw::ActionRow::builder()
         .title(glib::markup_escape_text(subject).as_str())
@@ -566,15 +571,15 @@ fn follow_row(
     let icon =
         if f.status == FollowUpStatus::Due { "alarm-symbolic" } else { "mail-replied-symbolic" };
     row.add_prefix(&gtk::Image::from_icon_name(icon));
-    let snooze = icon_button("appointment-soon-symbolic", "Recordar dentro de 2 días");
-    let dismiss = icon_button("object-select-symbolic", "Ya no hace falta");
+    let snooze = icon_button("appointment-soon-symbolic", tr("Remind in 2 days"));
+    let dismiss = icon_button("object-select-symbolic", tr("No longer needed"));
     let id = f.id;
     {
         let (svc, t, r) = (service.clone(), toasts.clone(), refresh.clone());
         snooze.connect_clicked(move |_| {
             match svc.snooze_follow_up(id, 2) {
                 Ok(f) => {
-                    t.add_toast(adw::Toast::new(&format!("Te lo recordaré {}", when(f.due_at))))
+                    t.add_toast(adw::Toast::new(&trf!("You will be reminded {}", when(f.due_at))))
                 }
                 Err(e) => t.add_toast(adw::Toast::new(&e.to_string())),
             }
@@ -596,7 +601,7 @@ fn follow_row(
 }
 
 // ---------------------------------------------------------------------------
-// Preferencias → Envío
+// Preferences → Sending
 // ---------------------------------------------------------------------------
 
 pub struct Prefs {
@@ -627,8 +632,10 @@ impl Prefs {
 }
 
 pub fn page(dialog: &adw::PreferencesDialog, service: &Arc<Service>, c: &Config) -> Prefs {
-    let page =
-        adw::PreferencesPage::builder().title("Envío").icon_name("mail-send-symbolic").build();
+    let page = adw::PreferencesPage::builder()
+        .title(tr("Sending"))
+        .icon_name("mail-send-symbolic")
+        .build();
     dialog.add(&page);
     let spin = |title: &str, subtitle: &str, min: f64, max: f64, value: u32| {
         let row = adw::SpinRow::with_range(min, max, 1.0);
@@ -643,50 +650,54 @@ pub fn page(dialog: &adw::PreferencesDialog, service: &Arc<Service>, c: &Config)
     let (s, f) = (&c.send_later, &c.follow_up);
     let p = Prefs {
         undo: spin(
-            "Deshacer el envío (segundos)",
-            "El mensaje espera este tiempo antes de salir. 0: sale al momento",
+            tr("Undo send (seconds)"),
+            tr("The message waits this long before going out. 0: sent immediately"),
             0.0,
             60.0,
             s.undo_seconds,
         ),
         morning: spin(
-            "Hora de «por la mañana»",
-            "Para «mañana» y «el lunes»",
+            tr("“Morning” hour"),
+            tr("For “tomorrow” and “Monday”"),
             0.0,
             23.0,
             s.morning_hour,
         ),
-        afternoon: spin("Hora de «esta tarde»", "", 0.0, 23.0, s.afternoon_hour),
+        afternoon: spin(tr("“This afternoon” hour"), "", 0.0, 23.0, s.afternoon_hour),
         attempts: spin(
-            "Intentos si falla",
-            "Se reintenta a los 1, 2, 4… minutos; después avisa",
+            tr("Attempts on failure"),
+            tr("Retried after 1, 2, 4… minutes; then it notifies you"),
             1.0,
             50.0,
             s.max_attempts,
         ),
         notify_sent: switch(
-            "Avisar cuando sale un programado",
-            "Los fallos se avisan siempre",
+            tr("Notify when a scheduled message is sent"),
+            tr("Failures are always notified"),
             s.notify,
         ),
-        days: spin("Días por defecto", "Lo que propone el redactor", 1.0, 365.0, f.default_days),
-        flag: switch(
-            "Destacar el mensaje enviado al vencer",
-            "Lo marca con estrella en Enviados",
-            f.flag_when_due,
+        days: spin(
+            tr("Default days"),
+            tr("What the composer suggests"),
+            1.0,
+            365.0,
+            f.default_days,
         ),
-        notify_due: switch("Avisar al vencer", "Notificación de escritorio", f.notify),
+        flag: switch(tr("Star the sent message when due"), tr("Stars it in Sent"), f.flag_when_due),
+        notify_due: switch(tr("Notify when due"), tr("Desktop notification"), f.notify),
         keep: spin(
-            "Guardar los terminados (días)",
-            "Seguimientos contestados o quitados",
+            tr("Keep finished ones (days)"),
+            tr("Answered or dismissed follow-ups"),
             0.0,
             3650.0,
             f.keep_done_days,
         ),
     };
     let g = adw::PreferencesGroup::builder()
-        .title("Enviar más tarde")
-        .description("En el redactor, botón del reloj. Los programados salen con Rustlook abierto.")
+        .title(tr("Send later"))
+        .description(tr(
+            "Clock button in the composer. Scheduled messages go out while Rustlook is open.",
+        ))
         .build();
     for r in [
         p.undo.upcast_ref::<gtk::Widget>(),
@@ -699,8 +710,10 @@ pub fn page(dialog: &adw::PreferencesDialog, service: &Arc<Service>, c: &Config)
     }
     page.add(&g);
     let g = adw::PreferencesGroup::builder()
-        .title("Seguimiento")
-        .description("«Recordarme si no contestan»: se quita solo al llegar la respuesta.")
+        .title(tr("Follow-up"))
+        .description(tr(
+            "“Remind me if nobody replies”: goes away by itself when the reply arrives.",
+        ))
         .build();
     for r in [
         p.days.upcast_ref::<gtk::Widget>(),
@@ -710,8 +723,10 @@ pub fn page(dialog: &adw::PreferencesDialog, service: &Arc<Service>, c: &Config)
     ] {
         g.add(r);
     }
-    let open =
-        adw::ActionRow::builder().title("Ver programados y seguimientos").activatable(true).build();
+    let open = adw::ActionRow::builder()
+        .title(tr("View scheduled messages and follow-ups"))
+        .activatable(true)
+        .build();
     open.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
     let (svc, d) = (service.clone(), dialog.clone());
     open.connect_activated(move |_| present_list(&d, &svc));

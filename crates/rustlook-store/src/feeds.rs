@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Noticias: canales RSS/Atom y sus entradas.
+//! News: RSS/Atom feeds and their items.
 
 use crate::{Error, Result, Store};
 use chrono::{DateTime, SecondsFormat, Utc};
 use rusqlite::{OptionalExtension, Row, params};
 use rustlook_core::{Feed, FeedFilter, FeedItem, FeedUpdate};
+use rustlook_i18n::trf;
 
 fn ts(d: DateTime<Utc>) -> String {
     d.to_rfc3339_opts(SecondsFormat::Secs, true)
@@ -14,7 +15,7 @@ fn parse_ts(s: &str) -> Option<DateTime<Utc>> {
     DateTime::parse_from_rfc3339(s).ok().map(|d| d.to_utc())
 }
 
-/// Entrada recién descargada.
+/// Freshly downloaded item.
 #[derive(Debug, Clone, PartialEq)]
 pub struct NewFeedItem {
     pub guid: String,
@@ -25,7 +26,7 @@ pub struct NewFeedItem {
     pub content: String,
 }
 
-/// Lo que dice el canal de sí mismo en cada descarga.
+/// What the feed says about itself on each download.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct FeedMeta {
     pub title: String,
@@ -81,7 +82,7 @@ fn folder(s: Option<&str>) -> Option<&str> {
 }
 
 impl Store {
-    /// Canales por carpeta y nombre.
+    /// Feeds by folder and name.
     pub fn feeds(&self) -> Result<Vec<Feed>> {
         let mut st = self.conn.prepare(&format!(
             "{FEED_SELECT} ORDER BY COALESCE(f.folder, '') COLLATE NOCASE,
@@ -104,7 +105,7 @@ impl Store {
             .optional()?)
     }
 
-    /// Suscribe a un canal (aún sin descargar). `url` ya validada.
+    /// Subscribes to a feed (not downloaded yet). `url` already validated.
     pub fn add_feed(&self, url: &str, title: &str, folder_name: Option<&str>) -> Result<Feed> {
         self.conn
             .execute(
@@ -113,7 +114,7 @@ impl Store {
             )
             .map_err(|e| match e.sqlite_error_code() {
                 Some(rusqlite::ErrorCode::ConstraintViolation) => {
-                    Error::Conflict(format!("ya estás suscrito a {url}"))
+                    Error::Conflict(trf!("you are already subscribed to {url}", url = url))
                 }
                 _ => e.into(),
             })?;
@@ -143,7 +144,7 @@ impl Store {
             )
             .map_err(|e| match e.sqlite_error_code() {
                 Some(rusqlite::ErrorCode::ConstraintViolation) => {
-                    Error::Conflict(format!("ya estás suscrito a {url}"))
+                    Error::Conflict(trf!("you are already subscribed to {url}", url = url))
                 }
                 _ => e.into(),
             })?;
@@ -159,7 +160,7 @@ impl Store {
         }
     }
 
-    /// ETag y Last-Modified de la última descarga (para pedir solo si cambió).
+    /// ETag and Last-Modified of the last download (to ask only for changes).
     pub fn feed_http_state(&self, id: i64) -> Result<(Option<String>, Option<String>)> {
         self.conn
             .query_row("SELECT etag, last_modified FROM feeds WHERE id = ?1", [id], |r| {
@@ -169,8 +170,8 @@ impl Store {
             .ok_or(Error::NotFound)
     }
 
-    /// Guarda una descarga: datos del canal y entradas nuevas. Devuelve cuántas
-    /// entradas son nuevas. Las lápidas que el canal ya no publica se olvidan.
+    /// Stores a download: feed data and new items. Returns how many items are new. Tombstones the
+    /// feed no longer publishes are forgotten.
     pub fn save_feed_fetch(
         &self,
         id: i64,
@@ -207,7 +208,7 @@ impl Store {
             )?;
             let mut exists =
                 tx.prepare_cached("SELECT 1 FROM feed_items WHERE feed_id = ?1 AND guid = ?2")?;
-            // Lo más reciente del canal primero: así el orden de llegada sigue al del canal.
+            // Newest in the feed first: that way arrival order follows the feed's order.
             for it in items.iter().rev() {
                 let known = exists.exists(params![id, it.guid])?;
                 ins.execute(params![
@@ -238,7 +239,7 @@ impl Store {
         Ok(new)
     }
 
-    /// Apunta que se comprobó sin cambios.
+    /// Records a check without changes.
     pub fn touch_feed(&self, id: i64, now: DateTime<Utc>) -> Result<()> {
         self.conn.execute(
             "UPDATE feeds SET last_checked = ?2, last_error = NULL WHERE id = ?1",
@@ -247,7 +248,7 @@ impl Store {
         Ok(())
     }
 
-    /// Apunta un fallo al comprobar el canal.
+    /// Records a failure when checking the feed.
     pub fn set_feed_error(&self, id: i64, error: &str, now: DateTime<Utc>) -> Result<()> {
         self.conn.execute(
             "UPDATE feeds SET last_error = ?2, last_checked = ?3 WHERE id = ?1",
@@ -256,8 +257,8 @@ impl Store {
         Ok(())
     }
 
-    /// Entradas de un canal (o de todos con `None`), las más recientes primero.
-    /// `query` busca en título, autor y contenido.
+    /// Items of a feed (or of all with `None`), newest first. `query` searches title, author and
+    /// content.
     pub fn feed_items(
         &self,
         feed_id: Option<i64>,
@@ -291,7 +292,7 @@ impl Store {
             .ok_or(Error::NotFound)
     }
 
-    /// HTML (ya saneado) de la entrada.
+    /// (Already sanitised) HTML of the item.
     pub fn feed_item_content(&self, id: i64) -> Result<String> {
         self.conn
             .query_row("SELECT content FROM feed_items WHERE id = ?1 AND NOT deleted", [id], |r| {
@@ -319,7 +320,7 @@ impl Store {
         }
     }
 
-    /// Marca como leído un canal entero (o todos con `None`). Devuelve cuántas.
+    /// Marks a whole feed as read (or all of them with `None`). Returns how many.
     pub fn mark_feed_read(&self, feed_id: Option<i64>) -> Result<u32> {
         Ok(self.conn.execute(
             "UPDATE feed_items SET is_read = 1
@@ -328,7 +329,7 @@ impl Store {
         )? as u32)
     }
 
-    /// Borra una entrada (queda la lápida para no volver a traerla).
+    /// Deletes an item (the tombstone stays so it is not fetched again).
     pub fn delete_feed_item(&self, id: i64) -> Result<()> {
         match self.conn.execute(
             "UPDATE feed_items SET deleted = 1, content = '', is_starred = 0
@@ -340,8 +341,8 @@ impl Store {
         }
     }
 
-    /// Caduca las entradas anteriores a `before` (nunca las destacadas; las no
-    /// leídas solo si `include_unread`). Devuelve cuántas.
+    /// Expires items older than `before` (never the starred ones; unread ones only if
+    /// `include_unread`). Returns how many.
     pub fn expire_feed_items(&self, before: DateTime<Utc>, include_unread: bool) -> Result<u32> {
         Ok(self.conn.execute(
             "UPDATE feed_items SET deleted = 1, content = ''
@@ -351,7 +352,8 @@ impl Store {
         )? as u32)
     }
 
-    /// Deja como mucho `max` entradas por canal (sin contar destacadas). Devuelve cuántas quitó.
+    /// Leaves at most `max` items per feed (not counting starred ones). Returns how many were
+    /// removed.
     pub fn trim_feed_items(&self, max: u32) -> Result<u32> {
         Ok(self.conn.execute(
             "UPDATE feed_items SET deleted = 1, content = '' WHERE id IN (
@@ -414,15 +416,15 @@ mod tests {
         assert_eq!(s.feed_items(None, FeedFilter::Unread, None, 10).unwrap().len(), 2);
         assert_eq!(s.feed_items(None, FeedFilter::Starred, None, 10).unwrap()[0].id, list[2].id);
 
-        // Caducar: la vieja está destacada, no se toca.
+        // Expiry: the old one is starred, so it is left alone.
         assert_eq!(s.expire_feed_items(now - Duration::days(30), true).unwrap(), 0);
         s.set_feed_item_starred(list[2].id, false).unwrap();
         assert_eq!(s.expire_feed_items(now - Duration::days(30), false).unwrap(), 0);
         assert_eq!(s.expire_feed_items(now - Duration::days(30), true).unwrap(), 1);
-        // Sigue en el canal: no vuelve como nueva.
+        // Still in the feed: it does not come back as new.
         assert_eq!(s.save_feed_fetch(f.id, &meta, &items, now).unwrap(), 0);
         assert_eq!(s.feed(f.id).unwrap().total, 2);
-        // Cuando el canal deja de publicarla, se olvida la lápida.
+        // When the feed stops publishing it, the tombstone is forgotten.
         s.delete_feed_item(list[1].id).unwrap();
         assert!(s.feed_item(list[1].id).is_err());
         s.save_feed_fetch(f.id, &meta, &[item("a", 1), item("c", 2)], now).unwrap();

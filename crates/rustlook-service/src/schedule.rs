@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Enviar más tarde, deshacer el envío y recordatorios de seguimiento.
+//! Send later, undo send and follow-up reminders.
 //!
-//! Los envíos programados salen mientras Rustlook está abierto: la interfaz
-//! llama a [`Service::send_due_scheduled`] y a [`Service::check_follow_ups`]
-//! cada poco. Si el equipo estaba apagado a la hora prevista, salen al abrir.
+//! Scheduled messages go out while Rustlook is open: the interface
+//! calls [`Service::send_due_scheduled`] and [`Service::check_follow_ups`]
+//! regularly. If the computer was off at the planned time, they go out on opening.
 
 use crate::send::SendReport;
 use crate::{Result, Service};
@@ -11,28 +11,29 @@ use chrono::{DateTime, Duration, Utc};
 use rustlook_core::{
     FollowUp, NewScheduled, OutgoingMessage, ScheduledMessage, check_follow_up_days,
 };
+use rustlook_i18n::tr;
 
-/// Resultado de un envío programado.
+/// Result of a scheduled message.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ScheduledOutcome {
     pub id: i64,
     pub account_id: i64,
     pub subject: String,
-    /// `Ok` con el informe del envío, o el error.
+    /// `Ok` with the send report, or the error.
     pub result: std::result::Result<SendReport, String>,
-    /// Si falló: `true` cuando ya no se reintentará (agotó los intentos).
+    /// If it failed: `true` when it will not be retried any more (out of attempts).
     pub gave_up: bool,
-    /// Era un envío normal retenido para poder deshacerlo (no hace falta avisar si sale bien).
+    /// It was a normal message held back so it could be undone (no need to notify if it goes well).
     pub undo_delay: bool,
 }
 
-/// Espera antes del reintento `n` (1, 2, 4… minutos, hasta una hora).
+/// Wait before retry `n` (1, 2, 4… minutes, up to one hour).
 fn retry_delay(attempt: u32) -> Duration {
     Duration::minutes(1i64 << attempt.min(6)).min(Duration::hours(1))
 }
 
 impl Service {
-    /// Programa un mensaje para `send_at`. Una hora pasada sale en la siguiente comprobación.
+    /// Schedules a message for `send_at`. A time in the past goes out on the next check.
     pub async fn schedule_message(
         &self,
         account_id: i64,
@@ -45,8 +46,8 @@ impl Service {
         Ok(store.add_scheduled(account_id, new)?)
     }
 
-    /// Envío con «deshacer»: se programa para dentro de `undo_seconds` (ajustes).
-    /// Con 0 segundos se envía al momento y devuelve `None` en el programado.
+    /// Send with "undo": scheduled `undo_seconds` from now (settings). With 0 seconds it is sent
+    /// immediately and the scheduled message is returned as `None`.
     pub async fn send_or_delay(
         &self,
         account_id: i64,
@@ -66,7 +67,7 @@ impl Service {
         Ok((Some(self.schedule_message(account_id, &new).await?), None))
     }
 
-    /// Envía ya y, si se pide, apunta un recordatorio por si no contestan.
+    /// Sends now and, if requested, records a reminder in case nobody replies.
     pub async fn send_tracked(
         &self,
         account_id: i64,
@@ -78,12 +79,12 @@ impl Service {
         if let (Some(days), Some(mid)) = (follow_up_days, &report.message_id)
             && let Err(e) = self.track_follow_up(account_id, mid, out, days)
         {
-            tracing::warn!(error = %e, "enviado, pero no se pudo apuntar el seguimiento");
+            tracing::warn!(error = %e, "sent, but the follow-up could not be recorded");
         }
         Ok(report)
     }
 
-    /// Apunta el seguimiento de un mensaje ya enviado.
+    /// Records the follow-up of an already sent message.
     pub fn track_follow_up(
         &self,
         account_id: i64,
@@ -108,26 +109,26 @@ impl Service {
         Ok(self.store().scheduled_messages()?)
     }
 
-    /// Cambia la hora de un programado (también reactiva uno fallido).
+    /// Changes the time of a scheduled message (also reactivates a failed one).
     pub fn reschedule(&self, id: i64, send_at: DateTime<Utc>) -> Result<ScheduledMessage> {
         Ok(self.store().reschedule(id, send_at)?)
     }
 
-    /// Cancela un programado y devuelve el mensaje (para volver a editarlo).
+    /// Cancels a scheduled message and returns its content (to edit it again).
     pub fn cancel_scheduled(&self, id: i64) -> Result<OutgoingMessage> {
         Ok(self.store().delete_scheduled(id)?)
     }
 
-    /// Envía ya un programado, sin esperar a su hora.
+    /// Sends a scheduled message now, without waiting for its time.
     pub async fn send_scheduled_now(&self, id: i64) -> Result<ScheduledOutcome> {
         self.store().reschedule(id, Utc::now())?;
         self.run_scheduled(id).await?.ok_or_else(|| {
-            crate::Error::Action("el mensaje ya se estaba enviando o se canceló".into())
+            crate::Error::Action(tr("the message was already being sent or was cancelled").into())
         })
     }
 
-    /// Envía los programados cuya hora llegó. Los fallos se reintentan más tarde
-    /// hasta `send_later.max_attempts`; después quedan como fallidos.
+    /// Sends the scheduled messages whose time has come. Failures are retried later up to
+    /// `send_later.max_attempts`; after that they are left as failed.
     pub async fn send_due_scheduled(&self) -> Result<Vec<ScheduledOutcome>> {
         let due = self.store().due_scheduled(Utc::now())?;
         let mut out = Vec::new();
@@ -139,7 +140,7 @@ impl Service {
         Ok(out)
     }
 
-    /// `None` si otro ya lo cogió (o se canceló entre medias).
+    /// `None` if someone else already took it (or it was cancelled in between).
     async fn run_scheduled(&self, id: i64) -> Result<Option<ScheduledOutcome>> {
         if !self.store().claim_scheduled(id)? {
             return Ok(None);
@@ -160,7 +161,7 @@ impl Service {
                 if let (Some(days), Some(mid)) = (s.follow_up_days, &report.message_id)
                     && let Err(e) = self.track_follow_up(s.account_id, mid, &s.message, days)
                 {
-                    tracing::warn!(error = %e, "no se pudo apuntar el seguimiento");
+                    tracing::warn!(error = %e, "could not record the follow-up");
                 }
                 outcome.result = Ok(report);
             }
@@ -168,28 +169,28 @@ impl Service {
                 let msg = e.to_string();
                 let attempt = s.attempts + 1;
                 let max = self.settings().send_later.max_attempts;
-                // Un mensaje no válido no se arregla reintentando.
+                // An invalid message is not fixed by retrying.
                 let permanent = matches!(e, crate::Error::Invalid(_));
                 outcome.gave_up = permanent || attempt >= max;
                 let retry = (!outcome.gave_up).then(|| Utc::now() + retry_delay(attempt));
                 self.store().scheduled_failed(id, &msg, retry)?;
-                tracing::warn!(id, attempt, error = %msg, "falló un envío programado");
+                tracing::warn!(id, attempt, error = %msg, "a scheduled message failed");
                 outcome.result = Err(msg);
             }
         }
         Ok(Some(outcome))
     }
 
-    // ---- Seguimientos ----
+    // ---- Follow-ups ----
 
-    /// Seguimientos abiertos (o todos).
+    /// Open follow-ups (or all of them).
     pub fn follow_ups(&self, open_only: bool) -> Result<Vec<FollowUp>> {
         Ok(self.store().follow_ups(Utc::now(), open_only)?)
     }
 
-    /// Da por contestados los que tienen respuesta, limpia los viejos y devuelve
-    /// los que acaban de vencer sin respuesta (una sola vez cada uno). Si así se
-    /// configura, marca con estrella la copia enviada de los vencidos.
+    /// Marks as answered those with a reply, cleans up the old ones and returns those that have
+    /// just fallen due without a reply (only once each). If so configured, stars the sent copy of
+    /// the overdue ones.
     pub async fn check_follow_ups(&self) -> Result<Vec<FollowUp>> {
         let conf = self.settings().follow_up;
         let now = Utc::now();
@@ -208,7 +209,7 @@ impl Service {
                     }
                     let flags = rustlook_core::Flags { flagged: true, ..flags };
                     if let Err(e) = self.set_message_flags(id, flags).await {
-                        tracing::warn!(error = %e, "no se pudo marcar el seguimiento vencido");
+                        tracing::warn!(error = %e, "could not star the overdue follow-up");
                     }
                 }
             }
@@ -220,7 +221,7 @@ impl Service {
         Ok(self.store().dismiss_follow_up(id)?)
     }
 
-    /// Pospone un seguimiento `days` días desde ahora.
+    /// Snoozes a follow-up for `days` days from now.
     pub fn snooze_follow_up(&self, id: i64, days: u32) -> Result<FollowUp> {
         check_follow_up_days(Some(days))?;
         let store = self.store();
@@ -240,7 +241,7 @@ mod tests {
     use rustlook_secrets::MemorySecrets;
     use std::sync::Arc;
 
-    /// Servicio con una cuenta cuyo SMTP rechaza la conexión al instante.
+    /// Service with an account whose SMTP refuses the connection instantly.
     async fn service() -> (Service, i64) {
         let svc = Service::in_memory(Arc::new(MemorySecrets::default())).unwrap();
         let s = ServerConfig {
@@ -280,7 +281,7 @@ mod tests {
         let mut cfg = Config::default();
         cfg.send_later.max_attempts = 2;
         svc.set_settings(&cfg);
-        // Sin destinatarios no se programa.
+        // Not scheduled without recipients.
         let bad = NewScheduled {
             send_at: Utc::now(),
             message: OutgoingMessage::default(),
@@ -295,13 +296,13 @@ mod tests {
         let s = svc.schedule_message(acc, &later).await.unwrap();
         assert!(svc.send_due_scheduled().await.unwrap().is_empty());
 
-        // Enviar ya: falla (no hay servidor) y se reintentará.
+        // Send now: fails (there is no server) and will be retried.
         let o = svc.send_scheduled_now(s.id).await.unwrap();
         assert!(o.result.is_err() && !o.gave_up, "{o:?}");
         let s1 = svc.store().scheduled(s.id).unwrap();
         assert_eq!((s1.status, s1.attempts), (ScheduleStatus::Pending, 1));
         assert!(s1.send_at > Utc::now());
-        // Con un solo intento permitido, se rinde (enviar ya empieza la cuenta de cero).
+        // With a single attempt allowed, it gives up (send now restarts the count from zero).
         cfg.send_later.max_attempts = 1;
         svc.set_settings(&cfg);
         let o = svc.send_scheduled_now(s.id).await.unwrap();
@@ -324,7 +325,7 @@ mod tests {
         assert!(sent.is_none());
         assert!(sched.send_at > Utc::now() + Duration::seconds(5));
         assert_eq!(sched.follow_up_days, Some(2));
-        // Deshacer = cancelar antes de que salga.
+        // Undo = cancel before it goes out.
         svc.cancel_scheduled(sched.id).unwrap();
 
         let f = svc.track_follow_up(acc, "<x@ana>", &msg(), 2).unwrap();

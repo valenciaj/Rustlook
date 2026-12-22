@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Modelos de dominio (correo, calendario, contactos) compartidos por la UI, la API y el almacenamiento.
+//! Domain models (mail, calendar, contacts) shared by the UI, the API and the storage.
 
 pub mod config;
 pub mod feeds;
@@ -13,15 +13,16 @@ pub use feeds::*;
 pub use labels::*;
 pub use model::*;
 pub use pim::*;
+use rustlook_i18n::trf;
 pub use schedule::*;
 pub use thread::Thread;
 
-/// Error común del núcleo.
+/// Common core error.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error("no encontrado: {0}")]
+    #[error("{}", trf!("not found: {0}", .0))]
     NotFound(String),
-    #[error("dato no válido: {0}")]
+    #[error("{}", trf!("invalid data: {0}", .0))]
     Invalid(String),
 }
 

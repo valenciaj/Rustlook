@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Rutas de noticias (RSS/Atom).
+//! News routes (RSS/Atom).
 
 use crate::{ApiError, AppState};
 use axum::{
@@ -153,7 +153,7 @@ async fn all_items(
 struct ItemWithContent {
     #[serde(flatten)]
     item: FeedItem,
-    /// HTML saneado (sin scripts).
+    /// Sanitised HTML (without scripts).
     content: String,
 }
 

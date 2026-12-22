@@ -1,23 +1,24 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Cliente WebDAV mínimo para CalDAV y CardDAV: descubrir colecciones, listar
-//! recursos con su ETag, bajarlos en bloque, subir y borrar.
+//! Minimal WebDAV client for CalDAV and CardDAV: discover collections, list resources with
+//! their ETag, download them in bulk, upload and delete.
 
 use reqwest::{Method, StatusCode, header};
+use rustlook_i18n::{tr, trf};
 use url::Url;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error("URL no válida: {0}")]
+    #[error("{}", trf!("invalid URL: {0}", .0))]
     Url(String),
-    #[error("error HTTP: {0}")]
+    #[error("{}", trf!("HTTP error: {0}", .0))]
     Http(#[from] reqwest::Error),
-    #[error("el servidor rechazó el usuario o la contraseña")]
+    #[error("{}", tr("the server rejected the username or password"))]
     Auth,
-    #[error("el servidor respondió {0}")]
+    #[error("{}", trf!("the server responded {0}", .0))]
     Status(StatusCode),
-    #[error("el recurso cambió en el servidor (conflicto)")]
+    #[error("{}", tr("the resource changed on the server (conflict)"))]
     Conflict,
-    #[error("respuesta XML no válida: {0}")]
+    #[error("{}", trf!("invalid XML response: {0}", .0))]
     Xml(String),
 }
 
@@ -34,21 +35,21 @@ pub enum Kind {
     AddressBook,
 }
 
-/// Calendario o libreta remota.
+/// Remote calendar or address book.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Collection {
-    /// URL absoluta, terminada en `/`.
+    /// Absolute URL, ending in `/`.
     pub url: String,
     pub kind: Kind,
     pub name: String,
     pub color: Option<String>,
-    /// Calendario que admite eventos (VEVENT). Las libretas, `false`.
+    /// Calendar that accepts events (VEVENT). `false` for address books.
     pub events: bool,
-    /// Calendario que admite tareas (VTODO).
+    /// Calendar that accepts tasks (VTODO).
     pub tasks: bool,
 }
 
-/// Recurso (evento o tarjeta) con su ETag.
+/// Resource (event or card) with its ETag.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Resource {
     pub url: String,
@@ -56,12 +57,12 @@ pub struct Resource {
     pub data: Option<String>,
 }
 
-/// Cómo se identifica el cliente ante el servidor.
+/// How the client identifies itself to the server.
 #[derive(Clone)]
 pub enum Auth {
-    /// Usuario y contraseña (HTTP Basic).
+    /// Username and password (HTTP Basic).
     Basic { user: String, password: String },
-    /// Token de acceso OAuth 2.0 (Google).
+    /// OAuth 2.0 access token (Google).
     Bearer(String),
 }
 
@@ -81,7 +82,7 @@ pub struct Client {
 }
 
 fn method(m: &str) -> Method {
-    Method::from_bytes(m.as_bytes()).expect("método HTTP válido")
+    Method::from_bytes(m.as_bytes()).expect("valid HTTP method")
 }
 
 fn check(status: StatusCode) -> Result<()> {
@@ -93,7 +94,7 @@ fn check(status: StatusCode) -> Result<()> {
     }
 }
 
-/// Texto de un hijo `ns:name` (en cualquier profundidad bajo `node`).
+/// Text of a child `ns:name` (at any depth under `node`).
 fn find_text<'a>(node: roxmltree::Node<'a, 'a>, ns: &str, name: &str) -> Option<&'a str> {
     node.descendants().find(|n| n.has_tag_name((ns, name))).and_then(|n| n.text())
 }
@@ -107,7 +108,7 @@ fn hrefs_in<'a>(node: roxmltree::Node<'a, 'a>, ns: &str, name: &str) -> Vec<&'a 
         .collect()
 }
 
-/// `<response>` con status 200 en su propstat (o sin propstat, en multiget con 404).
+/// `<response>` with status 200 in its propstat (or without a propstat, in multiget with 404).
 fn ok_responses<'a>(
     doc: &'a roxmltree::Document<'a>,
 ) -> impl Iterator<Item = roxmltree::Node<'a, 'a>> {
@@ -122,7 +123,7 @@ fn ok_responses<'a>(
 }
 
 impl Client {
-    /// `url`: dirección del servidor o de la cuenta (p. ej. `https://dav.example.com/`).
+    /// `url`: address of the server or of the account (e.g. `https://dav.example.com/`).
     pub fn new(url: &str, user: &str, password: &str) -> Result<Self> {
         Self::with_auth(url, Auth::Basic { user: user.into(), password: password.into() })
     }
@@ -169,13 +170,13 @@ impl Client {
         self.xml("PROPFIND", url, depth, body).await
     }
 
-    /// Calendarios y libretas de la cuenta (RFC 6764: principal → home sets → colecciones).
+    /// Calendars and address books of the account (RFC 6764: principal → home sets → collections).
     pub async fn discover(&self) -> Result<Vec<Collection>> {
         self.discover_at(&self.base.clone()).await
     }
 
-    /// Como `discover`, empezando por varias direcciones (p. ej. Google tiene una para
-    /// CalDAV y otra para CardDAV). Junta lo encontrado sin repetir.
+    /// Like `discover`, starting from several addresses (e.g. Google has one for CalDAV and
+    /// another for CardDAV). Merges what is found without duplicates.
     pub async fn discover_from(&self, starts: &[&str]) -> Result<Vec<Collection>> {
         let mut out: Vec<Collection> = Vec::new();
         for s in starts {
@@ -238,7 +239,7 @@ impl Client {
                 };
                 let (kind, events, tasks) =
                     if rt.children().any(|n| n.has_tag_name((CALDAV, "calendar"))) {
-                        // Sin la lista, el servidor admite de todo.
+                        // Without the list, the server accepts anything.
                         let comps: Vec<String> = r
                             .descendants()
                             .filter(|n| n.has_tag_name((CALDAV, "comp")))
@@ -247,7 +248,7 @@ impl Client {
                             .collect();
                         let has = |c: &str| comps.is_empty() || comps.iter().any(|x| x == c);
                         if !has("VEVENT") && !has("VTODO") {
-                            continue; // Solo diarios (VJOURNAL) u otros.
+                            continue; // Only journals (VJOURNAL) or others.
                         }
                         (Kind::Calendar, has("VEVENT"), has("VTODO"))
                     } else if rt.children().any(|n| n.has_tag_name((CARDDAV, "addressbook"))) {
@@ -269,7 +270,7 @@ impl Client {
                     .unwrap_or_else(|| {
                         url.trim_end_matches('/').rsplit('/').next().unwrap_or("").to_string()
                     });
-                // Apple usa #rrggbbaa: nos quedamos con #rrggbb.
+                // Apple uses #rrggbbaa: we keep #rrggbb.
                 let color = find_text(r, APPLE, "calendar-color")
                     .map(str::trim)
                     .filter(|c| c.starts_with('#') && c.len() >= 7)
@@ -280,7 +281,7 @@ impl Client {
         Ok(out)
     }
 
-    /// Recursos de una colección con su ETag (sin contenido).
+    /// Resources of a collection with their ETag (without content).
     pub async fn list(&self, collection: &str) -> Result<Vec<Resource>> {
         let url = self.abs(collection)?;
         let x = self.propfind(&url, "1", "<d:getetag/><d:resourcetype/>").await?;
@@ -289,7 +290,7 @@ impl Client {
         for r in ok_responses(&doc) {
             let Some(href) = find_text(r, DAV, "href") else { continue };
             let res_url = self.abs(href.trim())?;
-            // La propia colección y subcolecciones no son recursos.
+            // The collection itself and subcollections are not resources.
             if res_url.path().ends_with('/') {
                 continue;
             }
@@ -303,7 +304,7 @@ impl Client {
         Ok(out)
     }
 
-    /// Baja varios recursos de una vez (calendar-multiget / addressbook-multiget).
+    /// Downloads several resources at once (calendar-multiget / addressbook-multiget).
     pub async fn multiget(
         &self,
         collection: &str,
@@ -348,8 +349,8 @@ impl Client {
         Ok(out)
     }
 
-    /// Sube un recurso. `etag`: `Some` para cambiar uno existente (If-Match), `None`
-    /// para crear (If-None-Match: *). Devuelve el ETag nuevo si el servidor lo da.
+    /// Uploads a resource. `etag`: `Some` to change an existing one (If-Match), `None` to create
+    /// it (If-None-Match: *). Returns the new ETag if the server gives it.
     pub async fn put(
         &self,
         url: &str,
@@ -372,7 +373,7 @@ impl Client {
         Ok(resp.headers().get(header::ETAG).and_then(|v| v.to_str().ok()).map(str::to_string))
     }
 
-    /// Borra un recurso. Si ya no existe, no es un error.
+    /// Deletes a resource. If it no longer exists, that is not an error.
     pub async fn delete(&self, url: &str, etag: Option<&str>) -> Result<()> {
         let mut req = self.authed(self.http.delete(self.abs(url)?));
         if let Some(e) = etag {
@@ -385,7 +386,7 @@ impl Client {
         check(resp.status())
     }
 
-    /// Crea un calendario (MKCALENDAR) o una libreta (MKCOL extendido).
+    /// Creates a calendar (MKCALENDAR) or an address book (extended MKCOL).
     pub async fn create_collection(&self, url: &str, kind: Kind, name: &str) -> Result<()> {
         let name = xml_escape(name);
         let (m, body) = match kind {

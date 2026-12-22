@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Cifrado y firma de correo: OpenPGP (PGP/MIME, RFC 3156) y S/MIME (RFC 8551).
+//! Mail encryption and signing: OpenPGP (PGP/MIME, RFC 3156) and S/MIME (RFC 8551).
+
+use rustlook_i18n::trf;
 
 pub mod pgp;
 pub mod smime;
@@ -10,19 +12,19 @@ pub enum Error {
     Pgp(String),
     #[error("S/MIME: {0}")]
     Smime(String),
-    #[error("no se pudo descifrar: {0}")]
+    #[error("{}", trf!("could not decrypt: {0}", .0))]
     Decrypt(String),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
 
-/// Estado de una firma.
+/// Status of a signature.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Verification {
-    /// Firma válida de una clave conocida.
+    /// Valid signature from a known key.
     Good { signer: String, fingerprint: String },
-    /// Firmado con una clave que no tenemos.
+    /// Signed with a key we do not have.
     UnknownKey,
-    /// La firma no cuadra con el contenido (alterado) o no se puede leer.
+    /// The signature does not match the content (altered) or cannot be read.
     Bad(String),
 }

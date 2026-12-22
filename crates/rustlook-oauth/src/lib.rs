@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! OAuth 2.0 para aplicaciones de escritorio (RFC 8252): código de autorización con
-//! PKCE (RFC 7636) y retorno a un puerto local en 127.0.0.1.
+//! OAuth 2.0 for desktop applications (RFC 8252): authorisation code with
+//! PKCE (RFC 7636) and redirect to a local port on 127.0.0.1.
 //!
-//! Flujo: [`Authorization::start`] abre un puerto, da la URL que hay que abrir en el
-//! navegador, y [`Authorization::finish`] espera la vuelta y canjea el código por tokens.
-//! [`refresh`] renueva el token de acceso con el de refresco.
+//! Flow: [`Authorization::start`] opens a port and gives the URL to open in the
+//! browser, and [`Authorization::finish`] waits for the return and exchanges the code for tokens.
+//! [`refresh`] renews the access token with the refresh token.
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use chrono::{DateTime, Duration, Utc};
 use rustlook_core::OAuthProvider;
+use rustlook_i18n::{tr, trf};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -18,62 +19,62 @@ use url::Url;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error("falta el client ID de {0} (Preferencias → Cuentas en la nube)")]
+    #[error("{}", trf!("the client ID for {0} is missing (Preferences → Cloud accounts)", .0))]
     MissingClientId(&'static str),
-    #[error("error de E/S: {0}")]
+    #[error("{}", trf!("I/O error: {0}", .0))]
     Io(#[from] std::io::Error),
-    #[error("error HTTP: {0}")]
+    #[error("{}", trf!("HTTP error: {0}", .0))]
     Http(#[from] reqwest::Error),
-    #[error("el proveedor rechazó la petición: {0}")]
+    #[error("{}", trf!("the provider rejected the request: {0}", .0))]
     Provider(String),
-    #[error("respuesta de autorización no válida")]
+    #[error("{}", tr("invalid authorisation response"))]
     BadRedirect,
-    #[error("el estado de la respuesta no coincide (posible ataque CSRF)")]
+    #[error("{}", tr("the response state does not match (possible CSRF attack)"))]
     StateMismatch,
-    #[error("no se pudieron generar bytes aleatorios: {0}")]
+    #[error("{}", trf!("could not generate random bytes: {0}", .0))]
     Random(String),
-    #[error("se agotó el tiempo esperando la autorización en el navegador")]
+    #[error("{}", tr("timed out waiting for authorisation in the browser"))]
     Timeout,
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
 
-/// Gmail API: leer y cambiar la respuesta automática (vacaciones).
+/// Gmail API: read and change the auto-reply (vacation responder).
 pub const GOOGLE_SETTINGS_SCOPE: &str = "https://www.googleapis.com/auth/gmail.settings.basic";
-/// Calendario por CalDAV.
+/// Calendar over CalDAV.
 pub const GOOGLE_CALENDAR_SCOPE: &str = "https://www.googleapis.com/auth/calendar";
-/// Contactos por CardDAV.
+/// Contacts over CardDAV.
 pub const GOOGLE_CONTACTS_SCOPE: &str = "https://www.googleapis.com/auth/carddav";
 const MS_IMAP_SCOPE: &str = "https://outlook.office.com/IMAP.AccessAsUser.All";
 const MS_SMTP_SCOPE: &str = "https://outlook.office.com/SMTP.Send";
-/// Microsoft Graph: ajustes del buzón (respuestas automáticas).
+/// Microsoft Graph: mailbox settings (automatic replies).
 pub const MS_SETTINGS_SCOPE: &str = "https://graph.microsoft.com/MailboxSettings.ReadWrite";
-/// Calendario por Graph.
+/// Calendar over Graph.
 pub const MS_CALENDARS_SCOPE: &str = "https://graph.microsoft.com/Calendars.ReadWrite";
-/// Contactos por Graph.
+/// Contacts over Graph.
 pub const MS_CONTACTS_SCOPE: &str = "https://graph.microsoft.com/Contacts.ReadWrite";
 
-/// Datos de la aplicación registrada en el proveedor y sus extremos.
+/// Data of the application registered with the provider and its endpoints.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Client {
     pub client_id: String,
-    /// Google lo exige también en apps de escritorio (no es secreto de verdad).
+    /// Google requires it for desktop apps too (it is not a real secret).
     pub client_secret: Option<String>,
     pub auth_url: String,
     pub token_url: String,
     pub scopes: Vec<String>,
-    /// Parámetros extra para la URL de autorización.
+    /// Extra parameters for the authorisation URL.
     pub extra: Vec<(String, String)>,
-    /// Host de la URL de retorno: `127.0.0.1` (Google) o `localhost` (Microsoft,
-    /// que solo acepta registrar `http://localhost`). Siempre se escucha en local.
+    /// Host of the redirect URL: `127.0.0.1` (Google) or `localhost` (Microsoft, which only
+    /// allows registering `http://localhost`). It always listens locally.
     pub redirect_host: String,
-    /// Ámbitos que se piden al renovar el token de correo. Microsoft emite un token por
-    /// recurso (Outlook o Graph), así que hay que decir cuál; Google no lo necesita.
+    /// Scopes requested when renewing the mail token. Microsoft issues one token per resource
+    /// (Outlook or Graph), so it must be told which; Google does not need it.
     pub mail_scope: Option<String>,
 }
 
 impl Client {
-    /// Cliente para un proveedor conocido, con los ámbitos de IMAP y SMTP.
+    /// Client for a known provider, with the IMAP and SMTP scopes.
     pub fn for_provider(
         provider: OAuthProvider,
         client_id: &str,
@@ -94,15 +95,16 @@ impl Client {
                     GOOGLE_CALENDAR_SCOPE,
                     GOOGLE_CONTACTS_SCOPE,
                 ]),
-                // Sin esto Google no devuelve token de refresco.
+                // Without this Google does not return a refresh token.
                 vec![("access_type".into(), "offline".into()), ("prompt".into(), "consent".into())],
                 "127.0.0.1",
             ),
             OAuthProvider::Microsoft => (
                 "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
                 "https://login.microsoftonline.com/common/oauth2/v2.0/token",
-                // El primer recurso (Outlook) es el del token que se recibe al autorizar;
-                // los demás quedan consentidos para pedirlos luego con el refresco.
+                // The first resource (Outlook) is the one for the token received on authorisation;
+                // the others are consented to so they can be requested later with the refresh
+                // token.
                 s(&[
                     MS_IMAP_SCOPE,
                     MS_SMTP_SCOPE,
@@ -129,7 +131,7 @@ impl Client {
     }
 }
 
-/// Tokens obtenidos. Se guardan como JSON en el llavero.
+/// Tokens obtained. Stored as JSON in the keyring.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Tokens {
     pub access_token: String,
@@ -138,7 +140,7 @@ pub struct Tokens {
 }
 
 impl Tokens {
-    /// Caducado o a menos de un minuto de caducar.
+    /// Expired or less than a minute from expiring.
     pub fn needs_refresh(&self, now: DateTime<Utc>) -> bool {
         self.expires_at - Duration::seconds(60) <= now
     }
@@ -159,16 +161,16 @@ fn random_token(bytes: usize) -> Result<String> {
     Ok(URL_SAFE_NO_PAD.encode(buf))
 }
 
-/// Reto PKCE S256 de un verificador.
+/// S256 PKCE challenge of a verifier.
 pub fn pkce_challenge(verifier: &str) -> String {
     URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()))
 }
 
-/// Autorización en curso: puerto local abierto esperando la vuelta del navegador.
+/// Authorisation in progress: local port open waiting for the browser to return.
 pub struct Authorization {
     client: Client,
     listener: TcpListener,
-    /// Mismo puerto en IPv6, por si el navegador resuelve `localhost` a ::1.
+    /// Same port on IPv6, in case the browser resolves `localhost` to ::1.
     listener6: Option<TcpListener>,
     redirect_uri: String,
     state: String,
@@ -177,14 +179,14 @@ pub struct Authorization {
 }
 
 impl Authorization {
-    /// Abre el puerto de retorno y prepara la URL. `login_hint` sugiere la cuenta.
+    /// Opens the redirect port and prepares the URL. `login_hint` suggests the account.
     pub async fn start(client: Client, login_hint: Option<&str>) -> Result<Self> {
         let listener = TcpListener::bind(("127.0.0.1", 0)).await?;
         let port = listener.local_addr()?.port();
         let listener6 = TcpListener::bind(("::1", port)).await.ok();
         let redirect_uri = format!("http://{}:{port}", client.redirect_host);
         let state = random_token(16)?;
-        // 32 bytes → 43 caracteres, dentro de lo que exige RFC 7636 (43-128).
+        // 32 bytes → 43 characters, within what RFC 7636 requires (43-128).
         let verifier = random_token(32)?;
         let mut url = Url::parse(&client.auth_url).map_err(|_| Error::BadRedirect)?;
         {
@@ -206,12 +208,12 @@ impl Authorization {
         Ok(Self { client, listener, listener6, redirect_uri, state, verifier, url: url.into() })
     }
 
-    /// URL que hay que abrir en el navegador.
+    /// URL to open in the browser.
     pub fn url(&self) -> &str {
         &self.url
     }
 
-    /// Espera la vuelta del navegador (hasta `timeout`) y canjea el código.
+    /// Waits for the browser to return (up to `timeout`) and exchanges the code.
     pub async fn finish(self, timeout: std::time::Duration) -> Result<Tokens> {
         let code = tokio::time::timeout(timeout, self.wait_for_code())
             .await
@@ -240,7 +242,7 @@ impl Authorization {
             };
             let mut buf = vec![0u8; 8192];
             let mut len = 0;
-            // Basta con la línea de petición.
+            // The request line is enough.
             while len < buf.len() {
                 let n = sock.read(&mut buf[len..]).await?;
                 if n == 0 {
@@ -258,7 +260,7 @@ impl Authorization {
             let Ok(url) = Url::parse(&format!("http://localhost{target}")) else { continue };
             let param =
                 |k: &str| url.query_pairs().find(|(n, _)| n == k).map(|(_, v)| v.into_owned());
-            // Peticiones del navegador como /favicon.ico: se ignoran.
+            // Browser requests such as /favicon.ico: ignored.
             if param("state").is_none() && param("code").is_none() && param("error").is_none() {
                 reply(&mut sock, 404, "").await;
                 continue;
@@ -273,9 +275,10 @@ impl Authorization {
                 Err(Error::Provider(format!("{e} {d}").trim().to_string()))
             };
             let body = match &result {
-                Ok(_) => "Listo. Vuelve a Rustlook para terminar; puedes cerrar esta pestaña.",
+                Ok(_) => tr("Done. Go back to Rustlook to finish; you can close this tab."),
                 Err(_) => {
-                    "No se pudo autorizar Rustlook. Vuelve a la aplicación para ver el error."
+                    tr("Rustlook could not be authorised. Go back to the application to see the \
+                        error.")
                 }
             };
             reply(&mut sock, 200, body).await;
@@ -285,8 +288,9 @@ impl Authorization {
 }
 
 async fn reply(sock: &mut tokio::net::TcpStream, status: u16, text: &str) {
+    let lang = rustlook_i18n::language();
     let html = format!(
-        "<!DOCTYPE html><html lang=\"es\"><meta charset=\"utf-8\"><title>Rustlook</title>\
+        "<!DOCTYPE html><html lang=\"{lang}\"><meta charset=\"utf-8\"><title>Rustlook</title>\
          <body style=\"font-family:sans-serif;text-align:center;margin-top:4em\"><p>{text}</p>"
     );
     let reason = if status == 200 { "OK" } else { "Not Found" };
@@ -299,13 +303,13 @@ async fn reply(sock: &mut tokio::net::TcpStream, status: u16, text: &str) {
     let _ = sock.shutdown().await;
 }
 
-/// Renueva el token de acceso al correo. Si el proveedor no manda otro de refresco,
-/// se conserva el anterior.
+/// Renews the mail access token. If the provider does not send another refresh token, the
+/// previous one is kept.
 pub async fn refresh(client: &Client, refresh_token: &str) -> Result<Tokens> {
     refresh_scoped(client, refresh_token, client.mail_scope.as_deref()).await
 }
 
-/// Renueva pidiendo unos ámbitos concretos (p. ej. un token de Graph en Microsoft).
+/// Renews asking for specific scopes (e.g. a Graph token at Microsoft).
 pub async fn refresh_scoped(
     client: &Client,
     refresh_token: &str,
@@ -338,7 +342,10 @@ async fn token_request(
         return Err(Error::Provider(format!("{e}: {d}").trim_end_matches(": ").to_string()));
     }
     let Some(access_token) = body.access_token.filter(|_| status.is_success()) else {
-        return Err(Error::Provider(format!("HTTP {status} sin token de acceso")));
+        return Err(Error::Provider(trf!(
+            "HTTP {status} without an access token",
+            status = status
+        )));
     };
     Ok(Tokens {
         access_token,

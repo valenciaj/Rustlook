@@ -1,6 +1,6 @@
 [package]
 name = "rustlook"
-description = "Cliente de correo, calendario y contactos para GNOME"
+description = "Mail, calendar and contacts client for GNOME"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -12,6 +12,7 @@ name = "rustlook"
 path = "src/main.rs"
 
 [dependencies]
+rustlook-i18n.workspace = true
 rustlook-core.workspace = true
 rustlook-secrets.workspace = true
 rustlook-service.workspace = true
@@ -30,16 +31,16 @@ tracing-subscriber.workspace = true
 
 [package.metadata.deb]
 name = "rustlook"
-maintainer = "Proyecto Rustlook <valenciaj@users.noreply.github.com>"
-copyright = "2026, Proyecto Rustlook"
+maintainer = "Rustlook Project <valenciaj@users.noreply.github.com>"
+copyright = "2026, Rustlook Project"
 changelog = "../../data/debian/changelog"
 section = "mail"
 priority = "optional"
 extended-description = """\
-Cliente de correo libre para GNOME escrito en Rust (GTK4 y libadwaita).
-Correo IMAP/SMTP cifrado en local con SQLCipher, contraseñas en el llavero
-de GNOME, búsqueda de texto completo, borradores, adjuntos y una API REST
-local documentada con OpenAPI."""
+Free mail client for GNOME written in Rust (GTK4 and libadwaita).
+IMAP/SMTP mail encrypted locally with SQLCipher, passwords in the GNOME
+keyring, full-text search, drafts, attachments and a local REST API
+documented with OpenAPI. Available in English and Spanish."""
 depends = "$auto"
 recommends = "gnome-keyring"
 suggests = "pst-utils"
@@ -49,6 +50,9 @@ assets = [
     ["../../data/io.github.valenciaj.Rustlook.metainfo.xml", "usr/share/metainfo/", "644"],
     ["../../data/icons/io.github.valenciaj.Rustlook.svg", "usr/share/icons/hicolor/scalable/apps/", "644"],
     ["../../data/rustlook.1", "usr/share/man/man1/", "644"],
+    ["../../data/rustlook.es.1", "usr/share/man/es/man1/rustlook.1", "644"],
     ["../../README.md", "usr/share/doc/rustlook/", "644"],
+    ["../../README.ES.md", "usr/share/doc/rustlook/", "644"],
     ["../../LICENSING.md", "usr/share/doc/rustlook/", "644"],
+    ["../../LICENSING.ES.md", "usr/share/doc/rustlook/", "644"],
 ]

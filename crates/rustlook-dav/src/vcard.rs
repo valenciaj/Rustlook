@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Contactos vCard (RFC 6350 y 2426): lo que Rustlook guarda de una tarjeta.
+//! vCard contacts (RFC 6350 and 2426): what Rustlook stores of a card.
 
 use crate::text::{escape, fold, parse_line, split_escaped, unescape, unfold};
 
@@ -13,7 +13,7 @@ pub struct Card {
     pub notes: String,
 }
 
-/// Lee la primera tarjeta.
+/// Reads the first card.
 pub fn parse_card(vcf: &str) -> Option<Card> {
     let mut card = Card::default();
     let (mut inside, mut name_parts) = (false, None::<String>);
@@ -30,7 +30,7 @@ pub fn parse_card(vcf: &str) -> Option<Card> {
             _ if !inside => {}
             "UID" => card.uid = p.value.trim().to_string(),
             "FN" => card.full_name = unescape(p.value.trim()),
-            // N: apellidos;nombre;... → «nombre apellidos» si falta FN.
+            // N: surname;name;... → "name surname" if FN is missing.
             "N" => {
                 let f: Vec<String> =
                     split_escaped(&p.value, ';').iter().map(|s| unescape(s)).collect();
@@ -56,16 +56,16 @@ pub fn parse_card(vcf: &str) -> Option<Card> {
     None
 }
 
-/// Tarjeta vCard 3.0 (la que entienden casi todos los servidores y móviles).
+/// vCard 3.0 card (the one almost every server and phone understands).
 pub fn to_vcf(c: &Card) -> String {
     let mut out = String::new();
     let mut put = |l: String| fold(&l, &mut out);
     put("BEGIN:VCARD".into());
     put("VERSION:3.0".into());
-    put("PRODID:-//Rustlook//Rustlook//ES".into());
+    put("PRODID:-//Rustlook//Rustlook//EN".into());
     put(format!("UID:{}", c.uid));
     put(format!("FN:{}", escape(&c.full_name)));
-    // N es obligatorio en 3.0: todo el nombre como nombre de pila.
+    // N is mandatory in 3.0: the whole name as the given name.
     put(format!("N:;{};;;", escape(&c.full_name)));
     for e in &c.emails {
         put(format!("EMAIL;TYPE=INTERNET:{}", escape(e)));

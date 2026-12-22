@@ -1,36 +1,37 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Etiquetas de colores y carpetas virtuales: Preferencias → Etiquetas,
-//! editores y piezas que usa la vista de correo.
+//! Coloured labels and virtual folders: Preferences → Labels, editors and pieces used by the
+//! mail view.
 
 use adw::prelude::*;
 use gtk::glib;
 use rustlook_core::config::Config;
 use rustlook_core::{Label, NewLabel, NewSavedSearch, SavedSearch, SearchCriteria};
+use rustlook_i18n::{tr, trf};
 use rustlook_service::Service;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// Acción que recarga la barra lateral y la lista de la vista de correo.
+/// Action that reloads the sidebar and the list of the mail view.
 pub const REFRESH_ACTION: &str = "refresh-mail";
 
-/// Pide a la vista de correo que se recargue (etiquetas o carpetas cambiadas).
+/// Asks the mail view to reload (labels or folders changed).
 pub fn refresh_mail() {
     if let Some(app) = gtk::gio::Application::default() {
         app.activate_action(REFRESH_ACTION, None);
     }
 }
 
-/// Punto de color (texto con marcado Pango, sin CSS).
+/// Colour dot (text with Pango markup, no CSS).
 pub fn dot(color: &str) -> gtk::Label {
     gtk::Label::builder().use_markup(true).label(dot_markup(color)).build()
 }
 
 fn dot_markup(color: &str) -> String {
-    // El color ya está validado (#rrggbb), pero se escapa igual.
+    // The colour is already validated (#rrggbb), but it is escaped anyway.
     format!("<span foreground=\"{}\">●</span>", glib::markup_escape_text(color))
 }
 
-/// Las etiquetas `ids` como «● Nombre», en una línea.
+/// The labels `ids` as "● Name", on one line.
 pub fn chips(all: &[Label], ids: &[i64], small: bool) -> Option<gtk::Label> {
     let parts: Vec<String> = all
         .iter()
@@ -58,13 +59,13 @@ fn rgba_to_hex(c: &gtk::gdk::RGBA) -> String {
 }
 
 fn error(parent: &impl IsA<gtk::Widget>, msg: &str) {
-    let alert = adw::AlertDialog::builder().heading("Etiquetas").body(msg).build();
-    alert.add_response("ok", "Aceptar");
+    let alert = adw::AlertDialog::builder().heading(tr("Labels")).body(msg).build();
+    alert.add_response("ok", tr("OK"));
     alert.present(Some(parent));
 }
 
 fn editor_dialog(title: &str, page: &adw::PreferencesPage) -> (adw::Dialog, gtk::Button) {
-    let save = gtk::Button::builder().label("Guardar").css_classes(["suggested-action"]).build();
+    let save = gtk::Button::builder().label(tr("Save")).css_classes(["suggested-action"]).build();
     let header = adw::HeaderBar::new();
     header.pack_end(&save);
     let view = adw::ToolbarView::new();
@@ -74,7 +75,7 @@ fn editor_dialog(title: &str, page: &adw::PreferencesPage) -> (adw::Dialog, gtk:
     (dialog, save)
 }
 
-/// Crear (`existing = None`) o cambiar una etiqueta.
+/// Create (`existing = None`) or change a label.
 pub fn label_editor(
     parent: &impl IsA<gtk::Widget>,
     service: &Arc<Service>,
@@ -84,16 +85,16 @@ pub fn label_editor(
     let page = adw::PreferencesPage::new();
     let group = adw::PreferencesGroup::new();
     page.add(&group);
-    let name = adw::EntryRow::builder().title("Nombre").build();
+    let name = adw::EntryRow::builder().title(tr("Name")).build();
     let color_button = gtk::ColorDialogButton::builder()
         .dialog(&gtk::ColorDialog::builder().with_alpha(false).build())
         .valign(gtk::Align::Center)
         .build();
-    let color_row = adw::ActionRow::builder().title("Color").build();
+    let color_row = adw::ActionRow::builder().title(tr("Colour")).build();
     color_row.add_suffix(&color_button);
     group.add(&name);
     group.add(&color_row);
-    // Paleta rápida.
+    // Quick palette.
     let palette = gtk::FlowBox::builder()
         .selection_mode(gtk::SelectionMode::None)
         .max_children_per_line(10)
@@ -117,7 +118,7 @@ pub fn label_editor(
     if let Some(l) = &existing {
         name.set_text(&l.name);
     }
-    let title = if existing.is_some() { "Editar etiqueta" } else { "Etiqueta nueva" };
+    let title = if existing.is_some() { tr("Edit label") } else { tr("New label") };
     let (dialog, save) = editor_dialog(title, &page);
     let (svc, d) = (service.clone(), dialog.clone());
     save.connect_clicked(move |_| {
@@ -134,7 +135,7 @@ pub fn label_editor(
                 refresh_mail();
             }
             Err(rustlook_store::Error::Conflict(_)) => {
-                error(&d, "Ya hay una etiqueta con ese nombre.")
+                error(&d, tr("There is already a label with that name."))
             }
             Err(e) => error(&d, &e.to_string()),
         }
@@ -142,7 +143,7 @@ pub fn label_editor(
     dialog.present(Some(parent));
 }
 
-/// Crear o cambiar una carpeta virtual. `query` rellena la búsqueda de una nueva.
+/// Create or change a virtual folder. `query` fills in the search of a new one.
 pub fn folder_editor(
     parent: &impl IsA<gtk::Widget>,
     service: &Arc<Service>,
@@ -158,17 +159,17 @@ pub fn folder_editor(
     let labels = service.store().labels().unwrap_or_default();
     let page = adw::PreferencesPage::new();
     let what = adw::PreferencesGroup::new();
-    let filters = adw::PreferencesGroup::builder().title("Mostrar solo").build();
+    let filters = adw::PreferencesGroup::builder().title(tr("Show only")).build();
     page.add(&what);
     page.add(&filters);
 
-    let name = adw::EntryRow::builder().title("Nombre").build();
+    let name = adw::EntryRow::builder().title(tr("Name")).build();
     if let Some(s) = &existing {
         name.set_text(&s.name);
     }
-    let text = adw::EntryRow::builder().title("Buscar").text(c.query.as_str()).build();
+    let text = adw::EntryRow::builder().title(tr("Search")).text(c.query.as_str()).build();
     let hint = gtk::Label::builder()
-        .label("Vacío: todos los mensajes. Admite de:, para:, asunto: y cuerpo:.")
+        .label(tr("Empty: every message. Accepts from:, to:, subject: and body:."))
         .wrap(true)
         .xalign(0.0)
         .css_classes(["dim-label", "caption"])
@@ -178,31 +179,31 @@ pub fn folder_editor(
     what.add(&text);
     what.add(&hint);
 
-    let mut account_names = vec!["Todas".to_string()];
+    let mut account_names = vec![tr("All").to_string()];
     account_names.extend(accounts.iter().map(|a| a.email.clone()));
     let account = adw::ComboRow::builder()
-        .title("Cuenta")
+        .title(tr("Account"))
         .model(&gtk::StringList::new(&account_names.iter().map(String::as_str).collect::<Vec<_>>()))
         .build();
     let pos = c.account_id.and_then(|id| accounts.iter().position(|a| a.id == id));
     account.set_selected(pos.map(|p| p as u32 + 1).unwrap_or(0));
-    let mut label_names = vec!["Cualquiera".to_string()];
+    let mut label_names = vec![tr("Any").to_string()];
     label_names.extend(labels.iter().map(|l| l.name.clone()));
     let label = adw::ComboRow::builder()
-        .title("Etiqueta")
+        .title(tr("Label"))
         .model(&gtk::StringList::new(&label_names.iter().map(String::as_str).collect::<Vec<_>>()))
         .build();
     let pos = c.label_id.and_then(|id| labels.iter().position(|l| l.id == id));
     label.set_selected(pos.map(|p| p as u32 + 1).unwrap_or(0));
     let switch = |title: &str, on: bool| adw::SwitchRow::builder().title(title).active(on).build();
-    let unread = switch("No leídos", c.unread_only);
-    let flagged = switch("Destacados", c.flagged_only);
-    let attachments = switch("Con adjuntos", c.attachments_only);
+    let unread = switch(tr("Unread messages"), c.unread_only);
+    let flagged = switch(tr("Starred"), c.flagged_only);
+    let attachments = switch(tr("With attachments"), c.attachments_only);
     let days = adw::SpinRow::with_range(0.0, 3650.0, 1.0);
-    days.set_title("De los últimos días");
-    days.set_subtitle("0: sin límite");
+    days.set_title(tr("From the last days"));
+    days.set_subtitle(tr("0: no limit"));
     days.set_value(f64::from(c.newer_than_days.unwrap_or(0)));
-    let trash = switch("Incluir Papelera y Correo no deseado", c.include_trash);
+    let trash = switch(tr("Include Trash and Junk"), c.include_trash);
     filters.add(&account);
     filters.add(&label);
     filters.add(&unread);
@@ -211,7 +212,8 @@ pub fn folder_editor(
     filters.add(&days);
     filters.add(&trash);
 
-    let title = if existing.is_some() { "Editar carpeta virtual" } else { "Carpeta virtual nueva" };
+    let title =
+        if existing.is_some() { tr("Edit virtual folder") } else { tr("New virtual folder") };
     let (dialog, save) = editor_dialog(title, &page);
     dialog.set_content_height(640);
     let (svc, d) = (service.clone(), dialog.clone());
@@ -249,7 +251,7 @@ pub fn folder_editor(
 
 fn confirm(parent: &impl IsA<gtk::Widget>, heading: &str, body: &str, on_yes: impl Fn() + 'static) {
     let alert = adw::AlertDialog::builder().heading(heading).body(body).build();
-    alert.add_responses(&[("cancel", "Cancelar"), ("delete", "Borrar")]);
+    alert.add_responses(&[("cancel", tr("Cancel")), ("delete", tr("Delete"))]);
     alert.set_response_appearance("delete", adw::ResponseAppearance::Destructive);
     alert.set_default_response(Some("cancel"));
     alert.set_close_response("cancel");
@@ -257,7 +259,7 @@ fn confirm(parent: &impl IsA<gtk::Widget>, heading: &str, body: &str, on_yes: im
     alert.present(Some(parent));
 }
 
-/// Ajustes de Preferencias → Etiquetas.
+/// Settings in Preferences → Labels.
 pub struct Prefs {
     sync_to_server: adw::SwitchRow,
     show_in_list: adw::SwitchRow,
@@ -281,10 +283,10 @@ struct Lists {
     folders: gtk::ListBox,
 }
 
-/// Página Preferencias → Etiquetas: ajustes, etiquetas y carpetas virtuales.
+/// Preferences → Labels page: settings, labels and virtual folders.
 pub fn page(dialog: &adw::PreferencesDialog, service: &Arc<Service>, c: &Config) -> Prefs {
     let page = adw::PreferencesPage::builder()
-        .title("Etiquetas")
+        .title(tr("Labels"))
         .icon_name("user-bookmarks-symbolic")
         .build();
     dialog.add(&page);
@@ -294,19 +296,19 @@ pub fn page(dialog: &adw::PreferencesDialog, service: &Arc<Service>, c: &Config)
     };
     let prefs = Prefs {
         sync_to_server: row(
-            "Guardar las etiquetas en el servidor",
-            "Como palabras clave IMAP: las ven Thunderbird y otros equipos",
+            tr("Store labels on the server"),
+            tr("As IMAP keywords: Thunderbird and other computers can see them"),
             l.sync_to_server,
         ),
-        show_in_list: row("Mostrar etiquetas en la lista", "", l.show_in_list),
+        show_in_list: row(tr("Show labels in the list"), "", l.show_in_list),
         show_virtual: row(
-            "Mostrar carpetas virtuales",
-            "En la barra lateral, junto a las etiquetas",
+            tr("Show virtual folders"),
+            tr("In the sidebar, next to the labels"),
             l.show_virtual_folders,
         ),
-        counts: row("Contar no leídos en carpetas virtuales", "", l.virtual_unread_counts),
+        counts: row(tr("Count unread messages in virtual folders"), "", l.virtual_unread_counts),
     };
-    let options = adw::PreferencesGroup::builder().title("Opciones").build();
+    let options = adw::PreferencesGroup::builder().title(tr("Options")).build();
     options.add(&prefs.sync_to_server);
     options.add(&prefs.show_in_list);
     options.add(&prefs.show_virtual);
@@ -322,18 +324,18 @@ pub fn page(dialog: &adw::PreferencesDialog, service: &Arc<Service>, c: &Config)
             .build()
     };
     let labels_group = adw::PreferencesGroup::builder()
-        .title("Etiquetas")
-        .description(
-            "Teclas 1 a 9 en un mensaje abierto: poner o quitar la etiqueta; 0: quitarlas todas",
-        )
+        .title(tr("Labels"))
+        .description(tr(
+            "Keys 1 to 9 on an open message: add or remove the label; 0: remove them all",
+        ))
         .build();
-    let add_label = add_button("Etiqueta nueva");
+    let add_label = add_button(tr("New label"));
     labels_group.set_header_suffix(Some(&add_label));
     let folders_group = adw::PreferencesGroup::builder()
-        .title("Carpetas virtuales")
-        .description("Búsquedas guardadas que se ven como carpetas")
+        .title(tr("Virtual folders"))
+        .description(tr("Saved searches shown as folders"))
         .build();
-    let add_folder = add_button("Carpeta virtual nueva");
+    let add_folder = add_button(tr("New virtual folder"));
     folders_group.set_header_suffix(Some(&add_folder));
     let lists = Rc::new(Lists {
         service: service.clone(),
@@ -369,12 +371,12 @@ impl Lists {
         let labels = self.service.store().labels().unwrap_or_default();
         let all_labels = labels.clone();
         if labels.is_empty() {
-            self.labels.append(&adw::ActionRow::builder().title("Sin etiquetas").build());
+            self.labels.append(&adw::ActionRow::builder().title(tr("No labels")).build());
         }
         for (i, l) in labels.into_iter().enumerate() {
             let row = adw::ActionRow::builder().title(l.name.as_str()).build();
             if i < 9 {
-                row.set_subtitle(&format!("Tecla {}", i + 1));
+                row.set_subtitle(&trf!("Key {}", i + 1));
             }
             row.add_prefix(&dot(&l.color));
             let (edit, delete) = self.row_buttons(&row);
@@ -389,8 +391,8 @@ impl Lists {
                 let again = ls.clone();
                 confirm(
                     &ls.dialog,
-                    &format!("¿Borrar la etiqueta «{}»?", l.name),
-                    "Los mensajes dejan de mostrarla. En el servidor no se borra nada.",
+                    &trf!("Delete the label “{}”?", l.name),
+                    tr("Messages stop showing it. Nothing is deleted on the server."),
                     move || {
                         if let Err(e) = again.service.store().delete_label(l.id) {
                             error(&again.dialog, &e.to_string());
@@ -408,8 +410,8 @@ impl Lists {
         if folders.is_empty() {
             self.folders.append(
                 &adw::ActionRow::builder()
-                    .title("Sin carpetas virtuales")
-                    .subtitle("También puedes guardar una búsqueda desde la lista de correo.")
+                    .title(tr("No virtual folders"))
+                    .subtitle(tr("You can also save a search from the message list."))
                     .build(),
             );
         }
@@ -433,8 +435,8 @@ impl Lists {
                 let again = ls.clone();
                 confirm(
                     &ls.dialog,
-                    &format!("¿Borrar la carpeta virtual «{}»?", f.name),
-                    "Los mensajes no se borran.",
+                    &trf!("Delete the virtual folder “{}”?", f.name),
+                    tr("The messages are not deleted."),
                     move || {
                         if let Err(e) = again.service.store().delete_saved_search(f.id) {
                             error(&again.dialog, &e.to_string());
@@ -451,13 +453,13 @@ impl Lists {
     fn row_buttons(&self, row: &adw::ActionRow) -> (gtk::Button, gtk::Button) {
         let edit = gtk::Button::builder()
             .icon_name("document-edit-symbolic")
-            .tooltip_text("Editar")
+            .tooltip_text(tr("Edit"))
             .css_classes(["flat"])
             .valign(gtk::Align::Center)
             .build();
         let delete = gtk::Button::builder()
             .icon_name("user-trash-symbolic")
-            .tooltip_text("Borrar")
+            .tooltip_text(tr("Delete"))
             .css_classes(["flat"])
             .valign(gtk::Align::Center)
             .build();
@@ -467,26 +469,26 @@ impl Lists {
     }
 }
 
-/// Resumen de los criterios para la lista de Preferencias.
+/// Summary of the criteria for the Preferences list.
 fn describe(c: &SearchCriteria, labels: &[Label]) -> String {
     let mut parts = Vec::new();
     if !c.query.is_empty() {
-        parts.push(format!("«{}»", c.query));
+        parts.push(format!("“{}”", c.query));
     }
     if c.unread_only {
-        parts.push("no leídos".into());
+        parts.push(tr("unread").into());
     }
     if c.flagged_only {
-        parts.push("destacados".into());
+        parts.push(tr("starred").into());
     }
     if c.attachments_only {
-        parts.push("con adjuntos".into());
+        parts.push(tr("with attachments").into());
     }
     if let Some(l) = c.label_id.and_then(|id| labels.iter().find(|l| l.id == id)) {
-        parts.push(format!("etiqueta {}", l.name));
+        parts.push(trf!("label {}", l.name));
     }
     if let Some(d) = c.newer_than_days {
-        parts.push(format!("últimos {d} días"));
+        parts.push(trf!("last {d} days", d = d));
     }
-    if parts.is_empty() { "Todos los mensajes".into() } else { parts.join(" · ") }
+    if parts.is_empty() { tr("All messages").into() } else { parts.join(" · ") }
 }

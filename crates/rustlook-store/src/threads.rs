@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Hilos de conversación: los mensajes enlazados con uno por Message-ID,
-//! In-Reply-To y References.
+//! Conversation threads: messages linked to a given one by Message-ID, In-Reply-To and
+//! References.
 
 use crate::{Result, Store};
 use rusqlite::params;
 use rustlook_core::MessageSummary;
 use std::collections::HashSet;
 
-/// Tope de mensajes por conversación (evita recorrer listas de correo enormes).
+/// Cap on messages per conversation (avoids walking huge mailing lists).
 const MAX_THREAD: usize = 500;
 
 impl Store {
-    /// Conversación del mensaje `id`, del más antiguo al más reciente. Con
-    /// `all_folders`, busca en todas las carpetas de su cuenta; si no, solo en la suya.
+    /// Conversation of message `id`, from oldest to newest. With `all_folders`, searches every
+    /// folder of its account; otherwise, only its own.
     pub fn thread_of(&self, id: i64, all_folders: bool) -> Result<Vec<MessageSummary>> {
         let first = self.message(id)?;
         let account_id: i64 = self.conn.query_row(

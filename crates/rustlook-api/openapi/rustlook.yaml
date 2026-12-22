@@ -2,57 +2,58 @@ openapi: 3.2.0
 info:
   title: Rustlook API
   version: 0.1.0
-  summary: API REST local de Rustlook.
+  summary: Rustlook's local REST API.
   description: |
-    API para leer el correo guardado por Rustlook.
+    API to read the mail stored by Rustlook.
 
-    Por defecto solo escucha en `127.0.0.1` y no pide autenticación.
-    Si se activa el modo red, todas las rutas bajo `/v1` exigen
-    `Authorization: Bearer <token>`.
+    By default it only listens on `127.0.0.1` and asks for no authentication.
+    If network mode is enabled, every route under `/v1` requires
+    `Authorization: Bearer <token>`. Error messages follow the system language
+    (English or Spanish).
   license:
     name: GPL-3.0-or-later
     identifier: GPL-3.0-or-later
 servers:
   - url: http://127.0.0.1:8765
-    description: Modo local (por defecto)
+    description: Local mode (default)
 tags:
-  - name: sistema
-  - name: cuentas
-  - name: carpetas
-  - name: mensajes
-  - name: plantillas
-  - name: reglas
-  - name: calendario
-  - name: tareas
-    description: Tareas pendientes (VTODO), sincronizadas por CalDAV
-  - name: contactos
+  - name: system
+  - name: accounts
+  - name: folders
+  - name: messages
+  - name: templates
+  - name: rules
+  - name: calendar
+  - name: tasks
+    description: To-do tasks (VTODO), synced over CalDAV
+  - name: contacts
   - name: spam
-    description: Filtro de correo no deseado que aprende
-  - name: importar
-    description: Importar correo de Thunderbird (mbox, perfiles), Maildir y Outlook (PST)
-  - name: programados
-    description: Enviar más tarde y recordatorios de seguimiento
-  - name: noticias
-    description: Canales RSS/Atom (como en Thunderbird), con importación y exportación OPML
-  - name: cifrado
-    description: Claves OpenPGP y certificados S/MIME, firmar y cifrar
-  - name: etiquetas
-    description: Etiquetas de colores y carpetas virtuales (búsquedas guardadas)
-  - name: archivo
-    description: Archivo en subcarpetas por fecha y archivado automático
+    description: Junk mail filter that learns
+  - name: import
+    description: Import mail from Thunderbird (mbox, profiles), Maildir and Outlook (PST)
+  - name: scheduled
+    description: Send later and follow-up reminders
+  - name: news
+    description: RSS/Atom feeds (as in Thunderbird), with OPML import and export
+  - name: encryption
+    description: OpenPGP keys and S/MIME certificates, signing and encryption
+  - name: labels
+    description: Coloured labels and virtual folders (saved searches)
+  - name: archive
+    description: Archive in subfolders by date and automatic archiving
 security:
   - {}
   - bearerAuth: []
 paths:
   /health:
     get:
-      tags: [sistema]
+      tags: [system]
       operationId: health
-      summary: Estado del servicio
+      summary: Service status
       security: []
       responses:
         '200':
-          description: Servicio activo
+          description: Service up
           content:
             application/json:
               schema:
@@ -61,23 +62,23 @@ paths:
                   status: { type: string, const: ok }
   /openapi.yaml:
     get:
-      tags: [sistema]
+      tags: [system]
       operationId: openapi
-      summary: Este documento
+      summary: This document
       security: []
       responses:
         '200':
-          description: Documento OpenAPI
+          description: OpenAPI document
           content:
             application/yaml: {}
   /v1/accounts:
     get:
-      tags: [cuentas]
+      tags: [accounts]
       operationId: listAccounts
-      summary: Lista las cuentas
+      summary: Lists the accounts
       responses:
         '200':
-          description: Cuentas
+          description: Accounts
           content:
             application/json:
               schema:
@@ -85,10 +86,10 @@ paths:
                 items: { $ref: '#/components/schemas/Account' }
         '401': { $ref: '#/components/responses/Unauthorized' }
     post:
-      tags: [cuentas]
+      tags: [accounts]
       operationId: createAccount
-      summary: Da de alta una cuenta IMAP/SMTP
-      description: La contraseña se guarda en el llavero del sistema y nunca se devuelve.
+      summary: Adds an IMAP/SMTP account
+      description: The password is stored in the system keyring and never returned.
       requestBody:
         required: true
         content:
@@ -96,48 +97,48 @@ paths:
             schema: { $ref: '#/components/schemas/NewAccount' }
       responses:
         '201':
-          description: Cuenta creada
+          description: Account created
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Account' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '409':
-          description: Ya existe una cuenta con ese email
+          description: There is already an account with that email
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '422':
-          description: Datos no válidos (email, servidor, puerto o usuario)
+          description: Invalid data (email, server, port or username)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
   /v1/accounts/{id}:
     delete:
-      tags: [cuentas]
+      tags: [accounts]
       operationId: deleteAccount
-      summary: Borra la cuenta, su correo local y su contraseña del llavero
+      summary: Deletes the account, its local mail and its password from the keyring
       parameters: [{ $ref: '#/components/parameters/Id' }]
       responses:
-        '204': { description: Cuenta borrada }
+        '204': { description: Account deleted }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
     get:
-      tags: [cuentas]
+      tags: [accounts]
       operationId: getAccount
       parameters: [{ $ref: '#/components/parameters/Id' }]
       responses:
         '200':
-          description: Cuenta
+          description: Account
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Account' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
     put:
-      tags: [cuentas]
+      tags: [accounts]
       operationId: updateAccount
-      summary: Cambia los datos de una cuenta (el correo local se conserva)
+      summary: Changes the data of an account (the local mail is kept)
       parameters: [{ $ref: '#/components/parameters/Id' }]
       requestBody:
         required: true
@@ -146,7 +147,7 @@ paths:
             schema: { $ref: '#/components/schemas/AccountUpdate' }
       responses:
         '200':
-          description: Cuenta actualizada
+          description: Account updated
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Account' }
@@ -154,20 +155,20 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
-          description: Ya existe otra cuenta con ese email
+          description: There is already another account with that email
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '422': { $ref: '#/components/responses/Unprocessable' }
   /v1/accounts/{id}/folders:
     get:
-      tags: [carpetas]
+      tags: [folders]
       operationId: listFolders
-      summary: Carpetas de una cuenta
+      summary: Folders of an account
       parameters: [{ $ref: '#/components/parameters/Id' }]
       responses:
         '200':
-          description: Carpetas (bandeja de entrada primero)
+          description: Folders (inbox first)
           content:
             application/json:
               schema:
@@ -177,33 +178,33 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
   /v1/accounts/{id}/sync:
     post:
-      tags: [cuentas]
+      tags: [accounts]
       operationId: syncAccount
-      summary: Sincroniza la cuenta con su servidor IMAP
+      summary: Syncs the account with its IMAP server
       parameters: [{ $ref: '#/components/parameters/Id' }]
       responses:
         '200':
-          description: Resumen de la sincronización
+          description: Sync summary
           content:
             application/json:
               schema: { $ref: '#/components/schemas/SyncResult' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '502':
-          description: Error al hablar con el servidor de correo (conexión, TLS, credenciales)
+          description: Error talking to the mail server (connection, TLS, credentials)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
   /v1/accounts/{id}/send:
     post:
-      tags: [mensajes]
+      tags: [messages]
       operationId: sendMessage
-      summary: Envía un mensaje y guarda una copia en Enviados
+      summary: Sends a message and stores a copy in Sent
       parameters:
         - $ref: '#/components/parameters/Id'
         - name: follow_up_days
           in: query
-          description: Recordar a los N días si nadie contesta (crea un seguimiento)
+          description: Remind after N days if nobody replies (creates a follow-up)
           schema: { type: integer, minimum: 1, maximum: 365 }
       requestBody:
         required: true
@@ -212,7 +213,7 @@ paths:
             schema: { $ref: '#/components/schemas/OutgoingMessage' }
       responses:
         '200':
-          description: Enviado
+          description: Sent
           content:
             application/json:
               schema:
@@ -222,28 +223,28 @@ paths:
                   message_id: { type: [string, 'null'] }
                   saved_to_sent:
                     type: boolean
-                    description: false si no hay carpeta de Enviados o falló la copia
+                    description: false if there is no Sent folder or the copy failed
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422':
-          description: Sin destinatarios
+          description: No recipients
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '502':
-          description: El servidor SMTP rechazó el envío o no se pudo conectar
+          description: The SMTP server rejected the message or could not be reached
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
   /v1/accounts/{id}/drafts:
     post:
-      tags: [mensajes]
+      tags: [messages]
       operationId: saveDraft
-      summary: Guarda o actualiza un borrador en la carpeta de Borradores
+      summary: Saves or updates a draft in the Drafts folder
       description: >
-        Sin `draft_id` crea un borrador nuevo. Con `draft_id` sustituye la versión
-        anterior de ese borrador.
+        Without `draft_id` it creates a new draft. With `draft_id` it replaces the
+        previous version of that draft.
       parameters: [{ $ref: '#/components/parameters/Id' }]
       requestBody:
         required: true
@@ -255,11 +256,11 @@ paths:
               properties:
                 draft_id:
                   type: [string, 'null']
-                  description: Message-ID del borrador devuelto antes
+                  description: Message-ID of the draft returned earlier
                 message: { $ref: '#/components/schemas/OutgoingMessage' }
       responses:
         '200':
-          description: Guardado
+          description: Saved
           content:
             application/json:
               schema: { $ref: '#/components/schemas/DraftRef' }
@@ -269,9 +270,9 @@ paths:
         '422': { $ref: '#/components/responses/Unprocessable' }
         '502': { $ref: '#/components/responses/MailServer' }
     delete:
-      tags: [mensajes]
+      tags: [messages]
       operationId: discardDraft
-      summary: Borra un borrador
+      summary: Deletes a draft
       parameters:
         - { $ref: '#/components/parameters/Id' }
         - name: draft_id
@@ -279,7 +280,7 @@ paths:
           required: true
           schema: { type: string }
       responses:
-        '204': { description: Borrado }
+        '204': { description: Deleted }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -287,12 +288,12 @@ paths:
         '502': { $ref: '#/components/responses/MailServer' }
   /v1/folders/{id}:
     get:
-      tags: [carpetas]
+      tags: [folders]
       operationId: getFolder
       parameters: [{ $ref: '#/components/parameters/Id' }]
       responses:
         '200':
-          description: Carpeta
+          description: Folder
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Folder' }
@@ -300,9 +301,9 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
   /v1/folders/{id}/messages:
     get:
-      tags: [mensajes]
+      tags: [messages]
       operationId: listMessages
-      summary: Mensajes de una carpeta (más recientes primero)
+      summary: Messages in a folder (newest first)
       parameters:
         - $ref: '#/components/parameters/Id'
         - $ref: '#/components/parameters/Limit'
@@ -311,7 +312,7 @@ paths:
           schema: { type: integer, minimum: 0, default: 0 }
       responses:
         '200':
-          description: Mensajes
+          description: Messages
           content:
             application/json:
               schema:
@@ -321,9 +322,9 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
   /v1/accounts/{id}/signature:
     put:
-      tags: [cuentas]
+      tags: [accounts]
       operationId: setSignature
-      summary: Cambia la firma de la cuenta (null o vacía la quita)
+      summary: Changes the account's signature (null or empty removes it)
       parameters: [{ $ref: '#/components/parameters/Id' }]
       requestBody:
         required: true
@@ -335,7 +336,7 @@ paths:
                 signature: { type: [string, 'null'] }
       responses:
         '200':
-          description: Cuenta actualizada
+          description: Account updated
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Account' }
@@ -344,29 +345,29 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
   /v1/accounts/{id}/autoreply:
     get:
-      tags: [cuentas]
+      tags: [accounts]
       operationId: getAutoReply
-      summary: Respuesta automática de la cuenta
+      summary: The account's auto-reply
       parameters: [{ $ref: '#/components/parameters/Id' }]
       responses:
         '200':
-          description: Configuración
+          description: Configuration
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AutoReply' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
     put:
-      tags: [cuentas]
+      tags: [accounts]
       operationId: setAutoReply
-      summary: Activa o cambia la respuesta automática
+      summary: Enables or changes the auto-reply
       description: >
-        Se envía al sincronizar, solo a mensajes dirigidos a la cuenta (Para/CC),
-        nunca a listas ni a mensajes automáticos, y como mucho una vez cada 4 días
-        por remitente (RFC 3834). En cuentas de Google y Microsoft se guarda en el
-        servidor (Gmail API / Microsoft Graph) y contesta aunque Rustlook esté cerrado;
-        si la cuenta se autorizó sin ese permiso, responde 502 y hay que volver a
-        autorizarla desde la aplicación.
+        Sent on sync, only to messages addressed to the account (To/Cc), never to
+        lists or automatic messages, and at most once every 4 days per sender
+        (RFC 3834). On Google and Microsoft accounts it is stored on the server
+        (Gmail API / Microsoft Graph) and replies even when Rustlook is closed; if
+        the account was authorised without that permission, it responds 502 and must
+        be authorised again from the application.
       parameters: [{ $ref: '#/components/parameters/Id' }]
       requestBody:
         required: true
@@ -375,7 +376,7 @@ paths:
             schema: { $ref: '#/components/schemas/AutoReply' }
       responses:
         '200':
-          description: Guardada
+          description: Saved
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AutoReply' }
@@ -384,17 +385,17 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Unprocessable' }
         '502':
-          description: El proveedor (Google o Microsoft) rechazó el cambio
+          description: The provider (Google or Microsoft) rejected the change
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
   /v1/rules:
     get:
-      tags: [reglas]
+      tags: [rules]
       operationId: listRules
       responses:
         '200':
-          description: Reglas
+          description: Rules
           content:
             application/json:
               schema:
@@ -402,9 +403,9 @@ paths:
                 items: { $ref: '#/components/schemas/Rule' }
         '401': { $ref: '#/components/responses/Unauthorized' }
     post:
-      tags: [reglas]
+      tags: [rules]
       operationId: addRule
-      summary: Crea una regla para el correo nuevo de la bandeja de entrada
+      summary: Creates a rule for new mail in the inbox
       requestBody:
         required: true
         content:
@@ -412,7 +413,7 @@ paths:
             schema: { $ref: '#/components/schemas/NewRule' }
       responses:
         '201':
-          description: Regla creada
+          description: Rule created
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Rule' }
@@ -422,7 +423,7 @@ paths:
         '422': { $ref: '#/components/responses/Unprocessable' }
   /v1/rules/{id}:
     patch:
-      tags: [reglas]
+      tags: [rules]
       operationId: setRuleEnabled
       parameters: [{ $ref: '#/components/parameters/Id' }]
       requestBody:
@@ -435,25 +436,25 @@ paths:
               properties:
                 enabled: { type: boolean }
       responses:
-        '204': { description: Actualizada }
+        '204': { description: Updated }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
     delete:
-      tags: [reglas]
+      tags: [rules]
       operationId: deleteRule
       parameters: [{ $ref: '#/components/parameters/Id' }]
       responses:
-        '204': { description: Borrada }
+        '204': { description: Deleted }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
   /v1/templates:
     get:
-      tags: [plantillas]
+      tags: [templates]
       operationId: listTemplates
       responses:
         '200':
-          description: Plantillas por nombre
+          description: Templates by name
           content:
             application/json:
               schema:
@@ -461,9 +462,9 @@ paths:
                 items: { $ref: '#/components/schemas/Template' }
         '401': { $ref: '#/components/responses/Unauthorized' }
     post:
-      tags: [plantillas]
+      tags: [templates]
       operationId: saveTemplate
-      summary: Crea una plantilla o sustituye la que tenga el mismo nombre
+      summary: Creates a template or replaces the one with the same name
       requestBody:
         required: true
         content:
@@ -477,7 +478,7 @@ paths:
                 body: { type: string, default: '' }
       responses:
         '200':
-          description: Plantilla guardada
+          description: Template saved
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Template' }
@@ -486,18 +487,18 @@ paths:
         '422': { $ref: '#/components/responses/Unprocessable' }
   /v1/templates/{id}:
     delete:
-      tags: [plantillas]
+      tags: [templates]
       operationId: deleteTemplate
       parameters: [{ $ref: '#/components/parameters/Id' }]
       responses:
-        '204': { description: Borrada }
+        '204': { description: Deleted }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
   /v1/unified/{role}/messages:
     get:
-      tags: [mensajes]
+      tags: [messages]
       operationId: listUnifiedMessages
-      summary: Bandeja unificada (todas las cuentas, más recientes primero)
+      summary: Unified inbox (all accounts, newest first)
       parameters:
         - name: role
           in: path
@@ -509,7 +510,7 @@ paths:
           schema: { type: integer, minimum: 0, default: 0 }
       responses:
         '200':
-          description: Mensajes
+          description: Messages
           content:
             application/json:
               schema:
@@ -519,32 +520,32 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
   /v1/messages/{id}:
     get:
-      tags: [mensajes]
+      tags: [messages]
       operationId: getMessage
       parameters: [{ $ref: '#/components/parameters/Id' }]
       responses:
         '200':
-          description: Cabecera del mensaje
+          description: Message header
           content:
             application/json:
               schema: { $ref: '#/components/schemas/MessageSummary' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
     delete:
-      tags: [mensajes]
+      tags: [messages]
       operationId: deleteMessage
-      summary: Borra el mensaje (a la Papelera, o definitivo si ya está en ella)
+      summary: Deletes the message (to the Trash, or permanently if it is already there)
       parameters: [{ $ref: '#/components/parameters/Id' }]
       responses:
-        '204': { description: Borrado }
+        '204': { description: Deleted }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '502': { $ref: '#/components/responses/MailServer' }
   /v1/messages/{id}/flags:
     patch:
-      tags: [mensajes]
+      tags: [messages]
       operationId: updateFlags
-      summary: Marca como leído/no leído, destacado o respondido (también en el servidor)
+      summary: Marks as read/unread, starred or answered (on the server too)
       parameters: [{ $ref: '#/components/parameters/Id' }]
       requestBody:
         required: true
@@ -558,7 +559,7 @@ paths:
                 answered: { type: boolean }
       responses:
         '200':
-          description: Mensaje actualizado
+          description: Message updated
           content:
             application/json:
               schema: { $ref: '#/components/schemas/MessageSummary' }
@@ -568,9 +569,9 @@ paths:
         '502': { $ref: '#/components/responses/MailServer' }
   /v1/messages/{id}/move:
     post:
-      tags: [mensajes]
+      tags: [messages]
       operationId: moveMessage
-      summary: Mueve el mensaje a otra carpeta de la misma cuenta
+      summary: Moves the message to another folder of the same account
       parameters: [{ $ref: '#/components/parameters/Id' }]
       requestBody:
         required: true
@@ -582,7 +583,7 @@ paths:
               properties:
                 folder_id: { type: integer, format: int64 }
       responses:
-        '204': { description: Movido; aparecerá en el destino tras sincronizar }
+        '204': { description: Moved; it will appear in the destination after syncing }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -590,9 +591,9 @@ paths:
         '502': { $ref: '#/components/responses/MailServer' }
   /v1/messages/archive:
     post:
-      tags: [archivo]
+      tags: [archive]
       operationId: archiveMessages
-      summary: Archiva varios mensajes (de una o varias cuentas)
+      summary: Archives several messages (from one or more accounts)
       requestBody:
         required: true
         content:
@@ -611,12 +612,12 @@ paths:
         '502': { $ref: '#/components/responses/MailServer' }
   /v1/archive:
     get:
-      tags: [archivo]
+      tags: [archive]
       operationId: archiveStatus
-      summary: Ajustes del archivado automático y lo que archivaría ahora
+      summary: Automatic archiving settings and what it would archive now
       responses:
         '200':
-          description: Estado
+          description: Status
           content:
             application/json:
               schema:
@@ -627,13 +628,13 @@ paths:
                   older_than_days: { type: integer }
                   pending:
                     type: integer
-                    description: Mensajes que se archivarían ahora con los ajustes actuales
+                    description: Messages that would be archived now with the current settings
         '401': { $ref: '#/components/responses/Unauthorized' }
   /v1/archive/run:
     post:
-      tags: [archivo]
+      tags: [archive]
       operationId: archiveRun
-      summary: Archiva ya lo antiguo (aunque el automático esté apagado)
+      summary: Archives old mail now (even if automatic archiving is off)
       requestBody:
         required: false
         content:
@@ -641,7 +642,7 @@ paths:
             schema:
               type: object
               properties:
-                account_id: { type: integer, description: Solo esta cuenta (si no, todas) }
+                account_id: { type: integer, description: 'Only this account (otherwise, all of them)' }
       responses:
         '200': { $ref: '#/components/responses/Archived' }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -649,43 +650,43 @@ paths:
         '502': { $ref: '#/components/responses/MailServer' }
   /v1/messages/{id}/archive:
     post:
-      tags: [mensajes]
+      tags: [messages]
       operationId: archiveMessage
-      summary: Mueve el mensaje a la carpeta de archivo
-      description: Según [archive] granularity, a una subcarpeta por año o por año y mes (se crea si falta).
+      summary: Moves the message to the archive folder
+      description: Depending on [archive] granularity, to a subfolder by year or by year and month (created if missing).
       parameters: [{ $ref: '#/components/parameters/Id' }]
       responses:
-        '204': { description: Archivado }
+        '204': { description: Archived }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Unprocessable' }
         '502': { $ref: '#/components/responses/MailServer' }
   /v1/messages/{id}/body:
     get:
-      tags: [mensajes]
+      tags: [messages]
       operationId: getMessageBody
       parameters: [{ $ref: '#/components/parameters/Id' }]
       responses:
         '200':
-          description: Cuerpo del mensaje
+          description: Message body
           content:
             application/json:
               schema: { $ref: '#/components/schemas/MessageBody' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404':
-          description: El mensaje no existe o su cuerpo aún no se ha descargado
+          description: The message does not exist or its body has not been downloaded yet
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
   /v1/messages/{id}/attachments:
     get:
-      tags: [mensajes]
+      tags: [messages]
       operationId: listAttachments
-      summary: Adjuntos del mensaje (sin contenido)
+      summary: Attachments of the message (without content)
       parameters: [{ $ref: '#/components/parameters/Id' }]
       responses:
         '200':
-          description: Adjuntos, incluidas las imágenes incrustadas (con content_id)
+          description: Attachments, including embedded images (with content_id)
           content:
             application/json:
               schema:
@@ -695,13 +696,13 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
   /v1/attachments/{id}:
     get:
-      tags: [mensajes]
+      tags: [messages]
       operationId: downloadAttachment
-      summary: Descarga el contenido de un adjunto
+      summary: Downloads the content of an attachment
       parameters: [{ $ref: '#/components/parameters/Id' }]
       responses:
         '200':
-          description: Contenido binario con su Content-Type y Content-Disposition
+          description: Binary content with its Content-Type and Content-Disposition
           content:
             '*/*':
               schema: { type: string, contentMediaType: application/octet-stream }
@@ -709,12 +710,13 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
   /v1/search:
     get:
-      tags: [mensajes]
+      tags: [messages]
       operationId: search
-      summary: Búsqueda de texto completo
+      summary: Full-text search
       description: >
-        Busca en asunto, remitente, destinatarios y cuerpo. Ignora acentos y admite
-        prefijos. `de:`, `para:`, `asunto:` y `cuerpo:` (o en inglés) limitan un término a ese campo.
+        Searches subject, sender, recipients and body. Ignores accents and allows
+        prefixes. `from:`, `to:`, `subject:` and `body:` (or the Spanish `de:`,
+        `para:`, `asunto:` and `cuerpo:`) restrict a term to that field.
       parameters:
         - name: q
           in: query
@@ -726,7 +728,7 @@ paths:
         - $ref: '#/components/parameters/Limit'
       responses:
         '200':
-          description: Resultados ordenados por relevancia
+          description: Results sorted by relevance
           content:
             application/json:
               schema:
@@ -735,20 +737,20 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
   /v1/calendars:
     get:
-      tags: [calendario]
+      tags: [calendar]
       operationId: listCalendars
-      summary: Calendarios (hay uno local, «Personal», desde el principio)
+      summary: Calendars (there is a local one, “Personal”, from the start)
       responses:
         '200':
-          description: Calendarios
+          description: Calendars
           content:
             application/json:
               schema: { type: array, items: { $ref: '#/components/schemas/Calendar' } }
         '401': { $ref: '#/components/responses/Unauthorized' }
     post:
-      tags: [calendario]
+      tags: [calendar]
       operationId: addCalendar
-      summary: Crea un calendario
+      summary: Creates a calendar
       requestBody:
         required: true
         content:
@@ -756,7 +758,7 @@ paths:
             schema: { $ref: '#/components/schemas/NewCalendar' }
       responses:
         '201':
-          description: Creado
+          description: Created
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Calendar' }
@@ -765,29 +767,29 @@ paths:
         '422': { $ref: '#/components/responses/Unprocessable' }
   /v1/calendars/{id}:
     delete:
-      tags: [calendario]
+      tags: [calendar]
       operationId: deleteCalendar
-      summary: Borra el calendario y sus eventos
+      summary: Deletes the calendar and its events
       parameters: [{ $ref: '#/components/parameters/Id' }]
       responses:
-        '204': { description: Borrado }
+        '204': { description: Deleted }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
   /v1/agenda:
     get:
-      tags: [calendario]
+      tags: [calendar]
       operationId: agenda
-      summary: Apariciones de eventos en un intervalo
+      summary: Occurrences of events in an interval
       description: >
-        Devuelve cada aparición que se solapa con `[from, to)`, con las repeticiones
-        (RRULE) ya expandidas en la zona horaria del equipo. Como mucho 366 días.
+        Returns every occurrence that overlaps `[from, to)`, with recurrences (RRULE)
+        already expanded in the computer's time zone. At most 366 days.
       parameters:
         - { name: from, in: query, required: true, schema: { type: string, format: date-time } }
         - { name: to, in: query, required: true, schema: { type: string, format: date-time } }
         - { name: calendar_id, in: query, schema: { type: integer, format: int64 } }
       responses:
         '200':
-          description: Agenda ordenada por inicio
+          description: Agenda sorted by start
           content:
             application/json:
               schema: { type: array, items: { $ref: '#/components/schemas/Occurrence' } }
@@ -796,9 +798,9 @@ paths:
         '422': { $ref: '#/components/responses/Unprocessable' }
   /v1/events:
     post:
-      tags: [calendario]
+      tags: [calendar]
       operationId: addEvent
-      summary: Crea un evento
+      summary: Creates an event
       requestBody:
         required: true
         content:
@@ -806,33 +808,33 @@ paths:
             schema: { $ref: '#/components/schemas/NewEvent' }
       responses:
         '201':
-          description: Creado
+          description: Created
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Event' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { description: Ya hay un evento con ese UID en el calendario }
+        '409': { description: There is already an event with that UID in the calendar }
         '422': { $ref: '#/components/responses/Unprocessable' }
   /v1/events/{id}:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     get:
-      tags: [calendario]
+      tags: [calendar]
       operationId: getEvent
-      summary: Un evento
+      summary: An event
       responses:
         '200':
-          description: Evento
+          description: Event
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Event' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
     put:
-      tags: [calendario]
+      tags: [calendar]
       operationId: updateEvent
-      summary: Cambia un evento (UID vacío = se conserva)
+      summary: Changes an event (empty UID = kept)
       requestBody:
         required: true
         content:
@@ -840,7 +842,7 @@ paths:
             schema: { $ref: '#/components/schemas/NewEvent' }
       responses:
         '200':
-          description: Evento cambiado
+          description: Event changed
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Event' }
@@ -849,36 +851,36 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Unprocessable' }
     delete:
-      tags: [calendario]
+      tags: [calendar]
       operationId: deleteEvent
-      summary: Borra un evento
+      summary: Deletes an event
       responses:
-        '204': { description: Borrado }
+        '204': { description: Deleted }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
   /v1/tasks:
     get:
-      tags: [tareas]
+      tags: [tasks]
       operationId: listTasks
-      summary: Tareas, en el orden de la configuración (tasks.sort)
+      summary: Tasks, in the configured order (tasks.sort)
       parameters:
         - { name: calendar_id, in: query, schema: { type: integer, format: int64 } }
         - name: include_closed
           in: query
-          description: Incluir hechas y canceladas. Sin indicar, lo que diga tasks.show_completed.
+          description: Include completed and cancelled ones. If not given, whatever tasks.show_completed says.
           schema: { type: boolean }
       responses:
         '200':
-          description: Tareas (las abiertas primero)
+          description: Tasks (open ones first)
           content:
             application/json:
               schema: { type: array, items: { $ref: '#/components/schemas/Task' } }
         '401': { $ref: '#/components/responses/Unauthorized' }
     post:
-      tags: [tareas]
+      tags: [tasks]
       operationId: addTask
-      summary: Crea una tarea
-      description: El calendario debe admitir tareas (`tasks` true en Calendar).
+      summary: Creates a task
+      description: The calendar must accept tasks (`tasks` true in Calendar).
       requestBody:
         required: true
         content:
@@ -886,33 +888,33 @@ paths:
             schema: { $ref: '#/components/schemas/NewTask' }
       responses:
         '201':
-          description: Creada
+          description: Created
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Task' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { description: Ya hay una tarea con ese UID en el calendario }
+        '409': { description: There is already a task with that UID in the calendar }
         '422': { $ref: '#/components/responses/Unprocessable' }
   /v1/tasks/{id}:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     get:
-      tags: [tareas]
+      tags: [tasks]
       operationId: getTask
-      summary: Una tarea
+      summary: A task
       responses:
         '200':
-          description: Tarea
+          description: Task
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Task' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
     put:
-      tags: [tareas]
+      tags: [tasks]
       operationId: updateTask
-      summary: Cambia una tarea (UID vacío = se conserva)
+      summary: Changes a task (empty UID = kept)
       requestBody:
         required: true
         content:
@@ -920,7 +922,7 @@ paths:
             schema: { $ref: '#/components/schemas/NewTask' }
       responses:
         '200':
-          description: Tarea cambiada
+          description: Task changed
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Task' }
@@ -929,18 +931,18 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Unprocessable' }
     delete:
-      tags: [tareas]
+      tags: [tasks]
       operationId: deleteTask
-      summary: Borra una tarea
+      summary: Deletes a task
       responses:
-        '204': { description: Borrada }
+        '204': { description: Deleted }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
   /v1/tasks/{id}/status:
     patch:
-      tags: [tareas]
+      tags: [tasks]
       operationId: setTaskStatus
-      summary: Marca una tarea como hecha, pendiente, en curso o cancelada
+      summary: Marks a task as completed, pending, in progress or cancelled
       parameters: [{ $ref: '#/components/parameters/Id' }]
       requestBody:
         required: true
@@ -953,7 +955,7 @@ paths:
                 status: { $ref: '#/components/schemas/TaskStatus' }
       responses:
         '200':
-          description: Tarea cambiada
+          description: Task changed
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Task' }
@@ -962,35 +964,35 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
   /v1/address-books:
     get:
-      tags: [contactos]
+      tags: [contacts]
       operationId: listAddressBooks
-      summary: Libretas de direcciones (hay una local, «Contactos»)
+      summary: Address books (there is a local one, “Contacts”)
       responses:
         '200':
-          description: Libretas
+          description: Address books
           content:
             application/json:
               schema: { type: array, items: { $ref: '#/components/schemas/AddressBook' } }
         '401': { $ref: '#/components/responses/Unauthorized' }
   /v1/contacts:
     get:
-      tags: [contactos]
+      tags: [contacts]
       operationId: searchContacts
-      summary: Busca contactos por nombre, email u organización
+      summary: Searches contacts by name, email or organisation
       parameters:
         - { name: q, in: query, schema: { type: string, default: '' } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 50 } }
       responses:
         '200':
-          description: Contactos por nombre
+          description: Contacts by name
           content:
             application/json:
               schema: { type: array, items: { $ref: '#/components/schemas/Contact' } }
         '401': { $ref: '#/components/responses/Unauthorized' }
     post:
-      tags: [contactos]
+      tags: [contacts]
       operationId: addContact
-      summary: Crea un contacto
+      summary: Creates a contact
       requestBody:
         required: true
         content:
@@ -998,33 +1000,33 @@ paths:
             schema: { $ref: '#/components/schemas/NewContact' }
       responses:
         '201':
-          description: Creado
+          description: Created
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Contact' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { description: Ya hay un contacto con ese UID en la libreta }
+        '409': { description: There is already a contact with that UID in the address book }
         '422': { $ref: '#/components/responses/Unprocessable' }
   /v1/contacts/{id}:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     get:
-      tags: [contactos]
+      tags: [contacts]
       operationId: getContact
-      summary: Un contacto
+      summary: A contact
       responses:
         '200':
-          description: Contacto
+          description: Contact
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Contact' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
     put:
-      tags: [contactos]
+      tags: [contacts]
       operationId: updateContact
-      summary: Cambia un contacto (UID vacío = se conserva)
+      summary: Changes a contact (empty UID = kept)
       requestBody:
         required: true
         content:
@@ -1032,7 +1034,7 @@ paths:
             schema: { $ref: '#/components/schemas/NewContact' }
       responses:
         '200':
-          description: Contacto cambiado
+          description: Contact changed
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Contact' }
@@ -1041,32 +1043,32 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Unprocessable' }
     delete:
-      tags: [contactos]
+      tags: [contacts]
       operationId: deleteContact
-      summary: Borra un contacto
+      summary: Deletes a contact
       responses:
-        '204': { description: Borrado }
+        '204': { description: Deleted }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
   /v1/dav-accounts:
     get:
-      tags: [contactos]
+      tags: [contacts]
       operationId: listDavAccounts
-      summary: Cuentas CalDAV/CardDAV (Nextcloud, Radicale, iCloud…)
+      summary: CalDAV/CardDAV accounts (Nextcloud, Radicale, iCloud…)
       responses:
         '200':
-          description: Cuentas
+          description: Accounts
           content:
             application/json:
               schema: { type: array, items: { $ref: '#/components/schemas/DavAccount' } }
         '401': { $ref: '#/components/responses/Unauthorized' }
     post:
-      tags: [contactos]
+      tags: [contacts]
       operationId: addDavAccount
-      summary: Añade una cuenta CalDAV/CardDAV y la sincroniza
+      summary: Adds a CalDAV/CardDAV account and syncs it
       description: >-
-        Comprueba el servidor, guarda la contraseña en el llavero y baja sus calendarios
-        y libretas. Lo que se cree o cambie después en ellos se sube al sincronizar.
+        Checks the server, stores the password in the keyring and downloads its calendars
+        and address books. Whatever is created or changed in them later is uploaded on sync.
       requestBody:
         required: true
         content:
@@ -1074,7 +1076,7 @@ paths:
             schema: { $ref: '#/components/schemas/NewDavAccount' }
       responses:
         '201':
-          description: Cuenta añadida y sincronizada
+          description: Account added and synced
           content:
             application/json:
               schema:
@@ -1089,13 +1091,14 @@ paths:
         '502': { $ref: '#/components/responses/DavServer' }
   /v1/dav-accounts/cloud:
     post:
-      tags: [contactos]
+      tags: [contacts]
       operationId: linkCloudCalendar
-      summary: Enlaza el calendario y los contactos de una cuenta de Google o Microsoft 365
+      summary: Links the calendar and contacts of a Google or Microsoft 365 account
       description: >-
-        Entra con el token OAuth de la cuenta de correo (Google Calendar y Contacts por
-        CalDAV/CardDAV; Microsoft 365 por Graph) y sincroniza. Si la cuenta se autorizó sin
-        esos permisos, responde 502 y hay que volver a autorizarla desde la aplicación.
+        Signs in with the mail account's OAuth token (Google Calendar and Contacts over
+        CalDAV/CardDAV; Microsoft 365 over Graph) and syncs. If the account was authorised
+        without those permissions, it responds 502 and must be authorised again from the
+        application.
       requestBody:
         required: true
         content:
@@ -1104,10 +1107,10 @@ paths:
               type: object
               required: [account_id]
               properties:
-                account_id: { type: integer, format: int64, description: Cuenta de correo de Google o Microsoft }
+                account_id: { type: integer, format: int64, description: Google or Microsoft mail account }
       responses:
         '201':
-          description: Enlazada y sincronizada
+          description: Linked and synced
           content:
             application/json:
               schema:
@@ -1124,23 +1127,23 @@ paths:
   /v1/dav-accounts/{id}:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     delete:
-      tags: [contactos]
+      tags: [contacts]
       operationId: deleteDavAccount
-      summary: Quita la cuenta y sus datos de aquí (no toca el servidor)
+      summary: Removes the account and its data from here (does not touch the server)
       responses:
-        '204': { description: Borrada }
+        '204': { description: Deleted }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
   /v1/dav-accounts/{id}/sync:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     post:
-      tags: [contactos]
+      tags: [contacts]
       operationId: syncDavAccount
-      summary: Sincroniza calendarios y contactos en los dos sentidos
-      description: Si un elemento cambió aquí y en el servidor, gana el servidor.
+      summary: Syncs calendars and contacts both ways
+      description: If an item changed both here and on the server, the server wins.
       responses:
         '200':
-          description: Resultado
+          description: Result
           content:
             application/json:
               schema: { $ref: '#/components/schemas/DavSyncReport' }
@@ -1151,10 +1154,10 @@ paths:
     get:
       tags: [spam]
       operationId: spamStats
-      summary: Lo que ha aprendido el filtro
+      summary: What the filter has learned
       responses:
         '200':
-          description: Estado
+          description: Status
           content:
             application/json:
               schema:
@@ -1164,24 +1167,24 @@ paths:
                   learned: { $ref: '#/components/schemas/SpamTotals' }
                   ready:
                     type: boolean
-                    description: Ha aprendido bastante (spam.min_trained de cada tipo) para apartar correo
+                    description: It has learned enough (spam.min_trained of each kind) to set mail aside
         '401': { $ref: '#/components/responses/Unauthorized' }
     delete:
       tags: [spam]
       operationId: spamReset
-      summary: Olvida todo lo aprendido
+      summary: Forgets everything learned
       responses:
-        '204': { description: Olvidado }
+        '204': { description: Forgotten }
         '401': { $ref: '#/components/responses/Unauthorized' }
   /v1/messages/{id}/spam:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     get:
       tags: [spam]
       operationId: spamScore
-      summary: Puntuación del mensaje, de 0 (bueno) a 1 (spam)
+      summary: Score of the message, from 0 (good) to 1 (spam)
       responses:
         '200':
-          description: Puntuación
+          description: Score
           content:
             application/json:
               schema:
@@ -1194,11 +1197,11 @@ paths:
     post:
       tags: [spam]
       operationId: markSpam
-      summary: «Es spam» o «No es spam»
+      summary: “Spam” or “Not spam”
       description: >
-        El filtro aprende el mensaje. Si es spam se mueve a Correo no deseado; si no
-        lo es y estaba allí, vuelve a la bandeja de entrada. Mover mensajes a o desde
-        Correo no deseado con /move también enseña al filtro.
+        The filter learns the message. If it is spam it is moved to Junk; if it is not
+        and it was there, it returns to the inbox. Moving messages to or from Junk with
+        /move also teaches the filter.
       requestBody:
         required: true
         content:
@@ -1209,7 +1212,7 @@ paths:
               properties:
                 is_spam: { type: boolean }
       responses:
-        '204': { description: Hecho }
+        '204': { description: Done }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -1217,12 +1220,12 @@ paths:
         '502': { $ref: '#/components/responses/MailServer' }
   /v1/import/thunderbird-profiles:
     get:
-      tags: [importar]
+      tags: [import]
       operationId: thunderbirdProfiles
-      summary: Perfiles de Thunderbird del usuario (normal, Snap y Flatpak)
+      summary: The user's Thunderbird profiles (regular, Snap and Flatpak)
       responses:
         '200':
-          description: Perfiles
+          description: Profiles
           content:
             application/json:
               schema:
@@ -1232,14 +1235,14 @@ paths:
                   required: [name, path, default]
                   properties:
                     name: { type: string }
-                    path: { type: string, description: Directorio del perfil }
+                    path: { type: string, description: Profile directory }
                     default: { type: boolean }
         '401': { $ref: '#/components/responses/Unauthorized' }
   /v1/import/plan:
     post:
-      tags: [importar]
+      tags: [import]
       operationId: importPlan
-      summary: Qué carpetas se importarían y dónde, sin tocar ninguna cuenta
+      summary: Which folders would be imported and where, without touching any account
       requestBody:
         required: true
         content:
@@ -1247,7 +1250,7 @@ paths:
             schema: { $ref: '#/components/schemas/ImportSource' }
       responses:
         '200':
-          description: Carpetas de origen y su destino
+          description: Source folders and their destination
           content:
             application/json:
               schema:
@@ -1256,24 +1259,24 @@ paths:
                   type: object
                   required: [source, target]
                   properties:
-                    source: { type: string, description: Carpeta de origen (niveles con /) }
-                    target: { type: string, description: Carpeta de la cuenta (niveles con /) }
+                    source: { type: string, description: Source folder (levels separated by /) }
+                    target: { type: string, description: Account folder (levels separated by /) }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '422': { $ref: '#/components/responses/Unprocessable' }
   /v1/import:
     post:
-      tags: [importar]
+      tags: [import]
       operationId: importMail
-      summary: Importa correo en una cuenta
+      summary: Imports mail into an account
       description: >
-        Sube los mensajes por IMAP a la cuenta, bajo la carpeta import.root_folder de
-        la configuración y con el mismo árbol de carpetas que en el origen. Conserva
-        la fecha, leído/respondido/destacado y las etiquetas de Thunderbird
-        (import.keep_flags), salta los ya presentes por Message-ID
-        (import.skip_duplicates) y los borrados sin compactar (import.skip_deleted).
-        Para PST hace falta readpst (paquete pst-utils). Al acabar sincroniza la cuenta.
-        Puede tardar: la respuesta llega al terminar.
+        Uploads the messages over IMAP to the account, under the import.root_folder
+        folder of the configuration and with the same folder tree as the source. Keeps
+        the date, read/answered/starred and Thunderbird's labels (import.keep_flags),
+        skips those already present by Message-ID (import.skip_duplicates) and deleted
+        ones not yet compacted (import.skip_deleted). PST needs readpst (pst-utils
+        package). When finished it syncs the account. It can take a while: the response
+        arrives at the end.
       requestBody:
         required: true
         content:
@@ -1284,10 +1287,10 @@ paths:
                 - type: object
                   required: [account_id]
                   properties:
-                    account_id: { type: integer, description: Cuenta de destino }
+                    account_id: { type: integer, description: Destination account }
       responses:
         '200':
-          description: Resultado
+          description: Result
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ImportReport' }
@@ -1298,23 +1301,23 @@ paths:
         '502': { $ref: '#/components/responses/MailServer' }
   /v1/feeds:
     get:
-      tags: [noticias]
+      tags: [news]
       operationId: listFeeds
-      summary: Canales suscritos, con no leídas y total
+      summary: Subscribed feeds, with unread and total counts
       responses:
         '200':
-          description: Canales
+          description: Feeds
           content:
             application/json:
               schema: { type: array, items: { $ref: '#/components/schemas/Feed' } }
         '401': { $ref: '#/components/responses/Unauthorized' }
     post:
-      tags: [noticias]
+      tags: [news]
       operationId: subscribeFeed
-      summary: Suscribirse a un canal
+      summary: Subscribe to a feed
       description: >
-        La dirección puede ser el canal (RSS 0.9x/1.0/2.0, Atom o JSON Feed) o una página
-        web que lo anuncie con `<link rel="alternate">`. Se descarga en el momento.
+        The address can be the feed (RSS 0.9x/1.0/2.0, Atom or JSON Feed) or a web
+        page that announces it with `<link rel="alternate">`. It is downloaded right away.
       requestBody:
         required: true
         content:
@@ -1323,11 +1326,11 @@ paths:
               type: object
               required: [url]
               properties:
-                url: { type: string, description: 'http(s); sin esquema se usa https; feed:// vale' }
-                folder: { type: [string, 'null'], description: Carpeta de la barra lateral }
+                url: { type: string, description: http(s); without a scheme https is used; feed:// works }
+                folder: { type: [string, 'null'], description: Sidebar folder }
       responses:
         '201':
-          description: Suscrito
+          description: Subscribed
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Feed' }
@@ -1337,41 +1340,41 @@ paths:
         '422': { $ref: '#/components/responses/Unprocessable' }
   /v1/feeds/refresh:
     post:
-      tags: [noticias]
+      tags: [news]
       operationId: refreshAllFeeds
-      summary: Comprobar todos los canales (también los pausados)
+      summary: Check every feed (paused ones too)
       responses:
         '200':
-          description: Resultado por canal
+          description: Result per feed
           content:
             application/json:
               schema: { type: array, items: { $ref: '#/components/schemas/FeedRefresh' } }
         '401': { $ref: '#/components/responses/Unauthorized' }
   /v1/feeds/read:
     post:
-      tags: [noticias]
+      tags: [news]
       operationId: markAllFeedsRead
-      summary: Marcar como leídas todas las noticias
+      summary: Mark all news as read
       responses:
         '200': { $ref: '#/components/responses/FeedsMarked' }
         '401': { $ref: '#/components/responses/Unauthorized' }
   /v1/feeds/opml:
     get:
-      tags: [noticias]
+      tags: [news]
       operationId: exportOpml
-      summary: Exportar los canales en OPML 2.0
+      summary: Export the feeds as OPML 2.0
       responses:
         '200':
-          description: Lista OPML
+          description: OPML list
           content:
             text/x-opml:
               schema: { type: string }
         '401': { $ref: '#/components/responses/Unauthorized' }
     post:
-      tags: [noticias]
+      tags: [news]
       operationId: importOpml
-      summary: Importar canales de una lista OPML
-      description: Se añaden sin descargar; se comprueban en la siguiente ronda.
+      summary: Import feeds from an OPML list
+      description: They are added without downloading; they are checked in the next round.
       requestBody:
         required: true
         content:
@@ -1379,7 +1382,7 @@ paths:
             schema: { type: string }
       responses:
         '200':
-          description: Resultado
+          description: Result
           content:
             application/json:
               schema: { $ref: '#/components/schemas/OpmlImport' }
@@ -1388,21 +1391,21 @@ paths:
   /v1/feeds/{id}:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     get:
-      tags: [noticias]
+      tags: [news]
       operationId: getFeed
-      summary: Un canal
+      summary: A feed
       responses:
         '200':
-          description: Canal
+          description: Feed
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Feed' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
     patch:
-      tags: [noticias]
+      tags: [news]
       operationId: updateFeed
-      summary: Cambiar nombre, carpeta, minutos, pausa o dirección
+      summary: Change name, folder, minutes, pause or address
       requestBody:
         required: true
         content:
@@ -1410,14 +1413,14 @@ paths:
             schema:
               type: object
               properties:
-                title: { type: string, description: Vacío = el nombre que da el canal }
-                folder: { type: string, description: Vacío = sin carpeta }
-                update_minutes: { type: integer, minimum: 0, description: '0 = los de Preferencias (feeds.update_minutes)' }
+                title: { type: string, description: Empty = the name given by the feed }
+                folder: { type: string, description: Empty = no folder }
+                update_minutes: { type: integer, minimum: 0, description: 0 = those in Preferences (feeds.update_minutes) }
                 paused: { type: boolean }
                 url: { type: string }
       responses:
         '200':
-          description: Canal cambiado
+          description: Feed changed
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Feed' }
@@ -1427,23 +1430,23 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/Unprocessable' }
     delete:
-      tags: [noticias]
+      tags: [news]
       operationId: deleteFeed
-      summary: Darse de baja (borra sus noticias)
+      summary: Unsubscribe (deletes its items)
       responses:
-        '204': { description: Borrado }
+        '204': { description: Deleted }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
   /v1/feeds/{id}/refresh:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     post:
-      tags: [noticias]
+      tags: [news]
       operationId: refreshFeed
-      summary: Comprobar un canal ahora
-      description: Usa ETag y Last-Modified. Un fallo del servidor va en `error` (y en el canal).
+      summary: Check a feed now
+      description: Uses ETag and Last-Modified. A server failure goes in `error` (and on the feed).
       responses:
         '200':
-          description: Resultado
+          description: Result
           content:
             application/json:
               schema: { $ref: '#/components/schemas/FeedRefresh' }
@@ -1452,9 +1455,9 @@ paths:
   /v1/feeds/{id}/read:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     post:
-      tags: [noticias]
+      tags: [news]
       operationId: markFeedRead
-      summary: Marcar como leídas las noticias del canal
+      summary: Mark the feed's items as read
       responses:
         '200': { $ref: '#/components/responses/FeedsMarked' }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -1466,9 +1469,9 @@ paths:
       - { $ref: '#/components/parameters/FeedQuery' }
       - { $ref: '#/components/parameters/Limit' }
     get:
-      tags: [noticias]
+      tags: [news]
       operationId: listFeedItems
-      summary: Noticias de un canal, las más recientes primero
+      summary: Items of a feed, newest first
       responses:
         '200': { $ref: '#/components/responses/FeedItems' }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -1480,21 +1483,21 @@ paths:
       - { $ref: '#/components/parameters/FeedQuery' }
       - { $ref: '#/components/parameters/Limit' }
     get:
-      tags: [noticias]
+      tags: [news]
       operationId: listAllFeedItems
-      summary: Noticias de todos los canales
+      summary: Items of every feed
       responses:
         '200': { $ref: '#/components/responses/FeedItems' }
         '401': { $ref: '#/components/responses/Unauthorized' }
   /v1/feed-items/{id}:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     get:
-      tags: [noticias]
+      tags: [news]
       operationId: getFeedItem
-      summary: Una noticia con su contenido
+      summary: An item with its content
       responses:
         '200':
-          description: Noticia
+          description: Item
           content:
             application/json:
               schema:
@@ -1503,13 +1506,13 @@ paths:
                   - type: object
                     required: [content]
                     properties:
-                      content: { type: string, description: HTML saneado (sin scripts ni formularios) }
+                      content: { type: string, description: Sanitised HTML (without scripts or forms) }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
     patch:
-      tags: [noticias]
+      tags: [news]
       operationId: updateFeedItem
-      summary: Marcar como leída o destacada
+      summary: Mark as read or starred
       requestBody:
         required: true
         content:
@@ -1521,7 +1524,7 @@ paths:
                 is_starred: { type: boolean }
       responses:
         '200':
-          description: Noticia
+          description: Item
           content:
             application/json:
               schema: { $ref: '#/components/schemas/FeedItem' }
@@ -1529,21 +1532,21 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
     delete:
-      tags: [noticias]
+      tags: [news]
       operationId: deleteFeedItem
-      summary: Borrar una noticia (no vuelve aunque el canal la siga publicando)
+      summary: Delete an item (it does not come back even if the feed still publishes it)
       responses:
-        '204': { description: Borrada }
+        '204': { description: Deleted }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
   /v1/crypto/keys:
     get:
-      tags: [cifrado]
+      tags: [encryption]
       operationId: listCryptoKeys
-      summary: Claves y certificados guardados (primero los propios)
+      summary: Stored keys and certificates (own ones first)
       responses:
         '200':
-          description: Lista
+          description: List
           content:
             application/json:
               schema:
@@ -1552,13 +1555,13 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
   /v1/crypto/keys/generate:
     post:
-      tags: [cifrado]
+      tags: [encryption]
       operationId: generateCryptoKey
-      summary: Crea una clave OpenPGP o un certificado S/MIME autofirmado
+      summary: Creates an OpenPGP key or a self-signed S/MIME certificate
       description: >
-        OpenPGP: Ed25519 para firmar y Curve25519 para cifrar. S/MIME: RSA 2048,
-        válido 2 años, autofirmado (otros clientes lo verán como «no verificado»).
-        La parte secreta se guarda en el llavero.
+        OpenPGP: Ed25519 to sign and Curve25519 to encrypt. S/MIME: RSA 2048,
+        valid for 2 years, self-signed (other clients will show it as “unverified”).
+        The secret part is stored in the keyring.
       requestBody:
         required: true
         content:
@@ -1572,7 +1575,7 @@ paths:
                 email: { type: string, format: email }
       responses:
         '201':
-          description: Creada
+          description: Created
           content:
             application/json:
               schema: { $ref: '#/components/schemas/CryptoKey' }
@@ -1581,13 +1584,13 @@ paths:
         '422': { $ref: '#/components/responses/Unprocessable' }
   /v1/crypto/keys/import:
     post:
-      tags: [cifrado]
+      tags: [encryption]
       operationId: importCryptoKey
-      summary: Importa una clave o un certificado
+      summary: Imports a key or a certificate
       description: >
-        Acepta claves OpenPGP en armadura (públicas o secretas), certificados PEM
-        (con o sin clave privada) y PKCS#12 (.p12/.pfx). Si la clave ya estaba
-        (misma huella) se actualiza.
+        Accepts armored OpenPGP keys (public or secret), PEM certificates (with or
+        without private key) and PKCS#12 (.p12/.pfx). If the key was already there
+        (same fingerprint) it is updated.
       requestBody:
         required: true
         content:
@@ -1599,13 +1602,13 @@ paths:
                 data:
                   type: string
                   contentEncoding: base64
-                  description: El archivo en base64
+                  description: The file in base64
                 password:
                   type: string
-                  description: Frase de paso de la clave OpenPGP o contraseña del PKCS#12
+                  description: Passphrase of the OpenPGP key or password of the PKCS#12
       responses:
         '201':
-          description: Importada
+          description: Imported
           content:
             application/json:
               schema: { $ref: '#/components/schemas/CryptoKey' }
@@ -1615,44 +1618,44 @@ paths:
   /v1/crypto/keys/{id}:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     get:
-      tags: [cifrado]
+      tags: [encryption]
       operationId: getCryptoKey
-      summary: Una clave
+      summary: A key
       responses:
         '200':
-          description: Clave
+          description: Key
           content:
             application/json:
               schema: { $ref: '#/components/schemas/CryptoKey' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
     delete:
-      tags: [cifrado]
+      tags: [encryption]
       operationId: deleteCryptoKey
-      summary: Borra la clave (y su parte secreta del llavero, si es propia)
+      summary: Deletes the key (and its secret part from the keyring, if it is an own key)
       responses:
-        '204': { description: Borrada }
+        '204': { description: Deleted }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
   /v1/accounts/{id}/crypto:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     get:
-      tags: [cifrado]
+      tags: [encryption]
       operationId: getAccountCrypto
-      summary: Clave de la cuenta y qué hacer por defecto al escribir
+      summary: The account's key and what to do by default when composing
       responses:
         '200':
-          description: Ajustes
+          description: Settings
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AccountCrypto' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
     put:
-      tags: [cifrado]
+      tags: [encryption]
       operationId: setAccountCrypto
-      summary: Cambia la clave de la cuenta y los valores por defecto
-      description: Las claves tienen que ser propias (con parte secreta).
+      summary: Changes the account's key and the default values
+      description: The keys must be own keys (with a secret part).
       requestBody:
         required: true
         content:
@@ -1660,7 +1663,7 @@ paths:
             schema: { $ref: '#/components/schemas/AccountCrypto' }
       responses:
         '200':
-          description: Guardados
+          description: Saved
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AccountCrypto' }
@@ -1671,16 +1674,16 @@ paths:
   /v1/messages/{id}/opened:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     get:
-      tags: [cifrado]
+      tags: [encryption]
       operationId: openProtectedMessage
-      summary: Descifra el mensaje y comprueba su firma
+      summary: Decrypts the message and checks its signature
       description: >
-        Devuelve `null` si el mensaje no viene firmado ni cifrado. Si no se puede
-        descifrar, `protection.error` dice por qué y no hay cuerpo. Los certificados
-        S/MIME de quien firma se guardan para poder cifrarle después.
+        Returns `null` if the message is neither signed nor encrypted. If it cannot be
+        decrypted, `protection.error` says why and there is no body. The S/MIME
+        certificates of signers are stored so mail can be encrypted to them later.
       responses:
         '200':
-          description: Mensaje abierto o null
+          description: Opened message or null
           content:
             application/json:
               schema:
@@ -1691,12 +1694,12 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
   /v1/labels:
     get:
-      tags: [etiquetas]
+      tags: [labels]
       operationId: listLabels
-      summary: Etiquetas, en su orden
+      summary: Labels, in their order
       responses:
         '200':
-          description: Etiquetas
+          description: Labels
           content:
             application/json:
               schema:
@@ -1704,12 +1707,12 @@ paths:
                 items: { $ref: '#/components/schemas/Label' }
         '401': { $ref: '#/components/responses/Unauthorized' }
     post:
-      tags: [etiquetas]
+      tags: [labels]
       operationId: addLabel
-      summary: Crea una etiqueta
+      summary: Creates a label
       description: >
-        La palabra clave IMAP sale del nombre (minúsculas, sin acentos). Si ya
-        hay mensajes con esa palabra clave, aparecen con la etiqueta nueva.
+        The IMAP keyword is derived from the name (lowercase, without accents). If there
+        are already messages with that keyword, they appear with the new label.
       requestBody:
         required: true
         content:
@@ -1717,7 +1720,7 @@ paths:
             schema: { $ref: '#/components/schemas/NewLabel' }
       responses:
         '201':
-          description: Creada
+          description: Created
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Label' }
@@ -1728,9 +1731,9 @@ paths:
   /v1/labels/{id}:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     put:
-      tags: [etiquetas]
+      tags: [labels]
       operationId: updateLabel
-      summary: Cambia nombre y color (la palabra clave no cambia)
+      summary: Changes name and colour (the keyword does not change)
       requestBody:
         required: true
         content:
@@ -1738,7 +1741,7 @@ paths:
             schema: { $ref: '#/components/schemas/NewLabel' }
       responses:
         '200':
-          description: Cambiada
+          description: Changed
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Label' }
@@ -1748,26 +1751,26 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/Unprocessable' }
     delete:
-      tags: [etiquetas]
+      tags: [labels]
       operationId: deleteLabel
-      summary: Borra la etiqueta
+      summary: Deletes the label
       description: >
-        Los mensajes conservan la palabra clave (también en el servidor). Las
-        carpetas virtuales que filtraban por ella dejan de hacerlo.
+        The messages keep the keyword (on the server too). Virtual folders that
+        filtered by it stop doing so.
       responses:
-        '204': { description: Borrada }
+        '204': { description: Deleted }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
   /v1/labels/{id}/messages:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     get:
-      tags: [etiquetas]
+      tags: [labels]
       operationId: listLabelMessages
-      summary: Mensajes con la etiqueta, en todas las cuentas
+      summary: Messages with the label, in every account
       parameters: [{ $ref: '#/components/parameters/Limit' }]
       responses:
         '200':
-          description: Mensajes, del más reciente al más antiguo
+          description: Messages, from newest to oldest
           content:
             application/json:
               schema:
@@ -1778,12 +1781,12 @@ paths:
   /v1/messages/{id}/labels:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     put:
-      tags: [etiquetas]
+      tags: [labels]
       operationId: setMessageLabels
-      summary: Pone al mensaje exactamente estas etiquetas
+      summary: Sets exactly these labels on the message
       description: >
-        Con `[labels] sync_to_server` (por defecto) se guardan también en el
-        servidor IMAP como palabras clave, así las ven Thunderbird y otros.
+        With `[labels] sync_to_server` (default) they are also stored on the IMAP
+        server as keywords, so Thunderbird and others can see them.
       requestBody:
         required: true
         content:
@@ -1797,7 +1800,7 @@ paths:
                   items: { type: integer, format: int64 }
       responses:
         '200':
-          description: Mensaje con sus etiquetas
+          description: Message with its labels
           content:
             application/json:
               schema: { $ref: '#/components/schemas/MessageSummary' }
@@ -1807,12 +1810,12 @@ paths:
         '502': { $ref: '#/components/responses/MailServer' }
   /v1/virtual-folders:
     get:
-      tags: [etiquetas]
+      tags: [labels]
       operationId: listVirtualFolders
-      summary: Carpetas virtuales (búsquedas guardadas)
+      summary: Virtual folders (saved searches)
       responses:
         '200':
-          description: Carpetas virtuales
+          description: Virtual folders
           content:
             application/json:
               schema:
@@ -1820,9 +1823,9 @@ paths:
                 items: { $ref: '#/components/schemas/SavedSearch' }
         '401': { $ref: '#/components/responses/Unauthorized' }
     post:
-      tags: [etiquetas]
+      tags: [labels]
       operationId: addVirtualFolder
-      summary: Crea una carpeta virtual
+      summary: Creates a virtual folder
       requestBody:
         required: true
         content:
@@ -1830,7 +1833,7 @@ paths:
             schema: { $ref: '#/components/schemas/NewSavedSearch' }
       responses:
         '201':
-          description: Creada
+          description: Created
           content:
             application/json:
               schema: { $ref: '#/components/schemas/SavedSearch' }
@@ -1840,21 +1843,21 @@ paths:
   /v1/virtual-folders/{id}:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     get:
-      tags: [etiquetas]
+      tags: [labels]
       operationId: getVirtualFolder
-      summary: Una carpeta virtual
+      summary: A virtual folder
       responses:
         '200':
-          description: Carpeta virtual
+          description: Virtual folder
           content:
             application/json:
               schema: { $ref: '#/components/schemas/SavedSearch' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
     put:
-      tags: [etiquetas]
+      tags: [labels]
       operationId: updateVirtualFolder
-      summary: Cambia nombre y criterios
+      summary: Changes name and criteria
       requestBody:
         required: true
         content:
@@ -1862,7 +1865,7 @@ paths:
             schema: { $ref: '#/components/schemas/NewSavedSearch' }
       responses:
         '200':
-          description: Cambiada
+          description: Changed
           content:
             application/json:
               schema: { $ref: '#/components/schemas/SavedSearch' }
@@ -1871,23 +1874,23 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Unprocessable' }
     delete:
-      tags: [etiquetas]
+      tags: [labels]
       operationId: deleteVirtualFolder
-      summary: Borra la carpeta virtual (no los mensajes)
+      summary: Deletes the virtual folder (not the messages)
       responses:
-        '204': { description: Borrada }
+        '204': { description: Deleted }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
   /v1/virtual-folders/{id}/messages:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     get:
-      tags: [etiquetas]
+      tags: [labels]
       operationId: listVirtualFolderMessages
-      summary: Mensajes que cumplen los criterios
+      summary: Messages that match the criteria
       parameters: [{ $ref: '#/components/parameters/Limit' }]
       responses:
         '200':
-          description: Mensajes, del más reciente al más antiguo
+          description: Messages, from newest to oldest
           content:
             application/json:
               schema:
@@ -1897,29 +1900,29 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
   /v1/folders/{id}/threads:
     get:
-      tags: [mensajes]
+      tags: [messages]
       operationId: listThreads
-      summary: Conversaciones de una carpeta (más recientes primero)
+      summary: Conversations in a folder (newest first)
       description: >
-        Agrupa la página de mensajes pedida por Message-ID, In-Reply-To y References
-        (y por asunto si `by_subject`). Cada hilo trae sus mensajes del más antiguo
-        al más reciente.
+        Groups the requested page of messages by Message-ID, In-Reply-To and References
+        (and by subject if `by_subject`). Each thread carries its messages from oldest
+        to newest.
       parameters:
         - $ref: '#/components/parameters/Id'
         - name: limit
           in: query
-          description: Mensajes que se agrupan
+          description: Messages to group
           schema: { type: integer, minimum: 1, maximum: 500, default: 200 }
         - name: offset
           in: query
           schema: { type: integer, minimum: 0, default: 0 }
         - name: by_subject
           in: query
-          description: Unir también por asunto. Por defecto, `[threads] by_subject` de la configuración.
+          description: Also join by subject. By default, `[threads] by_subject` from the configuration.
           schema: { type: boolean }
       responses:
         '200':
-          description: Conversaciones
+          description: Conversations
           content:
             application/json:
               schema:
@@ -1930,18 +1933,18 @@ paths:
   /v1/messages/{id}/thread:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     get:
-      tags: [mensajes]
+      tags: [messages]
       operationId: getMessageThread
-      summary: Conversación completa de un mensaje
-      description: Mensajes enlazados con este, del más antiguo al más reciente (incluido él).
+      summary: Full conversation of a message
+      description: Messages linked to this one, from oldest to newest (this one included).
       parameters:
         - name: all_folders
           in: query
-          description: Buscar en todas las carpetas de la cuenta. Por defecto, `[threads] other_folders`.
+          description: Search every folder of the account. By default, `[threads] other_folders`.
           schema: { type: boolean }
       responses:
         '200':
-          description: Mensajes de la conversación
+          description: Messages of the conversation
           content:
             application/json:
               schema:
@@ -1951,13 +1954,13 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
   /v1/accounts/{id}/scheduled:
     post:
-      tags: [programados]
+      tags: [scheduled]
       operationId: scheduleMessage
-      summary: Programa un mensaje para enviarlo más tarde
+      summary: Schedules a message to be sent later
       description: |
-        Sale mientras Rustlook está abierto. Si a la hora prevista estaba cerrado,
-        sale al abrirlo. Si falla, se reintenta (1, 2, 4… minutos) hasta
-        `send_later.max_attempts`; después queda como `failed`.
+        It goes out while Rustlook is open. If it was closed at the planned time, it
+        goes out when opened. If it fails, it is retried (1, 2, 4… minutes) up to
+        `send_later.max_attempts`; after that it is left as `failed`.
       parameters: [{ $ref: '#/components/parameters/Id' }]
       requestBody:
         required: true
@@ -1966,7 +1969,7 @@ paths:
             schema: { $ref: '#/components/schemas/NewScheduled' }
       responses:
         '201':
-          description: Programado
+          description: Scheduled
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ScheduledMessage' }
@@ -1976,12 +1979,12 @@ paths:
         '422': { $ref: '#/components/responses/Unprocessable' }
   /v1/scheduled:
     get:
-      tags: [programados]
+      tags: [scheduled]
       operationId: listScheduled
-      summary: Envíos programados, el próximo primero
+      summary: Scheduled messages, the next one first
       responses:
         '200':
-          description: Lista
+          description: List
           content:
             application/json:
               schema:
@@ -1991,20 +1994,20 @@ paths:
   /v1/scheduled/{id}:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     get:
-      tags: [programados]
+      tags: [scheduled]
       operationId: getScheduled
       responses:
         '200':
-          description: Envío programado
+          description: Scheduled message
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ScheduledMessage' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
     patch:
-      tags: [programados]
+      tags: [scheduled]
       operationId: rescheduleMessage
-      summary: Cambia la hora (también reactiva uno fallido)
+      summary: Changes the time (also reactivates a failed one)
       requestBody:
         required: true
         content:
@@ -2016,7 +2019,7 @@ paths:
                 send_at: { type: string, format: date-time }
       responses:
         '200':
-          description: Reprogramado
+          description: Rescheduled
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ScheduledMessage' }
@@ -2024,36 +2027,36 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
-          description: Se está enviando ahora mismo
+          description: It is being sent right now
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
     delete:
-      tags: [programados]
+      tags: [scheduled]
       operationId: cancelScheduled
-      summary: Cancela el envío y devuelve el mensaje (para editarlo)
+      summary: Cancels the scheduled message and returns its content (to edit it)
       responses:
         '200':
-          description: Cancelado
+          description: Cancelled
           content:
             application/json:
               schema: { $ref: '#/components/schemas/OutgoingMessage' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
-          description: Se está enviando ahora mismo
+          description: It is being sent right now
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
   /v1/scheduled/{id}/send:
     post:
-      tags: [programados]
+      tags: [scheduled]
       operationId: sendScheduledNow
-      summary: Envía ya, sin esperar a su hora
+      summary: Sends now, without waiting for its time
       parameters: [{ $ref: '#/components/parameters/Id' }]
       responses:
         '200':
-          description: Resultado (un fallo de envío no es un error HTTP; mira `sent`)
+          description: Result (a send failure is not an HTTP error; look at `sent`)
           content:
             application/json:
               schema:
@@ -2066,28 +2069,28 @@ paths:
                   error: { type: [string, 'null'] }
                   gave_up:
                     type: boolean
-                    description: Falló y ya no se reintentará
+                    description: It failed and will not be retried any more
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
-          description: Se está enviando ahora mismo
+          description: It is being sent right now
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
   /v1/follow-ups:
     get:
-      tags: [programados]
+      tags: [scheduled]
       operationId: listFollowUps
-      summary: Mensajes enviados que esperan respuesta
-      description: Se cierran solos cuando llega un mensaje cuyo In-Reply-To es el enviado.
+      summary: Sent messages awaiting a reply
+      description: They close by themselves when a message arrives whose In-Reply-To is the sent one.
       parameters:
         - name: all
           in: query
-          description: Incluir también los contestados y los quitados
+          description: Also include answered and dismissed ones
           schema: { type: boolean, default: false }
       responses:
         '200':
-          description: Lista, el que vence antes primero
+          description: List, the earliest due first
           content:
             application/json:
               schema:
@@ -2096,19 +2099,19 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
   /v1/follow-ups/{id}:
     delete:
-      tags: [programados]
+      tags: [scheduled]
       operationId: dismissFollowUp
-      summary: Quita el recordatorio
+      summary: Dismisses the reminder
       parameters: [{ $ref: '#/components/parameters/Id' }]
       responses:
-        '204': { description: Quitado }
+        '204': { description: Dismissed }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
   /v1/follow-ups/{id}/snooze:
     post:
-      tags: [programados]
+      tags: [scheduled]
       operationId: snoozeFollowUp
-      summary: Pospone el recordatorio N días desde ahora
+      summary: Snoozes the reminder for N days from now
       parameters: [{ $ref: '#/components/parameters/Id' }]
       requestBody:
         required: true
@@ -2121,7 +2124,7 @@ paths:
                 days: { type: integer, minimum: 1, maximum: 365 }
       responses:
         '200':
-          description: Pospuesto
+          description: Snoozed
           content:
             application/json:
               schema: { $ref: '#/components/schemas/FollowUp' }
@@ -2134,7 +2137,7 @@ components:
     bearerAuth:
       type: http
       scheme: bearer
-      description: Obligatorio solo en modo red.
+      description: Mandatory only in network mode.
   parameters:
     Id:
       name: id
@@ -2148,7 +2151,7 @@ components:
     FeedQuery:
       name: q
       in: query
-      description: Texto a buscar en título, autor y contenido
+      description: Text to search for in title, author and content
       schema: { type: string }
     Limit:
       name: limit
@@ -2156,7 +2159,7 @@ components:
       schema: { type: integer, minimum: 1, maximum: 500, default: 50 }
   responses:
     Archived:
-      description: Mensajes archivados
+      description: Messages archived
       content:
         application/json:
           schema:
@@ -2165,42 +2168,42 @@ components:
             properties:
               archived: { type: integer }
     BadRequest:
-      description: JSON mal formado o faltan campos
+      description: Malformed JSON or missing fields
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
     Unauthorized:
-      description: Falta el token o no es válido (solo en modo red)
+      description: The token is missing or invalid (network mode only)
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
     Unprocessable:
-      description: Operación no válida (p. ej. la cuenta no tiene carpeta de archivo)
+      description: Invalid operation (e.g. the account has no archive folder)
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
     DavServer:
-      description: Error al hablar con el servidor CalDAV/CardDAV (o contraseña incorrecta)
+      description: Error talking to the CalDAV/CardDAV server (or wrong password)
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
     MailServer:
-      description: Error al hablar con el servidor de correo
+      description: Error talking to the mail server
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
     Conflict:
-      description: Ya existe (p. ej. una etiqueta con ese nombre)
+      description: Already exists (e.g. a label with that name)
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
     FeedItems:
-      description: Noticias
+      description: News
       content:
         application/json:
           schema: { type: array, items: { $ref: '#/components/schemas/FeedItem' } }
     FeedsMarked:
-      description: Cuántas se marcaron
+      description: How many were marked
       content:
         application/json:
           schema:
@@ -2209,7 +2212,7 @@ components:
             properties:
               marked: { type: integer }
     NotFound:
-      description: No encontrado
+      description: Not found
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -2226,13 +2229,13 @@ components:
         mail_account_id:
           type: [integer, 'null']
           format: int64
-          description: Cuenta de correo de Google o Microsoft cuyo token se usa (sin contraseña)
+          description: Google or Microsoft mail account whose token is used (without password)
     NewDavAccount:
       type: object
       required: [url, username, password]
       properties:
-        name: { type: string, description: Vacío = la URL }
-        url: { type: string, format: uri, description: 'Dirección del servidor, p. ej. https://nube.example.com/remote.php/dav/' }
+        name: { type: string, description: Empty = the URL }
+        url: { type: string, format: uri, description: 'Server address, e.g. https://cloud.example.com/remote.php/dav/' }
         username: { type: string }
         password: { type: string, format: password }
     DavSyncReport:
@@ -2248,8 +2251,8 @@ components:
       properties:
         name: { type: string }
         color: { type: [string, 'null'], pattern: '^#[0-9a-fA-F]{6}$' }
-        account_id: { type: [integer, 'null'], format: int64, description: Vacío = calendario local }
-        remote_id: { type: [string, 'null'], description: URL CalDAV o id en Google/Microsoft }
+        account_id: { type: [integer, 'null'], format: int64, description: Empty = local calendar }
+        remote_id: { type: [string, 'null'], description: CalDAV URL or id in Google/Microsoft }
     Calendar:
       allOf:
         - $ref: '#/components/schemas/NewCalendar'
@@ -2257,24 +2260,24 @@ components:
           required: [id]
           properties:
             id: { type: integer, format: int64 }
-            dav_account_id: { type: [integer, 'null'], format: int64, description: Cuenta CalDAV de la que viene }
-            events: { type: boolean, default: true, description: Admite eventos }
-            tasks: { type: boolean, default: true, description: Admite tareas (Google y Microsoft no) }
+            dav_account_id: { type: [integer, 'null'], format: int64, description: CalDAV account it comes from }
+            events: { type: boolean, default: true, description: Accepts events }
+            tasks: { type: boolean, default: true, description: Accepts tasks (Google and Microsoft do not) }
     NewEvent:
       type: object
       required: [calendar_id, summary, start, end]
       properties:
         calendar_id: { type: integer, format: int64 }
-        uid: { type: string, description: UID de iCalendar; vacío = se genera }
+        uid: { type: string, description: iCalendar UID; empty = generated }
         summary: { type: string }
         description: { type: string }
         location: { type: string }
         start: { type: string, format: date-time }
-        end: { type: string, format: date-time, description: Exclusivo }
+        end: { type: string, format: date-time, description: Exclusive }
         all_day: { type: boolean, default: false }
         rrule:
           type: [string, 'null']
-          description: Regla RFC 5545 sin «RRULE:», p. ej. FREQ=WEEKLY;BYDAY=MO
+          description: RFC 5545 rule without “RRULE:”, e.g. FREQ=WEEKLY;BYDAY=MO
     Event:
       allOf:
         - $ref: '#/components/schemas/NewEvent'
@@ -2297,18 +2300,18 @@ components:
       required: [calendar_id, summary]
       properties:
         calendar_id: { type: integer, format: int64 }
-        uid: { type: string, description: UID de iCalendar; vacío = se genera }
+        uid: { type: string, description: iCalendar UID; empty = generated }
         summary: { type: string }
         description: { type: string }
-        due: { type: [string, 'null'], format: date-time, description: Fecha límite }
-        all_day: { type: boolean, default: false, description: 'Solo cuenta el día de `due` (00:00 UTC)' }
-        priority: { type: integer, minimum: 0, maximum: 9, default: 0, description: '0 sin prioridad, 1 la más alta, 9 la más baja' }
+        due: { type: [string, 'null'], format: date-time, description: Due date }
+        all_day: { type: boolean, default: false, description: Only the day of `due` counts (00:00 UTC) }
+        priority: { type: integer, minimum: 0, maximum: 9, default: 0, description: '0 none, 1 the highest, 9 the lowest' }
         status: { $ref: '#/components/schemas/TaskStatus' }
         percent: { type: integer, minimum: 0, maximum: 100, default: 0 }
         completed:
           type: [string, 'null']
           format: date-time
-          description: Cuándo se terminó; se pone sola al marcarla como hecha
+          description: When it was finished; set automatically when marked as completed
     Task:
       allOf:
         - $ref: '#/components/schemas/NewTask'
@@ -2324,14 +2327,14 @@ components:
         name: { type: string }
         account_id: { type: [integer, 'null'], format: int64 }
         remote_id: { type: [string, 'null'] }
-        dav_account_id: { type: [integer, 'null'], format: int64, description: Cuenta CardDAV de la que viene }
+        dav_account_id: { type: [integer, 'null'], format: int64, description: CardDAV account it comes from }
     NewContact:
       type: object
       required: [address_book_id]
-      description: Hace falta nombre o al menos un email.
+      description: A name or at least one email is needed.
       properties:
         address_book_id: { type: integer, format: int64 }
-        uid: { type: string, description: UID de vCard; vacío = se genera }
+        uid: { type: string, description: vCard UID; empty = generated }
         full_name: { type: string }
         emails: { type: array, items: { type: string, format: email } }
         phones: { type: array, items: { type: string } }
@@ -2348,7 +2351,7 @@ components:
       type: object
       required: [draft_id]
       properties:
-        draft_id: { type: string, description: Message-ID del borrador }
+        draft_id: { type: string, description: Message-ID of the draft }
     Error:
       type: object
       required: [error]
@@ -2376,14 +2379,14 @@ components:
         smtp: { $ref: '#/components/schemas/ServerConfig' }
         signature:
           type: [string, 'null']
-          description: Firma en texto plano
+          description: Plain-text signature
         auth:
           $ref: '#/components/schemas/AuthMethod'
     AuthMethod:
       description: |
-        Autenticación de la cuenta. Las cuentas OAuth (Google, Microsoft) solo se dan de
-        alta desde la aplicación, porque requieren iniciar sesión en el navegador.
-        Al editar una cuenta este campo se ignora.
+        Account authentication. OAuth accounts (Google, Microsoft) can only be added from
+        the application, because they require signing in with the browser.
+        This field is ignored when editing an account.
       oneOf:
         - type: object
           required: [type]
@@ -2410,12 +2413,12 @@ components:
       required: [enabled, body]
       properties:
         enabled: { type: boolean }
-        subject: { type: string, default: '', description: Vacío = «Re asunto original» }
+        subject: { type: string, default: '', description: 'Empty = “Re: original subject”' }
         body: { type: string }
         until:
           type: [string, 'null']
           format: date
-          description: Último día en que se responde (incluido)
+          description: Last day on which replies are sent (inclusive)
     NewRule:
       type: object
       required: [name, field, contains, action]
@@ -2424,18 +2427,18 @@ components:
         account_id:
           type: [integer, 'null']
           format: int64
-          description: null = todas las cuentas (no vale para mover)
+          description: null = all accounts (not valid for moving)
         field: { type: string, enum: [from, to, subject] }
-        contains: { type: string, description: Texto que debe contener (sin distinguir mayúsculas) }
+        contains: { type: string, description: Text it must contain (case-insensitive) }
         action: { type: string, enum: [move, mark_read, flag, delete, label] }
         target_folder_id:
           type: [integer, 'null']
           format: int64
-          description: Carpeta destino, obligatoria para move
+          description: Destination folder, mandatory for move
         label_id:
           type: [integer, 'null']
           format: int64
-          description: Etiqueta que se pone, obligatoria para label
+          description: Label to apply, mandatory for label
     Rule:
       allOf:
         - $ref: '#/components/schemas/NewRule'
@@ -2463,7 +2466,7 @@ components:
         password:
           type: [string, 'null']
           writeOnly: true
-          description: Omitir o null para no cambiarla
+          description: Omit or null to leave it unchanged
     Folder:
       type: object
       required: [id, account_id, path, name, role, unread_count, total_count]
@@ -2501,10 +2504,10 @@ components:
         message_id: { type: [string, 'null'] }
         in_reply_to:
           type: [string, 'null']
-          description: Message-ID al que responde
+          description: Message-ID it replies to
         references:
           type: array
-          description: Cabecera References (Message-ID anteriores de la conversación)
+          description: References header (previous Message-IDs of the conversation)
           items: { type: string }
         subject: { type: string }
         from:
@@ -2524,7 +2527,7 @@ components:
         has_attachments: { type: boolean }
         labels:
           type: array
-          description: Ids de las etiquetas del mensaje
+          description: Ids of the message's labels
           items: { type: integer, format: int64 }
     Thread:
       type: object
@@ -2532,11 +2535,11 @@ components:
       properties:
         subject:
           type: string
-          description: Asunto del primer mensaje, sin «Re:» ni «Fwd:»
+          description: Subject of the first message, without “Re:” or “Fwd:”
         unread: { type: integer, minimum: 0 }
         messages:
           type: array
-          description: Del más antiguo al más reciente
+          description: From oldest to newest
           items: { $ref: '#/components/schemas/MessageSummary' }
     Attachment:
       type: object
@@ -2549,7 +2552,7 @@ components:
         size: { type: integer, format: int64 }
         content_id:
           type: [string, 'null']
-          description: Solo en imágenes incrustadas en el HTML (cid:)
+          description: Only for images embedded in the HTML (cid:)
     AttachmentData:
       type: object
       required: [filename, content_type, data]
@@ -2564,8 +2567,8 @@ components:
       type: object
       required: [spam, ham]
       properties:
-        spam: { type: integer, description: Mensajes aprendidos como spam }
-        ham: { type: integer, description: Mensajes aprendidos como buenos }
+        spam: { type: integer, description: Messages learned as spam }
+        ham: { type: integer, description: Messages learned as good }
     ImportSource:
       type: object
       required: [kind, path]
@@ -2574,34 +2577,34 @@ components:
           type: string
           enum: [mbox, thunderbird, pst]
           description: >
-            mbox = un fichero mbox o un directorio con mbox/Maildir;
-            thunderbird = directorio de un perfil; pst = fichero PST/OST de Outlook
-        path: { type: string, description: Ruta en el equipo donde corre Rustlook }
+            mbox = an mbox file or a directory with mbox/Maildir;
+            thunderbird = a profile directory; pst = an Outlook PST/OST file
+        path: { type: string, description: Path on the computer running Rustlook }
     ImportReport:
       type: object
       required: [folders, imported, duplicates, deleted, failed, skipped_folders]
       properties:
-        folders: { type: integer, description: Carpetas con algún mensaje importado }
+        folders: { type: integer, description: Folders with at least one imported message }
         imported: { type: integer }
-        duplicates: { type: integer, description: Saltados por tener un Message-ID ya presente }
-        deleted: { type: integer, description: Saltados por estar borrados en el origen }
-        failed: { type: integer, description: Ilegibles o rechazados por el servidor }
+        duplicates: { type: integer, description: Skipped because their Message-ID was already present }
+        deleted: { type: integer, description: Skipped because they were deleted in the source }
+        failed: { type: integer, description: Unreadable or rejected by the server }
         skipped_folders:
           type: array
           items: { type: string }
-          description: Carpetas dejadas a medias porque el servidor no aceptaba sus mensajes, con el motivo
+          description: Folders left halfway because the server would not accept their messages, with the reason
     Feed:
       type: object
       required: [id, url, title, description, paused, unread, total]
       properties:
         id: { type: integer, format: int64 }
-        url: { type: string, description: Dirección del canal }
+        url: { type: string, description: Feed address }
         title: { type: string }
-        site_url: { type: [string, 'null'], description: Página web del canal }
+        site_url: { type: [string, 'null'], description: The feed's web page }
         description: { type: string }
         folder: { type: [string, 'null'] }
-        update_minutes: { type: [integer, 'null'], description: 'null = los de Preferencias' }
-        paused: { type: boolean, description: No se comprueba solo }
+        update_minutes: { type: [integer, 'null'], description: null = those in Preferences }
+        paused: { type: boolean, description: Not checked automatically }
         last_checked: { type: [string, 'null'], format: date-time }
         last_error: { type: [string, 'null'] }
         unread: { type: integer }
@@ -2615,7 +2618,7 @@ components:
         title: { type: string }
         link: { type: [string, 'null'] }
         author: { type: [string, 'null'] }
-        date: { type: string, format: date-time, description: Publicación (o descarga si el canal no la da) }
+        date: { type: string, format: date-time, description: Publication (or download if the feed does not give it) }
         is_read: { type: boolean }
         is_starred: { type: boolean }
     FeedRefresh:
@@ -2624,15 +2627,15 @@ components:
       properties:
         feed_id: { type: integer, format: int64 }
         new_items: { type: integer }
-        not_modified: { type: boolean, description: 'El servidor respondió 304' }
+        not_modified: { type: boolean, description: The server responded 304 }
         error: { type: [string, 'null'] }
     OpmlImport:
       type: object
       required: [added, skipped, invalid]
       properties:
         added: { type: integer }
-        skipped: { type: integer, description: Ya estabas suscrito }
-        invalid: { type: array, items: { type: string }, description: Direcciones no válidas }
+        skipped: { type: integer, description: You were already subscribed }
+        invalid: { type: array, items: { type: string }, description: Invalid addresses }
     CryptoMethod:
       type: string
       enum: [pgp, smime]
@@ -2644,7 +2647,7 @@ components:
         encrypt:
           type: boolean
           default: false
-          description: Hace falta la clave de todos los destinatarios (Para, CC y CCO)
+          description: The key of every recipient is needed (To, Cc and Bcc)
         method: { $ref: '#/components/schemas/CryptoMethod' }
     CryptoKey:
       type: object
@@ -2659,10 +2662,10 @@ components:
           items: { type: string }
         public:
           type: string
-          description: Clave pública en armadura o certificado PEM
+          description: Armored public key or PEM certificate
         has_secret:
           type: boolean
-          description: Es propia (la parte secreta está en el llavero)
+          description: It is an own key (the secret part is in the keyring)
         expires_at: { type: [string, 'null'], format: date-time }
     AccountCrypto:
       type: object
@@ -2681,9 +2684,9 @@ components:
           type: string
           enum: [good, unknown, bad]
           description: >
-            good: firma válida de una clave conocida o certificado de confianza;
-            unknown: cuadra con el texto pero no se puede saber quién firma;
-            bad: el mensaje se alteró o la firma no se puede leer
+            good: valid signature from a known key or trusted certificate;
+            unknown: matches the text but the signer cannot be determined;
+            bad: the message was altered or the signature cannot be read
         signer: { type: string }
         fingerprint: { type: string }
         reason: { type: string }
@@ -2725,7 +2728,7 @@ components:
         body_text: { type: string }
         in_reply_to:
           type: [string, 'null']
-          description: Message-ID del mensaje al que se responde, con <>
+          description: Message-ID of the message being replied to, with <>
         references:
           type: array
           items: { type: string }
@@ -2743,7 +2746,7 @@ components:
         deleted: { type: integer }
         archived:
           type: integer
-          description: Mensajes antiguos llevados al archivo (si [archive] auto está activado)
+          description: Old messages moved to the archive (if [archive] auto is enabled)
     MessageBody:
       type: object
       required: [text, html]
@@ -2759,7 +2762,7 @@ components:
         color: { type: string, pattern: '^#[0-9a-fA-F]{6}$' }
         keyword:
           type: string
-          description: Palabra clave IMAP ($label1…$label5 son las de Thunderbird)
+          description: IMAP keyword ($label1…$label5 are Thunderbird's)
         position: { type: integer, format: int64 }
     NewLabel:
       type: object
@@ -2769,13 +2772,13 @@ components:
         color: { type: string, pattern: '^#[0-9a-fA-F]{6}$' }
     SearchCriteria:
       type: object
-      description: Criterios de una carpeta virtual; todos se combinan con Y.
+      description: Criteria of a virtual folder; all of them are combined with AND.
       properties:
         query:
           type: string
           description: >
-            Texto libre. `de:`, `para:`, `asunto:` y `cuerpo:` (o `from:`, `to:`,
-            `subject:`, `body:`) limitan un término a ese campo. Vacío: todo.
+            Free text. `from:`, `to:`, `subject:` and `body:` (or `de:`, `para:`,
+            `asunto:`, `cuerpo:`) restrict a term to that field. Empty: everything.
         account_id: { type: [integer, 'null'], format: int64 }
         label_id: { type: [integer, 'null'], format: int64 }
         unread_only: { type: boolean, default: false }
@@ -2785,7 +2788,7 @@ components:
         include_trash:
           type: boolean
           default: false
-          description: Incluir Papelera y Correo no deseado
+          description: Include Trash and Junk
     NewSavedSearch:
       allOf:
         - $ref: '#/components/schemas/SearchCriteria'
@@ -2808,13 +2811,13 @@ components:
         send_at:
           type: string
           format: date-time
-          description: Una hora ya pasada sale en la siguiente comprobación (cada 30 s)
+          description: A time in the past goes out on the next check (every 30 s)
         message: { $ref: '#/components/schemas/OutgoingMessage' }
         follow_up_days:
           type: [integer, 'null']
           minimum: 1
           maximum: 365
-          description: Al enviarlo, recordar a los N días si nadie contesta
+          description: Once sent, remind after N days if nobody replies
     ScheduledMessage:
       type: object
       required: [id, account_id, send_at, message, follow_up_days, status, attempts, last_error, created_at]
@@ -2824,13 +2827,13 @@ components:
         send_at:
           type: string
           format: date-time
-          description: Hora prevista, o la del próximo reintento
+          description: Planned time, or that of the next retry
         message: { $ref: '#/components/schemas/OutgoingMessage' }
         follow_up_days: { type: [integer, 'null'] }
         status:
           type: string
           enum: [pending, sending, failed]
-          description: failed = agotó los reintentos o se cerró Rustlook a medio enviar (mira Enviados)
+          description: failed = ran out of retries or Rustlook was closed while sending (check Sent)
         attempts: { type: integer }
         last_error: { type: [string, 'null'] }
         created_at: { type: string, format: date-time }
@@ -2840,7 +2843,7 @@ components:
       properties:
         id: { type: integer, format: int64 }
         account_id: { type: integer, format: int64 }
-        message_id: { type: string, description: Message-ID del mensaje enviado, con <> }
+        message_id: { type: string, description: 'Message-ID of the sent message, with <>' }
         subject: { type: string }
         recipients:
           type: array

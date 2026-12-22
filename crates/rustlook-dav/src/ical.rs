@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Eventos iCalendar (RFC 5545): lo que Rustlook guarda de un VEVENT.
+//! iCalendar events (RFC 5545): what Rustlook stores of a VEVENT.
 
 use crate::text::{Property, escape, fold, parse_line, unescape, unfold};
 use chrono::{DateTime, Duration, Local, NaiveDate, NaiveDateTime, TimeZone, Utc};
 use rustlook_core::TaskStatus;
 
-/// Datos de un VEVENT. Las horas en UTC; los de día completo a las 00:00 UTC.
+/// Data of a VEVENT. Times in UTC; all-day ones at 00:00 UTC.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IcalEvent {
     pub uid: String,
@@ -22,7 +22,7 @@ fn parse_naive(v: &str) -> Option<NaiveDateTime> {
     NaiveDateTime::parse_from_str(v, "%Y%m%dT%H%M%S").ok()
 }
 
-/// Fecha u hora de DTSTART/DTEND. Devuelve (instante, ¿es fecha sin hora?).
+/// Date or time of DTSTART/DTEND. Returns (instant, is it a date without time?).
 fn parse_time(p: &Property) -> Option<(DateTime<Utc>, bool)> {
     let v = p.value.trim();
     if p.param("VALUE").is_some_and(|x| x.eq_ignore_ascii_case("DATE")) || v.len() == 8 {
@@ -35,13 +35,13 @@ fn parse_time(p: &Property) -> Option<(DateTime<Utc>, bool)> {
     let naive = parse_naive(v)?;
     let t = match p.param("TZID").and_then(|tz| tz.parse::<chrono_tz::Tz>().ok()) {
         Some(tz) => tz.from_local_datetime(&naive).earliest()?.to_utc(),
-        // Hora «flotante» o zona desconocida: la del equipo.
+        // "Floating" time or unknown zone: the computer's.
         None => Local.from_local_datetime(&naive).earliest()?.to_utc(),
     };
     Some((t, false))
 }
 
-/// Duración ISO 8601 de iCalendar (`PT1H30M`, `P1D`, `-PT15M`...).
+/// iCalendar ISO 8601 duration (`PT1H30M`, `P1D`, `-PT15M`...).
 fn parse_duration(v: &str) -> Option<Duration> {
     let (neg, v) = match v.strip_prefix('-') {
         Some(r) => (true, r),
@@ -70,8 +70,8 @@ fn parse_duration(v: &str) -> Option<Duration> {
     Some(if neg { -total } else { total })
 }
 
-/// Propiedades del componente `name` principal (VEVENT, VTODO) de un objeto
-/// iCalendar: no las excepciones con RECURRENCE-ID ni los VALARM de dentro.
+/// Properties of the main `name` component (VEVENT, VTODO) of an iCalendar object: not the
+/// exceptions with RECURRENCE-ID nor the VALARMs inside.
 fn component(ics: &str, name: &str) -> Option<Vec<Property>> {
     let mut inside = false;
     let mut nested = 0;
@@ -100,12 +100,12 @@ fn component(ics: &str, name: &str) -> Option<Vec<Property>> {
     None
 }
 
-/// Lee el VEVENT principal de un objeto iCalendar (no las excepciones con RECURRENCE-ID).
+/// Reads the main VEVENT of an iCalendar object (not the exceptions with RECURRENCE-ID).
 pub fn parse_event(ics: &str) -> Option<IcalEvent> {
     build(&component(ics, "VEVENT")?)
 }
 
-/// Datos de un VTODO. Las fechas en UTC; `all_day`: DUE es una fecha sin hora.
+/// Data of a VTODO. Dates in UTC; `all_day`: DUE is a date without time.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IcalTodo {
     pub uid: String,
@@ -119,7 +119,7 @@ pub struct IcalTodo {
     pub completed: Option<DateTime<Utc>>,
 }
 
-/// Lee el VTODO principal de un objeto iCalendar.
+/// Reads the main VTODO of an iCalendar object.
 pub fn parse_todo(ics: &str) -> Option<IcalTodo> {
     let props = component(ics, "VTODO")?;
     let get = |n: &str| props.iter().find(|p| p.name == n);
@@ -128,7 +128,7 @@ pub fn parse_todo(ics: &str) -> Option<IcalTodo> {
     let due = get("DUE").and_then(parse_time);
     let mut status = get("STATUS").map(|p| TaskStatus::from_ical(&p.value)).unwrap_or_default();
     let completed = get("COMPLETED").and_then(parse_time).map(|(t, _)| t);
-    // Algunos clientes solo ponen COMPLETED.
+    // Some clients only set COMPLETED.
     if completed.is_some() && get("STATUS").is_none() {
         status = TaskStatus::Completed;
     }
@@ -145,14 +145,14 @@ pub fn parse_todo(ics: &str) -> Option<IcalTodo> {
     })
 }
 
-/// Objeto iCalendar completo con un VTODO.
+/// Full iCalendar object with a VTODO.
 pub fn todo_to_ics(t: &IcalTodo) -> String {
     let mut out = String::new();
     let mut put = |l: String| fold(&l, &mut out);
     let utc = |d: &DateTime<Utc>| d.format("%Y%m%dT%H%M%SZ").to_string();
     put("BEGIN:VCALENDAR".into());
     put("VERSION:2.0".into());
-    put("PRODID:-//Rustlook//Rustlook//ES".into());
+    put("PRODID:-//Rustlook//Rustlook//EN".into());
     put("BEGIN:VTODO".into());
     put(format!("UID:{}", t.uid));
     put(format!("DTSTAMP:{}", utc(&Utc::now())));
@@ -202,13 +202,13 @@ fn build(props: &[Property]) -> Option<IcalEvent> {
     })
 }
 
-/// Objeto iCalendar completo con un VEVENT.
+/// Full iCalendar object with a VEVENT.
 pub fn to_ics(e: &IcalEvent) -> String {
     let mut out = String::new();
     let mut put = |l: String| fold(&l, &mut out);
     put("BEGIN:VCALENDAR".into());
     put("VERSION:2.0".into());
-    put("PRODID:-//Rustlook//Rustlook//ES".into());
+    put("PRODID:-//Rustlook//Rustlook//EN".into());
     put("BEGIN:VEVENT".into());
     put(format!("UID:{}", e.uid));
     put(format!("DTSTAMP:{}", Utc::now().format("%Y%m%dT%H%M%SZ")));
@@ -250,8 +250,8 @@ mod tests {
         let e = parse_event(ics).unwrap();
         assert_eq!(e.uid, "abc");
         assert_eq!(e.summary, "Yoga, con Ana");
-        assert_eq!(e.description, ""); // la del VALARM no cuenta
-        // 18:00 en Madrid en verano = 16:00 UTC.
+        assert_eq!(e.description, ""); // the VALARM's does not count
+        // 18:00 in Madrid in summer = 16:00 UTC.
         assert_eq!(e.start, Utc.with_ymd_and_hms(2026, 7, 16, 16, 0, 0).unwrap());
         assert_eq!(e.end - e.start, Duration::minutes(90));
         assert_eq!(e.rrule.as_deref(), Some("FREQ=WEEKLY"));
@@ -293,7 +293,7 @@ mod tests {
         assert!(t.all_day);
         assert_eq!((t.priority, t.percent, t.status), (1, 40, TaskStatus::InProcess));
         assert_eq!(parse_todo(&todo_to_ics(&t)).unwrap(), t);
-        // Un VEVENT no es una tarea, ni al revés.
+        // A VEVENT is not a task, nor the other way round.
         assert!(parse_todo(&to_ics(&parse_event(ics).unwrap())).is_none());
         assert!(parse_event(&todo_to_ics(&t)).is_none());
 

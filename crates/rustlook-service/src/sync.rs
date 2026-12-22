@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Sincronización IMAP incremental de una cuenta.
+//! Incremental IMAP sync of an account.
 //!
-//! Por carpeta: si cambia UIDVALIDITY se descarta la copia local; se borran
-//! los mensajes que ya no están en el servidor, se actualizan las flags y se
-//! descargan los UID nuevos en lotes.
+//! Per folder: if UIDVALIDITY changes the local copy is discarded; messages
+//! no longer on the server are deleted, flags are updated and new UIDs are
+//! downloaded in batches.
 
 use crate::{Result, Service};
 use rustlook_core::FolderRole;
@@ -11,7 +11,7 @@ use rustlook_mail::imap::ImapClient;
 use rustlook_store::FolderSync;
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-/// Mensajes por petición FETCH.
+/// Messages per FETCH request.
 const BATCH: usize = 50;
 
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
@@ -20,25 +20,25 @@ pub struct SyncReport {
     pub new_messages: usize,
     pub updated_flags: usize,
     pub deleted: usize,
-    /// Acciones de reglas aplicadas al correo nuevo.
+    /// Rule actions applied to new mail.
     pub rules_applied: usize,
-    /// Mensajes nuevos apartados a Correo no deseado.
+    /// New messages moved to Junk.
     pub spam: usize,
-    /// Respuestas automáticas enviadas.
+    /// Auto-replies sent.
     pub auto_replies: usize,
-    /// Mensajes antiguos llevados al archivo (archivado automático).
+    /// Old messages moved to the archive (automatic archiving).
     pub archived: usize,
 }
 
 impl Service {
-    /// Conecta con el servidor IMAP de la cuenta y la sincroniza.
+    /// Connects to the account's IMAP server and syncs it.
     pub async fn sync_account(&self, account_id: i64) -> Result<SyncReport> {
         let account = self.store().account(account_id)?;
         let client = self.imap_connect(&account).await?;
         self.sync_with(account_id, client).await
     }
 
-    /// Sincroniza usando un cliente ya conectado (útil para tests con TLS propio).
+    /// Syncs using an already connected client (useful for tests with their own TLS).
     pub async fn sync_with(&self, account_id: i64, mut client: ImapClient) -> Result<SyncReport> {
         let mut report = SyncReport::default();
         let labels_on_server = self.settings().labels.sync_to_server;
@@ -61,12 +61,12 @@ impl Service {
         for (folder_id, path) in selectable {
             let status = client.select(&path).await?;
             let saved = self.store().folder_sync_state(folder_id)?;
-            // Las reglas solo tocan correo nuevo, no lo que ya había en la primera sincronización.
+            // Rules only touch new mail, not what was already there on the first sync.
             let apply_rules =
                 inbox.as_deref() == Some(path.as_str()) && saved.uidvalidity.is_some();
             let mut arrived = Vec::new();
             if saved.uidvalidity.is_some_and(|v| v != status.uidvalidity) {
-                tracing::info!(path, "UIDVALIDITY cambió: se descarta la copia local");
+                tracing::info!(path, "UIDVALIDITY changed: discarding the local copy");
                 self.store().clear_folder(folder_id)?;
             }
 
@@ -94,7 +94,7 @@ impl Service {
                             }
                             let here = local_keywords.remove(&id).unwrap_or_default();
                             let there = remote_keywords.remove(&uid).unwrap_or_default();
-                            // Etiquetas solo locales: lo del servidor se suma, nada se quita.
+                            // Local-only labels: what the server has is added, nothing is removed.
                             let merged: BTreeSet<String> = if labels_on_server {
                                 there
                             } else {
@@ -113,7 +113,7 @@ impl Service {
 
             let mut new: Vec<u32> =
                 remote_flags.keys().copied().filter(|u| !local_uids.contains(u)).collect();
-            // Los más recientes primero, para que aparezcan antes en la bandeja.
+            // Newest first, so they show up earlier in the inbox.
             new.sort_unstable_by(|a, b| b.cmp(a));
             for chunk in new.chunks(BATCH) {
                 let messages = client.fetch_messages(chunk).await?;
@@ -127,7 +127,7 @@ impl Service {
                 report.new_messages += messages.len();
             }
             if !arrived.is_empty() {
-                // Primero el spam: así ni las reglas ni la respuesta automática lo tocan.
+                // Spam first: that way neither the rules nor the auto-reply touch it.
                 let spam = self.filter_spam(account_id, &mut client, &arrived).await?;
                 report.spam += spam.len();
                 arrived.retain(|(id, _)| !spam.contains(id));
@@ -136,7 +136,7 @@ impl Service {
                 let (applied, removed) =
                     self.apply_rules(account_id, &mut client, &arrived).await?;
                 report.rules_applied += applied;
-                // No se contesta a lo que una regla ha apartado (p. ej. a la Papelera).
+                // Whatever a rule has set aside (e.g. to the Trash) is not answered.
                 arrived.retain(|(id, _)| !removed.contains(id));
                 report.auto_replies += self.auto_reply(account_id, &arrived).await?;
             }
@@ -150,16 +150,15 @@ impl Service {
         report.archived = self.auto_archive_after_sync(account_id, &mut client).await;
 
         if let Err(e) = client.logout().await {
-            tracing::debug!(error = %e, "logout IMAP");
+            tracing::debug!(error = %e, "IMAP logout");
         }
         Ok(report)
     }
 }
 
 impl Service {
-    /// Aplica las reglas activas a los mensajes recién llegados a la bandeja de
-    /// entrada (ya seleccionada en `client`). Devuelve cuántas acciones hizo y
-    /// qué mensajes salieron de la bandeja.
+    /// Applies the active rules to newly arrived messages in the inbox (already selected in
+    /// `client`). Returns how many actions were done and which messages left the inbox.
     async fn apply_rules(
         &self,
         account_id: i64,
@@ -204,8 +203,8 @@ impl Service {
                     RuleAction::Label => {
                         let Some(label) = r.rule.label_id else { continue };
                         let keyword = self.store().label(label)?.keyword;
-                        // En el servidor (si así se configura), para que la etiqueta
-                        // viaje con el mensaje si otra regla lo mueve.
+                        // On the server (if so configured), so the label travels with the message
+                        // if another rule moves it.
                         if self.settings().labels.sync_to_server {
                             client.store_keywords(m.uid, &[keyword.as_str()], &[]).await?;
                         }
@@ -218,11 +217,11 @@ impl Service {
                         }
                         None
                     }
-                    // Sin Papelera no se borra nada de forma definitiva por una regla.
+                    // Without a Trash, a rule never deletes anything permanently.
                     RuleAction::Delete => match &trash {
                         Some(t) => Some(Some(t.clone())),
                         None => {
-                            tracing::warn!(regla = %r.rule.name, "sin Papelera: no se borra");
+                            tracing::warn!(regla = %r.rule.name, "no Trash: not deleting");
                             continue;
                         }
                     },
@@ -234,14 +233,14 @@ impl Service {
                     }
                     let Some(path) = target else { continue };
                     client.move_messages(&[m.uid], &path).await?;
-                    // Aparecerá en la carpeta destino en la siguiente sincronización.
+                    // It will appear in the destination folder on the next sync.
                     self.store().delete_message(*id)?;
                     removed.push(*id);
-                    tracing::info!(regla = %r.rule.name, uid = m.uid, "regla aplicada");
+                    tracing::info!(regla = %r.rule.name, uid = m.uid, "rule applied");
                     flags = m.flags;
                     break;
                 }
-                tracing::info!(regla = %r.rule.name, uid = m.uid, "regla aplicada");
+                tracing::info!(regla = %r.rule.name, uid = m.uid, "rule applied");
             }
             if flags != m.flags {
                 client.store_flags(m.uid, flags).await?;

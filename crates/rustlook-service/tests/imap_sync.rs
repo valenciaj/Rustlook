@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Prueba contra un servidor IMAP real. Se salta si no se define
-//! `RUSTLOOK_TEST_IMAP` (p. ej. `127.0.0.1:1993`). Ver `scripts/test-imap-server.sh`.
+//! Test against a real IMAP server. Skipped if `RUSTLOOK_TEST_IMAP` is not set (e.g.
+//! `127.0.0.1:1993`). See `scripts/test-imap-server.sh`.
 
 use rustlook_core::{Credential, Flags, NewAccount, Security, ServerConfig};
 use rustlook_mail::imap::ImapClient;
@@ -43,12 +43,12 @@ fn mail(n: u32, subject: &str) -> Vec<u8> {
 #[tokio::test]
 async fn sync_against_real_server() {
     let Some(srv) = server() else {
-        eprintln!("RUSTLOOK_TEST_IMAP no definido: prueba omitida");
+        eprintln!("RUSTLOOK_TEST_IMAP not set: test skipped");
         return;
     };
     let folder = format!("Prueba{}", std::process::id());
 
-    // Preparar: carpeta nueva con 3 mensajes, uno ya leído.
+    // Set up: new folder with 3 messages, one already read.
     let mut c = connect(&srv).await;
     c.create_folder(&folder).await.unwrap();
     c.append(&folder, None, &mail(1, "Primero")).await.unwrap();
@@ -70,7 +70,7 @@ async fn sync_against_real_server() {
         .await
         .unwrap();
 
-    // 1ª sincronización: descarga todo.
+    // 1st sync: downloads everything.
     let r = svc.sync_with(acc.id, connect(&srv).await).await.unwrap();
     assert!(r.new_messages >= 3, "{r:?}");
     let f = svc.store().folders(acc.id).unwrap().into_iter().find(|f| f.path == folder).unwrap();
@@ -81,11 +81,11 @@ async fn sync_against_real_server() {
     assert_eq!(msgs[0].subject, "Tercero");
     assert!(svc.store().search("número", Some(acc.id), 10).unwrap().len() >= 3);
 
-    // 2ª sincronización sin cambios: nada nuevo.
+    // 2nd sync without changes: nothing new.
     let r = svc.sync_with(acc.id, connect(&srv).await).await.unwrap();
     assert_eq!((r.new_messages, r.updated_flags, r.deleted), (0, 0, 0));
 
-    // Cambios en el servidor: leer el 1, borrar el 3, llegar un 4.
+    // Changes on the server: read 1, delete 3, a 4th arrives.
     let st = c.select(&folder).await.unwrap();
     let uids: Vec<u32> = c.uids_and_flags(&st).await.unwrap().into_iter().map(|x| x.0).collect();
     c.store_flags(uids[0], Flags { seen: true, ..Default::default() }).await.unwrap();
@@ -97,7 +97,7 @@ async fn sync_against_real_server() {
     let f = svc.store().folder(f.id).unwrap();
     assert_eq!((f.total_count, f.unread_count), (3, 1));
 
-    // UIDVALIDITY nuevo (carpeta recreada): se rehace la copia local.
+    // New UIDVALIDITY (folder recreated): the local copy is rebuilt.
     c.select("INBOX").await.unwrap();
     c.delete_folder(&folder).await.unwrap();
     c.create_folder(&folder).await.unwrap();
@@ -107,13 +107,13 @@ async fn sync_against_real_server() {
     assert_eq!(f.total_count, 1);
     assert_eq!(svc.store().messages(f.id, 10, 0).unwrap()[0].subject, "Quinto");
 
-    // Carpeta borrada en el servidor: desaparece en local.
+    // Folder deleted on the server: disappears locally.
     c.delete_folder(&folder).await.unwrap();
     svc.sync_with(acc.id, connect(&srv).await).await.unwrap();
     assert!(!svc.store().folders(acc.id).unwrap().iter().any(|f| f.path == folder));
     c.logout().await.unwrap();
 
-    // Contraseña errónea.
+    // Wrong password.
     let tls =
         native_tls::TlsConnector::builder().danger_accept_invalid_certs(true).build().unwrap();
     let err = ImapClient::connect_with(&srv, &Credential::Password("mala".into()), tls)

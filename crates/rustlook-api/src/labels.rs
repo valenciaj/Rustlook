@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Rutas de etiquetas y carpetas virtuales (búsquedas guardadas).
+//! Routes for labels and virtual folders (saved searches).
 
 use crate::{ApiError, ApiResult, AppState, MAX_LIMIT, with_store};
 use axum::{

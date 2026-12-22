@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Cuenta OAuth de principio a fin: proveedor de tokens falso + Dovecot y SMTP de pruebas
-//! con XOAUTH2 (token "token-valido"). Se salta sin `RUSTLOOK_TEST_IMAP` y `RUSTLOOK_TEST_SMTP`.
+//! OAuth account end to end: fake token provider + test Dovecot and SMTP with XOAUTH2 (token
+//! "token-valido"). Skipped without `RUSTLOOK_TEST_IMAP` and `RUSTLOOK_TEST_SMTP`.
 
 use axum::{Form, Json, Router, routing::post};
 use chrono::{Duration, Utc};
@@ -27,7 +27,7 @@ fn server(var: &str, security: Security) -> Option<ServerConfig> {
     })
 }
 
-/// Proveedor falso: el refresco "r1" da "token-valido"; cualquier otro, invalid_grant.
+/// Fake provider: refresh "r1" gives "token-valido"; any other, invalid_grant.
 async fn fake_provider(calls: Arc<AtomicUsize>) -> Client {
     let app = Router::new().route(
         "/token",
@@ -72,7 +72,7 @@ async fn oauth_account_refreshes_syncs_and_sends() {
         server("RUSTLOOK_TEST_IMAP", Security::Tls),
         server("RUSTLOOK_TEST_SMTP", Security::Starttls),
     ) else {
-        eprintln!("servidores de prueba no definidos: prueba omitida");
+        eprintln!("test servers not set: test skipped");
         return;
     };
     let secrets = Arc::new(MemorySecrets::default());
@@ -89,12 +89,12 @@ async fn oauth_account_refreshes_syncs_and_sends() {
         smtp,
         auth: AuthMethod::OAuth { provider: OAuthProvider::Google },
     };
-    // Una cuenta con contraseña no entra por aquí.
+    // A password account does not get in this way.
     let pw = NewAccount { auth: AuthMethod::Password, ..new.clone() };
     assert!(svc.add_oauth_account(&pw, &expired("r1")).await.is_err());
 
     let acc = svc.add_oauth_account(&new, &expired("r1")).await.unwrap();
-    // El token caducado se renueva solo, una vez, y se guarda.
+    // The expired token renews itself, once, and is stored.
     svc.sync_account(acc.id).await.unwrap();
     svc.sync_account(acc.id).await.unwrap();
     assert_eq!(calls.load(Ordering::SeqCst), 1);
@@ -112,7 +112,7 @@ async fn oauth_account_refreshes_syncs_and_sends() {
     };
     svc.send_message(acc.id, &out).await.unwrap();
 
-    // Acceso revocado: hay que volver a autorizar.
+    // Access revoked: it must be authorised again.
     svc.save_tokens(&acc, &expired("revocado")).await.unwrap();
     let err = svc.sync_account(acc.id).await.unwrap_err();
     assert!(matches!(err, Error::ReauthRequired(id) if id == acc.id), "{err}");
@@ -121,7 +121,7 @@ async fn oauth_account_refreshes_syncs_and_sends() {
     assert!(secrets.get(&SecretKind::OAuthTokens { account_id: acc.id }).await.unwrap().is_none());
 }
 
-/// Gmail y Graph falsos: guardan lo recibido; el token "sin-permiso" da 403.
+/// Fake Gmail and Graph: they store what they receive; the token "sin-permiso" gives 403.
 async fn fake_apis(log: Arc<std::sync::Mutex<Vec<(String, String, serde_json::Value)>>>) -> String {
     use axum::http::{HeaderMap, StatusCode};
     let handler = move |method: &'static str| {
@@ -147,7 +147,7 @@ async fn fake_apis(log: Arc<std::sync::Mutex<Vec<(String, String, serde_json::Va
     format!("http://{addr}")
 }
 
-/// Proveedor Microsoft falso: con ámbito de Graph da un token de Graph y otro de refresco.
+/// Fake Microsoft provider: with a Graph scope it gives a Graph token and another refresh token.
 async fn fake_ms_tokens(scopes: Arc<std::sync::Mutex<Vec<String>>>) -> Client {
     let app = Router::new().route(
         "/token",
@@ -223,13 +223,13 @@ async fn autoreply_goes_to_gmail_and_graph() {
         until: None,
     };
 
-    // Google: el mismo token del correo sirve para la API de Gmail.
+    // Google: the same mail token works for the Gmail API.
     let g = svc
         .add_oauth_account(&cloud_account(OAuthProvider::Google), &valid("tok-g", "rg"))
         .await
         .unwrap();
     svc.set_autoreply(g.id, &ar).await.unwrap();
-    // Sin cambios no se vuelve a enviar.
+    // Without changes it is not sent again.
     svc.set_autoreply(g.id, &ar).await.unwrap();
     {
         let l = log.lock().unwrap();
@@ -239,7 +239,7 @@ async fn autoreply_goes_to_gmail_and_graph() {
     }
     assert_eq!(svc.store().autoreply(g.id).unwrap(), ar);
 
-    // Microsoft: token aparte para Graph; se guarda el refresco nuevo, no el de Graph.
+    // Microsoft: separate token for Graph; the new refresh token is stored, not the Graph one.
     let ms = cloud_account(OAuthProvider::Microsoft);
     let ms = NewAccount { email: "ana@empresa.es".into(), ..ms };
     let m = svc.add_oauth_account(&ms, &valid("tok-m", "r1")).await.unwrap();
@@ -257,13 +257,13 @@ async fn autoreply_goes_to_gmail_and_graph() {
         ("tok-m", Some("r2"))
     );
 
-    // Cuenta autorizada sin el permiso nuevo: 403 → volver a autorizar, y no se guarda.
+    // Account authorised without the new permission: 403 → authorise again, and it is not saved.
     svc.save_tokens(&g, &valid("sin-permiso", "rg")).await.unwrap();
     let off = AutoReply { enabled: false, ..ar.clone() };
     let err = svc.set_autoreply(g.id, &off).await.unwrap_err();
     assert!(matches!(err, Error::ReauthRequired(id) if id == g.id), "{err}");
     assert_eq!(svc.store().autoreply(g.id).unwrap(), ar);
-    // Refresco revocado en Microsoft: lo mismo.
+    // Refresh token revoked at Microsoft: same thing.
     svc.save_tokens(&m, &valid("tok-m", "revocado")).await.unwrap();
     assert!(matches!(svc.set_autoreply(m.id, &off).await, Err(Error::ReauthRequired(_))));
 }

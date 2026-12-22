@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Claves OpenPGP y certificados S/MIME, y su uso en cada cuenta.
+//! OpenPGP keys and S/MIME certificates, and their use in each account.
 
 use crate::{Error, Result, Store};
 use rusqlite::{OptionalExtension, Row, params};
 use rustlook_core::{AccountCrypto, CryptoKey, CryptoMethod};
+use rustlook_i18n::tr;
 
-/// Datos de una clave para guardarla.
+/// Data of a key to store it.
 #[derive(Debug, Clone, Default)]
 pub struct NewCryptoKey {
     pub method: CryptoMethod,
@@ -47,11 +48,11 @@ impl Store {
         Ok(k)
     }
 
-    /// Guarda una clave. Si ya estaba (misma huella), actualiza la parte pública y
-    /// las direcciones; nunca pierde la marca de clave propia.
+    /// Stores a key. If it was already there (same fingerprint), updates the public part and the
+    /// addresses; it never loses the own-key mark.
     pub fn add_crypto_key(&self, k: &NewCryptoKey) -> Result<CryptoKey> {
         if k.fingerprint.trim().is_empty() || k.public.trim().is_empty() {
-            return Err(Error::Invalid("clave vacía".into()));
+            return Err(Error::Invalid(tr("empty key").into()));
         }
         self.conn.execute(
             "INSERT INTO crypto_keys (method, fingerprint, label, public, has_secret, expires_at)
@@ -98,7 +99,7 @@ impl Store {
         self.with_emails(k)
     }
 
-    /// Todas las claves: primero las propias.
+    /// All the keys: own ones first.
     pub fn crypto_keys(&self) -> Result<Vec<CryptoKey>> {
         let mut st = self.conn.prepare(&format!(
             "SELECT {COLS} FROM crypto_keys ORDER BY has_secret DESC, label COLLATE NOCASE, id"
@@ -108,7 +109,7 @@ impl Store {
         keys.into_iter().map(|k| self.with_emails(k)).collect()
     }
 
-    /// Claves de una dirección para un sistema, sin las caducadas. Las propias primero.
+    /// Keys of an address for a system, excluding expired ones. Own ones first.
     pub fn crypto_keys_for(&self, method: CryptoMethod, email: &str) -> Result<Vec<CryptoKey>> {
         let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
         let mut st = self.conn.prepare(&format!(
@@ -132,7 +133,7 @@ impl Store {
         }
     }
 
-    /// Ajustes de cifrado de una cuenta (por defecto si no se han tocado).
+    /// Encryption settings of an account (defaults if never touched).
     pub fn account_crypto(&self, account_id: i64) -> Result<AccountCrypto> {
         let c = self
             .conn
@@ -158,7 +159,7 @@ impl Store {
     pub fn set_account_crypto(&self, c: &AccountCrypto) -> Result<()> {
         for id in [c.pgp_key_id, c.smime_key_id].into_iter().flatten() {
             if !self.crypto_key(id)?.has_secret {
-                return Err(Error::Invalid("la clave de la cuenta tiene que ser propia".into()));
+                return Err(Error::Invalid(tr("the account's key must be one of your own").into()));
             }
         }
         self.conn.execute(

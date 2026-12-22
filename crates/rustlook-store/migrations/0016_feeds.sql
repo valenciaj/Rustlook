@@ -1,14 +1,14 @@
--- Noticias (RSS/Atom): canales suscritos y sus entradas.
+-- News (RSS/Atom): subscribed feeds and their items.
 CREATE TABLE feeds (
     id             INTEGER PRIMARY KEY,
     url            TEXT NOT NULL UNIQUE,
     title          TEXT NOT NULL DEFAULT '',
-    -- Nombre puesto por el usuario (gana al del canal).
+    -- Name set by the user (overrides the feed's).
     custom_title   TEXT,
     site_url       TEXT,
     description    TEXT NOT NULL DEFAULT '',
     folder         TEXT,
-    -- NULL = los minutos generales de [feeds] en config.toml.
+    -- NULL = the general minutes of [feeds] in config.toml.
     update_minutes INTEGER,
     paused         INTEGER NOT NULL DEFAULT 0,
     etag           TEXT,
@@ -18,8 +18,8 @@ CREATE TABLE feeds (
     created_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
 );
 
--- Las entradas borradas o caducadas se quedan como «lápida» (deleted = 1, sin
--- contenido) mientras el canal las siga publicando, para no traerlas otra vez.
+-- Deleted or expired items stay as a "tombstone" (deleted = 1, without content)
+-- while the feed keeps publishing them, so they are not fetched again.
 CREATE TABLE feed_items (
     id         INTEGER PRIMARY KEY,
     feed_id    INTEGER NOT NULL REFERENCES feeds(id) ON DELETE CASCADE,

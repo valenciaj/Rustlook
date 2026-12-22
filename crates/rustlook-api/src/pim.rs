@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Rutas de calendario y contactos.
+//! Calendar and contacts routes.
 
 use crate::{ApiError, ApiResult, AppState, with_store};
 use axum::{
@@ -17,7 +17,7 @@ use rustlook_core::{
 use rustlook_service::dav::DavSyncReport;
 use serde::{Deserialize, Serialize};
 
-/// Como mucho 366 días por consulta de agenda.
+/// At most 366 days per agenda query.
 const MAX_RANGE_DAYS: i64 = 366;
 
 pub(crate) fn routes() -> Router<AppState> {
@@ -75,7 +75,7 @@ async fn agenda(
     if p.to <= p.from || p.to - p.from > chrono::Duration::days(MAX_RANGE_DAYS) {
         return Err(ApiError(
             StatusCode::UNPROCESSABLE_ENTITY,
-            format!("`to` debe ser posterior a `from`, como mucho {MAX_RANGE_DAYS} días"),
+            format!("`to` must be later than `from`, at most {MAX_RANGE_DAYS} days"),
         ));
     }
     Ok(Json(st.service.agenda(p.from, p.to, p.calendar_id)?))
@@ -164,7 +164,7 @@ async fn delete_contact(
     Ok(StatusCode::NO_CONTENT)
 }
 
-// ---------- Cuentas CalDAV/CardDAV ----------
+// ---------- CalDAV/CardDAV accounts ----------
 
 async fn list_dav_accounts(State(st): State<AppState>) -> ApiResult<Vec<DavAccount>> {
     Ok(Json(st.service.dav_accounts()?))

@@ -1,4 +1,4 @@
--- Calendario y contactos de una cuenta de correo con OAuth (Google): se entra con su
--- token en vez de con contraseña.
+-- Calendar and contacts of a mail account with OAuth (Google): it signs in with its
+-- token instead of a password.
 ALTER TABLE dav_accounts ADD COLUMN mail_account_id INTEGER
     REFERENCES accounts(id) ON DELETE CASCADE;

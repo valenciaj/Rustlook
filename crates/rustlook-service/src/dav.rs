@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Sincronización CalDAV/CardDAV en los dos sentidos.
+//! Two-way CalDAV/CardDAV sync.
 //!
-//! Por cada colección: 1) borra en el servidor lo borrado aquí, 2) sube lo cambiado
-//! aquí (`dirty`), 3) baja lo cambiado allí. Si los dos lados cambiaron lo mismo, gana
-//! el servidor (la subida falla con 412 y en el paso 3 se baja su versión).
+//! For each collection: 1) delete on the server what was deleted here, 2) upload what
+//! changed here (`dirty`), 3) download what changed there. If both sides changed the
+//! same thing, the server wins (the upload fails with 412 and step 3 downloads its version).
 
 use crate::graph::{self, Graph, Item};
 use crate::{Result, Service};
@@ -11,19 +11,20 @@ use rustlook_core::{
     AuthMethod, Credential, DavAccount, NewContact, NewEvent, NewTask, OAuthProvider,
 };
 use rustlook_dav::{Auth, Client, Collection, Kind, ical, vcard};
+use rustlook_i18n::{tr, trf};
 use rustlook_secrets::SecretKind;
 use rustlook_store::{DavCollection, SyncItem};
 use serde::Serialize;
 use std::collections::HashMap;
 
-/// Resultado de una sincronización.
+/// Result of a sync.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct DavSyncReport {
-    /// Eventos y contactos bajados o actualizados desde el servidor.
+    /// Events and contacts downloaded or updated from the server.
     pub downloaded: usize,
-    /// Subidos al servidor.
+    /// Uploaded to the server.
     pub uploaded: usize,
-    /// Borrados (aquí o allí).
+    /// Deleted (here or there).
     pub deleted: usize,
 }
 
@@ -34,7 +35,15 @@ fn store_kind(k: Kind) -> DavCollection {
     }
 }
 
-/// Nombre de archivo seguro a partir del UID.
+/// Provisional `href` of an item that Graph has not given an id yet.
+const PENDING: &str = "pending:";
+
+/// Versions up to 0.1.0 stored the prefix in Spanish.
+fn is_pending(href: &str) -> bool {
+    href.starts_with(PENDING) || href.starts_with("pendiente:")
+}
+
+/// Safe file name derived from the UID.
 fn file_name(uid: &str, kind: Kind) -> String {
     let safe: String = uid
         .chars()
@@ -43,8 +52,8 @@ fn file_name(uid: &str, kind: Kind) -> String {
     format!("{safe}.{}", if kind == Kind::Calendar { "ics" } else { "vcf" })
 }
 
-/// URL con los `%XX` decodificados, para comparar lo que guardamos con lo que lista
-/// el servidor (uno puede escribir `@` y el otro `%40`).
+/// URL with the `%XX` decoded, to compare what we store with what the server lists (one may
+/// write `@` and the other `%40`).
 fn same_url(u: &str) -> String {
     let b = u.as_bytes();
     let mut out = Vec::with_capacity(b.len());
@@ -70,7 +79,7 @@ impl Service {
         Ok(self.store().dav_accounts()?)
     }
 
-    /// Comprueba el servidor, da de alta la cuenta, guarda la contraseña y sincroniza.
+    /// Checks the server, adds the account, stores the password and syncs.
     pub async fn add_dav_account(
         &self,
         name: &str,
@@ -79,15 +88,16 @@ impl Service {
         password: &str,
     ) -> Result<(DavAccount, DavSyncReport)> {
         let client = Client::new(url, username, password).map_err(|e| match e {
-            rustlook_dav::Error::Url(u) => crate::Error::from(rustlook_core::Error::Invalid(
-                format!("dirección no válida: {u}"),
-            )),
+            rustlook_dav::Error::Url(u) => crate::Error::from(rustlook_core::Error::Invalid(trf!(
+                "invalid address: {u}",
+                u = u
+            ))),
             e => e.into(),
         })?;
         let found = client.discover().await?;
         if found.is_empty() {
             return Err(rustlook_core::Error::Invalid(
-                "el servidor no tiene calendarios ni libretas para este usuario".into(),
+                tr("the server has no calendars or address books for this user").into(),
             )
             .into());
         }
@@ -102,9 +112,9 @@ impl Service {
         Ok((self.store().dav_account(account.id)?, report))
     }
 
-    /// Enlaza el calendario y los contactos de una cuenta de Google o Microsoft 365 ya
-    /// añadida (entra con su token OAuth) y los sincroniza. Si falta el permiso, pide
-    /// volver a autorizar.
+    /// Links the calendar and contacts of an already added Google or Microsoft 365 account
+    /// (signing in with its OAuth token) and syncs them. If the permission is missing, asks to
+    /// authorise again.
     pub async fn link_cloud(&self, mail_account_id: i64) -> Result<(DavAccount, DavSyncReport)> {
         let account = self.store().account(mail_account_id)?;
         let ep = self.endpoints();
@@ -113,15 +123,14 @@ impl Service {
             AuthMethod::OAuth { provider: OAuthProvider::Microsoft } => ("Microsoft", ep.graph),
             AuthMethod::Password => {
                 return Err(rustlook_core::Error::Invalid(
-                    "solo cuentas de Google o Microsoft con inicio de sesión en el navegador"
-                        .into(),
+                    tr("only Google or Microsoft accounts with browser sign-in").into(),
                 )
                 .into());
             }
         };
         if self.dav_accounts()?.iter().any(|a| a.mail_account_id == Some(mail_account_id)) {
-            return Err(rustlook_core::Error::Invalid(format!(
-                "el calendario de {} ya está enlazado",
+            return Err(rustlook_core::Error::Invalid(trf!(
+                "the calendar of {} is already linked",
                 account.email
             ))
             .into());
@@ -141,7 +150,7 @@ impl Service {
         }
     }
 
-    /// Borra la cuenta y sus datos de aquí (no toca el servidor).
+    /// Deletes the account and its data from here (does not touch the server).
     pub async fn remove_dav_account(&self, id: i64) -> Result<()> {
         let linked = self.store().dav_account(id)?.mail_account_id.is_some();
         self.store().delete_dav_account(id)?;
@@ -151,7 +160,7 @@ impl Service {
         Ok(())
     }
 
-    /// Sincroniza todas las cuentas DAV. Devuelve el resultado de cada una.
+    /// Syncs every DAV account. Returns the result of each one.
     pub async fn sync_all_dav(&self) -> Vec<(i64, Result<DavSyncReport>)> {
         let ids: Vec<i64> =
             self.dav_accounts().map(|v| v.into_iter().map(|a| a.id).collect()).unwrap_or_default();
@@ -168,7 +177,7 @@ impl Service {
         let (remote, found) = self.connect_remote(&account).await?;
         let mut report = DavSyncReport::default();
 
-        // Colecciones: crear las nuevas, quitar las que ya no están.
+        // Collections: create the new ones, remove those that are gone.
         for kind in [Kind::Calendar, Kind::AddressBook] {
             let sk = store_kind(kind);
             let local = self.store().dav_collections(sk, id)?;
@@ -189,18 +198,18 @@ impl Service {
             if c.kind == Kind::Calendar {
                 self.store().set_calendar_components(local, c.events, c.tasks)?;
             }
-            // Tareas solo por CalDAV (Google no las admite y lo dice al descubrir).
+            // Tasks only over CalDAV (Google does not support them and says so on discovery).
             let tasks = c.tasks && matches!(remote, Remote::Dav(..));
             self.sync_collection(&remote, c.kind, local, &c.url, tasks, &mut report)
                 .await
                 .map_err(|e| remote.auth_error(e))?;
         }
         self.store().set_dav_last_sync(id, chrono::Utc::now())?;
-        tracing::info!(dav_account = id, ?report, "sincronización terminada");
+        tracing::info!(dav_account = id, ?report, "sync finished");
         Ok(report)
     }
 
-    /// Conecta con el servidor que toque y devuelve sus colecciones.
+    /// Connects to the right server and returns its collections.
     async fn connect_remote(&self, account: &DavAccount) -> Result<(Remote, Vec<Collection>)> {
         let Some(mail) = account.mail_account_id else {
             let password = self
@@ -226,7 +235,7 @@ impl Service {
             }
             AuthMethod::Password => return Err(crate::Error::ReauthRequired(mail)),
         };
-        // Sin permiso de calendario o contactos (cuenta autorizada antes): reautorizar.
+        // No calendar or contacts permission (account authorised earlier): reauthorise.
         let found = match &remote {
             Remote::Dav(c, _) => {
                 let roots = [
@@ -251,28 +260,28 @@ impl Service {
         report: &mut DavSyncReport,
     ) -> Result<()> {
         let sk = store_kind(kind);
-        // Tablas que van a esta colección: eventos (y tareas) o contactos.
+        // Tables that go into this collection: events (and tasks) or contacts.
         let tables: &[DavCollection] =
             if tasks { &[sk, DavCollection::Tasks] } else { std::slice::from_ref(&sk) };
 
-        // 1) Borrados de aquí.
+        // 1) Deletions from here.
         let tombstones = self.store().tombstones(sk, local)?;
         for t in tombstones {
             match remote.delete(kind, &t.href, t.etag.as_deref()).await {
                 Ok(true) => report.deleted += 1,
-                // Cambió allí: gana el servidor y volverá a bajar.
+                // It changed there: the server wins and it will be downloaded again.
                 Ok(false) => {}
                 Err(e) => return Err(e),
             }
             self.store().remove_tombstone(t.id)?;
         }
 
-        // 2) Cambios de aquí.
+        // 2) Changes from here.
         for &table in tables {
             self.upload(remote, kind, table, local, url, report).await?;
         }
 
-        // 3) Cambios de allí.
+        // 3) Changes from there.
         let listed = remote.list(kind, url).await?;
         let by_href: HashMap<String, &str> =
             listed.iter().map(|(h, e, _)| (same_url(h), e.as_str())).collect();
@@ -316,7 +325,10 @@ impl Service {
                     match item {
                         Some(i) => got.push((res.url, res.etag, i)),
                         None => {
-                            tracing::debug!(url = res.url, "recurso que no es VEVENT/VTODO/vCard")
+                            tracing::debug!(
+                                url = res.url,
+                                "resource that is not VEVENT/VTODO/vCard"
+                            )
                         }
                     }
                 }
@@ -371,13 +383,13 @@ impl Service {
             };
             match saved {
                 Ok(_) => report.downloaded += 1,
-                Err(e) => tracing::warn!(href, "no se pudo guardar: {e}"),
+                Err(e) => tracing::warn!(href, "could not store: {e}"),
             }
         }
         Ok(())
     }
 
-    /// Sube lo cambiado aquí de una tabla (eventos, tareas o contactos).
+    /// Uploads what changed here in one table (events, tasks or contacts).
     async fn upload(
         &self,
         remote: &Remote,
@@ -392,7 +404,7 @@ impl Service {
             let data = match self.render(sk, item.id) {
                 Ok(b) => b,
                 Err(e) => {
-                    tracing::warn!(id = item.id, "no se pudo preparar para subir: {e}");
+                    tracing::warn!(id = item.id, "could not prepare for upload: {e}");
                     continue;
                 }
             };
@@ -402,11 +414,11 @@ impl Service {
                     report.uploaded += 1;
                 }
                 None => {
-                    // Gana el servidor: se deja limpio y el paso 3 lo sobrescribe.
-                    // Si era nuevo y ya existía uno con ese nombre, se bajará.
+                    // The server wins: it is left clean and step 3 overwrites it. If it was new and
+                    // one with that name already existed, it will be downloaded.
                     let href =
                         item.href.clone().unwrap_or_else(|| remote.new_href(kind, url, &item.uid));
-                    let etag = item.etag.as_deref().or(Some("conflicto"));
+                    let etag = item.etag.as_deref().or(Some("conflict"));
                     self.store().mark_synced(sk, item.id, &href, etag)?;
                 }
             }
@@ -459,15 +471,15 @@ impl Service {
     }
 }
 
-/// Servidor de calendario y contactos: CalDAV/CardDAV (con la cuenta de correo de
-/// Google si va enlazada) o Microsoft Graph.
+/// Calendar and contacts server: CalDAV/CardDAV (with the Google mail account if linked) or
+/// Microsoft Graph.
 enum Remote {
     Dav(Client, Option<i64>),
     Graph(Graph, i64),
 }
 
 impl Remote {
-    /// Sin permiso en una cuenta enlazada: hay que volver a autorizarla.
+    /// No permission on a linked account: it must be authorised again.
     fn auth_error(&self, e: crate::Error) -> crate::Error {
         let mail = match self {
             Remote::Dav(_, m) => *m,
@@ -483,12 +495,12 @@ impl Remote {
     fn new_href(&self, kind: Kind, collection: &str, uid: &str) -> String {
         match self {
             Remote::Dav(..) => format!("{collection}{}", file_name(uid, kind)),
-            // En Graph el id lo pone el servidor.
-            Remote::Graph(..) => format!("pendiente:{uid}"),
+            // In Graph the server assigns the id.
+            Remote::Graph(..) => format!("{PENDING}{uid}"),
         }
     }
 
-    /// `Ok(false)`: cambió en el servidor (gana el servidor).
+    /// `Ok(false)`: it changed on the server (the server wins).
     async fn delete(&self, kind: Kind, href: &str, etag: Option<&str>) -> Result<bool> {
         let r = match self {
             Remote::Dav(c, _) => match c.delete(href, etag).await {
@@ -503,7 +515,7 @@ impl Remote {
         r.map(|_| true)
     }
 
-    /// Sube un elemento. `None`: conflicto (gana el servidor).
+    /// Uploads an item. `None`: conflict (the server wins).
     async fn put(
         &self,
         kind: Kind,
@@ -527,7 +539,7 @@ impl Remote {
                 }
             }
             Remote::Graph(g, _) => {
-                let id = item.href.as_deref().filter(|h| !h.starts_with("pendiente:"));
+                let id = item.href.as_deref().filter(|h| !is_pending(h));
                 match g.put(collection, id, item.etag.as_deref(), data).await {
                     Ok((id, etag)) => Ok(Some((id, etag))),
                     Err(graph::Error::Conflict) => Ok(None),
@@ -537,7 +549,7 @@ impl Remote {
         }
     }
 
-    /// `(href, etag, datos si ya vienen)`.
+    /// `(href, etag, data if already included)`.
     async fn list(
         &self,
         kind: Kind,

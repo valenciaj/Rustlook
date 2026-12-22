@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Capa de servicios: une la base de datos y el llavero. La usan la app y la API.
+//! Service layer: joins the database and the keyring. Used by the app and the API.
 
 use rustlook_core::{Account, AuthMethod, NewAccount, OAuthProvider};
+use rustlook_i18n::{tr, trf};
 use rustlook_secrets::{SecretKind, SecretStore};
 use rustlook_store::Store;
 use std::collections::HashMap;
@@ -40,13 +41,13 @@ pub enum Error {
     #[error(transparent)]
     Invalid(#[from] rustlook_core::Error),
     #[error(
-        "la base de datos {0} existe pero su clave no está en el llavero; \
-         restaura el llavero o borra la base de datos para empezar de cero"
+        "{}", trf!("the database {0} exists but its key is not in the keyring; restore the keyring or \
+            delete the database to start from scratch", .0.display())
     )]
     MissingDatabaseKey(PathBuf),
-    #[error("falta la contraseña o el token de la cuenta {0} en el llavero")]
+    #[error("{}", trf!("the password or token of the account {0} is missing from the keyring", .0))]
     MissingPassword(i64),
-    #[error("hay que volver a autorizar la cuenta {0} (Cuentas → editar → Volver a autorizar)")]
+    #[error("{}", trf!("the account {0} must be authorised again (Accounts → edit → Reauthorise)", .0))]
     ReauthRequired(i64),
     #[error(transparent)]
     OAuth(#[from] rustlook_oauth::Error),
@@ -58,27 +59,27 @@ pub enum Error {
     Dav(#[from] rustlook_dav::Error),
     #[error(transparent)]
     Graph(#[from] graph::Error),
-    #[error("no se pudo preparar el directorio de datos: {0}")]
+    #[error("{}", trf!("could not prepare the data directory: {0}", .0))]
     Io(#[from] std::io::Error),
-    #[error("configuración no válida en {0}: {1}")]
+    #[error("{}", trf!("invalid configuration in {0}: {1}", .0.display(), .1))]
     Config(PathBuf, String),
-    #[error("no se encontró el directorio de datos del usuario")]
+    #[error("{}", tr("the user's data directory was not found"))]
     NoDataDir,
-    /// No se puede hacer lo pedido (falta una clave, una carpeta...).
+    /// The request cannot be carried out (a key or a folder is missing...).
     #[error("{0}")]
     Action(String),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
 
-/// Directorio de datos por defecto (`~/.local/share/rustlook`).
+/// Default data directory (`~/.local/share/rustlook`).
 pub fn default_data_dir() -> Result<PathBuf> {
     directories::ProjectDirs::from("io.github", "valenciaj", "rustlook")
         .map(|d| d.data_dir().to_path_buf())
         .ok_or(Error::NoDataDir)
 }
 
-/// Contexto de la aplicación: base de datos cifrada + llavero.
+/// Application context: encrypted database + keyring.
 pub struct Service {
     store: Arc<Mutex<Store>>,
     secrets: Arc<dyn SecretStore>,
@@ -91,8 +92,8 @@ pub struct Service {
 }
 
 impl Service {
-    /// Abre (o crea) la base de datos en `data_dir`. La clave se toma del llavero;
-    /// si no existe y la base de datos tampoco, se genera y se guarda.
+    /// Opens (or creates) the database in `data_dir`. The key is taken from the keyring; if
+    /// neither it nor the database exists, it is generated and stored.
     pub async fn open(data_dir: &Path, secrets: Arc<dyn SecretStore>) -> Result<Self> {
         create_private_dir(data_dir)?;
         let db = data_dir.join(DB_FILE);
@@ -101,22 +102,20 @@ impl Service {
             None if db.exists() => return Err(Error::MissingDatabaseKey(db)),
             None => {
                 let k = rustlook_secrets::generate_key()?;
-                secrets
-                    .set(&SecretKind::DatabaseKey, "Rustlook: clave de la base de datos", &k)
-                    .await?;
-                tracing::info!("clave de base de datos nueva guardada en el llavero");
+                secrets.set(&SecretKind::DatabaseKey, tr("Rustlook: database key"), &k).await?;
+                tracing::info!("new database key stored in the keyring");
                 k
             }
         };
         let store = Store::open(&db, &key)?;
         let n = store.recover_interrupted_scheduled()?;
         if n > 0 {
-            tracing::warn!(n, "envíos programados interrumpidos: quedan como fallidos");
+            tracing::warn!(n, "interrupted scheduled messages: marked as failed");
         }
         Ok(Self::new(store, secrets))
     }
 
-    /// Servicio en memoria (tests y demos).
+    /// In-memory service (tests and demos).
     pub fn in_memory(secrets: Arc<dyn SecretStore>) -> Result<Self> {
         Ok(Self::new(Store::open_in_memory()?, secrets))
     }
@@ -134,14 +133,14 @@ impl Service {
         }
     }
 
-    /// Acepta cualquier certificado TLS. **Solo para tests** con servidores locales.
+    /// Accepts any TLS certificate. **Only for tests** with local servers.
     #[doc(hidden)]
     pub fn with_insecure_tls_for_tests(mut self) -> Self {
         self.insecure_tls = true;
         self
     }
 
-    /// Conecta por IMAP con la cuenta (contraseña o token OAuth del llavero).
+    /// Connects over IMAP with the account (password or OAuth token from the keyring).
     pub async fn imap_connect(&self, account: &Account) -> Result<rustlook_mail::imap::ImapClient> {
         use rustlook_mail::imap::ImapClient;
         let credential = self.account_credential(account).await?;
@@ -158,12 +157,12 @@ impl Service {
         Ok(client)
     }
 
-    /// Ajustes actuales (los de `config.toml`).
+    /// Current settings (those in `config.toml`).
     pub fn settings(&self) -> rustlook_core::config::Config {
         self.settings.read().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
-    /// Cambia los ajustes al momento (la app llama a esto al cargar y al guardar).
+    /// Changes the settings right away (the app calls this on load and on save).
     pub fn set_settings(&self, c: &rustlook_core::config::Config) {
         *self.settings.write().unwrap_or_else(|e| e.into_inner()) = c.clone().clamped();
         self.set_oauth_config(&c.oauth);
@@ -173,13 +172,12 @@ impl Service {
         self.store.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// Da de alta una cuenta y guarda su contraseña en el llavero.
-    /// Si el llavero falla, la cuenta no se queda a medias.
+    /// Adds an account and stores its password in the keyring. If the keyring fails, the account
+    /// is not left half-created.
     pub async fn add_account(&self, new: &NewAccount, password: &str) -> Result<Account> {
         if new.auth != AuthMethod::Password {
             return Err(rustlook_core::Error::Invalid(
-                "las cuentas OAuth se añaden desde la aplicación (inicio de sesión en el navegador)"
-                    .into(),
+                tr("OAuth accounts are added from the application (browser sign-in)").into(),
             )
             .into());
         }
@@ -194,9 +192,8 @@ impl Service {
         Ok(account)
     }
 
-    /// Cambia los datos de una cuenta y, si se da, su contraseña.
-    /// El tipo de autenticación no cambia (`new.auth` se ignora); en cuentas OAuth
-    /// tampoco se guarda contraseña.
+    /// Changes the data of an account and, if given, its password. The authentication type does
+    /// not change (`new.auth` is ignored); no password is stored for OAuth accounts either.
     pub async fn update_account(
         &self,
         id: i64,
@@ -213,7 +210,7 @@ impl Service {
         Ok(account)
     }
 
-    /// Borra la cuenta, sus datos locales y su contraseña o tokens.
+    /// Deletes the account, its local data and its password or tokens.
     pub async fn remove_account(&self, id: i64) -> Result<()> {
         let auth = self.store().account(id)?.auth;
         self.store().delete_account(id)?;
@@ -222,12 +219,12 @@ impl Service {
             AuthMethod::OAuth { .. } => SecretKind::OAuthTokens { account_id: id },
         };
         if let Err(e) = self.secrets.delete(&kind).await {
-            tracing::warn!(error = %e, id, "no se pudo borrar el secreto del llavero");
+            tracing::warn!(error = %e, id, "could not delete the secret from the keyring");
         }
         Ok(())
     }
 
-    /// Cambia las flags de un mensaje en local y en el servidor.
+    /// Changes the flags of a message locally and on the server.
     pub async fn set_message_flags(
         &self,
         message_id: i64,
@@ -250,7 +247,7 @@ impl Service {
         Ok(())
     }
 
-    /// Crea un token de API y devuelve el secreto (solo se muestra esta vez).
+    /// Creates an API token and returns the secret (shown only this once).
     pub fn create_api_token(&self, name: &str) -> Result<String> {
         let token = format!("rl_{}", rustlook_secrets::generate_key()?);
         self.store().add_api_token(name, &token)?;

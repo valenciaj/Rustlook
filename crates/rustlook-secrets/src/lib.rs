@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Secretos de Rustlook: clave de la base de datos y contraseñas y tokens OAuth de cuentas.
+//! Rustlook secrets: database key, and account passwords and OAuth tokens.
 //!
-//! En producción se guardan en el llavero del sistema (GNOME Keyring / KWallet vía
-//! Secret Service, o el portal en Flatpak) con [`Keyring`]. Para tests, [`MemorySecrets`].
+//! In production they are stored in the system keyring (GNOME Keyring / KWallet via
+//! Secret Service, or the portal in Flatpak) with [`Keyring`]. For tests, [`MemorySecrets`].
 
+use rustlook_i18n::{tr, trf};
 use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
@@ -11,11 +12,11 @@ use std::sync::Mutex;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error("error del llavero: {0}")]
+    #[error("{}", trf!("keyring error: {0}", .0))]
     Keyring(#[from] oo7::Error),
-    #[error("el secreto guardado no es texto UTF-8")]
+    #[error("{}", tr("the stored secret is not UTF-8 text"))]
     NotUtf8,
-    #[error("no se pudieron generar bytes aleatorios: {0}")]
+    #[error("{}", trf!("could not generate random bytes: {0}", .0))]
     Random(String),
 }
 
@@ -24,23 +25,23 @@ pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
 const APP: &str = "rustlook";
 
-/// Qué secreto se quiere leer o guardar.
+/// Which secret to read or store.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum SecretKind {
-    /// Clave de cifrado de la base de datos SQLCipher.
+    /// Encryption key of the SQLCipher database.
     DatabaseKey,
-    /// Contraseña IMAP/SMTP de una cuenta.
+    /// IMAP/SMTP password of an account.
     AccountPassword { account_id: i64 },
-    /// Tokens OAuth 2.0 de una cuenta (JSON con acceso, refresco y caducidad).
+    /// OAuth 2.0 tokens of an account (JSON with access, refresh and expiry).
     OAuthTokens { account_id: i64 },
-    /// Contraseña de una cuenta CalDAV/CardDAV.
+    /// Password of a CalDAV/CardDAV account.
     DavPassword { dav_account_id: i64 },
-    /// Parte secreta de una clave OpenPGP o S/MIME propia (JSON).
+    /// Secret part of an own OpenPGP or S/MIME key (JSON).
     CryptoSecret { key_id: i64 },
 }
 
 impl SecretKind {
-    /// Atributos con los que se busca el secreto en el llavero.
+    /// Attributes used to look up the secret in the keyring.
     fn attributes(&self) -> Vec<(&'static str, String)> {
         let mut a = vec![("application", APP.to_string())];
         match self {
@@ -70,7 +71,7 @@ impl SecretKind {
     }
 }
 
-/// Almacén de secretos. Es "object safe" para poder compartirlo como `Arc<dyn SecretStore>`.
+/// Secret store. It is object safe so it can be shared as `Arc<dyn SecretStore>`.
 pub trait SecretStore: Send + Sync {
     fn get<'a>(&'a self, kind: &'a SecretKind) -> BoxFuture<'a, Result<Option<String>>>;
     fn set<'a>(
@@ -82,7 +83,7 @@ pub trait SecretStore: Send + Sync {
     fn delete<'a>(&'a self, kind: &'a SecretKind) -> BoxFuture<'a, Result<()>>;
 }
 
-/// Llavero del sistema (Secret Service por D-Bus, o portal si la app está en un sandbox).
+/// System keyring (Secret Service over D-Bus, or the portal if the app is sandboxed).
 pub struct Keyring(oo7::Keyring);
 
 impl Keyring {
@@ -125,7 +126,7 @@ impl SecretStore for Keyring {
     }
 }
 
-/// Almacén en memoria para tests y para ejecutar sin llavero.
+/// In-memory store for tests and for running without a keyring.
 #[derive(Default)]
 pub struct MemorySecrets(Mutex<HashMap<SecretKind, String>>);
 
@@ -151,7 +152,7 @@ impl SecretStore for MemorySecrets {
     }
 }
 
-/// Genera una clave aleatoria de 256 bits en hexadecimal (64 caracteres).
+/// Generates a random 256-bit key in hexadecimal (64 characters).
 pub fn generate_key() -> Result<String> {
     let mut bytes = [0u8; 32];
     getrandom::fill(&mut bytes).map_err(|e| Error::Random(e.to_string()))?;

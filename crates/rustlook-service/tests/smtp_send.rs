@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Envío real: SMTP de `scripts/test-smtp-server.py` + IMAP de `scripts/test-imap-server.sh`.
-//! Se salta si faltan `RUSTLOOK_TEST_SMTP` (STARTTLS, p. ej. 127.0.0.1:1587) o `RUSTLOOK_TEST_IMAP`.
+//! Real send: SMTP from `scripts/test-smtp-server.py` + IMAP from
+//! `scripts/test-imap-server.sh`. Skipped if `RUSTLOOK_TEST_SMTP` (STARTTLS, e.g.
+//! 127.0.0.1:1587) or `RUSTLOOK_TEST_IMAP` are missing.
 
 use rustlook_core::{Address, FolderRole, NewAccount, OutgoingMessage, Security, ServerConfig};
 use rustlook_secrets::MemorySecrets;
@@ -27,7 +28,7 @@ async fn send_reply_and_save_to_sent() {
         server("RUSTLOOK_TEST_IMAP", Security::Tls),
         server("RUSTLOOK_TEST_SMTP", Security::Starttls),
     ) else {
-        eprintln!("servidores de prueba no definidos: prueba omitida");
+        eprintln!("test servers not set: test skipped");
         return;
     };
     let outdir = std::env::var("RUSTLOOK_SMTP_DIR").unwrap_or("/tmp/rustlook-smtp".into());
@@ -49,7 +50,7 @@ async fn send_reply_and_save_to_sent() {
         .await
         .unwrap();
 
-    // Un mensaje en INBOX al que responder.
+    // A message in INBOX to reply to.
     let tag = format!("{}", std::process::id());
     let original = format!(
         "From: Pepe <pepe@example.org>\r\nTo: {USER}\r\nSubject: Pregunta {tag}\r\n\
@@ -72,7 +73,7 @@ async fn send_reply_and_save_to_sent() {
     let report = svc.send_message(acc.id, &out).await.unwrap();
     assert!(report.saved_to_sent, "{report:?}");
 
-    // El servidor SMTP lo recibió, con el BCC solo en el sobre.
+    // The SMTP server received it, with the Bcc only in the envelope.
     let mut found = false;
     for e in std::fs::read_dir(&outdir).unwrap() {
         let raw = std::fs::read_to_string(e.unwrap().path()).unwrap();
@@ -84,9 +85,9 @@ async fn send_reply_and_save_to_sent() {
             assert!(raw.contains(&format!("In-Reply-To: <orig{tag}@example.org>")));
         }
     }
-    assert!(found, "el mensaje no llegó al servidor SMTP");
+    assert!(found, "the message did not reach the SMTP server");
 
-    // Copia en Enviados y original marcado como respondido.
+    // Copy in Sent and original marked as answered.
     svc.sync_account(acc.id).await.unwrap();
     {
         let store = svc.store();
@@ -98,7 +99,7 @@ async fn send_reply_and_save_to_sent() {
         assert!(orig.flags.answered);
     }
 
-    // Contraseña SMTP incorrecta → error de autenticación.
+    // Wrong SMTP password → authentication error.
     let bad = Service::in_memory(Arc::new(MemorySecrets::default()))
         .unwrap()
         .with_insecure_tls_for_tests();

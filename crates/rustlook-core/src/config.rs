@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Configuración de la aplicación.
+//! Application configuration.
 
+use rustlook_i18n::tr;
 use serde::{Deserialize, Serialize};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
-/// Configuración general (`~/.config/rustlook/config.toml`).
+/// General configuration (`~/.config/rustlook/config.toml`).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
     pub api: ApiConfig,
-    /// Aplicaciones OAuth registradas en Google y Microsoft.
+    /// OAuth applications registered with Google and Microsoft.
     pub oauth: OAuthConfig,
     pub mail: MailConfig,
     pub reading: ReadingConfig,
@@ -30,19 +31,19 @@ pub struct Config {
     pub feeds: FeedsConfig,
 }
 
-/// Aspecto: tema, densidad y letra (Preferencias → Apariencia).
+/// Look: theme, density and font (Preferences → Appearance).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppearanceConfig {
     pub theme: Theme,
     pub density: Density,
-    /// Familia de la letra de la interfaz. Vacía: la del sistema.
+    /// Interface font family. Empty: the system one.
     pub font_family: String,
-    /// Tamaño de la letra, en % del tamaño del sistema.
+    /// Font size, as a % of the system size.
     pub font_scale: u32,
-    /// Texto plano de los mensajes con letra de ancho fijo.
+    /// Show plain-text messages in a fixed-width font.
     pub monospace_plain: bool,
-    /// Oscurecer los mensajes HTML cuando el tema es oscuro.
+    /// Darken HTML messages when the theme is dark.
     pub dark_messages: bool,
 }
 
@@ -59,11 +60,11 @@ impl Default for AppearanceConfig {
     }
 }
 
-/// Tema de colores.
+/// Colour theme.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Theme {
-    /// El que diga el escritorio (GNOME: estilo claro u oscuro).
+    /// Whatever the desktop says (GNOME: light or dark style).
     #[default]
     System,
     Light,
@@ -75,14 +76,14 @@ impl Theme {
 
     pub fn label(self) -> &'static str {
         match self {
-            Theme::System => "Del sistema",
-            Theme::Light => "Claro",
-            Theme::Dark => "Oscuro",
+            Theme::System => tr("System default"),
+            Theme::Light => tr("Light"),
+            Theme::Dark => tr("Dark"),
         }
     }
 }
 
-/// Espacio entre filas y controles (como la densidad de Thunderbird).
+/// Space between rows and controls (like Thunderbird's density).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Density {
@@ -97,29 +98,29 @@ impl Density {
 
     pub fn label(self) -> &'static str {
         match self {
-            Density::Compact => "Compacta",
+            Density::Compact => tr("Compact"),
             Density::Normal => "Normal",
-            Density::Touch => "Táctil (amplia)",
+            Density::Touch => tr("Touch (roomy)"),
         }
     }
 }
 
-/// Aspecto de la ventana principal.
+/// Look of the main window.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ViewConfig {
     pub layout: Layout,
 }
 
-/// Distribución de los paneles de correo (como en Thunderbird).
+/// Layout of the mail panes (as in Thunderbird).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Layout {
-    /// Carpetas a la izquierda; lista arriba y mensaje debajo.
+    /// Folders on the left; list on top and message below.
     Classic,
-    /// Carpetas y lista arriba; mensaje debajo, a todo lo ancho.
+    /// Folders and list on top; message below, full width.
     Wide,
-    /// Tres columnas: carpetas, lista y mensaje.
+    /// Three columns: folders, list and message.
     #[default]
     Vertical,
 }
@@ -129,22 +130,22 @@ impl Layout {
 
     pub fn label(self) -> &'static str {
         match self {
-            Layout::Classic => "Clásica",
-            Layout::Wide => "Ancha",
-            Layout::Vertical => "Vertical (tres columnas)",
+            Layout::Classic => tr("Classic"),
+            Layout::Wide => tr("Wide"),
+            Layout::Vertical => tr("Vertical (three columns)"),
         }
     }
 }
 
-/// Sincronización del correo.
+/// Mail synchronisation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct MailConfig {
-    /// Minutos entre sincronizaciones automáticas (0 = solo a mano).
+    /// Minutes between automatic syncs (0 = manual only).
     pub sync_minutes: u32,
-    /// Correo nuevo al instante (IMAP IDLE).
+    /// Instant new mail (IMAP IDLE).
     pub idle: bool,
-    /// Mensajes que se muestran por carpeta o búsqueda.
+    /// Messages shown per folder or search.
     pub page_size: u32,
 }
 
@@ -154,15 +155,15 @@ impl Default for MailConfig {
     }
 }
 
-/// Lectura de mensajes.
+/// Reading messages.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ReadingConfig {
-    /// Marcar como leído al abrir.
+    /// Mark as read on open.
     pub mark_read_on_open: bool,
-    /// Mostrar la versión HTML si la hay (si no, el texto).
+    /// Show the HTML version if there is one (otherwise, the text).
     pub prefer_html: bool,
-    /// Cargar imágenes remotas (permite saber al remitente que se abrió el correo).
+    /// Load remote images (lets the sender know the message was opened).
     pub remote_images: bool,
 }
 
@@ -172,21 +173,21 @@ impl Default for ReadingConfig {
     }
 }
 
-/// Hilos de conversación.
+/// Conversation threads.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ThreadsConfig {
-    /// Agrupar la lista de mensajes por conversación.
+    /// Group the message list by conversation.
     pub enabled: bool,
-    /// Unir también los mensajes con el mismo asunto aunque no traigan cabeceras de hilo.
+    /// Also join messages with the same subject even if they carry no threading headers.
     pub by_subject: bool,
-    /// Mostrar en la conversación los mensajes de otras carpetas (p. ej. Enviados).
+    /// Show messages from other folders (e.g. Sent) in the conversation.
     pub other_folders: bool,
-    /// Orden de la conversación en el lector: el más reciente arriba.
+    /// Conversation order in the reader: newest on top.
     pub newest_first: bool,
-    /// Vista anidada: cada hilo se despliega en la lista como árbol de respuestas.
+    /// Nested view: each thread expands in the list as a reply tree.
     pub nested: bool,
-    /// Hilos desplegados al abrir la carpeta.
+    /// Threads expanded when the folder is opened.
     pub expanded: bool,
 }
 
@@ -203,13 +204,13 @@ impl Default for ThreadsConfig {
     }
 }
 
-/// Redacción.
+/// Composing.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ComposeConfig {
-    /// Segundos entre guardados automáticos del borrador (0 = no guardar solo).
+    /// Seconds between automatic draft saves (0 = no autosave).
     pub autosave_seconds: u32,
-    /// Contactos sugeridos al escribir destinatarios.
+    /// Contacts suggested while typing recipients.
     pub suggestions: u32,
 }
 
@@ -219,12 +220,12 @@ impl Default for ComposeConfig {
     }
 }
 
-/// Avisos de correo nuevo.
+/// New mail notifications.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct NotificationConfig {
     pub enabled: bool,
-    /// Solo si la ventana no está activa.
+    /// Only if the window is not active.
     pub only_when_inactive: bool,
 }
 
@@ -234,13 +235,13 @@ impl Default for NotificationConfig {
     }
 }
 
-/// Calendario y contactos.
+/// Calendar and contacts.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct CalendarConfig {
-    /// Minutos entre sincronizaciones CalDAV/CardDAV/Graph (0 = solo a mano).
+    /// Minutes between CalDAV/CardDAV/Graph syncs (0 = manual only).
     pub sync_minutes: u32,
-    /// Días que muestra la agenda a partir del seleccionado.
+    /// Days shown in the agenda, starting from the selected one.
     pub agenda_days: u32,
 }
 
@@ -250,33 +251,33 @@ impl Default for CalendarConfig {
     }
 }
 
-/// Orden de la lista de tareas.
+/// Task list order.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TaskSort {
-    /// Primero las que vencen antes; las que no tienen fecha, al final.
+    /// Earliest due first; those without a date go last.
     #[default]
     Due,
-    /// Primero las de prioridad alta.
+    /// High priority first.
     Priority,
-    /// Por título.
+    /// By title.
     Title,
 }
 
-/// Tareas.
+/// Tasks.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct TasksConfig {
-    /// Mostrar también las tareas hechas o canceladas.
+    /// Also show completed or cancelled tasks.
     pub show_completed: bool,
-    /// Mostrar en la agenda las tareas con fecha límite.
+    /// Show tasks with a due date in the agenda.
     pub show_in_calendar: bool,
     pub sort: TaskSort,
-    /// Prioridad de las tareas nuevas (0 sin prioridad, 1 alta, 5 media, 9 baja).
+    /// Priority of new tasks (0 none, 1 high, 5 medium, 9 low).
     pub default_priority: u8,
-    /// Avisar cuando vence una tarea.
+    /// Notify when a task is due.
     pub notify_due: bool,
-    /// Borrar las tareas hechas hace más de estos días (0 = no borrarlas nunca).
+    /// Delete tasks completed more than this many days ago (0 = never delete them).
     pub purge_completed_days: u32,
 }
 
@@ -293,11 +294,11 @@ impl Default for TasksConfig {
     }
 }
 
-/// Respuesta automática local (cuentas IMAP).
+/// Local auto-reply (IMAP accounts).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AutoReplyConfig {
-    /// Días antes de volver a contestar al mismo remitente.
+    /// Days before replying to the same sender again.
     pub repeat_days: u32,
 }
 
@@ -307,18 +308,18 @@ impl Default for AutoReplyConfig {
     }
 }
 
-/// Etiquetas y carpetas virtuales.
+/// Labels and virtual folders.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct LabelsConfig {
-    /// Guardar las etiquetas en el servidor como palabras clave IMAP (las ven
-    /// Thunderbird y otros programas). Si no, solo quedan en este equipo.
+    /// Store labels on the server as IMAP keywords (visible in Thunderbird and other programs).
+    /// Otherwise they stay on this computer only.
     pub sync_to_server: bool,
-    /// Mostrar las etiquetas de cada mensaje en la lista.
+    /// Show each message's labels in the list.
     pub show_in_list: bool,
-    /// Mostrar las carpetas virtuales en la barra lateral.
+    /// Show virtual folders in the sidebar.
     pub show_virtual_folders: bool,
-    /// Contar los no leídos de cada carpeta virtual.
+    /// Count the unread messages of each virtual folder.
     pub virtual_unread_counts: bool,
 }
 
@@ -333,19 +334,19 @@ impl Default for LabelsConfig {
     }
 }
 
-/// Filtro de correo no deseado.
+/// Junk mail filter.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SpamConfig {
-    /// Mirar el correo nuevo de la bandeja de entrada.
+    /// Check new mail in the inbox.
     pub enabled: bool,
-    /// Puntuación (0-100) a partir de la que es spam.
+    /// Score (0-100) from which a message is spam.
     pub threshold: u32,
-    /// Mensajes de cada clase que hay que marcar antes de que el filtro decida.
+    /// Messages of each class that must be marked before the filter decides.
     pub min_trained: u32,
-    /// Hacer caso a la marca del servidor (`X-Spam-Flag: YES`).
+    /// Trust the server's mark (`X-Spam-Flag: YES`).
     pub trust_server: bool,
-    /// Marcar como leído lo que se aparta a Correo no deseado.
+    /// Mark as read whatever is moved to Junk.
     pub mark_read: bool,
 }
 
@@ -355,36 +356,36 @@ impl Default for SpamConfig {
     }
 }
 
-/// Cómo se reparte el archivo en subcarpetas (como Thunderbird).
+/// How the archive is split into subfolders (like Thunderbird).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ArchiveGranularity {
-    /// Todo en la carpeta de archivo.
+    /// Everything in the archive folder.
     Single,
-    /// Una subcarpeta por año (`Archivo/2025`).
+    /// One subfolder per year (`Archive/2025`).
     #[default]
     Yearly,
-    /// Por año y mes (`Archivo/2025/2025-03`).
+    /// By year and month (`Archive/2025/2025-03`).
     Monthly,
 }
 
-/// Archivo de mensajes: el botón Archivar y el archivado automático por fecha.
+/// Message archiving: the Archive button and automatic archiving by date.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ArchiveConfig {
-    /// Subcarpetas por fecha del mensaje (vale también para el botón Archivar).
+    /// Subfolders by message date (also applies to the Archive button).
     pub granularity: ArchiveGranularity,
-    /// Archivar solo lo antiguo cada vez que se sincroniza.
+    /// Automatically archive old messages on every sync.
     pub auto: bool,
-    /// Días de antigüedad a partir de los que se archiva.
+    /// Age in days from which messages are archived.
     pub older_than_days: u32,
-    /// Carpetas que se revisan: bandeja de entrada, enviados y las tuyas (sin rol).
+    /// Folders to check: inbox, sent and your own (without a role).
     pub inbox: bool,
     pub sent: bool,
     pub other_folders: bool,
-    /// No archivar lo que está sin leer.
+    /// Do not archive unread messages.
     pub keep_unread: bool,
-    /// No archivar lo destacado.
+    /// Do not archive starred messages.
     pub keep_flagged: bool,
 }
 
@@ -403,26 +404,26 @@ impl Default for ArchiveConfig {
     }
 }
 
-/// Importar correo de Thunderbird (mbox) y Outlook (PST).
+/// Import mail from Thunderbird (mbox) and Outlook (PST).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ImportConfig {
-    /// Carpeta de la cuenta bajo la que se crea lo importado (vacío: en la raíz).
+    /// Account folder under which imported mail is created (empty: at the root).
     pub root_folder: String,
-    /// No volver a subir mensajes cuyo Message-ID ya está en la cuenta.
+    /// Do not upload again messages whose Message-ID is already in the account.
     pub skip_duplicates: bool,
-    /// Conservar leído, respondido, destacado y las etiquetas de Thunderbird.
+    /// Keep read, answered, starred and Thunderbird's labels.
     pub keep_flags: bool,
-    /// Saltar los mensajes borrados que el programa de origen aún no había compactado.
+    /// Skip deleted messages the source program had not compacted yet.
     pub skip_deleted: bool,
-    /// Programa que convierte PST a mbox (paquete pst-utils).
+    /// Program that converts PST to mbox (pst-utils package).
     pub readpst: String,
 }
 
 impl Default for ImportConfig {
     fn default() -> Self {
         Self {
-            root_folder: "Importado".into(),
+            root_folder: tr("Imported").into(),
             skip_duplicates: true,
             keep_flags: true,
             skip_deleted: true,
@@ -431,19 +432,19 @@ impl Default for ImportConfig {
     }
 }
 
-/// Enviar más tarde (y deshacer el envío).
+/// Send later (and undo send).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SendLaterConfig {
-    /// Segundos para poder deshacer un envío (0 = se envía al momento).
+    /// Seconds during which a send can be undone (0 = sent immediately).
     pub undo_seconds: u32,
-    /// Hora (0-23) de los atajos «mañana por la mañana» y «el lunes».
+    /// Hour (0-23) for the "tomorrow morning" and "Monday" shortcuts.
     pub morning_hour: u32,
-    /// Hora (0-23) del atajo «esta tarde».
+    /// Hour (0-23) for the "this afternoon" shortcut.
     pub afternoon_hour: u32,
-    /// Reintentos si falla un envío programado antes de darlo por fallido.
+    /// Attempts for a failing scheduled message before giving up on it.
     pub max_attempts: u32,
-    /// Avisar con una notificación cuando sale (o falla) un envío programado.
+    /// Show a notification when a scheduled message is sent (or fails).
     pub notify: bool,
 }
 
@@ -453,17 +454,17 @@ impl Default for SendLaterConfig {
     }
 }
 
-/// Recordatorios de seguimiento («avísame si no contestan»).
+/// Follow-up reminders ("remind me if nobody replies").
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct FollowUpConfig {
-    /// Días que propone el redactor.
+    /// Days suggested by the composer.
     pub default_days: u32,
-    /// Marcar con estrella el mensaje enviado cuando vence sin respuesta.
+    /// Star the sent message when it falls due without a reply.
     pub flag_when_due: bool,
-    /// Notificación de escritorio cuando vence.
+    /// Desktop notification when it falls due.
     pub notify: bool,
-    /// Días que se guardan los seguimientos ya contestados o quitados.
+    /// Days that answered or dismissed follow-ups are kept.
     pub keep_done_days: u32,
 }
 
@@ -473,37 +474,37 @@ impl Default for FollowUpConfig {
     }
 }
 
-/// Cómo se abre una noticia.
+/// How a news item is opened.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FeedOpen {
-    /// El resumen o contenido que trae el canal (sin JavaScript).
+    /// The summary or content carried by the feed (without JavaScript).
     #[default]
     Summary,
-    /// La página web de la noticia.
+    /// The item's web page.
     WebPage,
 }
 
-/// Noticias (RSS/Atom).
+/// News (RSS/Atom).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct FeedsConfig {
-    /// Minutos entre comprobaciones (0 = solo a mano). Cada canal puede tener los suyos.
+    /// Minutes between checks (0 = manual only). Each feed can have its own.
     pub update_minutes: u32,
-    /// Comprobar los canales al arrancar.
+    /// Check feeds at startup.
     pub check_on_start: bool,
-    /// Días que se guardan las noticias (0 = siempre). Las destacadas no caducan.
+    /// Days that news items are kept (0 = forever). Starred ones never expire.
     pub keep_days: u32,
-    /// No caducar las que no se han leído.
+    /// Do not expire items that have not been read.
     pub keep_unread: bool,
-    /// Noticias como mucho por canal (0 = sin límite). Las destacadas no cuentan.
+    /// Maximum items per feed (0 = no limit). Starred ones do not count.
     pub max_items: u32,
     pub open_as: FeedOpen,
-    /// Cargar las imágenes de las noticias.
+    /// Load images in news items.
     pub remote_images: bool,
-    /// Marcar como leída al abrir.
+    /// Mark as read on open.
     pub mark_read_on_open: bool,
-    /// Aviso del escritorio cuando llegan noticias.
+    /// Desktop notification when news arrives.
     pub notify: bool,
 }
 
@@ -524,7 +525,7 @@ impl Default for FeedsConfig {
 }
 
 impl Config {
-    /// Corrige valores fuera de rango (p. ej. editados a mano).
+    /// Fixes out-of-range values (e.g. edited by hand).
     pub fn clamped(mut self) -> Self {
         self.mail.sync_minutes = self.mail.sync_minutes.min(24 * 60);
         self.mail.page_size = self.mail.page_size.clamp(50, 5000);
@@ -559,8 +560,8 @@ impl Config {
     }
 }
 
-/// Credenciales de cliente OAuth. Vacías: se usan las incluidas al compilar, si las hay
-/// (variables `RUSTLOOK_GOOGLE_CLIENT_ID`, `RUSTLOOK_GOOGLE_CLIENT_SECRET` y
+/// OAuth client credentials. Empty: the ones built in at compile time are used, if any
+/// (variables `RUSTLOOK_GOOGLE_CLIENT_ID`, `RUSTLOOK_GOOGLE_CLIENT_SECRET` and
 /// `RUSTLOOK_MICROSOFT_CLIENT_ID`).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -577,7 +578,7 @@ pub struct OAuthApp {
 }
 
 impl OAuthConfig {
-    /// Client ID y secreto efectivos del proveedor (`None` si no hay client ID).
+    /// Effective client ID and secret of the provider (`None` if there is no client ID).
     pub fn app(&self, provider: crate::OAuthProvider) -> Option<OAuthApp> {
         use crate::OAuthProvider::*;
         let (conf, id, secret) = match provider {
@@ -596,12 +597,12 @@ impl OAuthConfig {
     }
 }
 
-/// Exposición de la API REST.
+/// REST API exposure.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ApiConfig {
     pub enabled: bool,
-    /// `false` (por defecto): solo 127.0.0.1. `true`: escucha en `bind`, con token obligatorio.
+    /// `false` (default): 127.0.0.1 only. `true`: listens on `bind`, with a mandatory token.
     pub network: bool,
     pub bind: IpAddr,
     pub port: u16,
@@ -614,13 +615,13 @@ impl Default for ApiConfig {
 }
 
 impl ApiConfig {
-    /// Dirección efectiva: en modo local siempre 127.0.0.1, ignore lo que diga `bind`.
+    /// Effective address: in local mode always 127.0.0.1, whatever `bind` says.
     pub fn listen_addr(&self) -> SocketAddr {
         let ip = if self.network { self.bind } else { IpAddr::V4(Ipv4Addr::LOCALHOST) };
         SocketAddr::new(ip, self.port)
     }
 
-    /// En modo red la autenticación por token es obligatoria.
+    /// In network mode token authentication is mandatory.
     pub fn requires_token(&self) -> bool {
         self.network
     }
@@ -660,7 +661,7 @@ mod tests {
 
     #[test]
     fn old_files_and_ranges() {
-        // Un config.toml de antes (solo [api]) da los valores por defecto del resto.
+        // An older config.toml (only [api]) gives the default values for the rest.
         let c: Config = serde_json::from_value(serde_json::json!({"api": {"port": 9000}})).unwrap();
         assert_eq!(c.api.port, 9000);
         assert_eq!(c.mail, MailConfig::default());

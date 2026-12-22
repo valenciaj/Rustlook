@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Vista de contactos: lista con búsqueda a la izquierda y ficha editable a la derecha.
+//! Contacts view: searchable list on the left and editable card on the right.
 
 use adw::prelude::*;
 use rustlook_core::{Contact, NewContact};
+use rustlook_i18n::tr;
 use rustlook_service::Service;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -15,7 +16,7 @@ struct ContactsView {
     list: gtk::ListBox,
     search: gtk::SearchEntry,
     shown: RefCell<Vec<Contact>>,
-    /// Contacto abierto en la ficha (`None` = nuevo).
+    /// Contact open in the card (`None` = new).
     current: Cell<Option<i64>>,
     form: Form,
     toasts: adw::ToastOverlay,
@@ -62,7 +63,7 @@ impl ContactsView {
         let f = &self.form;
         self.current.set(c.map(|c| c.id));
         let k = c.map(|c| c.contact.clone()).unwrap_or_default();
-        f.title.set_title(if c.is_some() { "Contacto" } else { "Contacto nuevo" });
+        f.title.set_title(if c.is_some() { tr("Contact") } else { tr("New contact") });
         f.name.set_text(&k.full_name);
         f.org.set_text(&k.organization);
         f.emails.set_text(&k.emails.join(", "));
@@ -77,7 +78,7 @@ impl ContactsView {
         let f = &self.form;
         let book = match self.service.store().address_books() {
             Ok(b) if !b.is_empty() => b[0].id,
-            _ => return self.toast("No hay ninguna libreta de direcciones."),
+            _ => return self.toast(tr("There is no address book.")),
         };
         let existing = self.current.get().and_then(|id| self.service.store().contact(id).ok());
         let new = NewContact {
@@ -98,9 +99,9 @@ impl ContactsView {
                 self.current.set(Some(c.id));
                 f.delete.set_visible(true);
                 f.write.set_sensitive(!c.contact.emails.is_empty());
-                f.title.set_title("Contacto");
+                f.title.set_title(tr("Contact"));
                 self.refresh_list();
-                self.toast("Contacto guardado");
+                self.toast(tr("Contact saved"));
             }
             Err(e) => self.toast(&e.to_string()),
         }
@@ -111,18 +112,18 @@ impl ContactsView {
     }
 }
 
-/// `compose` abre el redactor con la dirección dada.
+/// `compose` opens the composer with the given address.
 pub fn build(service: &Arc<Service>, compose: impl Fn(&str) + 'static) -> gtk::Widget {
     let list = gtk::ListBox::builder().css_classes(["navigation-sidebar"]).build();
     let search = gtk::SearchEntry::builder()
-        .placeholder_text("Buscar contactos")
+        .placeholder_text(tr("Search contacts"))
         .margin_start(6)
         .margin_end(6)
         .margin_bottom(6)
         .build();
     let add = gtk::Button::builder()
         .icon_name("list-add-symbolic")
-        .tooltip_text("Contacto nuevo")
+        .tooltip_text(tr("New contact"))
         .build();
     let side_header = adw::HeaderBar::new();
     side_header.pack_end(&add);
@@ -132,25 +133,25 @@ pub fn build(service: &Arc<Service>, compose: impl Fn(&str) + 'static) -> gtk::W
     let side = adw::ToolbarView::new();
     side.add_top_bar(&side_header);
     side.set_content(Some(&side_box));
-    let side_page = adw::NavigationPage::builder().title("Contactos").child(&side).build();
+    let side_page = adw::NavigationPage::builder().title(tr("Contacts")).child(&side).build();
 
-    // Ficha.
+    // Card.
     let form = Form {
-        title: adw::WindowTitle::new("Contacto", ""),
-        name: adw::EntryRow::builder().title("Nombre").build(),
-        org: adw::EntryRow::builder().title("Organización").build(),
-        emails: adw::EntryRow::builder().title("Emails (separados por comas)").build(),
-        phones: adw::EntryRow::builder().title("Teléfonos (separados por comas)").build(),
+        title: adw::WindowTitle::new(tr("Contact"), ""),
+        name: adw::EntryRow::builder().title(tr("Name")).build(),
+        org: adw::EntryRow::builder().title(tr("Organisation")).build(),
+        emails: adw::EntryRow::builder().title(tr("Emails (comma-separated)")).build(),
+        phones: adw::EntryRow::builder().title(tr("Phones (comma-separated)")).build(),
         notes: gtk::TextBuffer::new(None),
         delete: gtk::Button::builder()
             .icon_name("user-trash-symbolic")
-            .tooltip_text("Borrar contacto")
+            .tooltip_text(tr("Delete contact"))
             .css_classes(["destructive-action"])
             .visible(false)
             .build(),
         write: gtk::Button::builder()
             .icon_name("mail-message-new-symbolic")
-            .tooltip_text("Escribir un correo")
+            .tooltip_text(tr("Write an email"))
             .sensitive(false)
             .build(),
     };
@@ -160,7 +161,7 @@ pub fn build(service: &Arc<Service>, compose: impl Fn(&str) + 'static) -> gtk::W
         group.add(r);
     }
     page.add(&group);
-    let notes_group = adw::PreferencesGroup::builder().title("Notas").build();
+    let notes_group = adw::PreferencesGroup::builder().title(tr("Notes")).build();
     notes_group.add(
         &gtk::TextView::builder()
             .buffer(&form.notes)
@@ -174,7 +175,7 @@ pub fn build(service: &Arc<Service>, compose: impl Fn(&str) + 'static) -> gtk::W
             .build(),
     );
     page.add(&notes_group);
-    let save = gtk::Button::builder().label("Guardar").css_classes(["suggested-action"]).build();
+    let save = gtk::Button::builder().label(tr("Save")).css_classes(["suggested-action"]).build();
     let content_header = adw::HeaderBar::builder().title_widget(&form.title).build();
     content_header.pack_end(&save);
     content_header.pack_end(&form.write);
@@ -182,7 +183,7 @@ pub fn build(service: &Arc<Service>, compose: impl Fn(&str) + 'static) -> gtk::W
     let content = adw::ToolbarView::new();
     content.add_top_bar(&content_header);
     content.set_content(Some(&page));
-    let content_page = adw::NavigationPage::builder().title("Contacto").child(&content).build();
+    let content_page = adw::NavigationPage::builder().title(tr("Contact")).child(&content).build();
     let split = adw::NavigationSplitView::builder()
         .sidebar(&side_page)
         .content(&content_page)
@@ -234,7 +235,7 @@ pub fn build(service: &Arc<Service>, compose: impl Fn(&str) + 'static) -> gtk::W
                     Ok(()) => {
                         v.open(None);
                         v.refresh_list();
-                        v.toast("Contacto borrado");
+                        v.toast(tr("Contact deleted"));
                     }
                     Err(e) => v.toast(&e.to_string()),
                 }

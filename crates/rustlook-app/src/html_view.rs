@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Visor de correo HTML con WebKitGTK, en modo seguro:
-//! sin JavaScript, sin contenido remoto (CSP) y los enlaces se abren en el navegador.
+//! HTML mail viewer with WebKitGTK, in safe mode: no JavaScript, no remote content (CSP), and
+//! links open in the browser.
 
 use gtk::prelude::*;
 use webkit::prelude::*;
 
-/// Política de seguridad: nada externo; solo estilos en línea e imágenes embebidas.
+/// Security policy: nothing external; only inline styles and embedded images.
 pub const CSP: &str =
     "default-src 'none'; style-src 'unsafe-inline'; img-src data: cid:; font-src data:";
 
-/// CSP que además deja cargar imágenes remotas (si el usuario lo activa).
+/// CSP that also allows loading remote images (if the user enables it).
 pub const CSP_REMOTE_IMAGES: &str = "default-src 'none'; style-src 'unsafe-inline'; img-src data: cid: https: http:; font-src data:";
 
-/// Envuelve el HTML del correo con la CSP y un estilo base legible.
-/// `extra_css` se añade al estilo base (p. ej. el del tema oscuro).
+/// Wraps the mail's HTML with the CSP and a readable base style. `extra_css` is appended to
+/// the base style (e.g. the dark theme's).
 pub fn wrap_html(html: &str, remote_images: bool, extra_css: &str) -> String {
     let csp = if remote_images { CSP_REMOTE_IMAGES } else { CSP };
     format!(
@@ -36,7 +36,7 @@ pub fn new(html: &str, remote_images: bool) -> webkit::WebView {
         .build();
     let view = webkit::WebView::builder().settings(&settings).vexpand(true).hexpand(true).build();
 
-    // Primera carga (about:blank con nuestro HTML) permitida; el resto se abre fuera.
+    // First load (about:blank with our HTML) allowed; everything else opens outside.
     view.connect_decide_policy(|view, decision, kind| {
         if kind != webkit::PolicyDecisionType::NavigationAction
             && kind != webkit::PolicyDecisionType::NewWindowAction

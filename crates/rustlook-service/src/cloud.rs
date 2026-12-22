@@ -1,22 +1,23 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Ajustes en el servidor de cuentas de Google (Gmail API) y Microsoft (Graph):
-//! la respuesta automática se guarda allí, así contesta aunque Rustlook esté cerrado.
+//! Server-side settings of Google (Gmail API) and Microsoft (Graph) accounts: the auto-reply
+//! is stored there, so it answers even when Rustlook is closed.
 
 use crate::{Error, Result, Service};
 use chrono::{Days, Local, NaiveDate, TimeZone, Utc};
 use rustlook_core::{Account, AuthMethod, AutoReply, Credential, OAuthProvider};
+use rustlook_i18n::tr;
 use rustlook_oauth::{MS_SETTINGS_SCOPE, Tokens};
 use rustlook_secrets::SecretKind;
 use serde_json::json;
 
-/// Direcciones base de las API (se cambian en los tests).
+/// Base addresses of the APIs (changed in tests).
 #[derive(Debug, Clone)]
 pub struct CloudEndpoints {
     pub gmail: String,
     pub graph: String,
-    /// Principal CalDAV de Google: se le añade `{email}/user`.
+    /// Google's CalDAV principal: `{email}/user` is appended.
     pub google_caldav: String,
-    /// Principales CardDAV de Google: se le añade `{email}/`.
+    /// Google's CardDAV principals: `{email}/` is appended.
     pub google_carddav: String,
 }
 
@@ -31,7 +32,7 @@ impl Default for CloudEndpoints {
     }
 }
 
-/// Fin de la respuesta automática: el día siguiente a `until`, a las 00:00 hora local.
+/// End of the auto-reply: the day after `until`, at 00:00 local time.
 fn end_of(until: NaiveDate) -> chrono::DateTime<Utc> {
     let next = until.checked_add_days(Days::new(1)).unwrap_or(until).and_hms_opt(0, 0, 0).unwrap();
     Local
@@ -41,7 +42,7 @@ fn end_of(until: NaiveDate) -> chrono::DateTime<Utc> {
         .unwrap_or_else(|| next.and_utc())
 }
 
-/// Cuerpo de `PUT /gmail/v1/users/me/settings/vacation`.
+/// Body of `PUT /gmail/v1/users/me/settings/vacation`.
 pub(crate) fn gmail_vacation(a: &AutoReply) -> serde_json::Value {
     let mut v = json!({
         "enableAutoReply": a.enabled,
@@ -56,7 +57,7 @@ pub(crate) fn gmail_vacation(a: &AutoReply) -> serde_json::Value {
     v
 }
 
-/// Cuerpo de `PATCH /v1.0/me/mailboxSettings`. Graph no tiene asunto propio.
+/// Body of `PATCH /v1.0/me/mailboxSettings`. Graph has no subject of its own.
 pub(crate) fn graph_mailbox_settings(a: &AutoReply) -> serde_json::Value {
     let fmt = |d: chrono::DateTime<Utc>| {
         json!({
@@ -84,7 +85,7 @@ pub(crate) fn graph_mailbox_settings(a: &AutoReply) -> serde_json::Value {
 }
 
 impl Service {
-    /// Cambia las direcciones de las API (tests con servidores falsos).
+    /// Changes the API addresses (tests with fake servers).
     #[doc(hidden)]
     pub fn set_cloud_endpoints(&self, e: CloudEndpoints) {
         *self.cloud.write().unwrap_or_else(|e| e.into_inner()) = e;
@@ -94,8 +95,8 @@ impl Service {
         self.cloud.read().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
-    /// Guarda la respuesta automática. En cuentas de Google y Microsoft se aplica
-    /// también en el servidor (solo si cambió, para no pisar lo que haya allí).
+    /// Saves the auto-reply. On Google and Microsoft accounts it is also applied on the server
+    /// (only if it changed, so whatever is there is not overwritten).
     pub async fn set_autoreply(&self, account_id: i64, a: &AutoReply) -> Result<()> {
         let (account, current) = {
             let store = self.store();
@@ -103,7 +104,7 @@ impl Service {
         };
         if a.enabled && a.body.trim().is_empty() {
             return Err(rustlook_core::Error::Invalid(
-                "escribe el texto de la respuesta automática".into(),
+                tr("enter the text of the auto-reply").into(),
             )
             .into());
         }
@@ -127,7 +128,7 @@ impl Service {
         let req = match provider {
             OAuthProvider::Google => {
                 let Credential::OAuth2(token) = self.account_credential(account).await? else {
-                    unreachable!("las cuentas OAuth dan un token");
+                    unreachable!("OAuth accounts give a token");
                 };
                 http.put(format!("{}/gmail/v1/users/me/settings/vacation", ep.gmail))
                     .bearer_auth(token)
@@ -145,7 +146,7 @@ impl Service {
         if status.is_success() {
             return Ok(());
         }
-        // Cuentas autorizadas antes de pedir este permiso: hay que volver a autorizar.
+        // Accounts authorised before this permission was requested: they must be authorised again.
         if status == reqwest::StatusCode::UNAUTHORIZED || status == reqwest::StatusCode::FORBIDDEN {
             return Err(Error::ReauthRequired(account.id));
         }
@@ -153,8 +154,8 @@ impl Service {
         Err(rustlook_oauth::Error::Provider(format!("HTTP {status}: {body}")).into())
     }
 
-    /// Token de Microsoft Graph, obtenido con el de refresco guardado. Si Microsoft
-    /// entrega otro de refresco, se guarda (el de acceso al correo no cambia).
+    /// Microsoft Graph token, obtained with the stored refresh token. If Microsoft hands out
+    /// another refresh token, it is stored (the mail access token does not change).
     pub(crate) async fn graph_token(&self, account: &Account) -> Result<String> {
         let _guard = self.oauth_refresh.lock().await;
         let kind = SecretKind::OAuthTokens { account_id: account.id };
@@ -170,7 +171,7 @@ impl Service {
         );
         let graph = match rustlook_oauth::refresh_scoped(&client, &rt, Some(&scope)).await {
             Ok(t) => t,
-            // Falta el permiso (cuenta autorizada antes) o el acceso fue retirado.
+            // The permission is missing (account authorised earlier) or access was withdrawn.
             Err(rustlook_oauth::Error::Provider(m))
                 if m.starts_with("invalid_grant") || m.starts_with("invalid_scope") =>
             {
@@ -203,7 +204,7 @@ mod tests {
         let d = NaiveDate::from_ymd_opt(2026, 12, 31).unwrap();
         let v = gmail_vacation(&ar(true, Some(d)));
         let end: i64 = v["endTime"].as_str().unwrap().parse().unwrap();
-        // Fin: 1 de enero a las 00:00 hora local (±14 h respecto a UTC).
+        // End: 1 January at 00:00 local time (±14 h from UTC).
         let jan1 = NaiveDate::from_ymd_opt(2027, 1, 1).unwrap().and_hms_opt(0, 0, 0).unwrap();
         assert!((end - jan1.and_utc().timestamp_millis()).abs() <= 14 * 3600 * 1000);
     }

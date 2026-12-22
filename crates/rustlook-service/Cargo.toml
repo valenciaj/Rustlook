@@ -1,6 +1,6 @@
 [package]
 name = "rustlook-service"
-description = "Servicios de Rustlook compartidos por la app y la API"
+description = "Rustlook's services shared by the app and the API"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -8,6 +8,7 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+rustlook-i18n.workspace = true
 rustlook-core.workspace = true
 rustlook-store.workspace = true
 rustlook-secrets.workspace = true

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Envío de correo y copia en Enviados.
+//! Sending mail and keeping a copy in Sent.
 
 use crate::{Result, Service};
 use rustlook_core::{Address, FolderRole, OutgoingMessage};
@@ -8,12 +8,12 @@ use rustlook_mail::smtp;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SendReport {
     pub message_id: Option<String>,
-    /// `false` si no hay carpeta de Enviados o falló la copia (el envío sí se hizo).
+    /// `false` if there is no Sent folder or the copy failed (the message was sent).
     pub saved_to_sent: bool,
 }
 
 impl Service {
-    /// Envía un mensaje desde la cuenta y guarda una copia en su carpeta de Enviados.
+    /// Sends a message from the account and stores a copy in its Sent folder.
     pub async fn send_message(&self, account_id: i64, out: &OutgoingMessage) -> Result<SendReport> {
         out.validate()?;
         let account = self.store().account(account_id)?;
@@ -34,13 +34,13 @@ impl Service {
         smtp::send(&account.smtp, &credential, &message, tls).await?;
         let message_id = message.headers().get_raw("Message-ID").map(str::to_string);
 
-        // Marcar como respondido el original, si lo tenemos.
+        // Mark the original as answered, if we have it.
         if let Some(orig) = &out.in_reply_to {
             let found = self.store().find_by_message_id(account_id, orig)?;
             for (id, flags) in found {
                 let flags = rustlook_core::Flags { answered: true, ..flags };
                 if let Err(e) = self.set_message_flags(id, flags).await {
-                    tracing::warn!(error = %e, "no se pudo marcar como respondido");
+                    tracing::warn!(error = %e, "could not mark as answered");
                 }
             }
         }
@@ -55,7 +55,7 @@ impl Service {
             Some(folder) => match self.append_raw(&account, &folder.path, &raw).await {
                 Ok(()) => true,
                 Err(e) => {
-                    tracing::warn!(error = %e, "enviado, pero no se pudo guardar en Enviados");
+                    tracing::warn!(error = %e, "sent, but could not be saved in Sent");
                     false
                 }
             },

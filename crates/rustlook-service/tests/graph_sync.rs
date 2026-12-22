@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Calendario y contactos de Microsoft 365 contra un Graph falso en memoria.
+//! Microsoft 365 calendar and contacts against a fake in-memory Graph.
 
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
@@ -158,7 +158,7 @@ async fn fake_graph(st: St) -> String {
     format!("http://{addr}")
 }
 
-/// Tokens: el refresco "r1" da "graph-1" para Graph; "viejo" no tiene el permiso.
+/// Tokens: refresh "r1" gives "graph-1" for Graph; "viejo" does not have the permission.
 async fn fake_tokens(scopes: Arc<Mutex<Vec<String>>>) -> Client {
     let app = Router::new().route(
         "/token",
@@ -238,7 +238,7 @@ async fn microsoft_calendar_and_contacts() {
     svc.set_cloud_endpoints(CloudEndpoints { graph: base, ..Default::default() });
     svc.set_oauth_client(OAuthProvider::Microsoft, fake_tokens(scopes.clone()).await);
 
-    // Autorizada antes de pedir calendario: volver a autorizar, sin dejar nada a medias.
+    // Authorised before calendar was requested: authorise again, leaving nothing halfway.
     let m = svc.add_oauth_account(&ms_account(), &tokens("viejo")).await.unwrap();
     let err = svc.link_cloud(m.id).await.unwrap_err();
     assert!(matches!(err, Error::ReauthRequired(id) if id == m.id), "{err}");
@@ -277,7 +277,7 @@ async fn microsoft_calendar_and_contacts() {
         svc.store().sync_items(rustlook_store::DavCollection::AddressBook, book.id).unwrap()[0].id;
     assert_eq!(svc.store().contact(luis).unwrap().contact.phones, ["+34 600 000 000"]);
 
-    // Cambios aquí: evento nuevo (mensual) y contacto editado.
+    // Changes here: new (monthly) event and edited contact.
     let start = Utc.with_ymd_and_hms(2026, 12, 21, 10, 0, 0).unwrap();
     svc.store()
         .add_event(&NewEvent {
@@ -306,7 +306,7 @@ async fn microsoft_calendar_and_contacts() {
     let r = svc.sync_dav(dav.id).await.unwrap();
     assert_eq!((r.uploaded, r.downloaded, r.deleted), (0, 0, 0), "{r:?}");
 
-    // Los dos cambian a Luis: gana el servidor.
+    // Both change Luis: the server wins.
     {
         let mut db = st.lock().unwrap();
         let mut v = db.contacts["c-srv"].clone();
@@ -320,7 +320,7 @@ async fn microsoft_calendar_and_contacts() {
     svc.sync_dav(dav.id).await.unwrap();
     assert_eq!(svc.store().contact(luis).unwrap().contact.full_name, "Luis (servidor)");
 
-    // Borrar aquí lo borra allí; borrar allí lo borra aquí.
+    // Deleting here deletes it there; deleting there deletes it here.
     svc.store().delete_event(ev_id).unwrap();
     st.lock().unwrap().contacts.remove("c-srv");
     let r = svc.sync_dav(dav.id).await.unwrap();

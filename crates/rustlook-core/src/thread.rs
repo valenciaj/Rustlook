@@ -1,24 +1,24 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Hilos de conversación: agrupa mensajes por Message-ID, In-Reply-To y References
-//! (como JWZ, sin árbol) y, si se pide, por asunto.
+//! Conversation threads: groups messages by Message-ID, In-Reply-To and References (like JWZ,
+//! without a tree) and, on request, by subject.
 
 use crate::MessageSummary;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-/// Conversación: mensajes del más antiguo al más reciente.
+/// Conversation: messages from oldest to newest.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Thread {
-    /// Asunto del primer mensaje, sin "Re:" ni "Fwd:".
+    /// Subject of the first message, without "Re:" or "Fwd:".
     pub subject: String,
     pub unread: usize,
     pub messages: Vec<MessageSummary>,
 }
 
 impl Thread {
-    /// Mensaje más reciente: el que representa al hilo en la lista.
+    /// Most recent message: the one that represents the thread in the list.
     pub fn latest(&self) -> &MessageSummary {
-        self.messages.last().expect("un hilo nunca está vacío")
+        self.messages.last().expect("a thread is never empty")
     }
 
     pub fn len(&self) -> usize {
@@ -29,9 +29,9 @@ impl Thread {
         self.messages.is_empty()
     }
 
-    /// Árbol de respuestas en orden de lectura (cada respuesta bajo el mensaje al que
-    /// responde): pares (profundidad, mensaje). Si falta el padre, el mensaje cuelga
-    /// del antepasado más cercano que esté, o del nivel superior.
+    /// Reply tree in reading order (each reply under the message it answers): (depth, message)
+    /// pairs. If the parent is missing, the message hangs from the closest ancestor present, or
+    /// from the top level.
     pub fn tree(&self) -> Vec<(usize, MessageSummary)> {
         let msgs = &self.messages;
         let pos: HashMap<&str, usize> = msgs
@@ -42,8 +42,8 @@ impl Thread {
         let mut children: Vec<Vec<usize>> = vec![Vec::new(); msgs.len()];
         let mut roots = Vec::new();
         for (i, m) in msgs.iter().enumerate() {
-            // Padre: In-Reply-To o, si no está en el hilo, el último de References que esté.
-            // Solo vale uno anterior en el orden: así no puede haber ciclos.
+            // Parent: In-Reply-To or, if it is not in the thread, the last of References that is.
+            // Only an earlier one in the order is valid: that way there can be no cycles.
             let parent = m
                 .in_reply_to
                 .iter()
@@ -65,13 +65,13 @@ impl Thread {
     }
 }
 
-/// Prefijos de respuesta y reenvío en varios idiomas ("Re:", "RV:", "Fwd:", "AW:"...).
+/// Reply and forward prefixes in several languages ("Re:", "RV:", "Fwd:", "AW:"...).
 const PREFIXES: &[&str] = &[
     "re", "fw", "fwd", "rv", "reenv", "aw", "wg", "sv", "vs", "antw", "tr", "rif", "r", "enc",
     "res", "odp", "ynt",
 ];
 
-/// Asunto sin prefijos de respuesta/reenvío ni etiquetas de lista ("[lista]").
+/// Subject without reply/forward prefixes or list tags ("[list]").
 pub fn strip_prefixes(subject: &str) -> &str {
     let mut s = subject.trim();
     loop {
@@ -83,7 +83,7 @@ pub fn strip_prefixes(subject: &str) -> &str {
         }
         if let Some(colon) = s.find([':', '：']) {
             let head = s[..colon].trim();
-            // "Re[2]" o "Re(2)".
+            // "Re[2]" or "Re(2)".
             let word = head.split(['[', '(']).next().unwrap_or(head).trim();
             if PREFIXES.iter().any(|p| word.eq_ignore_ascii_case(p)) {
                 s = s[colon..].trim_start_matches([':', '：']).trim_start();
@@ -95,19 +95,19 @@ pub fn strip_prefixes(subject: &str) -> &str {
     }
 }
 
-/// Asunto para comparar: sin prefijos, espacios sobrantes ni mayúsculas.
+/// Subject for comparison: without prefixes, extra spaces or uppercase.
 pub fn normalize_subject(subject: &str) -> String {
     strip_prefixes(subject).split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
 }
 
-/// Agrupa en hilos. Devuelve los hilos del más reciente al más antiguo; dentro de cada
-/// uno, los mensajes del más antiguo al más reciente. Con `by_subject`, además se unen
-/// los mensajes con el mismo asunto normalizado (para correos sin cabeceras de hilo).
+/// Groups into threads. Returns the threads from newest to oldest; within each one, the
+/// messages from oldest to newest. With `by_subject`, messages with the same normalised
+/// subject are also joined (for mail without threading headers).
 pub fn group(messages: Vec<MessageSummary>, by_subject: bool) -> Vec<Thread> {
     let mut uf = UnionFind::default();
     let mut nodes = Vec::with_capacity(messages.len());
     for m in &messages {
-        // Un mensaje sin Message-ID (o repetido en otra carpeta) sigue siendo un nodo.
+        // A message without Message-ID (or repeated in another folder) is still a node.
         let own = uf.node(&format!("#{}", m.id));
         if let Some(mid) = m.message_id.as_deref().filter(|s| !s.is_empty()) {
             let k = uf.node(mid);
@@ -142,7 +142,7 @@ pub fn group(messages: Vec<MessageSummary>, by_subject: bool) -> Vec<Thread> {
         .filter_map(|r| by_root.remove(&r))
         .map(|mut msgs| {
             msgs.sort_by(|a, b| a.date.cmp(&b.date).then(a.id.cmp(&b.id)));
-            // El mismo mensaje en dos carpetas (p. ej. Enviados y Archivo) se muestra una vez.
+            // The same message in two folders (e.g. Sent and Archive) is shown once.
             let mut seen = std::collections::HashSet::new();
             msgs.retain(|m| m.message_id.as_ref().is_none_or(|id| seen.insert(id.clone())));
             Thread {
@@ -186,7 +186,7 @@ impl UnionFind {
     fn union(&mut self, a: usize, b: usize) {
         let (a, b) = (self.find(a), self.find(b));
         if a != b {
-            // La raíz es el nodo más antiguo: el orden de los hilos es estable.
+            // The root is the oldest node: the order of the threads is stable.
             let (lo, hi) = if a < b { (a, b) } else { (b, a) };
             self.parent[hi] = lo;
         }
@@ -221,7 +221,7 @@ mod tests {
     }
 
     #[test]
-    fn normaliza_asuntos() {
+    fn normalizes_subjects() {
         assert_eq!(normalize_subject("Re: RE: Fwd: Hola  mundo"), "hola mundo");
         assert_eq!(normalize_subject("RV: [lista] Re[2]: Hola"), "hola");
         assert_eq!(normalize_subject("AW: Antw: Treffen"), "treffen");
@@ -231,12 +231,12 @@ mod tests {
     }
 
     #[test]
-    fn agrupa_por_cabeceras() {
+    fn groups_by_headers() {
         let list = vec![
             m(1, "a", None, &[], "Cena"),
             m(2, "b", Some("a"), &["a"], "Re: Cena"),
             m(3, "x", None, &[], "Otra cosa"),
-            // Responde a "b" pero solo trae References.
+            // Replies to "b" but only carries References.
             m(4, "c", None, &["a", "b"], "Re: Cena"),
         ];
         let t = group(list, false);
@@ -249,13 +249,13 @@ mod tests {
     }
 
     #[test]
-    fn arbol_de_respuestas() {
+    fn reply_tree() {
         let list = vec![
             m(1, "a", None, &[], "Cena"),
             m(2, "b", Some("a"), &["a"], "Re: Cena"),
             m(3, "c", Some("a"), &["a"], "Re: Cena"),
             m(4, "d", Some("b"), &["a", "b"], "Re: Cena"),
-            // Su padre no está: cuelga del antepasado más cercano que sí está.
+            // Its parent is missing: it hangs from the closest ancestor that is present.
             m(5, "e", Some("zz"), &["a", "zz"], "Re: Cena"),
         ];
         let t = group(list, false);
@@ -264,22 +264,22 @@ mod tests {
     }
 
     #[test]
-    fn une_por_padre_ausente() {
-        // El mensaje original no está en la carpeta, pero las dos respuestas lo citan.
+    fn joins_by_missing_parent() {
+        // The original message is not in the folder, but both replies refer to it.
         let list =
             vec![m(5, "r1", Some("orig"), &[], "Re: X"), m(6, "r2", Some("orig"), &[], "Re: X")];
         assert_eq!(group(list, false).len(), 1);
     }
 
     #[test]
-    fn por_asunto_solo_si_se_pide() {
+    fn by_subject_only_on_request() {
         let list = || vec![m(1, "a", None, &[], "Informe"), m(2, "b", None, &[], "RE: informe")];
         assert_eq!(group(list(), false).len(), 2);
         assert_eq!(group(list(), true).len(), 1);
     }
 
     #[test]
-    fn quita_duplicados_entre_carpetas() {
+    fn removes_duplicates_across_folders() {
         let mut copy = m(9, "a", None, &[], "Cena");
         copy.folder_id = 2;
         let t = group(vec![m(1, "a", None, &[], "Cena"), copy], false);

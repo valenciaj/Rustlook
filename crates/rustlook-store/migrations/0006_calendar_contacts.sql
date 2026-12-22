@@ -1,4 +1,4 @@
--- Calendarios, eventos, libretas de direcciones y contactos (Fase 4).
+-- Calendars, events, address books and contacts (Phase 4).
 CREATE TABLE calendars (
     id         INTEGER PRIMARY KEY,
     name       TEXT NOT NULL,
@@ -7,7 +7,7 @@ CREATE TABLE calendars (
     remote_id  TEXT
 );
 
--- Horas en UTC como texto RFC 3339 (AAAA-MM-DDTHH:MM:SSZ): se ordenan como texto.
+-- Times in UTC as RFC 3339 text (YYYY-MM-DDTHH:MM:SSZ): they sort as text.
 CREATE TABLE events (
     id          INTEGER PRIMARY KEY,
     calendar_id INTEGER NOT NULL REFERENCES calendars(id) ON DELETE CASCADE,
@@ -31,7 +31,7 @@ CREATE TABLE address_books (
     remote_id  TEXT
 );
 
--- emails y phones: un valor por línea.
+-- emails and phones: one value per line.
 CREATE TABLE contacts (
     id              INTEGER PRIMARY KEY,
     address_book_id INTEGER NOT NULL REFERENCES address_books(id) ON DELETE CASCADE,
@@ -45,6 +45,6 @@ CREATE TABLE contacts (
     UNIQUE (address_book_id, uid)
 );
 
--- Calendario y libreta locales para empezar.
+-- Local calendar and address book to start with. `Store::migrate` translates the names.
 INSERT INTO calendars (name, color) VALUES ('Personal', '#3584e4');
-INSERT INTO address_books (name) VALUES ('Contactos');
+INSERT INTO address_books (name) VALUES ('Contacts');

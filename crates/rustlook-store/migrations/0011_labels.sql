@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: GPL-3.0-or-later
--- Etiquetas de colores (palabras clave IMAP) y carpetas virtuales.
+-- Coloured labels (IMAP keywords) and virtual folders.
 
--- Palabras clave IMAP de cada mensaje, tal cual vienen del servidor.
+-- IMAP keywords of each message, exactly as they come from the server.
 CREATE TABLE message_keywords (
     message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
     keyword    TEXT NOT NULL COLLATE NOCASE,
@@ -9,7 +9,7 @@ CREATE TABLE message_keywords (
 );
 CREATE INDEX message_keywords_keyword ON message_keywords(keyword);
 
--- Etiquetas: nombre y color para una palabra clave.
+-- Labels: name and colour for a keyword. `Store::migrate` translates the names.
 CREATE TABLE labels (
     id       INTEGER PRIMARY KEY,
     name     TEXT NOT NULL UNIQUE COLLATE NOCASE,
@@ -18,13 +18,13 @@ CREATE TABLE labels (
     position INTEGER NOT NULL DEFAULT 0
 );
 INSERT INTO labels (name, color, keyword, position) VALUES
-    ('Importante', '#e01b24', '$label1', 1),
-    ('Trabajo',    '#ff7800', '$label2', 2),
-    ('Personal',   '#2ec27e', '$label3', 3),
-    ('Por hacer',  '#3584e4', '$label4', 4),
-    ('Más tarde',  '#9141ac', '$label5', 5);
+    ('Important', '#e01b24', '$label1', 1),
+    ('Work',      '#ff7800', '$label2', 2),
+    ('Personal',  '#2ec27e', '$label3', 3),
+    ('To-do',     '#3584e4', '$label4', 4),
+    ('Later',     '#9141ac', '$label5', 5);
 
--- Carpetas virtuales: búsquedas guardadas.
+-- Virtual folders: saved searches.
 CREATE TABLE saved_searches (
     id               INTEGER PRIMARY KEY,
     name             TEXT NOT NULL,

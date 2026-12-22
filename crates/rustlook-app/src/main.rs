@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Aplicación de escritorio GTK4/libadwaita.
+//! GTK4/libadwaita desktop application.
 //!
-//! Al arrancar abre la base de datos cifrada (clave en el llavero), lanza la API
-//! local en segundo plano y, si no hay cuentas, muestra el alta de cuenta.
+//! At startup it opens the encrypted database (key in the keyring), launches the
+//! local API in the background and, if there are no accounts, shows the add-account page.
 
 mod account_dialog;
 mod accounts;
@@ -36,24 +36,25 @@ mod thread_view;
 
 use adw::prelude::*;
 use rustlook_core::config::Config;
+use rustlook_i18n::tr;
 use rustlook_service::Service;
 use std::future::Future;
 use std::sync::{Arc, LazyLock};
 
 pub const APP_ID: &str = "io.github.valenciaj.Rustlook";
 
-/// Runtime de tokio para red, llavero y API. La UI vive en el hilo de GTK.
+/// Tokio runtime for network, keyring and API. The UI lives on the GTK thread.
 pub static RUNTIME: LazyLock<tokio::runtime::Runtime> =
-    LazyLock::new(|| tokio::runtime::Runtime::new().expect("no se pudo crear el runtime de tokio"));
+    LazyLock::new(|| tokio::runtime::Runtime::new().expect("could not create the tokio runtime"));
 
-/// Ejecuta `fut` en tokio y devuelve su resultado al hilo de GTK.
+/// Runs `fut` on tokio and returns its result to the GTK thread.
 pub fn run_bg<F>(fut: F) -> impl Future<Output = F::Output>
 where
     F: Future + Send + 'static,
     F::Output: Send + 'static,
 {
     let handle = RUNTIME.spawn(fut);
-    async move { handle.await.expect("tarea de fondo abortada") }
+    async move { handle.await.expect("background task aborted") }
 }
 
 fn main() -> gtk::glib::ExitCode {
@@ -66,10 +67,10 @@ fn main() -> gtk::glib::ExitCode {
         return gtk::glib::ExitCode::from(code as u8);
     }
     let app = adw::Application::builder().application_id(APP_ID).build();
-    // Necesita GTK ya iniciado: hacerlo antes de `startup` hace que la app se cierre.
+    // Needs GTK already initialised: doing it before `startup` makes the app close.
     app.connect_startup(|_| {
         gtk::Window::set_default_icon_name(APP_ID);
-        // Tema y letra antes de abrir la ventana, para que no parpadee.
+        // Theme and font before opening the window, so it does not flicker.
         if let Ok(c) = rustlook_service::config::default_config_path()
             .and_then(|p| rustlook_service::config::load(&p))
         {
@@ -82,7 +83,7 @@ fn main() -> gtk::glib::ExitCode {
             .title("Rustlook")
             .default_width(1200)
             .default_height(800)
-            .content(&status_page("Abriendo…", "Desbloqueando el llavero y la base de datos."))
+            .content(&status_page(tr("Opening…"), tr("Unlocking the keyring and the database.")))
             .build();
         window.present();
         gtk::glib::spawn_future_local(start(window));
@@ -104,7 +105,7 @@ async fn start(window: adw::ApplicationWindow) {
     let service = match open_service().await {
         Ok(s) => s,
         Err(e) => {
-            window.set_content(Some(&status_page("No se pudo abrir Rustlook", &e)));
+            window.set_content(Some(&status_page(tr("Could not open Rustlook"), &e)));
             return;
         }
     };
@@ -114,20 +115,22 @@ async fn start(window: adw::ApplicationWindow) {
     {
         Ok(c) => c,
         Err(e) => {
-            tracing::error!(error = %e, "configuración no válida; se usan los valores por defecto");
+            tracing::error!(error = %e, "invalid configuration; using the default values");
             Config::default()
         }
     };
     service.set_settings(&full);
     let config = full.api;
     if config.network && service.store().api_tokens().map(|t| t.is_empty()).unwrap_or(true) {
-        tracing::warn!("API en modo red sin tokens: crea uno con `rustlook token nuevo <nombre>`");
+        tracing::warn!(
+            "API in network mode without tokens: create one with `rustlook token new <name>`"
+        );
     }
     if config.enabled {
         let svc = service.clone();
         RUNTIME.spawn(async move {
             if let Err(e) = rustlook_api::serve(&config, svc).await {
-                tracing::error!(error = %e, "la API REST no pudo arrancar");
+                tracing::error!(error = %e, "the REST API could not start");
             }
         });
     }
@@ -136,7 +139,7 @@ async fn start(window: adw::ApplicationWindow) {
     show_main(&window, &service);
 }
 
-/// Acciones del menú principal (app.accounts, app.preferences, app.about).
+/// Main menu actions (app.accounts, app.preferences, app.about).
 fn install_actions(window: &adw::ApplicationWindow, service: &Arc<Service>) {
     let Some(app) = window.application() else { return };
     let prefs = gtk::gio::SimpleAction::new("preferences", None);
@@ -177,7 +180,7 @@ fn install_actions(window: &adw::ApplicationWindow, service: &Arc<Service>) {
             .application_name("Rustlook")
             .application_icon(APP_ID)
             .version(env!("CARGO_PKG_VERSION"))
-            .developer_name("Proyecto Rustlook")
+            .developer_name(tr("Rustlook Project"))
             .license_type(gtk::License::Gpl30)
             .website("https://github.com/valenciaj/Rustlook")
             .build()
@@ -185,26 +188,26 @@ fn install_actions(window: &adw::ApplicationWindow, service: &Arc<Service>) {
     });
     app.add_action(&about);
 
-    // Pulsar una notificación trae la ventana al frente.
+    // Clicking a notification brings the window to the front.
     let activate = gtk::gio::SimpleAction::new("activate", None);
     let w = window.clone();
     activate.connect_activate(move |_, _| w.present());
     app.add_action(&activate);
 }
 
-/// Muestra la ventana principal, o el alta de cuenta si aún no hay ninguna.
+/// Shows the main window, or the add-account page if there are none yet.
 pub fn show_main(window: &adw::ApplicationWindow, service: &Arc<Service>) {
     let accounts = service.store().accounts().unwrap_or_default();
     if accounts.is_empty() {
         let button = gtk::Button::builder()
-            .label("Añadir cuenta")
+            .label(tr("Add account"))
             .halign(gtk::Align::Center)
             .css_classes(["pill", "suggested-action"])
             .build();
         let page = adw::StatusPage::builder()
             .icon_name("mail-unread-symbolic")
-            .title("Bienvenido a Rustlook")
-            .description("Añade una cuenta de Google, Microsoft o IMAP/SMTP para empezar.")
+            .title(tr("Welcome to Rustlook"))
+            .description(tr("Add a Google, Microsoft or IMAP/SMTP account to get started."))
             .child(&button)
             .build();
         let (w, s) = (window.clone(), service.clone());
@@ -216,19 +219,19 @@ pub fn show_main(window: &adw::ApplicationWindow, service: &Arc<Service>) {
     window.set_content(Some(&modules(window, service, accounts[0].id)));
 }
 
-/// Correo, Calendario, Contactos, Tareas y Noticias, con el selector abajo (Ctrl+1 a Ctrl+5).
+/// Mail, Calendar, Contacts, Tasks and News, with the switcher at the bottom (Ctrl+1 to Ctrl+5).
 fn modules(window: &adw::ApplicationWindow, service: &Arc<Service>, account: i64) -> gtk::Widget {
     let stack = adw::ViewStack::new();
     stack.add_titled_with_icon(
         &mail_view::build(service),
         Some("mail"),
-        "Correo",
+        tr("Mail"),
         "mail-unread-symbolic",
     );
     stack.add_titled_with_icon(
         &calendar_view::build(service),
         Some("calendar"),
-        "Calendario",
+        tr("Calendar"),
         "x-office-calendar-symbolic",
     );
     let (w, s) = (window.clone(), service.clone());
@@ -242,19 +245,19 @@ fn modules(window: &adw::ApplicationWindow, service: &Arc<Service>, account: i64
     stack.add_titled_with_icon(
         &contacts,
         Some("contacts"),
-        "Contactos",
+        tr("Contacts"),
         "x-office-address-book-symbolic",
     );
     stack.add_titled_with_icon(
         &tasks_view::build(service),
         Some("tasks"),
-        "Tareas",
+        tr("Tasks"),
         "object-select-symbolic",
     );
     stack.add_titled_with_icon(
         &feeds_view::build(service),
         Some("feeds"),
-        "Noticias",
+        tr("News"),
         "application-rss+xml-symbolic",
     );
     dav_sync::start_auto(service);

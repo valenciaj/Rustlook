@@ -3413,6 +3413,7 @@ dependencies = [
  "rustlook-api",
  "rustlook-core",
  "rustlook-feeds",
+ "rustlook-i18n",
  "rustlook-oauth",
  "rustlook-secrets",
  "rustlook-service",
@@ -3448,6 +3449,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
+ "rustlook-i18n",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -3460,6 +3462,7 @@ dependencies = [
  "openssl",
  "pgp",
  "rand 0.8.8",
+ "rustlook-i18n",
  "tempfile",
  "thiserror 2.0.21",
 ]
@@ -3474,6 +3477,7 @@ dependencies = [
  "reqwest",
  "roxmltree",
  "rustlook-core",
+ "rustlook-i18n",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
@@ -3488,10 +3492,15 @@ dependencies = [
  "feed-rs",
  "jiff",
  "quick-xml",
+ "rustlook-i18n",
  "sha2 0.10.9",
  "thiserror 2.0.21",
  "url",
 ]
+
+[[package]]
+name = "rustlook-i18n"
+version = "0.1.0"
 
 [[package]]
 name = "rustlook-import"
@@ -3499,6 +3508,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "mail-parser",
+ "rustlook-i18n",
  "tempfile",
  "thiserror 2.0.21",
  "tracing",
@@ -3516,6 +3526,7 @@ dependencies = [
  "native-tls",
  "rustlook-core",
  "rustlook-crypto",
+ "rustlook-i18n",
  "thiserror 2.0.21",
  "tokio",
  "tokio-native-tls",
@@ -3533,6 +3544,7 @@ dependencies = [
  "getrandom 0.4.4",
  "reqwest",
  "rustlook-core",
+ "rustlook-i18n",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -3548,6 +3560,7 @@ version = "0.1.0"
 dependencies = [
  "getrandom 0.4.4",
  "oo7",
+ "rustlook-i18n",
  "thiserror 2.0.21",
  "tokio",
 ]
@@ -3569,6 +3582,7 @@ dependencies = [
  "rustlook-crypto",
  "rustlook-dav",
  "rustlook-feeds",
+ "rustlook-i18n",
  "rustlook-import",
  "rustlook-mail",
  "rustlook-oauth",
@@ -3596,6 +3610,7 @@ dependencies = [
  "chrono",
  "rusqlite",
  "rustlook-core",
+ "rustlook-i18n",
  "serde_json",
  "sha2 0.10.9",
  "tempfile",

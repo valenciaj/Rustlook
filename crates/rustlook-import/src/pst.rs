@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Ficheros PST/OST de Outlook. Se convierten a mbox con `readpst` (paquete
-//! `pst-utils`, libpst), que pasa las propiedades MAPI a MIME con adjuntos.
+//! Outlook PST/OST files. They are converted to mbox with `readpst` (package `pst-utils`,
+//! libpst), which turns MAPI properties into MIME with attachments.
 
 use crate::{Error, Result};
 use std::path::Path;
 use std::process::Command;
 
-/// Convierte `pst` a un árbol de mbox en `out` (`Carpeta/mbox`, como `readpst -r`).
+/// Converts `pst` into an mbox tree in `out` (`Folder/mbox`, like `readpst -r`).
 pub fn convert(readpst: &str, pst: &Path, out: &Path) -> Result<()> {
     if !pst.is_file() {
         return Err(Error::NotFound(pst.to_path_buf()));
     }
     let output = Command::new(readpst)
-        // -q sin progreso, -r árbol de carpetas,
-        // -b sin el .rtf de los adjuntos de Outlook.
+        // -q no progress, -r folder tree,
+        // -b without the .rtf of Outlook's attachments.
         .args(["-q", "-r", "-b", "-o"])
         .arg(out)
         .arg(pst)

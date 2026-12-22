@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Introspección OAuth 2.0 falsa (RFC 7662) para el Dovecot de pruebas.
+"""Fake OAuth 2.0 introspection (RFC 7662) for the test Dovecot.
 
-Escucha en 127.0.0.1:1980. El token "token-valido" pertenece a ana@example.com;
-cualquier otro está inactivo.
+Listens on 127.0.0.1:1980. The token "token-valido" belongs to ana@example.com;
+any other is inactive.
 """
 import json
 from http.server import BaseHTTPRequestHandler, HTTPServer

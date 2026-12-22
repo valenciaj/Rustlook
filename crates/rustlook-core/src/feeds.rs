@@ -1,47 +1,48 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Noticias: canales RSS/Atom y sus entradas, como en Thunderbird.
+//! News: RSS/Atom feeds and their items, as in Thunderbird.
 
 use chrono::{DateTime, Utc};
+use rustlook_i18n::trf;
 use serde::{Deserialize, Serialize};
 
-/// Canal suscrito.
+/// Subscribed feed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Feed {
     pub id: i64,
-    /// Dirección del canal (RSS, Atom o JSON Feed).
+    /// Feed address (RSS, Atom or JSON Feed).
     pub url: String,
     pub title: String,
-    /// Página web del canal.
+    /// The feed's web page.
     pub site_url: Option<String>,
     pub description: String,
-    /// Carpeta donde se agrupa en la barra lateral (`None` = sin carpeta).
+    /// Folder it is grouped under in the sidebar (`None` = no folder).
     pub folder: Option<String>,
-    /// Minutos entre comprobaciones de este canal (`None` = los de Preferencias).
+    /// Minutes between checks of this feed (`None` = those in Preferences).
     pub update_minutes: Option<u32>,
-    /// No se comprueba solo (sí a mano).
+    /// Not checked automatically (but it is manually).
     pub paused: bool,
     pub last_checked: Option<DateTime<Utc>>,
-    /// Error de la última comprobación.
+    /// Error from the last check.
     pub last_error: Option<String>,
     pub unread: u32,
     pub total: u32,
 }
 
-/// Datos que puede cambiar el usuario de un canal.
+/// Feed data the user can change.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct FeedUpdate {
-    /// Nombre propio (vacío = el que dé el canal).
+    /// Custom name (empty = the one given by the feed).
     pub title: Option<String>,
-    /// `Some("")` quita la carpeta.
+    /// `Some("")` removes the folder.
     pub folder: Option<String>,
-    /// `Some(0)` vuelve a los minutos de Preferencias.
+    /// `Some(0)` goes back to the minutes in Preferences.
     pub update_minutes: Option<u32>,
     pub paused: Option<bool>,
     pub url: Option<String>,
 }
 
-/// Entrada (noticia) de un canal.
+/// Feed item (news).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FeedItem {
     pub id: i64,
@@ -49,13 +50,13 @@ pub struct FeedItem {
     pub title: String,
     pub link: Option<String>,
     pub author: Option<String>,
-    /// Fecha de publicación (o, si el canal no la da, cuándo se descargó).
+    /// Publication date (or, if the feed does not give one, when it was downloaded).
     pub date: DateTime<Utc>,
     pub is_read: bool,
     pub is_starred: bool,
 }
 
-/// Qué entradas listar.
+/// Which items to list.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FeedFilter {
@@ -65,18 +66,18 @@ pub enum FeedFilter {
     Starred,
 }
 
-/// Resultado de comprobar un canal.
+/// Result of checking a feed.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FeedRefresh {
     pub feed_id: i64,
-    /// Entradas nuevas.
+    /// New items.
     pub new_items: u32,
-    /// El servidor dijo que no había cambios (ETag / Last-Modified).
+    /// The server said nothing had changed (ETag / Last-Modified).
     pub not_modified: bool,
     pub error: Option<String>,
 }
 
-/// Valida la dirección de un canal: solo http(s).
+/// Validates a feed address: http(s) only.
 pub fn validate_feed_url(url: &str) -> crate::Result<String> {
     let u = url.trim();
     let u = if let Some(rest) = u.strip_prefix("feed://") {
@@ -91,7 +92,7 @@ pub fn validate_feed_url(url: &str) -> crate::Result<String> {
     if !(lower.starts_with("http://") || lower.starts_with("https://"))
         || host.is_none_or(str::is_empty)
     {
-        return Err(crate::Error::Invalid(format!("dirección de canal no válida: {url}")));
+        return Err(crate::Error::Invalid(trf!("invalid feed address: {url}", url = url)));
     }
     Ok(u)
 }

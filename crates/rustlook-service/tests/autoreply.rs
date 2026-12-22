@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Respuesta automática con los servidores de prueba IMAP y SMTP.
-//! Se salta si faltan `RUSTLOOK_TEST_IMAP` o `RUSTLOOK_TEST_SMTP`.
+//! Auto-reply with the IMAP and SMTP test servers. Skipped if `RUSTLOOK_TEST_IMAP` or
+//! `RUSTLOOK_TEST_SMTP` are missing.
 
 use rustlook_core::{AutoReply, NewAccount, Security, ServerConfig};
 use rustlook_secrets::MemorySecrets;
@@ -85,7 +85,7 @@ async fn replies_once_and_skips_lists() {
     let r = svc.sync_account(acc.id).await.unwrap();
     assert_eq!(r.auto_replies, 1, "{r:?}");
 
-    // El mismo remitente otra vez: no se repite.
+    // The same sender again: not repeated.
     append_all(vec![mails[0].replace("Hola", "Otra vez")]).await;
     let r = svc.sync_account(acc.id).await.unwrap();
     assert_eq!(r.auto_replies, 0, "{r:?}");

@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Listas de canales en OPML (las exportan Thunderbird, Feedly, NetNewsWire...).
+//! Feed lists in OPML (exported by Thunderbird, Feedly, NetNewsWire...).
 
 use crate::{Error, Result};
 use quick_xml::escape::escape;
 use quick_xml::events::{BytesStart, Event};
+use rustlook_i18n::tr;
 
-/// Un canal de una lista OPML.
+/// A feed in an OPML list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OpmlFeed {
     pub title: String,
     pub xml_url: String,
     pub html_url: Option<String>,
-    /// Carpeta donde estaba (el `outline` que lo contiene), si la había.
+    /// Folder it was in (the `outline` that contains it), if any.
     pub folder: Option<String>,
 }
 
@@ -29,7 +30,7 @@ fn get<'a>(attrs: &'a [(String, String)], k: &str) -> Option<&'a str> {
     attrs.iter().find(|(n, _)| n == k).map(|(_, v)| v.trim()).filter(|v| !v.is_empty())
 }
 
-/// Lee una lista OPML. Las carpetas anidadas se aplanan a la más cercana.
+/// Reads an OPML list. Nested folders are flattened to the closest one.
 pub fn parse_opml(text: &str) -> Result<Vec<OpmlFeed>> {
     let mut reader = quick_xml::Reader::from_str(text);
     let mut folders: Vec<Option<String>> = Vec::new();
@@ -71,12 +72,12 @@ pub fn parse_opml(text: &str) -> Result<Vec<OpmlFeed>> {
         }
     }
     if !seen_opml {
-        return Err(Error::Opml("falta el elemento <opml>".into()));
+        return Err(Error::Opml(tr("the <opml> element is missing").into()));
     }
     Ok(out)
 }
 
-/// Escribe una lista OPML 2.0, con una carpeta por cada `folder` distinto.
+/// Writes an OPML 2.0 list, with one folder for each distinct `folder`.
 pub fn write_opml(title: &str, feeds: &[OpmlFeed]) -> String {
     let mut s =
         String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<opml version=\"2.0\">\n");

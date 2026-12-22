@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Rutas del archivo: archivar varios mensajes y el archivado automático por fecha.
+//! Archive routes: archiving several messages and automatic archiving by date.
 
 use crate::{ApiError, AppState};
 use axum::{
@@ -20,10 +20,10 @@ pub(crate) fn routes() -> Router<AppState> {
 
 #[derive(Serialize)]
 struct Status {
-    /// El archivado automático está activado (`[archive] auto`).
+    /// Automatic archiving is enabled (`[archive] auto`).
     auto: bool,
     older_than_days: u32,
-    /// Mensajes que archivaría ahora con los ajustes actuales.
+    /// Messages it would archive now with the current settings.
     pending: usize,
 }
 
@@ -38,7 +38,7 @@ async fn status(State(st): State<AppState>) -> Result<Json<Status>, ApiError> {
 
 #[derive(Deserialize, Default)]
 struct Run {
-    /// Solo esta cuenta (si no, todas).
+    /// Only this account (otherwise, all of them).
     account_id: Option<i64>,
 }
 
@@ -51,7 +51,7 @@ fn body<T>(b: Result<Json<T>, JsonRejection>) -> Result<T, ApiError> {
     b.map(|Json(v)| v).map_err(|e| ApiError(StatusCode::BAD_REQUEST, e.body_text()))
 }
 
-/// Archiva ya lo antiguo, aunque el automático esté apagado.
+/// Archives old mail now, even if automatic archiving is off.
 async fn run(State(st): State<AppState>, b: Option<Json<Run>>) -> Result<Json<Archived>, ApiError> {
     let r = b.map(|Json(r)| r).unwrap_or_default();
     let archived = match r.account_id {

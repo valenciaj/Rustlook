@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Filtro de correo no deseado que aprende de lo que el usuario marca.
+//! Junk mail filter that learns from what the user marks.
 //!
-//! Es un clasificador bayesiano «a lo Robinson» con combinación de Fisher
-//! (la de SpamBayes y Bogofilter): cada palabra da una probabilidad de spam y
-//! las más claras se combinan con una chi-cuadrado. El resultado va de 0
-//! (correo bueno) a 1 (spam); en medio, dudoso.
+//! It is a Robinson-style Bayesian classifier with Fisher combination
+//! (the one in SpamBayes and Bogofilter): each word gives a spam probability and
+//! the clearest ones are combined with a chi-square. The result goes from 0
+//! (good mail) to 1 (spam); in between, unsure.
 
 use std::collections::{BTreeSet, HashMap};
 
-/// Lo que se mira de un mensaje.
+/// What is looked at in a message.
 #[derive(Debug, Clone, Default)]
 pub struct Input<'a> {
     pub subject: &'a str,
@@ -17,27 +17,27 @@ pub struct Input<'a> {
     pub html: Option<&'a str>,
 }
 
-/// Veces que una palabra salió en spam y en correo bueno.
+/// Times a word appeared in spam and in good mail.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Count {
     pub spam: u32,
     pub ham: u32,
 }
 
-/// Mensajes aprendidos de cada clase.
+/// Messages learned of each class.
 pub type Totals = Count;
 
-/// Máximo de palabras que se leen por mensaje (los mensajes enormes no aportan más).
+/// Maximum words read per message (huge messages add nothing more).
 const MAX_WORDS: usize = 3000;
-/// Palabras más claras que cuentan para la decisión.
+/// Clearest words that count towards the decision.
 const MAX_DISCRIMINATORS: usize = 150;
-/// Fuerza de la probabilidad a priori (0,5) frente a pocas apariciones.
+/// Strength of the prior probability (0.5) against few occurrences.
 const STRENGTH: f64 = 0.45;
 const PRIOR: f64 = 0.5;
-/// Una palabra solo cuenta si se aleja al menos esto de 0,5.
+/// A word only counts if it is at least this far from 0.5.
 const MIN_DEV: f64 = 0.1;
 
-/// Palabras distintas de un mensaje, con prefijo según de dónde salen.
+/// Distinct words of a message, prefixed according to where they come from.
 pub fn tokens(m: &Input) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
     for w in words(m.subject).take(100) {
@@ -80,8 +80,8 @@ pub fn tokens(m: &Input) -> BTreeSet<String> {
     out
 }
 
-/// Palabras de 3 a 24 caracteres, en minúsculas. Lo que es todo número largo
-/// se reduce a su forma («num:6») para no aprender cifras sueltas.
+/// Words of 3 to 24 characters, in lowercase. Anything that is a long number is reduced to
+/// its shape ("num:6") so loose figures are not learned.
 fn words(s: &str) -> impl Iterator<Item = String> + '_ {
     s.split(|c: char| !(c.is_alphanumeric() || matches!(c, '$' | '€' | '!' | '\'' | '-')))
         .map(|w| w.trim_matches(|c| matches!(c, '\'' | '-')))
@@ -112,7 +112,7 @@ fn strip_html(h: &str) -> String {
     out.replace("&nbsp;", " ")
 }
 
-/// Dominios de los enlaces (`http://dominio/...`).
+/// Domains of the links (`http://domain/...`).
 fn link_domains(s: &str) -> Vec<String> {
     let lower = s.to_ascii_lowercase();
     let mut out = Vec::new();
@@ -132,7 +132,7 @@ fn link_domains(s: &str) -> Vec<String> {
     out
 }
 
-/// Probabilidad de spam de una palabra (Robinson): tira hacia 0,5 si se ha visto poco.
+/// Spam probability of a word (Robinson): pulls towards 0.5 if rarely seen.
 fn word_prob(c: Count, t: Totals) -> f64 {
     let spam_ratio = c.spam as f64 / t.spam.max(1) as f64;
     let ham_ratio = c.ham as f64 / t.ham.max(1) as f64;
@@ -144,7 +144,7 @@ fn word_prob(c: Count, t: Totals) -> f64 {
     (STRENGTH * PRIOR + n * p) / (STRENGTH + n)
 }
 
-/// Probabilidad de que una chi-cuadrado con `v` grados (par) supere `x2`.
+/// Probability that a chi-square with `v` (even) degrees exceeds `x2`.
 fn chi2q(x2: f64, v: usize) -> f64 {
     let m = x2 / 2.0;
     let mut term = (-m).exp();
@@ -156,7 +156,7 @@ fn chi2q(x2: f64, v: usize) -> f64 {
     sum.min(1.0)
 }
 
-/// Puntuación de 0 (bueno) a 1 (spam). Sin nada aprendido devuelve 0,5.
+/// Score from 0 (good) to 1 (spam). With nothing learned it returns 0.5.
 pub fn score(tokens: &BTreeSet<String>, totals: Totals, counts: &HashMap<String, Count>) -> f64 {
     let mut probs: Vec<f64> = tokens
         .iter()

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! OpenPGP con rpgp: claves, firma separada (PGP/MIME), cifrado y descifrado.
+//! OpenPGP with rpgp: keys, detached signature (PGP/MIME), encryption and decryption.
 
 use crate::{Error, Result, Verification};
 use pgp::composed::{
@@ -12,23 +12,24 @@ use pgp::crypto::sym::SymmetricKeyAlgorithm;
 use pgp::packet::Signature;
 use pgp::types::{KeyDetails, Password, SigningKey};
 use rand::thread_rng;
+use rustlook_i18n::{tr, trf};
 
 fn err(e: impl std::fmt::Display) -> Error {
     Error::Pgp(e.to_string())
 }
 
-/// Lo que se enseña de una clave.
+/// What is shown of a key.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KeyInfo {
-    /// Huella en hexadecimal, en mayúsculas.
+    /// Fingerprint in hexadecimal, uppercase.
     pub fingerprint: String,
     pub user_ids: Vec<String>,
-    /// Direcciones sacadas de los user ID (`Nombre <correo>`), en minúsculas.
+    /// Addresses taken from the user IDs (`Name <email>`), in lowercase.
     pub emails: Vec<String>,
     pub secret: bool,
 }
 
-/// Dirección de un user ID (`Ana <ana@example.org>` o solo `ana@example.org`).
+/// Address of a user ID (`Ana <ana@example.org>` or just `ana@example.org`).
 fn email_of(uid: &str) -> Option<String> {
     let e = match (uid.rfind('<'), uid.rfind('>')) {
         (Some(a), Some(b)) if a < b => &uid[a + 1..b],
@@ -58,7 +59,7 @@ fn read_secret(armored: &str) -> Result<SignedSecretKey> {
     Ok(k)
 }
 
-/// Lee una clave (pública o privada) en ASCII armor.
+/// Reads a key (public or private) in ASCII armor.
 pub fn key_info(armored: &str) -> Result<KeyInfo> {
     if armored.contains("PRIVATE KEY BLOCK") {
         let k = read_secret(armored)?;
@@ -69,14 +70,14 @@ pub fn key_info(armored: &str) -> Result<KeyInfo> {
     }
 }
 
-/// Parte pública de una clave privada.
+/// Public part of a private key.
 pub fn public_of(secret_armored: &str) -> Result<String> {
     let k = read_secret(secret_armored)?;
     SignedPublicKey::from(k).to_armored_string(ArmorOptions::default()).map_err(err)
 }
 
-/// Crea una clave Ed25519 (firma) con subclave X25519 (cifrado), compatible con GnuPG.
-/// Devuelve la privada en ASCII armor.
+/// Creates an Ed25519 key (signing) with an X25519 subkey (encryption), compatible with
+/// GnuPG. Returns the private one in ASCII armor.
 pub fn generate(name: &str, email: &str) -> Result<String> {
     let uid = if name.trim().is_empty() {
         format!("<{}>", email.trim())
@@ -95,7 +96,7 @@ pub fn generate(name: &str, email: &str) -> Result<String> {
         .can_sign(true)
         .can_encrypt(EncryptionCaps::None)
         .primary_user_id(uid)
-        // Sin preferencias, GnuPG supone SHA-1 y 3DES al escribirnos.
+        // Without preferences, GnuPG assumes SHA-1 and 3DES when writing to us.
         .preferred_hash_algorithms(vec![HashAlgorithm::Sha512, HashAlgorithm::Sha256].into())
         .preferred_symmetric_algorithms(
             vec![SymmetricKeyAlgorithm::AES256, SymmetricKeyAlgorithm::AES128].into(),
@@ -116,8 +117,8 @@ fn self_sigs_encrypt(sigs: &[Signature]) -> bool {
     })
 }
 
-/// La clave que firma: la principal si puede, si no la primera subclave de firma.
-// rpgp acepta `&K` con `K: SigningKey` y `Box<&dyn SigningKey>` lo es; `&dyn` no.
+/// The signing key: the primary if it can, otherwise the first signing subkey.
+// rpgp accepts `&K` with `K: SigningKey` and `Box<&dyn SigningKey>` is one; `&dyn` is not.
 #[allow(clippy::redundant_allocation)]
 fn signer(k: &SignedSecretKey) -> Result<Box<&dyn SigningKey>> {
     let primary_sigs: Vec<Signature> = k
@@ -134,10 +135,10 @@ fn signer(k: &SignedSecretKey) -> Result<Box<&dyn SigningKey>> {
         .iter()
         .find(|s| self_sigs_sign(&s.signatures))
         .map(|s| Box::new(&s.key as &dyn SigningKey))
-        .ok_or_else(|| Error::Pgp("la clave no puede firmar".into()))
+        .ok_or_else(|| Error::Pgp(tr("the key cannot sign").into()))
 }
 
-/// Firma separada (`application/pgp-signature`) de `data`, en ASCII armor.
+/// Detached signature (`application/pgp-signature`) of `data`, in ASCII armor.
 pub fn sign_detached(secret_armored: &str, passphrase: &str, data: &[u8]) -> Result<String> {
     let k = read_secret(secret_armored)?;
     let s = signer(&k)?;
@@ -152,10 +153,10 @@ pub fn sign_detached(secret_armored: &str, passphrase: &str, data: &[u8]) -> Res
     sig.to_armored_string(ArmorOptions::default()).map_err(err)
 }
 
-/// Comprueba una firma separada con las claves públicas conocidas.
+/// Checks a detached signature with the known public keys.
 pub fn verify_detached(known: &[String], data: &[u8], signature: &str) -> Verification {
     let Ok((sig, _)) = DetachedSignature::from_string(signature) else {
-        return Verification::Bad("firma ilegible".into());
+        return Verification::Bad(tr("unreadable signature").into());
     };
     for armored in known {
         let Ok(k) = read_public(armored) else { continue };
@@ -167,19 +168,19 @@ pub fn verify_detached(known: &[String], data: &[u8], signature: &str) -> Verifi
                 fingerprint: k.fingerprint().to_string().to_uppercase(),
             };
         }
-        // Es de esta clave pero no cuadra: el contenido se ha cambiado.
+        // It is from this key but does not match: the content has been changed.
         let ids: Vec<_> = std::iter::once(k.primary_key.legacy_key_id())
             .chain(k.public_subkeys.iter().map(|s| s.key.legacy_key_id()))
             .collect();
         if sig.signature.issuer_key_id().iter().any(|i| ids.contains(i)) {
-            return Verification::Bad("el mensaje se ha modificado después de firmarlo".into());
+            return Verification::Bad(tr("the message was modified after signing").into());
         }
     }
     Verification::UnknownKey
 }
 
-/// Cifra para los destinatarios (y para uno mismo, si se pasa en `recipients`) y, si se da
-/// `signer`, firma dentro. Devuelve el mensaje en ASCII armor.
+/// Encrypts to the recipients (and to oneself, if passed in `recipients`) and, if `signer` is
+/// given, signs inside. Returns the message in ASCII armor.
 pub fn encrypt(
     recipients: &[String],
     signer_key: Option<(&str, &str)>,
@@ -191,10 +192,11 @@ pub fn encrypt(
     let mut b = MessageBuilder::from_bytes("", data.to_vec())
         .seipd_v1(thread_rng(), SymmetricKeyAlgorithm::AES256);
     for k in &keys {
-        let sub =
-            k.public_subkeys.iter().find(|s| self_sigs_encrypt(&s.signatures)).ok_or_else(
-                || Error::Pgp(format!("la clave {} no puede cifrar", k.fingerprint())),
-            )?;
+        let sub = k
+            .public_subkeys
+            .iter()
+            .find(|s| self_sigs_encrypt(&s.signatures))
+            .ok_or_else(|| Error::Pgp(trf!("the key {} cannot encrypt", k.fingerprint())))?;
         b.encrypt_to_key(thread_rng(), sub).map_err(err)?;
     }
     let signer_box = match &signing {
@@ -207,14 +209,14 @@ pub fn encrypt(
     b.to_armored_string(thread_rng(), ArmorOptions::default()).map_err(err)
 }
 
-/// Resultado de descifrar: el contenido y, si venía firmado dentro, la firma.
+/// Result of decrypting: the content and, if it was signed inside, the signature.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Decrypted {
     pub data: Vec<u8>,
     pub signature: Option<Verification>,
 }
 
-/// Descifra con la clave privada y comprueba la firma interna con las públicas conocidas.
+/// Decrypts with the private key and checks the inner signature with the known public ones.
 pub fn decrypt(
     secret_armored: &str,
     passphrase: &str,
@@ -267,7 +269,7 @@ mod tests {
         assert!(!p.secret && p.fingerprint == i.fingerprint && p.fingerprint.len() == 40);
         assert!(key_info("basura").is_err());
 
-        // Firma separada.
+        // Detached signature.
         let data = b"Content-Type: text/plain\r\n\r\nHola\r\n";
         let sig = sign_detached(&ana, "", data).unwrap();
         assert!(sig.contains("BEGIN PGP SIGNATURE"));
@@ -289,7 +291,7 @@ mod tests {
             Verification::UnknownKey
         );
 
-        // Cifrado y firmado para Luis (y Ana); Luis lo lee y ve la firma de Ana.
+        // Encrypted and signed for Luis (and Ana); Luis reads it and sees Ana's signature.
         let enc =
             encrypt(&[luis_pub.clone(), ana_pub.clone()], Some((&ana, "")), b"secreto").unwrap();
         assert!(enc.contains("BEGIN PGP MESSAGE"));
@@ -298,7 +300,7 @@ mod tests {
         assert!(matches!(d.signature, Some(Verification::Good { .. })));
         let d = decrypt(&ana, "", &[], &enc).unwrap();
         assert_eq!(d.signature, Some(Verification::UnknownKey));
-        // Sin firma.
+        // Without a signature.
         let enc = encrypt(&[luis_pub], None, b"x").unwrap();
         assert_eq!(decrypt(&luis, "", &[], &enc).unwrap().signature, None);
         assert!(matches!(decrypt(&ana, "", &[], &enc), Err(Error::Decrypt(_))));

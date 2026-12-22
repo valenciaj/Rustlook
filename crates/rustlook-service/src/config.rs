@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Lectura y escritura de `config.toml`.
+//! Reading and writing `config.toml`.
 
 use crate::{Error, Result};
 use rustlook_core::config::Config;
 use std::path::{Path, PathBuf};
 
-/// Ruta por defecto: `~/.config/rustlook/config.toml`.
+/// Default path: `~/.config/rustlook/config.toml`.
 pub fn default_config_path() -> Result<PathBuf> {
     directories::ProjectDirs::from("io.github", "valenciaj", "rustlook")
         .map(|d| d.config_dir().join("config.toml"))
         .ok_or(Error::NoDataDir)
 }
 
-/// Lee la configuración. Si el fichero no existe, devuelve la de por defecto.
+/// Reads the configuration. If the file does not exist, returns the default one.
 pub fn load(path: &Path) -> Result<Config> {
     match std::fs::read_to_string(path) {
         Ok(text) => toml::from_str::<Config>(&text)

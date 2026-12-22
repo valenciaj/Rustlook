@@ -63,7 +63,7 @@ async fn invalid_account_is_rejected() {
     assert!(matches!(svc.add_account(&bad, "pw").await, Err(Error::Invalid(_))));
 }
 
-/// Llavero que siempre falla al guardar.
+/// Keyring that always fails to store.
 struct BrokenSecrets;
 impl SecretStore for BrokenSecrets {
     fn get<'a>(
@@ -99,7 +99,7 @@ async fn oauth_accounts_keep_their_auth() {
     let svc = Service::in_memory(secrets.clone()).unwrap();
     let google = AuthMethod::OAuth { provider: OAuthProvider::Google };
     let new = NewAccount { auth: google, ..new_account() };
-    // Por contraseña no se puede dar de alta una cuenta OAuth.
+    // An OAuth account cannot be added by password.
     assert!(matches!(svc.add_account(&new, "pw").await, Err(Error::Invalid(_))));
 
     let tokens = rustlook_oauth::Tokens {
@@ -112,12 +112,12 @@ async fn oauth_accounts_keep_their_auth() {
         svc.account_credential(&a).await.unwrap(),
         rustlook_core::Credential::OAuth2("a".into())
     );
-    // Editar sin `auth` (p. ej. desde la API) no la convierte en cuenta con contraseña.
+    // Editing without `auth` (e.g. from the API) does not turn it into a password account.
     let edited = NewAccount { display_name: "Ana G.".into(), ..new_account() };
     let b = svc.update_account(a.id, &edited, Some("pw")).await.unwrap();
     assert_eq!((b.auth, b.display_name.as_str()), (google, "Ana G."));
     assert!(matches!(svc.account_password(a.id).await, Err(Error::MissingPassword(_))));
-    // Sin client ID no se puede empezar a autorizar.
+    // Without a client ID the authorisation cannot start.
     assert!(matches!(
         svc.start_oauth(OAuthProvider::Microsoft, None).await,
         Err(Error::OAuth(rustlook_oauth::Error::MissingClientId("Microsoft")))

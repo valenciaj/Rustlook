@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Noticias (RSS y Atom), como en Thunderbird:
+//! News (RSS and Atom), as in Thunderbird:
 //!
-//! - [`parse`] lee RSS 0.9x/1.0/2.0, Atom y JSON Feed. El HTML de cada noticia sale
-//!   ya saneado (sin scripts ni formularios).
-//! - [`discover`] encuentra los canales que anuncia una página web
+//! - [`parse`] reads RSS 0.9x/1.0/2.0, Atom and JSON Feed. The HTML of each item comes out
+//!   already sanitised (no scripts or forms).
+//! - [`discover`] finds the feeds announced by a web page
 //!   (`<link rel="alternate" type="application/rss+xml">`).
-//! - [`parse_opml`] y [`write_opml`] importan y exportan listas de canales.
+//! - [`parse_opml`] and [`write_opml`] import and export feed lists.
 
 use chrono::{DateTime, Utc};
+use rustlook_i18n::trf;
 use sha2::{Digest, Sha256};
 
 mod opml;
@@ -15,34 +16,34 @@ pub use opml::{OpmlFeed, parse_opml, write_opml};
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error("no es un canal RSS ni Atom: {0}")]
+    #[error("{}", trf!("not an RSS or Atom feed: {0}", .0))]
     NotAFeed(String),
-    #[error("OPML no válido: {0}")]
+    #[error("{}", trf!("invalid OPML: {0}", .0))]
     Opml(String),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
 
-/// Canal leído.
+/// Parsed feed.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Parsed {
     pub title: String,
-    /// Página web del canal.
+    /// The feed's web page.
     pub site_url: Option<String>,
     pub description: String,
     pub items: Vec<Item>,
 }
 
-/// Una noticia.
+/// A news item.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Item {
-    /// Identificador estable dentro del canal (guid/id, o una huella si no lo trae).
+    /// Stable identifier within the feed (guid/id, or a fingerprint if there is none).
     pub guid: String,
     pub title: String,
     pub link: Option<String>,
     pub author: Option<String>,
     pub published: Option<DateTime<Utc>>,
-    /// HTML saneado (contenido completo o, si no lo hay, el resumen).
+    /// Sanitised HTML (full content or, if there is none, the summary).
     pub content: String,
 }
 
@@ -64,7 +65,7 @@ fn clean(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// Quita las etiquetas HTML de un título (algunos canales las ponen).
+/// Strips the HTML tags from a title (some feeds include them).
 fn strip_tags(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut inside = false;
@@ -79,7 +80,7 @@ fn strip_tags(s: &str) -> String {
     clean(&out)
 }
 
-/// Escapa texto para meterlo en HTML.
+/// Escapes text to embed it in HTML.
 pub fn escape_html(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
 }
@@ -88,11 +89,12 @@ fn is_html(mime: &str) -> bool {
     mime.contains("html") || mime.contains("xml")
 }
 
-/// Lee un canal. `url` es su dirección: sirve para resolver enlaces relativos.
+/// Reads a feed. `url` is its address: used to resolve relative links.
 pub fn parse(bytes: &[u8], url: &str) -> Result<Parsed> {
     let parser = feed_rs::parser::Builder::new()
         .base_uri(Some(url))
-        // Sin enlace ni título no hay huella estable: se calcula luego con el contenido.
+        // Without a link or title there is no stable fingerprint: it is computed later from the
+        // content.
         .id_generator(|links, title, _| match (links.first(), title) {
             (Some(l), t) => hash(&[&l.href, t.as_ref().map_or("", |t| t.content.as_str())]),
             (None, Some(t)) => hash(&["", &t.content]),
@@ -124,6 +126,7 @@ pub fn parse(bytes: &[u8], url: &str) -> Result<Parsed> {
             };
             let title = e.title.map(|t| strip_tags(&t.content)).unwrap_or_default();
             let guid = if e.id.trim().is_empty() {
+                // Stored in existing databases: do not change the prefix.
                 hash(&["sin-id", &content])
             } else {
                 e.id.trim().to_string()
@@ -152,7 +155,7 @@ pub fn parse(bytes: &[u8], url: &str) -> Result<Parsed> {
     })
 }
 
-/// ¿Parece un canal (y no una página web)?
+/// Does it look like a feed (and not a web page)?
 pub fn looks_like_feed(bytes: &[u8]) -> bool {
     let head = String::from_utf8_lossy(&bytes[..bytes.len().min(2048)]).to_ascii_lowercase();
     let head = head.trim_start_matches('\u{feff}').trim_start();
@@ -163,7 +166,7 @@ pub fn looks_like_feed(bytes: &[u8]) -> bool {
         && !head.contains("<html")
 }
 
-/// Atributo `name="valor"` (o con comillas simples) de una etiqueta HTML.
+/// `name="value"` attribute (or with single quotes) of an HTML tag.
 fn attr(tag: &str, name: &str) -> Option<String> {
     let lower = tag.to_ascii_lowercase();
     let mut from = 0;
@@ -188,7 +191,7 @@ fn attr(tag: &str, name: &str) -> Option<String> {
     None
 }
 
-/// Canales que anuncia una página web, con su dirección absoluta.
+/// Feeds announced by a web page, with their absolute address.
 pub fn discover(html: &str, page_url: &str) -> Vec<String> {
     let base = url::Url::parse(page_url).ok();
     let lower = html.to_ascii_lowercase();

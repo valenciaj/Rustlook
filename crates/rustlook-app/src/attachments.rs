@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Adjuntos en la interfaz: barra del lector, guardar en disco e imágenes incrustadas.
+//! Attachments in the interface: reader bar, saving to disk and embedded images.
 
 use adw::prelude::*;
 use base64::Engine;
 use gtk::{gio, glib};
 use rustlook_core::{Attachment, AttachmentData};
+use rustlook_i18n::tr;
 use rustlook_service::Service;
 use std::sync::Arc;
 
@@ -19,7 +20,7 @@ pub fn human_size(bytes: i64) -> String {
     }
 }
 
-/// Sustituye `cid:xxx` por `data:` con las imágenes incrustadas del mensaje.
+/// Replaces `cid:xxx` with `data:` using the message's embedded images.
 pub fn inline_images(html: &str, service: &Service, list: &[Attachment]) -> String {
     let mut out = html.to_string();
     for a in list.iter().filter(|a| a.content_id.is_some() && a.content_type.starts_with("image/"))
@@ -35,7 +36,7 @@ pub fn inline_images(html: &str, service: &Service, list: &[Attachment]) -> Stri
     out
 }
 
-/// Como [`inline_images`], con adjuntos en memoria (mensajes descifrados).
+/// Like [`inline_images`], with in-memory attachments (decrypted messages).
 pub fn inline_images_data(html: &str, list: &[AttachmentData]) -> String {
     let mut out = html.to_string();
     for a in list.iter().filter(|a| a.content_type.starts_with("image/")) {
@@ -50,7 +51,7 @@ pub fn inline_images_data(html: &str, list: &[AttachmentData]) -> String {
     out
 }
 
-/// Barra de adjuntos en memoria (mensajes descifrados): se guardan sin pasar por la BD.
+/// Bar of in-memory attachments (decrypted messages): saved without going through the DB.
 pub fn bar_data(list: &[AttachmentData]) -> Option<gtk::Widget> {
     let files: Vec<_> = list.iter().filter(|a| a.content_id.is_none()).cloned().collect();
     if files.is_empty() {
@@ -72,18 +73,18 @@ pub fn bar_data(list: &[AttachmentData]) -> Option<gtk::Widget> {
             .build();
         let button = gtk::Button::builder()
             .child(&content)
-            .tooltip_text("Guardar adjunto")
+            .tooltip_text(tr("Save attachment"))
             .css_classes(["pill"])
             .build();
         button.connect_clicked(move |b| {
             let dialog =
-                gtk::FileDialog::builder().title("Guardar adjunto").initial_name(&name).build();
+                gtk::FileDialog::builder().title(tr("Save attachment")).initial_name(&name).build();
             let root = b.root().and_then(|r| r.downcast::<gtk::Window>().ok());
             let data = a.data.clone();
             dialog.save(root.as_ref(), gio::Cancellable::NONE, move |res| {
                 let Some(path) = res.ok().and_then(|f| f.path()) else { return };
                 if let Err(e) = std::fs::write(&path, &data) {
-                    tracing::error!(error = %e, path = %path.display(), "no se pudo guardar el adjunto");
+                    tracing::error!(error = %e, path = %path.display(), "could not save the attachment");
                 }
             });
         });
@@ -92,7 +93,7 @@ pub fn bar_data(list: &[AttachmentData]) -> Option<gtk::Widget> {
     Some(flow.upcast())
 }
 
-/// Fila de botones con los adjuntos "de verdad" (no las imágenes incrustadas).
+/// Row of buttons with the "real" attachments (not the embedded images).
 pub fn bar(service: &Arc<Service>, list: &[Attachment]) -> Option<gtk::Widget> {
     let files: Vec<_> = list.iter().filter(|a| a.content_id.is_none()).cloned().collect();
     if files.is_empty() {
@@ -114,7 +115,7 @@ pub fn bar(service: &Arc<Service>, list: &[Attachment]) -> Option<gtk::Widget> {
             .build();
         let button = gtk::Button::builder()
             .child(&content)
-            .tooltip_text("Guardar adjunto")
+            .tooltip_text(tr("Save attachment"))
             .css_classes(["pill"])
             .build();
         let svc = service.clone();
@@ -125,7 +126,7 @@ pub fn bar(service: &Arc<Service>, list: &[Attachment]) -> Option<gtk::Widget> {
 }
 
 fn save(widget: &gtk::Button, service: &Arc<Service>, id: i64, name: &str) {
-    let dialog = gtk::FileDialog::builder().title("Guardar adjunto").initial_name(name).build();
+    let dialog = gtk::FileDialog::builder().title(tr("Save attachment")).initial_name(name).build();
     let root = widget.root().and_then(|r| r.downcast::<gtk::Window>().ok());
     let svc = service.clone();
     dialog.save(root.as_ref(), gio::Cancellable::NONE, move |res| {
@@ -134,17 +135,17 @@ fn save(widget: &gtk::Button, service: &Arc<Service>, id: i64, name: &str) {
         match svc.store().attachment_data(id) {
             Ok((_, data)) => {
                 if let Err(e) = std::fs::write(&path, data) {
-                    tracing::error!(error = %e, path = %path.display(), "no se pudo guardar el adjunto");
+                    tracing::error!(error = %e, path = %path.display(), "could not save the attachment");
                 }
             }
-            Err(e) => tracing::error!(error = %e, "adjunto no encontrado"),
+            Err(e) => tracing::error!(error = %e, "attachment not found"),
         }
     });
 }
 
-/// Pide ficheros al usuario y los devuelve como adjuntos listos para enviar.
+/// Asks the user for files and returns them as attachments ready to send.
 pub fn pick_files(parent: &impl IsA<gtk::Widget>, done: impl Fn(Vec<AttachmentData>) + 'static) {
-    let dialog = gtk::FileDialog::builder().title("Adjuntar archivos").build();
+    let dialog = gtk::FileDialog::builder().title(tr("Attach files")).build();
     let root = parent.root().and_then(|r| r.downcast::<gtk::Window>().ok());
     dialog.open_multiple(root.as_ref(), gio::Cancellable::NONE, move |res| {
         let Ok(files) = res else { return };
@@ -167,7 +168,7 @@ pub fn pick_files(parent: &impl IsA<gtk::Widget>, done: impl Fn(Vec<AttachmentDa
                         data,
                     });
                 }
-                Err(e) => tracing::error!(error = %e, path = %path.display(), "no se pudo leer"),
+                Err(e) => tracing::error!(error = %e, path = %path.display(), "could not read"),
             }
         }
         glib::idle_add_local_once(move || done(out));

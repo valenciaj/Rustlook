@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Compatibilidad con GnuPG (se salta si no está `gpg`).
+//! Compatibility with GnuPG (skipped if `gpg` is not available).
 
 use rustlook_crypto::Verification;
 use rustlook_crypto::pgp;
@@ -24,7 +24,7 @@ fn gpg(home: &std::path::Path, args: &[&str], input: &[u8]) -> (bool, Vec<u8>) {
 #[test]
 fn interoperates_with_gnupg() {
     if Command::new("gpg").arg("--version").output().is_err() {
-        eprintln!("gpg no está: prueba omitida");
+        eprintln!("gpg not available: test skipped");
         return;
     }
     let home = tempfile::tempdir().unwrap();
@@ -32,7 +32,7 @@ fn interoperates_with_gnupg() {
     let ours = pgp::generate("Ana", "ana@example.org").unwrap();
     let ours_pub = pgp::public_of(&ours).unwrap();
     assert!(gpg(dir, &["--import"], ours_pub.as_bytes()).0);
-    // gpg crea su clave (la de «Luis») con subclave de cifrado.
+    // gpg creates its key (that of "Luis") with an encryption subkey.
     assert!(
         gpg(
             dir,
@@ -55,7 +55,7 @@ fn interoperates_with_gnupg() {
     let luis_pub = String::from_utf8(luis_pub).unwrap();
     assert!(pgp::key_info(&luis_pub).is_ok());
 
-    // Nuestra firma la acepta gpg.
+    // gpg accepts our signature.
     let data = b"Hola desde Rustlook\r\n";
     let sig = pgp::sign_detached(&ours, "", data).unwrap();
     std::fs::write(dir.join("d"), data).unwrap();
@@ -70,13 +70,13 @@ fn interoperates_with_gnupg() {
         .unwrap();
     assert!(ok.success());
 
-    // Lo que ciframos para Luis lo descifra gpg.
+    // gpg decrypts what we encrypt for Luis.
     let enc = pgp::encrypt(std::slice::from_ref(&luis_pub), Some((&ours, "")), b"secreto").unwrap();
     let (ok, out) = gpg(dir, &["--decrypt"], enc.as_bytes());
     assert!(ok);
     assert_eq!(out, b"secreto");
 
-    // Lo que firma y cifra gpg para nosotros lo leemos.
+    // We can read what gpg signs and encrypts for us.
     let (ok, enc) = gpg(
         dir,
         &[
@@ -102,7 +102,7 @@ fn interoperates_with_gnupg() {
     .unwrap();
     assert_eq!(d.data, b"de gpg");
     assert!(matches!(d.signature, Some(Verification::Good { .. })), "{:?}", d.signature);
-    // Y su firma separada.
+    // And its detached signature.
     let (_, gsig) = gpg(dir, &["--armor", "--detach-sign", "-u", "luis@example.org"], data);
     let v = pgp::verify_detached(&[luis_pub], data, std::str::from_utf8(&gsig).unwrap());
     assert!(matches!(v, Verification::Good { .. }), "{v:?}");

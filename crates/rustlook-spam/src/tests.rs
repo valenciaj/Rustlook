@@ -1,6 +1,6 @@
 use super::*;
 
-/// Un modelo en memoria, como el que guarda la base de datos.
+/// An in-memory model, like the one stored by the database.
 #[derive(Default)]
 struct Model {
     totals: Totals,

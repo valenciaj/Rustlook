@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Noticias (RSS/Atom), como en Thunderbird: canales por carpetas a la izquierda,
-//! noticias en el centro y la noticia a la derecha (resumen o página web).
+//! News (RSS/Atom), as in Thunderbird: feeds by folder on the left, items in the centre and
+//! the item on the right (summary or web page).
 
 use adw::prelude::*;
 use gtk::{gio, glib};
 use rustlook_core::config::FeedOpen;
 use rustlook_core::{Feed, FeedFilter, FeedItem, FeedRefresh, FeedUpdate};
+use rustlook_i18n::{tr, trf};
 use rustlook_service::Service;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -14,7 +15,7 @@ use webkit::prelude::*;
 
 const LIST_LIMIT: u32 = 1000;
 
-/// Qué se ve en la lista del centro.
+/// What is shown in the centre list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Source {
     All,
@@ -26,7 +27,7 @@ struct FeedsView {
     service: Arc<Service>,
     toasts: adw::ToastOverlay,
     sidebar: gtk::ListBox,
-    /// Fuente de cada fila de la barra lateral (`None` = título de carpeta).
+    /// Source of each sidebar row (`None` = folder title).
     sources: RefCell<Vec<Option<Source>>>,
     source: Cell<Source>,
     list: gtk::ListBox,
@@ -133,7 +134,7 @@ fn item_row(i: &FeedItem, feed: Option<&str>) -> gtk::ListBoxRow {
             .css_classes(["dim-label", "caption"])
             .build(),
     );
-    let title = label(if i.title.is_empty() { "(sin título)" } else { &i.title }, false, &[]);
+    let title = label(if i.title.is_empty() { tr("(untitled)") } else { &i.title }, false, &[]);
     title.set_wrap(true);
     title.set_lines(2);
     bold(&title, !i.is_read);
@@ -151,8 +152,8 @@ fn item_row(i: &FeedItem, feed: Option<&str>) -> gtk::ListBoxRow {
     gtk::ListBoxRow::builder().child(&b).build()
 }
 
-/// Página web de la noticia: con JavaScript (como un navegador), pero las
-/// ventanas nuevas se abren en el navegador del sistema.
+/// The item's web page: with JavaScript (like a browser), but new windows open in the system
+/// browser.
 fn web_page(url: &str) -> webkit::WebView {
     let settings = webkit::Settings::builder()
         .enable_developer_extras(false)
@@ -182,10 +183,10 @@ fn web_page(url: &str) -> webkit::WebView {
     view
 }
 
-/// Cabecera de la noticia (título enlazado, canal, autor y fecha) + contenido.
+/// Item header (linked title, feed, author and date) + content.
 fn summary_html(i: &FeedItem, feed: &str, content: &str) -> String {
     let esc = rustlook_feeds::escape_html;
-    let title = if i.title.is_empty() { "(sin título)".to_string() } else { esc(&i.title) };
+    let title = if i.title.is_empty() { tr("(untitled)").to_string() } else { esc(&i.title) };
     let title = match &i.link {
         Some(l) => format!("<a href=\"{}\">{title}</a>", esc(l)),
         None => title,
@@ -217,9 +218,9 @@ impl FeedsView {
         }
         let mut sources = vec![];
         let unread: u32 = feeds.iter().map(|f| f.unread).sum();
-        self.sidebar.append(&source_row("view-list-symbolic", "Todas las noticias", unread, None));
+        self.sidebar.append(&source_row("view-list-symbolic", tr("All news"), unread, None));
         sources.push(Some(Source::All));
-        self.sidebar.append(&source_row("starred-symbolic", "Destacadas", 0, None));
+        self.sidebar.append(&source_row("starred-symbolic", tr("Starred news"), 0, None));
         sources.push(Some(Source::Starred));
         let mut folder: Option<Option<String>> = None;
         for f in &feeds {
@@ -257,8 +258,8 @@ impl FeedsView {
         let name = |id: i64| feeds.iter().find(|f| f.id == id).map(|f| f.title.clone());
         let q = self.search.text();
         let (feed, filter, title) = match self.source.get() {
-            Source::All => (None, self.filter(), "Todas las noticias".to_string()),
-            Source::Starred => (None, FeedFilter::Starred, "Destacadas".to_string()),
+            Source::All => (None, self.filter(), tr("All news").to_string()),
+            Source::Starred => (None, FeedFilter::Starred, tr("Starred news").to_string()),
             Source::Feed(id) => (Some(id), self.filter(), name(id).unwrap_or_default()),
         };
         self.list_page.set_title(&title);
@@ -278,7 +279,7 @@ impl FeedsView {
         let keep = self.current.get().and_then(|c| items.iter().position(|i| i.id == c));
         *self.items.borrow_mut() = items;
         match keep {
-            // Volver a seleccionar sin abrir de nuevo (ni marcar como leída).
+            // Select again without reopening (or marking as read).
             Some(i) => {
                 if let Some(r) = self.list.row_at_index(i as i32) {
                     self.list.select_row(Some(&r));
@@ -300,15 +301,16 @@ impl FeedsView {
         let page = if self.feeds().is_empty() {
             adw::StatusPage::builder()
                 .icon_name("application-rss+xml-symbolic")
-                .title("Sin canales")
-                .description(
-                    "Suscríbete con el botón + (vale la dirección de una web) o importa una lista OPML.",
-                )
+                .title(tr("No feeds"))
+                .description(tr(
+                    "Subscribe with the + button (a website address works too) or import an \
+                        OPML list.",
+                ))
                 .build()
         } else {
             adw::StatusPage::builder()
                 .icon_name("application-rss+xml-symbolic")
-                .title("Elige una noticia")
+                .title(tr("Choose a news item"))
                 .build()
         };
         page.set_vexpand(true);
@@ -331,9 +333,9 @@ impl FeedsView {
             "non-starred-symbolic"
         });
         self.star.set_tooltip_text(Some(if i.is_starred {
-            "Quitar de destacadas (S)"
+            tr("Unstar (S)")
         } else {
-            "Destacar (S)"
+            tr("Star (S)")
         }));
         self.reader_page.set_title(&i.title);
         if cfg.mark_read_on_open && !i.is_read {
@@ -345,7 +347,7 @@ impl FeedsView {
         self.inner.set_show_content(true);
     }
 
-    /// Pinta la noticia abierta como resumen o como página web.
+    /// Draws the open item as a summary or as a web page.
     fn show_current(&self) {
         let Some(id) = self.current.get() else { return };
         let Ok(i) = self.service.store().feed_item(id) else { return };
@@ -366,8 +368,8 @@ impl FeedsView {
     }
 
     fn mark_row(&self, id: i64, f: impl FnOnce(&mut FeedItem)) {
-        // Sin préstamo activo al tocar la lista: seleccionar una fila llama a
-        // `connect_row_selected`, que vuelve a leer `items`.
+        // No active borrow when touching the list: selecting a row calls `connect_row_selected`,
+        // which reads `items` again.
         let (pos, item) = {
             let mut items = self.items.borrow_mut();
             let Some(pos) = items.iter().position(|i| i.id == id) else { return };
@@ -383,7 +385,7 @@ impl FeedsView {
             let selected = old.is_selected();
             self.list.remove(&old);
             self.list.insert(&row, pos as i32);
-            // `current` sigue apuntando a esta noticia: no se vuelve a abrir.
+            // `current` still points to this item: it is not opened again.
             if selected {
                 self.list.select_row(Some(&row));
             }
@@ -418,7 +420,7 @@ impl FeedsView {
         self.current.set(None);
         self.refresh_sidebar();
         self.refresh_list();
-        // Abre la siguiente, como al borrar un correo.
+        // Opens the next one, as when deleting a message.
         if let Some(r) = pos.and_then(|p| self.list.row_at_index(p as i32)) {
             self.list.select_row(Some(&r));
         }
@@ -427,19 +429,19 @@ impl FeedsView {
     fn open_in_browser(&self) {
         let Some(id) = self.current.get() else { return };
         let Some(link) = self.service.store().feed_item(id).ok().and_then(|i| i.link) else {
-            return self.toast("Esta noticia no tiene enlace");
+            return self.toast(tr("This item has no link"));
         };
         let root = self.toasts.root().and_then(|r| r.downcast::<gtk::Window>().ok());
         gtk::UriLauncher::new(&link).launch(root.as_ref(), gio::Cancellable::NONE, |_| {});
     }
 
-    /// Comprueba canales en segundo plano. `manual`: todos y con avisos en pantalla.
+    /// Checks feeds in the background. `manual`: all of them and with on-screen notices.
     fn check(self: &Rc<Self>, manual: bool) {
         if self.spinner.is_visible() {
             return;
         }
         if manual && self.feeds().is_empty() {
-            return self.toast("Aún no hay canales: añade uno con +");
+            return self.toast(tr("No feeds yet: add one with +"));
         }
         self.spinner.set_visible(true);
         self.refresh.set_sensitive(false);
@@ -465,12 +467,12 @@ impl FeedsView {
         self.refresh_all();
         if manual {
             let mut m = match new {
-                0 => "No hay noticias nuevas".to_string(),
-                1 => "1 noticia nueva".to_string(),
-                n => format!("{n} noticias nuevas"),
+                0 => tr("There are no new items").to_string(),
+                1 => tr("1 new item").to_string(),
+                n => trf!("{n} new items", n = n),
             };
             if errors > 0 {
-                m += &format!(" · {errors} canales con errores");
+                m += &trf!(" · {errors} feeds with errors", errors = errors);
             }
             self.toast(&m);
         } else if new > 0 {
@@ -488,18 +490,18 @@ impl FeedsView {
         }
         let Some(app) = gio::Application::default() else { return };
         let n = gio::Notification::new(&if new == 1 {
-            "1 noticia nueva".to_string()
+            tr("1 new item").to_string()
         } else {
-            format!("{new} noticias nuevas")
+            trf!("{new} new items", new = new)
         });
         n.set_icon(&gio::ThemedIcon::new(crate::APP_ID));
         n.set_default_action("app.activate");
-        app.send_notification(Some("noticias-nuevas"), &n);
+        app.send_notification(Some("new-items"), &n);
     }
 
     fn subscribe_dialog(self: &Rc<Self>) {
-        let url = adw::EntryRow::builder().title("Dirección del canal o de la web").build();
-        let folder = adw::EntryRow::builder().title("Carpeta (opcional)").build();
+        let url = adw::EntryRow::builder().title(tr("Address of the feed or website")).build();
+        let folder = adw::EntryRow::builder().title(tr("Folder (optional)")).build();
         if let Source::Feed(id) = self.source.get()
             && let Some(f) = self.service.store().feed(id).ok().and_then(|f| f.folder)
         {
@@ -512,11 +514,13 @@ impl FeedsView {
         list.append(&url);
         list.append(&folder);
         let alert = adw::AlertDialog::builder()
-            .heading("Suscribirse a un canal")
-            .body("RSS, Atom o JSON Feed. Si pones la dirección de una web, se busca su canal.")
+            .heading(tr("Subscribe to a feed"))
+            .body(tr(
+                "RSS, Atom or JSON Feed. If you enter a website address, its feed is looked up.",
+            ))
             .extra_child(&list)
             .build();
-        alert.add_responses(&[("cancel", "Cancelar"), ("add", "Suscribirse")]);
+        alert.add_responses(&[("cancel", tr("Cancel")), ("add", tr("Subscribe"))]);
         alert.set_response_appearance("add", adw::ResponseAppearance::Suggested);
         alert.set_default_response(Some("add"));
         alert.set_close_response("cancel");
@@ -536,9 +540,9 @@ impl FeedsView {
                     Ok(feed) => {
                         v.source.set(Source::Feed(feed.id));
                         v.refresh_all();
-                        v.toast(&format!("Suscrito a {}", feed.title));
+                        v.toast(&trf!("Subscribed to {}", feed.title));
                     }
-                    Err(e) => v.toast(&format!("No se pudo suscribir: {e}")),
+                    Err(e) => v.toast(&trf!("Could not subscribe: {e}", e = e)),
                 }
             });
         });
@@ -548,19 +552,19 @@ impl FeedsView {
     fn feed_dialog(self: &Rc<Self>) {
         let Source::Feed(id) = self.source.get() else { return };
         let Ok(f) = self.service.store().feed(id) else { return };
-        let title = adw::EntryRow::builder().title("Nombre").text(&f.title).build();
+        let title = adw::EntryRow::builder().title(tr("Name")).text(&f.title).build();
         let folder = adw::EntryRow::builder()
-            .title("Carpeta")
+            .title(tr("Folder"))
             .text(f.folder.as_deref().unwrap_or_default())
             .build();
-        let url = adw::EntryRow::builder().title("Dirección del canal").text(&f.url).build();
+        let url = adw::EntryRow::builder().title(tr("Feed address")).text(&f.url).build();
         let minutes = adw::SpinRow::with_range(0.0, 7.0 * 24.0 * 60.0, 5.0);
-        minutes.set_title("Comprobar cada (minutos)");
-        minutes.set_subtitle("0 = lo de Preferencias");
+        minutes.set_title(tr("Check every (minutes)"));
+        minutes.set_subtitle(tr("0 = as in Preferences"));
         minutes.set_value(f.update_minutes.unwrap_or(0) as f64);
         let paused = adw::SwitchRow::builder()
-            .title("En pausa")
-            .subtitle("No se comprueba solo")
+            .title(tr("Paused"))
+            .subtitle(tr("Not checked automatically"))
             .active(f.paused)
             .build();
         let list = gtk::ListBox::builder()
@@ -577,27 +581,26 @@ impl FeedsView {
             list.append(r);
         }
         let mut body = match f.last_checked {
-            Some(t) => format!(
-                "Última comprobación: {}",
-                t.with_timezone(&chrono::Local).format("%d/%m/%Y %H:%M")
-            ),
-            None => "Aún no se ha comprobado".into(),
+            Some(t) => {
+                trf!("Last check: {}", t.with_timezone(&chrono::Local).format("%d/%m/%Y %H:%M"))
+            }
+            None => tr("Not checked yet").into(),
         };
         if let Some(e) = &f.last_error {
             body += &format!("\nError: {e}");
         }
         if let Some(site) = &f.site_url {
-            body += &format!("\nWeb: {site}");
+            body += &trf!("\nWebsite: {site}", site = site);
         }
         let alert = adw::AlertDialog::builder()
-            .heading("Propiedades del canal")
+            .heading(tr("Feed properties"))
             .body(body)
             .extra_child(&list)
             .build();
         alert.add_responses(&[
-            ("delete", "Darse de baja"),
-            ("cancel", "Cancelar"),
-            ("save", "Guardar"),
+            ("delete", tr("Unsubscribe")),
+            ("cancel", tr("Cancel")),
+            ("save", tr("Save")),
         ]);
         alert.set_response_appearance("delete", adw::ResponseAppearance::Destructive);
         alert.set_response_appearance("save", adw::ResponseAppearance::Suggested);
@@ -631,7 +634,7 @@ impl FeedsView {
                 Ok(()) => {
                     v.source.set(Source::All);
                     v.refresh_all();
-                    v.toast("Te has dado de baja del canal");
+                    v.toast(tr("You have unsubscribed from the feed"));
                 }
                 Err(e) => v.toast(&e.to_string()),
             },
@@ -642,13 +645,13 @@ impl FeedsView {
 
     fn import_opml(self: &Rc<Self>) {
         let filter = gtk::FileFilter::new();
-        filter.set_name(Some("Listas OPML"));
+        filter.set_name(Some(tr("OPML lists")));
         filter.add_pattern("*.opml");
         filter.add_pattern("*.xml");
         let filters = gio::ListStore::new::<gtk::FileFilter>();
         filters.append(&filter);
         let dialog =
-            gtk::FileDialog::builder().title("Importar canales (OPML)").filters(&filters).build();
+            gtk::FileDialog::builder().title(tr("Import feeds (OPML)")).filters(&filters).build();
         let root = self.toasts.root().and_then(|r| r.downcast::<gtk::Window>().ok());
         let v = self.clone();
         dialog.open(root.as_ref(), gio::Cancellable::NONE, move |res| {
@@ -656,16 +659,16 @@ impl FeedsView {
             let Some(path) = file.path() else { return };
             let text = match std::fs::read(&path) {
                 Ok(b) => String::from_utf8_lossy(&b).into_owned(),
-                Err(e) => return v.toast(&format!("No se pudo leer: {e}")),
+                Err(e) => return v.toast(&trf!("Could not read: {e}", e = e)),
             };
             match v.service.import_opml(&text) {
                 Ok(r) => {
-                    let mut m = format!("{} canales importados", r.added);
+                    let mut m = trf!("{} feeds imported", r.added);
                     if r.skipped > 0 {
-                        m += &format!(", {} ya estaban", r.skipped);
+                        m += &trf!(", {} already there", r.skipped);
                     }
                     if !r.invalid.is_empty() {
-                        m += &format!(", {} no válidos", r.invalid.len());
+                        m += &trf!(", {} invalid", r.invalid.len());
                     }
                     v.toast(&m);
                     v.refresh_all();
@@ -678,8 +681,8 @@ impl FeedsView {
 
     fn export_opml(self: &Rc<Self>) {
         let dialog = gtk::FileDialog::builder()
-            .title("Exportar canales (OPML)")
-            .initial_name("rustlook-noticias.opml")
+            .title(tr("Export feeds (OPML)"))
+            .initial_name("rustlook-feeds.opml")
             .build();
         let root = self.toasts.root().and_then(|r| r.downcast::<gtk::Window>().ok());
         let v = self.clone();
@@ -692,8 +695,8 @@ impl FeedsView {
                 .map_err(|e| e.to_string())
                 .and_then(|t| std::fs::write(&path, t).map_err(|e| e.to_string()));
             match r {
-                Ok(()) => v.toast("Canales exportados"),
-                Err(e) => v.toast(&format!("No se pudo exportar: {e}")),
+                Ok(()) => v.toast(tr("Feeds exported")),
+                Err(e) => v.toast(&trf!("Could not export: {e}", e = e)),
             }
         });
     }
@@ -706,21 +709,21 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
 
     let refresh = gtk::Button::builder()
         .icon_name("view-refresh-symbolic")
-        .tooltip_text("Obtener noticias")
+        .tooltip_text(tr("Get news"))
         .build();
     let spinner = gtk::Spinner::builder().spinning(true).visible(false).build();
     let add = gtk::Button::builder()
         .icon_name("list-add-symbolic")
-        .tooltip_text("Suscribirse a un canal")
+        .tooltip_text(tr("Subscribe to a feed"))
         .build();
     let menu = gio::Menu::new();
-    menu.append(Some("Marcar todo como leído"), Some("feeds.read-all"));
-    menu.append(Some("Importar OPML…"), Some("feeds.import"));
-    menu.append(Some("Exportar OPML…"), Some("feeds.export"));
-    menu.append(Some("Preferencias"), Some("app.preferences"));
+    menu.append(Some(tr("Mark all as read")), Some("feeds.read-all"));
+    menu.append(Some(tr("Import OPML…")), Some("feeds.import"));
+    menu.append(Some(tr("Export OPML…")), Some("feeds.export"));
+    menu.append(Some(tr("Preferences")), Some("app.preferences"));
     let menu_button = gtk::MenuButton::builder()
         .icon_name("open-menu-symbolic")
-        .tooltip_text("Menú de noticias")
+        .tooltip_text(tr("News menu"))
         .menu_model(&menu)
         .build();
     let side_header = adw::HeaderBar::new();
@@ -729,21 +732,19 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
     side_header.pack_end(&menu_button);
     side_header.pack_end(&add);
     let side_page = adw::NavigationPage::builder()
-        .title("Noticias")
+        .title(tr("News"))
         .child(&toolbar(&side_header, &scrolled(&sidebar)))
         .build();
 
-    let filter = gtk::DropDown::from_strings(&["Todas", "No leídas"]);
-    filter.set_tooltip_text(Some("Mostrar"));
-    let search = gtk::SearchEntry::builder()
-        .placeholder_text("Buscar en las noticias")
-        .hexpand(true)
-        .build();
+    let filter = gtk::DropDown::from_strings(&[tr("All"), tr("Unread")]);
+    filter.set_tooltip_text(Some(tr("Show")));
+    let search =
+        gtk::SearchEntry::builder().placeholder_text(tr("Search the news")).hexpand(true).build();
     let search_bar = gtk::SearchBar::builder().child(&search).build();
     search_bar.connect_entry(&search);
     let search_toggle = gtk::ToggleButton::builder()
         .icon_name("system-search-symbolic")
-        .tooltip_text("Buscar")
+        .tooltip_text(tr("Search"))
         .build();
     search_toggle
         .bind_property("active", &search_bar, "search-mode-enabled")
@@ -751,7 +752,7 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         .build();
     let feed_settings = gtk::Button::builder()
         .icon_name("document-properties-symbolic")
-        .tooltip_text("Propiedades del canal")
+        .tooltip_text(tr("Feed properties"))
         .visible(false)
         .build();
     let list_header = adw::HeaderBar::new();
@@ -760,28 +761,27 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
     list_header.pack_end(&feed_settings);
     let list_view = toolbar(&list_header, &scrolled(&list));
     list_view.add_top_bar(&search_bar);
-    let list_page =
-        adw::NavigationPage::builder().title("Todas las noticias").child(&list_view).build();
+    let list_page = adw::NavigationPage::builder().title(tr("All news")).child(&list_view).build();
 
     let star = gtk::Button::builder()
         .icon_name("non-starred-symbolic")
-        .tooltip_text("Destacar (S)")
+        .tooltip_text(tr("Star (S)"))
         .build();
     let unread = gtk::Button::builder()
         .icon_name("mail-unread-symbolic")
-        .tooltip_text("Marcar como no leída (U)")
+        .tooltip_text(tr("Mark as unread (U)"))
         .build();
     let delete = gtk::Button::builder()
         .icon_name("user-trash-symbolic")
-        .tooltip_text("Borrar (Supr)")
+        .tooltip_text(tr("Delete (Del)"))
         .build();
     let browser = gtk::Button::builder()
         .icon_name("adw-external-link-symbolic")
-        .tooltip_text("Abrir en el navegador (Intro)")
+        .tooltip_text(tr("Open in the browser (Enter)"))
         .build();
     let web_toggle = gtk::ToggleButton::builder()
         .icon_name("web-browser-symbolic")
-        .tooltip_text("Ver la página web en lugar del resumen (W)")
+        .tooltip_text(tr("View the web page instead of the summary (W)"))
         .active(service.settings().feeds.open_as == FeedOpen::WebPage)
         .build();
     let actions = gtk::Box::builder().spacing(2).sensitive(false).build();
@@ -793,7 +793,7 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
     reader_header.pack_end(&browser);
     reader_header.pack_end(&web_toggle);
     let reader_page = adw::NavigationPage::builder()
-        .title("Noticia")
+        .title(tr("News item"))
         .child(&toolbar(&reader_header, &reader))
         .build();
 
@@ -805,7 +805,7 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         .build();
     let outer = adw::NavigationSplitView::builder()
         .sidebar(&side_page)
-        .content(&adw::NavigationPage::builder().title("Noticias").child(&inner).build())
+        .content(&adw::NavigationPage::builder().title(tr("News")).child(&inner).build())
         .build();
     let toasts = adw::ToastOverlay::new();
     toasts.set_child(Some(&outer));
@@ -885,7 +885,7 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         web_toggle.connect_toggled(move |_| v.show_current());
     }
 
-    // Acciones del menú.
+    // Menu actions.
     let group = gio::SimpleActionGroup::new();
     let action = |name: &str, f: fn(&Rc<FeedsView>)| {
         let a = gio::SimpleAction::new(name, None);
@@ -901,7 +901,7 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         match v.service.store().mark_feed_read(src) {
             Ok(n) => {
                 v.refresh_all();
-                v.toast(&format!("{n} marcadas como leídas"));
+                v.toast(&trf!("{n} marked as read", n = n));
             }
             Err(e) => v.toast(&e.to_string()),
         }
@@ -910,7 +910,7 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
     action("export", |v| v.export_opml());
     toasts.insert_action_group("feeds", Some(&group));
 
-    // Teclas de la lista y del lector (como en el correo).
+    // Keys for the list and the reader (as in mail).
     let keys = gtk::EventControllerKey::new();
     {
         let v = view.clone();
@@ -944,7 +944,7 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
     toasts.upcast()
 }
 
-/// Comprueba al arrancar (si se pide) y, cada minuto, los canales a los que les toca.
+/// Checks at startup (if requested) and, every minute, the feeds that are due.
 fn start_auto(view: &Rc<FeedsView>) {
     let cfg = view.service.settings().feeds;
     if cfg.check_on_start && !view.feeds().is_empty() {
@@ -955,7 +955,7 @@ fn start_auto(view: &Rc<FeedsView>) {
             v.spinner.set_visible(false);
             match res {
                 Ok(r) => v.checked(&r, false),
-                Err(e) => tracing::warn!(error = %e, "no se pudieron comprobar las noticias"),
+                Err(e) => tracing::warn!(error = %e, "could not check the news"),
             }
         });
     }

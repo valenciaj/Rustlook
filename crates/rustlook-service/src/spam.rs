@@ -1,26 +1,26 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Correo no deseado: aprender de lo que marca el usuario y apartar el correo
-//! nuevo que lo parece.
+//! Junk mail: learn from what the user marks and set aside new mail that looks like it.
 
 use crate::{Error, Result, Service};
 use rustlook_core::{FolderRole, NewMessage, SpamTotals};
+use rustlook_i18n::tr;
 use rustlook_mail::imap::ImapClient;
 use rustlook_spam::{Count, Input};
 use std::collections::{BTreeSet, HashMap};
 
-/// Qué hacer con un mensaje recién llegado.
+/// What to do with a newly arrived message.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Verdict {
-    /// Correo bueno o dudoso: se queda.
+    /// Good or unsure mail: it stays.
     Keep,
-    /// Lo dice el servidor (`X-Spam-Flag: YES`).
+    /// The server says so (`X-Spam-Flag: YES`).
     ServerFlag,
-    /// Lo dice el filtro, con esta puntuación (0-1).
+    /// The filter says so, with this score (0-1).
     Score(f64),
 }
 
-/// Clave estable de un mensaje: el Message-ID, o una huella del remitente,
-/// asunto y fecha si no lo tiene.
+/// Stable key of a message: the Message-ID, or a fingerprint of the sender, subject and date
+/// if it has none. The `sin-id:` prefix is stored in existing databases: do not change it.
 fn key(message_id: Option<&str>, from: Option<&str>, subject: &str, date: i64) -> String {
     match message_id {
         Some(id) if !id.trim().is_empty() => id.trim().to_string(),
@@ -44,12 +44,12 @@ impl Service {
         Ok(self.store().spam_totals()?)
     }
 
-    /// Olvida todo lo aprendido.
+    /// Forgets everything learned.
     pub fn spam_reset(&self) -> Result<()> {
         Ok(self.store().spam_reset()?)
     }
 
-    /// ¿Ha aprendido bastante para decidir?
+    /// Has it learned enough to decide?
     pub fn spam_ready(&self) -> Result<bool> {
         let t = self.store().spam_totals()?;
         let min = self.settings().spam.min_trained;
@@ -67,7 +67,7 @@ impl Service {
         Ok(rustlook_spam::score(tokens, Count { spam: t.spam, ham: t.ham }, &counts))
     }
 
-    /// Puntuación (0-1) de un mensaje guardado.
+    /// Score (0-1) of a stored message.
     pub fn spam_score_of(&self, message_id: i64) -> Result<f64> {
         let (tokens, _) = self.stored_tokens(message_id)?;
         self.spam_score(&tokens)
@@ -88,16 +88,15 @@ impl Service {
         Ok((rustlook_spam::tokens(&input), k))
     }
 
-    /// Aprende un mensaje guardado como spam o como bueno (sin moverlo).
-    /// `false` si ya estaba aprendido así.
+    /// Learns a stored message as spam or as good (without moving it). `false` if it was already
+    /// learned that way.
     pub fn train_spam(&self, message_id: i64, is_spam: bool) -> Result<bool> {
         let (tokens, k) = self.stored_tokens(message_id)?;
         let tokens: Vec<String> = tokens.into_iter().collect();
         Ok(self.store().spam_train(&k, &tokens, is_spam)?)
     }
 
-    /// «Es spam» / «No es spam»: aprende y lo mueve a Correo no deseado o, si
-    /// estaba allí, a la bandeja de entrada.
+    /// "Spam" / "Not spam": learns and moves it to Junk or, if it was there, to the inbox.
     pub async fn mark_spam(&self, message_id: i64, is_spam: bool) -> Result<()> {
         self.train_spam(message_id, is_spam)?;
         let (src_role, junk, inbox) = {
@@ -110,9 +109,9 @@ impl Service {
         };
         let target = match (is_spam, src_role) {
             (true, Some(FolderRole::Junk)) => None,
-            (true, _) => Some(junk.ok_or_else(|| {
-                Error::Action("la cuenta no tiene carpeta de correo no deseado".into())
-            })?),
+            (true, _) => Some(
+                junk.ok_or_else(|| Error::Action(tr("the account has no junk folder").into()))?,
+            ),
             (false, Some(FolderRole::Junk)) => inbox,
             (false, _) => None,
         };
@@ -122,15 +121,15 @@ impl Service {
         Ok(())
     }
 
-    /// Qué hacer con un mensaje nuevo según el filtro.
+    /// What to do with a new message according to the filter.
     pub fn spam_verdict(&self, m: &NewMessage) -> Result<Verdict> {
         let cfg = self.settings().spam;
         if !cfg.enabled {
             return Ok(Verdict::Keep);
         }
         let from = m.from.as_ref().map(|a| a.email.as_str());
-        // Si el usuario ya dijo qué es este mensaje (p. ej. lo sacó de Correo no
-        // deseado y vuelve a llegar a la bandeja), manda su opinión.
+        // If the user already said what this message is (e.g. took it out of Junk and it reaches
+        // the inbox again), their opinion prevails.
         let k = key(m.message_id.as_deref(), from, &m.subject, m.date.timestamp());
         match self.store().spam_trained(&k)? {
             Some(false) => return Ok(Verdict::Keep),
@@ -143,7 +142,7 @@ impl Service {
         if !self.spam_ready()? {
             return Ok(Verdict::Keep);
         }
-        // Lo que viene de alguien de la libreta de contactos nunca es spam.
+        // Anything from someone in the address book is never spam.
         if let Some(f) = from
             && self.store().contact_exists(f)?
         {
@@ -163,8 +162,8 @@ impl Service {
         }
     }
 
-    /// Aparta a Correo no deseado lo nuevo que lo parece (bandeja de entrada
-    /// ya seleccionada en `client`). Devuelve los mensajes apartados.
+    /// Moves new mail that looks like spam to Junk (inbox already selected in `client`). Returns
+    /// the messages moved.
     pub(crate) async fn filter_spam(
         &self,
         account_id: i64,
@@ -191,7 +190,7 @@ impl Service {
             client.move_messages(&[m.uid], &junk).await?;
             self.store().delete_message(*id)?;
             removed.push(*id);
-            tracing::info!(uid = m.uid, ?verdict, "apartado a correo no deseado");
+            tracing::info!(uid = m.uid, ?verdict, "set aside as junk");
         }
         Ok(removed)
     }

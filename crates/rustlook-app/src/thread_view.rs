@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Conversaciones: agrupación de la lista y la tira de mensajes del hilo en el lector.
+//! Conversations: grouping of the list and the strip of thread messages in the reader.
 
 use adw::prelude::*;
 use rustlook_core::{FolderRole, MessageSummary, Thread};
+use rustlook_i18n::{tr, trc, trf};
 use rustlook_service::Service;
 use std::collections::HashSet;
 use std::rc::Rc;
 
-/// Agrupa la lista según las preferencias. Sin hilos, cada mensaje es un hilo de uno.
+/// Groups the list according to the preferences. Without threads, each message is a thread of one.
 pub fn group(service: &Service, list: Vec<MessageSummary>) -> Vec<Thread> {
     let t = service.settings().threads;
     if t.enabled {
@@ -16,7 +17,7 @@ pub fn group(service: &Service, list: Vec<MessageSummary>) -> Vec<Thread> {
     group_none(list)
 }
 
-/// Un hilo por mensaje, en el mismo orden.
+/// One thread per message, in the same order.
 pub fn group_none(list: Vec<MessageSummary>) -> Vec<Thread> {
     list.into_iter()
         .map(|m| Thread {
@@ -27,19 +28,18 @@ pub fn group_none(list: Vec<MessageSummary>) -> Vec<Thread> {
         .collect()
 }
 
-/// Identifica el hilo entre recargas: el Message-ID de su primer mensaje.
+/// Identifies the thread between reloads: the Message-ID of its first message.
 pub fn key(t: &Thread) -> String {
     let first = &t.messages[0];
     first.message_id.clone().unwrap_or_else(|| format!("#{}", first.id))
 }
 
-/// Mensaje que se abre al pulsar un hilo: el primero sin leer o, si no hay, el último.
+/// Message opened when clicking a thread: the first unread one or, if there is none, the last.
 pub fn to_open(t: &Thread) -> MessageSummary {
     t.messages.iter().find(|m| !m.flags.seen).unwrap_or_else(|| t.latest()).clone()
 }
 
-/// Lo que muestra la fila de la lista: el último mensaje, en negrita si queda
-/// alguno sin leer en el hilo.
+/// What the list row shows: the last message, in bold if anything in the thread is unread.
 pub fn row_summary(t: &Thread) -> MessageSummary {
     let mut m = t.latest().clone();
     m.flags.seen = t.unread == 0;
@@ -50,7 +50,7 @@ pub fn row_summary(t: &Thread) -> MessageSummary {
     m
 }
 
-/// Marca el mensaje como leído dentro del hilo y devuelve los que quedan sin leer.
+/// Marks the message as read within the thread and returns those still unread.
 pub fn mark_seen(t: Option<&mut Thread>, id: i64) -> usize {
     let Some(t) = t else { return 0 };
     for m in t.messages.iter_mut().filter(|m| m.id == id) {
@@ -60,7 +60,7 @@ pub fn mark_seen(t: Option<&mut Thread>, id: i64) -> usize {
     t.unread
 }
 
-/// Número de mensajes junto al remitente, si el hilo tiene más de uno.
+/// Number of messages next to the sender, if the thread has more than one.
 pub fn add_badge(row: &gtk::ListBoxRow, t: &Thread) {
     if t.len() < 2 {
         return;
@@ -70,15 +70,15 @@ pub fn add_badge(row: &gtk::ListBoxRow, t: &Thread) {
     };
     let badge = gtk::Label::builder()
         .label(t.len().to_string())
-        .tooltip_text(format!("{} mensajes en la conversación", t.len()))
+        .tooltip_text(trf!("{} messages in the conversation", t.len()))
         .css_classes(["caption", "dim-label"])
         .build();
-    // Tras el remitente (primer hijo), antes del clip y la fecha.
+    // After the sender (first child), before the paperclip and the date.
     top.insert_child_after(&badge, top.first_child().as_ref());
 }
 
-/// Tira con los mensajes de la conversación, para saltar entre ellos. `None` si
-/// el mensaje va solo.
+/// Strip with the messages of the conversation, to jump between them. `None` if the message
+/// is on its own.
 pub fn strip(
     service: &Service,
     current: &MessageSummary,
@@ -92,7 +92,7 @@ pub fn strip(
     }
     let store = service.store();
     let linked = store.thread_of(current.id, settings.other_folders).unwrap_or_default();
-    // Lo agrupado en la lista (p. ej. por asunto) más lo enlazado por cabeceras.
+    // What is grouped in the list (e.g. by subject) plus what is linked by headers.
     let mut ids = HashSet::new();
     let mut mids = HashSet::new();
     let mut msgs: Vec<MessageSummary> = listed
@@ -130,7 +130,7 @@ pub fn strip(
             .then(|| folder_names.iter().find(|(id, _)| *id == m.folder_id).map(|(_, n)| n.clone()))
             .flatten();
         let mut m = m.clone();
-        // El abierto se marca como leído al abrirlo (si así está configurado).
+        // The open one is marked as read when opened (if so configured).
         m.flags.seen |= m.id == current.id && mark_read;
         let row = row(&m, folder.as_deref());
         list.append(&row);
@@ -148,7 +148,7 @@ pub fn strip(
     });
 
     let title = gtk::Label::builder()
-        .label(format!("Conversación · {n} mensajes"))
+        .label(trf!("Conversation · {n} messages", n = n))
         .xalign(0.0)
         .css_classes(["heading"])
         .build();
@@ -169,7 +169,7 @@ fn row(m: &MessageSummary, folder: Option<&str>) -> gtk::ListBoxRow {
         .from
         .as_ref()
         .map(|a| a.name.clone().unwrap_or_else(|| a.email.clone()))
-        .unwrap_or_else(|| "(sin remitente)".into());
+        .unwrap_or_else(|| tr("(no sender)").into());
     let date = m.date.with_timezone(&chrono::Local).format("%d/%m %H:%M").to_string();
     let b = gtk::Box::builder()
         .spacing(8)
@@ -204,8 +204,8 @@ fn row(m: &MessageSummary, folder: Option<&str>) -> gtk::ListBoxRow {
     gtk::ListBoxRow::builder().child(&b).build()
 }
 
-/// Flecha para desplegar el hilo en la lista (vista anidada). Se pone delante del
-/// remitente. `None` si el hilo tiene un solo mensaje o la vista anidada está apagada.
+/// Arrow to expand the thread in the list (nested view). Placed before the sender. `None` if
+/// the thread has a single message or the nested view is off.
 pub fn add_expander(
     service: &Service,
     row: &gtk::ListBoxRow,
@@ -219,23 +219,23 @@ pub fn add_expander(
     install_css();
     let button = gtk::ToggleButton::builder()
         .icon_name("pan-end-symbolic")
-        .tooltip_text("Desplegar la conversación")
+        .tooltip_text(tr("Expand the conversation"))
         .valign(gtk::Align::Center)
         .css_classes(["flat", "thread-expander"])
         .build();
     button.connect_toggled(|b| {
         b.set_icon_name(if b.is_active() { "pan-down-symbolic" } else { "pan-end-symbolic" });
         b.set_tooltip_text(Some(if b.is_active() {
-            "Plegar la conversación"
+            tr("Collapse the conversation")
         } else {
-            "Desplegar la conversación"
+            tr("Expand the conversation")
         }));
     });
     top.prepend(&button);
     Some(button)
 }
 
-/// Quita la negrita del remitente en una fila de hilo desplegado.
+/// Removes the bold from the sender in an expanded thread row.
 pub fn mark_child_read(row: &gtk::ListBoxRow) {
     let mut w = row.child().and_then(|b| b.first_child());
     while let Some(x) = w {
@@ -254,22 +254,22 @@ fn set_bold(l: &gtk::Label, bold: bool) {
     l.set_attributes(Some(&attrs));
 }
 
-/// Nombre corto de la carpeta, para marcar los mensajes que no están en la lista.
+/// Short folder name, to mark the messages that are not in the list.
 fn folder_label(f: rustlook_core::Folder) -> String {
     match f.role {
-        Some(FolderRole::Inbox) => "Entrada".into(),
-        Some(FolderRole::Sent) => "Enviados".into(),
-        Some(FolderRole::Drafts) => "Borradores".into(),
-        Some(FolderRole::Archive) => "Archivo".into(),
-        Some(FolderRole::Trash) => "Papelera".into(),
-        Some(FolderRole::Junk) => "No deseado".into(),
+        Some(FolderRole::Inbox) => trc("short", "Inbox").into(),
+        Some(FolderRole::Sent) => tr("Sent").into(),
+        Some(FolderRole::Drafts) => tr("Drafts").into(),
+        Some(FolderRole::Archive) => tr("Archive").into(),
+        Some(FolderRole::Trash) => tr("Trash").into(),
+        Some(FolderRole::Junk) => tr("Junk mail").into(),
         _ => f.name,
     }
 }
 
-/// El hilo con los mensajes de otras carpetas (si así se ha configurado), para
-/// desplegarlo: así se ven tus respuestas de Enviados en su sitio del árbol.
-/// Devuelve también la etiqueta de carpeta de los que vienen de fuera.
+/// The thread with messages from other folders (if so configured), to expand it: that way
+/// your replies in Sent appear in their place in the tree. Also returns the folder label of
+/// those coming from outside.
 pub fn full_thread(service: &Service, t: &Thread) -> Vec<(usize, MessageSummary, Option<String>)> {
     let mut t = t.clone();
     let folder = t.latest().folder_id;
@@ -297,7 +297,7 @@ pub fn full_thread(service: &Service, t: &Thread) -> Vec<(usize, MessageSummary,
         .collect()
 }
 
-/// La flecha no debe hacer más alta la fila.
+/// The arrow must not make the row taller.
 fn install_css() {
     thread_local!(static DONE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
     if DONE.replace(true) {
@@ -313,19 +313,19 @@ fn install_css() {
     );
 }
 
-/// Fila de un mensaje dentro de un hilo desplegado, sangrada según su profundidad.
+/// Row of a message within an expanded thread, indented according to its depth.
 pub fn child_row(depth: usize, m: &MessageSummary, folder: Option<&str>) -> gtk::ListBoxRow {
     let sender = m
         .from
         .as_ref()
         .map(|a| a.name.clone().unwrap_or_else(|| a.email.clone()))
-        .unwrap_or_else(|| "(sin remitente)".into());
+        .unwrap_or_else(|| tr("(no sender)").into());
     let date = m.date.with_timezone(&chrono::Local).format("%d/%m %H:%M").to_string();
     let b = gtk::Box::builder()
         .spacing(6)
         .margin_top(3)
         .margin_bottom(3)
-        // La primera altura se alinea con el remitente de la fila del hilo.
+        // The first level lines up with the sender of the thread's row.
         .margin_start(30 + 16 * depth.min(8) as i32)
         .build();
     if depth > 0 {

@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Preferencias → Importar: traer el correo de Thunderbird (perfiles, mbox),
-//! carpetas Maildir y ficheros PST de Outlook a una cuenta.
+//! Preferences → Import: bring mail from Thunderbird (profiles, mbox), Maildir folders and
+//! Outlook PST files into an account.
 
 use crate::run_bg;
 use adw::prelude::*;
 use gtk::{gio, glib};
 use rustlook_core::config::Config;
+use rustlook_i18n::{tr, trf};
 use rustlook_service::Service;
 use rustlook_service::import::{ImportProgress, SourceKind};
 use std::cell::RefCell;
@@ -13,10 +14,10 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// Nombre de la página, para abrirla desde el menú principal.
-pub const PAGE_NAME: &str = "importar";
+/// Name of the page, to open it from the main menu.
+pub const PAGE_NAME: &str = "import";
 
-/// Ajustes de Preferencias → Importar.
+/// Settings in Preferences → Import.
 #[derive(Clone)]
 pub struct Prefs {
     root: adw::EntryRow,
@@ -36,7 +37,7 @@ impl Prefs {
     }
 }
 
-/// ¿Está instalado el conversor de PST?
+/// Is the PST converter installed?
 fn readpst_available(cmd: &str) -> bool {
     std::process::Command::new(cmd)
         .arg("-V")
@@ -49,15 +50,15 @@ fn readpst_available(cmd: &str) -> bool {
 fn kind_name(kind: SourceKind) -> &'static str {
     match kind {
         SourceKind::Mbox => "mbox",
-        SourceKind::Thunderbird => "perfil de Thunderbird",
-        SourceKind::Pst => "PST de Outlook",
+        SourceKind::Thunderbird => tr("Thunderbird profile"),
+        SourceKind::Pst => tr("Outlook PST"),
     }
 }
 
 pub fn page(dialog: &adw::PreferencesDialog, service: &Arc<Service>, c: &Config) -> Prefs {
     let page = adw::PreferencesPage::builder()
         .name(PAGE_NAME)
-        .title("Importar")
+        .title(tr("Import"))
         .icon_name("document-open-symbolic")
         .build();
     dialog.add(&page);
@@ -67,42 +68,43 @@ pub fn page(dialog: &adw::PreferencesDialog, service: &Arc<Service>, c: &Config)
     };
     let prefs = Prefs {
         root: adw::EntryRow::builder()
-            .title("Carpeta donde se importa (vacío: en la raíz de la cuenta)")
+            .title(tr("Folder to import into (empty: the account's root)"))
             .text(&i.root_folder)
             .build(),
         skip_duplicates: switch(
-            "Saltar los que ya están",
-            "Mismo Message-ID en la cuenta: así se puede repetir sin duplicar",
+            tr("Skip messages already there"),
+            tr("Same Message-ID in the account: importing again creates no duplicates"),
             i.skip_duplicates,
         ),
         keep_flags: switch(
-            "Conservar leído, destacado y etiquetas",
-            "También respondido y las etiquetas de colores de Thunderbird",
+            tr("Keep read, starred and labels"),
+            tr("Also answered and Thunderbird's coloured labels"),
             i.keep_flags,
         ),
         skip_deleted: switch(
-            "Saltar los borrados sin compactar",
-            "Thunderbird guarda los borrados hasta compactar la carpeta",
+            tr("Skip deleted messages not yet compacted"),
+            tr("Thunderbird keeps deleted messages until the folder is compacted"),
             i.skip_deleted,
         ),
         readpst: adw::EntryRow::builder()
-            .title("Conversor de PST (readpst, paquete pst-utils)")
+            .title(tr("PST converter (readpst, pst-utils package)"))
             .text(&i.readpst)
             .build(),
     };
 
-    // ---------- Orígenes ----------
+    // ---------- Sources ----------
     let sources = adw::PreferencesGroup::builder()
-        .title("Importar correo")
-        .description(
-            "Los mensajes se suben a la cuenta que elijas, con sus carpetas: quedan en el \
-             servidor y en tus otros equipos. Cierra Thunderbird antes de importar su perfil.",
-        )
+        .title(tr("Import mail"))
+        .description(tr(
+            "Messages are uploaded to the account you choose, with their folders: they end up \
+                on the server and on your other computers. Close Thunderbird before importing \
+                its profile.",
+        ))
         .build();
     let start = {
         let (dialog, service, prefs) = (dialog.clone(), service.clone(), prefs.clone());
         Rc::new(move |kind: SourceKind, path: PathBuf| {
-            // Lo que haya en esta página vale ya para esta importación.
+            // Whatever is on this page already applies to this import.
             let mut c = service.settings();
             prefs.apply(&mut c);
             service.set_settings(&c);
@@ -117,9 +119,9 @@ pub fn page(dialog: &adw::PreferencesDialog, service: &Arc<Service>, c: &Config)
             .subtitle(p.path.display().to_string())
             .build();
         if p.default {
-            row.set_title(&format!("Thunderbird: {} (predeterminado)", p.name));
+            row.set_title(&trf!("Thunderbird: {} (default)", p.name));
         }
-        let b = button("Importar…");
+        let b = button(tr("Import…"));
         let (start, path) = (start.clone(), p.path.clone());
         b.connect_clicked(move |_| start(SourceKind::Thunderbird, path.clone()));
         row.add_suffix(&b);
@@ -128,7 +130,7 @@ pub fn page(dialog: &adw::PreferencesDialog, service: &Arc<Service>, c: &Config)
     let pick =
         |title: &str, subtitle: &str, kind: SourceKind, folder: bool, filter: Option<&str>| {
             let row = adw::ActionRow::builder().title(title).subtitle(subtitle).build();
-            let b = button(if folder { "Elegir carpeta…" } else { "Elegir fichero…" });
+            let b = button(if folder { tr("Choose folder…") } else { tr("Choose file…") });
             let start = start.clone();
             let filter = filter.map(str::to_string);
             let picker_title = title.to_string();
@@ -161,33 +163,33 @@ pub fn page(dialog: &adw::PreferencesDialog, service: &Arc<Service>, c: &Config)
             row
         };
     sources.add(&pick(
-        "Otro perfil de Thunderbird",
-        "La carpeta del perfil (la que tiene Mail/ e ImapMail/)",
+        tr("Another Thunderbird profile"),
+        tr("The profile folder (the one with Mail/ and ImapMail/)"),
         SourceKind::Thunderbird,
         true,
         None,
     ));
     sources.add(&pick(
-        "Fichero mbox",
+        tr("Mbox file"),
         "Thunderbird, Evolution, mutt, Google Takeout…",
         SourceKind::Mbox,
         false,
         None,
     ));
     sources.add(&pick(
-        "Carpeta con mbox o Maildir",
-        "Importa todos los que haya dentro, con sus subcarpetas",
+        tr("Folder with mbox or Maildir"),
+        tr("Imports everything inside, with its subfolders"),
         SourceKind::Mbox,
         true,
         None,
     ));
     let pst_subtitle = if readpst_available(&i.readpst) {
-        "Outlook para Windows: fichero .pst u .ost"
+        tr("Outlook for Windows: .pst or .ost file")
     } else {
-        "Hace falta readpst: sudo apt install pst-utils"
+        tr("readpst is needed: sudo apt install pst-utils")
     };
     sources.add(&pick(
-        "Fichero PST de Outlook",
+        tr("Outlook PST file"),
         pst_subtitle,
         SourceKind::Pst,
         false,
@@ -195,8 +197,8 @@ pub fn page(dialog: &adw::PreferencesDialog, service: &Arc<Service>, c: &Config)
     ));
     page.add(&sources);
 
-    // ---------- Ajustes ----------
-    let settings = adw::PreferencesGroup::builder().title("Ajustes").build();
+    // ---------- Settings ----------
+    let settings = adw::PreferencesGroup::builder().title(tr("Settings")).build();
     settings.add(&prefs.root);
     settings.add(&prefs.skip_duplicates);
     settings.add(&prefs.keep_flags);
@@ -206,7 +208,7 @@ pub fn page(dialog: &adw::PreferencesDialog, service: &Arc<Service>, c: &Config)
     prefs
 }
 
-/// Diálogo de importación: cuenta de destino, carpetas y progreso.
+/// Import dialog: destination account, folders and progress.
 fn wizard(
     parent: &adw::PreferencesDialog,
     service: &Arc<Service>,
@@ -215,11 +217,11 @@ fn wizard(
 ) {
     let accounts = service.store().accounts().unwrap_or_default();
     if accounts.is_empty() {
-        parent.add_toast(adw::Toast::new("Primero añade una cuenta (Cuentas)"));
+        parent.add_toast(adw::Toast::new(tr("Add an account first (Accounts)")));
         return;
     }
     let dialog = adw::Dialog::builder()
-        .title("Importar correo")
+        .title(tr("Import mail"))
         .content_width(560)
         .content_height(520)
         .build();
@@ -236,19 +238,19 @@ fn wizard(
         .margin_end(18)
         .build();
     let source = adw::PreferencesGroup::builder()
-        .title(format!("Origen: {}", kind_name(kind)))
+        .title(trf!("Source: {}", kind_name(kind)))
         .description(path.display().to_string())
         .build();
     let names: Vec<String> =
         accounts.iter().map(|a| format!("{} <{}>", a.display_name, a.email)).collect();
     let names: Vec<&str> = names.iter().map(String::as_str).collect();
     let account = adw::ComboRow::builder()
-        .title("Cuenta de destino")
+        .title(tr("Destination account"))
         .model(&gtk::StringList::new(&names))
         .build();
     source.add(&account);
     content.append(&source);
-    // Progreso y resultado arriba, para que se vean sin desplazarse.
+    // Progress and result on top, so they are visible without scrolling.
     let progress = gtk::ProgressBar::builder().show_text(true).visible(false).build();
     content.append(&progress);
     let result = gtk::Label::builder().wrap(true).xalign(0.0).visible(false).build();
@@ -257,7 +259,7 @@ fn wizard(
     let folders = gtk::ListBox::builder().css_classes(["boxed-list"]).build();
     folders.set_selection_mode(gtk::SelectionMode::None);
     let folders_title =
-        gtk::Label::builder().label("Carpetas").xalign(0.0).css_classes(["heading"]).build();
+        gtk::Label::builder().label(tr("Folders")).xalign(0.0).css_classes(["heading"]).build();
     content.append(&folders_title);
     content.append(&folders);
 
@@ -268,7 +270,7 @@ fn wizard(
         .build();
     view.set_content(Some(&scroll));
 
-    let go = gtk::Button::builder().label("Importar").css_classes(["suggested-action"]).build();
+    let go = gtk::Button::builder().label(tr("Import")).css_classes(["suggested-action"]).build();
     let bottom = gtk::Box::builder()
         .halign(gtk::Align::End)
         .margin_top(6)
@@ -279,16 +281,21 @@ fn wizard(
     view.add_bottom_bar(&bottom);
     dialog.set_child(Some(&view));
 
-    // Carpetas que se crearán (para PST haría falta convertirlo dos veces: se omite).
+    // Folders that will be created (a PST would have to be converted twice: skipped).
     let root = service.settings().import.root_folder;
     if kind == SourceKind::Pst {
-        let where_ =
-            if root.is_empty() { "la raíz de la cuenta".into() } else { format!("«{root}»") };
+        let where_ = if root.is_empty() {
+            tr("the account's root").into()
+        } else {
+            trf!("“{root}”", root = root)
+        };
         folders.append(
-            &adw::ActionRow::builder().title(format!("Las del PST, bajo {where_}")).build(),
+            &adw::ActionRow::builder()
+                .title(trf!("Those in the PST, under {where_}", where_ = where_))
+                .build(),
         );
     } else {
-        let spinner = adw::ActionRow::builder().title("Buscando carpetas…").build();
+        let spinner = adw::ActionRow::builder().title(tr("Looking for folders…")).build();
         folders.append(&spinner);
         let (svc, folders, go, path) = (service.clone(), folders.clone(), go.clone(), path.clone());
         glib::spawn_future_local(async move {
@@ -296,7 +303,9 @@ fn wizard(
             folders.remove_all();
             match r {
                 Ok(plan) if plan.is_empty() => {
-                    folders.append(&adw::ActionRow::builder().title("No hay correo aquí").build());
+                    folders.append(
+                        &adw::ActionRow::builder().title(tr("There is no mail here")).build(),
+                    );
                     go.set_sensitive(false);
                 }
                 Ok(plan) => {
@@ -310,7 +319,7 @@ fn wizard(
                 }
                 Err(e) => {
                     let row = adw::ActionRow::builder()
-                        .title("No se puede importar")
+                        .title(tr("Cannot import"))
                         .subtitle(glib::markup_escape_text(&e.to_string()))
                         .build();
                     folders.append(&row);
@@ -333,7 +342,7 @@ fn wizard(
     {
         let (svc, dialog, parent) = (service.clone(), dialog.clone(), parent.clone());
         go.connect_clicked(move |go| {
-            if go.label().as_deref() == Some("Cerrar") {
+            if go.label().as_deref() == Some(tr("Close")) {
                 dialog.force_close();
                 return;
             }
@@ -344,9 +353,9 @@ fn wizard(
             account.set_sensitive(false);
             progress.set_visible(true);
             progress.set_text(Some(if kind == SourceKind::Pst {
-                "Convirtiendo el PST…"
+                tr("Converting the PST…")
             } else {
-                "Empezando…"
+                tr("Starting…")
             }));
             let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<ImportProgress>();
             {
@@ -355,19 +364,20 @@ fn wizard(
                     while let Some(p) = rx.recv().await {
                         if p.folder.is_empty() {
                             progress.set_fraction(1.0);
-                            progress.set_text(Some(&format!(
-                                "Sincronizando… ({} mensajes leídos)",
-                                p.messages
-                            )));
+                            progress
+                                .set_text(Some(&trf!("Syncing… ({} messages read)", p.messages)));
                             continue;
                         }
                         progress.set_fraction(
                             (p.folder_index.saturating_sub(1)) as f64
                                 / p.folder_count.max(1) as f64,
                         );
-                        progress.set_text(Some(&format!(
-                            "Carpeta {} de {}: {} · {} mensajes",
-                            p.folder_index, p.folder_count, p.folder, p.messages
+                        progress.set_text(Some(&trf!(
+                            "Folder {} of {}: {} · {} messages",
+                            p.folder_index,
+                            p.folder_count,
+                            p.folder,
+                            p.messages
                         )));
                     }
                 });
@@ -388,38 +398,39 @@ fn wizard(
                 result.set_visible(true);
                 match r {
                     Ok(rep) => {
-                        let mut text = format!(
-                            "Importados {} mensajes en {} carpetas.",
-                            rep.imported, rep.folders
+                        let mut text = trf!(
+                            "Imported {} messages into {} folders.",
+                            rep.imported,
+                            rep.folders
                         );
                         if rep.duplicates > 0 {
-                            text.push_str(&format!(" {} ya estaban.", rep.duplicates));
+                            text.push_str(&trf!(" {} were already there.", rep.duplicates));
                         }
                         if rep.deleted > 0 {
-                            text.push_str(&format!(" {} borrados sin importar.", rep.deleted));
+                            text.push_str(&trf!(" {} deleted ones not imported.", rep.deleted));
                         }
                         if rep.failed > 0 {
-                            text.push_str(&format!(" {} no se pudieron subir.", rep.failed));
+                            text.push_str(&trf!(" {} could not be uploaded.", rep.failed));
                         }
                         for f in &rep.skipped_folders {
-                            text.push_str(&format!("\nCarpeta a medias: {f}"));
+                            text.push_str(&trf!("\nIncomplete folder: {f}", f = f));
                         }
                         if !rep.skipped_folders.is_empty() {
                             result.add_css_class("warning");
                         }
                         result.set_label(&text);
-                        parent.add_toast(adw::Toast::new(&format!(
-                            "Importados {} mensajes",
+                        parent.add_toast(adw::Toast::new(&trf!(
+                            "Imported {} messages",
                             rep.imported
                         )));
                         crate::labels::refresh_mail();
                     }
                     Err(e) => {
-                        result.set_label(&format!("No se pudo importar: {e}"));
+                        result.set_label(&trf!("Could not import: {e}", e = e));
                         result.add_css_class("error");
                     }
                 }
-                go.set_label("Cerrar");
+                go.set_label(tr("Close"));
                 go.remove_css_class("suggested-action");
                 go.set_sensitive(true);
             });

@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Autocompletar destinatarios con los contactos al escribir en Para/CC/CCO.
+//! Autocomplete recipients from the contacts while typing in To/Cc/Bcc.
 
 use adw::prelude::*;
 use rustlook_service::Service;
 use std::sync::Arc;
 
-/// Lo que se está escribiendo: el texto tras la última coma.
+/// What is being typed: the text after the last comma.
 fn last_token(text: &str) -> &str {
     text.rsplit(',').next().unwrap_or("").trim()
 }
 
-/// Sustituye el último destinatario por `address` y deja «, » para seguir.
+/// Replaces the last recipient with `address` and leaves ", " to continue.
 fn replace_last(text: &str, address: &str) -> String {
     let head = match text.rfind(',') {
         Some(i) => format!("{}, ", text[..i].trim_end()),
@@ -19,7 +19,7 @@ fn replace_last(text: &str, address: &str) -> String {
     format!("{head}{address}, ")
 }
 
-/// Añade sugerencias de contactos a una fila de destinatarios.
+/// Adds contact suggestions to a recipients row.
 pub fn attach(row: &adw::EntryRow, service: &Arc<Service>) {
     let list = gtk::ListBox::builder().css_classes(["navigation-sidebar"]).build();
     let popover = gtk::Popover::builder()
@@ -37,7 +37,7 @@ pub fn attach(row: &adw::EntryRow, service: &Arc<Service>) {
 
     let svc = service.clone();
     let (l, p) = (list.clone(), popover.clone());
-    // Evita volver a sugerir justo después de elegir una dirección.
+    // Avoids suggesting again right after choosing an address.
     let picking = std::rc::Rc::new(std::cell::Cell::new(false));
     let picking2 = picking.clone();
     row.connect_changed(move |r| {
@@ -67,7 +67,7 @@ pub fn attach(row: &adw::EntryRow, service: &Arc<Service>) {
                 };
                 let label = gtk::Label::builder().label(&full).xalign(0.0).build();
                 let item = gtk::ListBoxRow::builder().child(&label).build();
-                // La dirección completa va en el nombre del widget.
+                // The full address goes in the widget's name.
                 item.set_widget_name(&full);
                 l.append(&item);
                 n += 1;
@@ -90,12 +90,12 @@ pub fn attach(row: &adw::EntryRow, service: &Arc<Service>) {
         r.grab_focus_without_selecting();
         p.popdown();
     });
-    // Al salir del campo, se cierran las sugerencias.
+    // On leaving the field, the suggestions close.
     let focus = gtk::EventControllerFocus::new();
     let p = popover.clone();
     focus.connect_leave(move |_| {
         let p = p.clone();
-        // Dejar que un clic en la lista llegue antes de cerrar.
+        // Let a click on the list arrive before closing.
         gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(200), move || {
             p.popdown()
         });

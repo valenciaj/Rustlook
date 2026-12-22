@@ -31,7 +31,7 @@ async fn feeds_endpoints() {
     let service = Service::in_memory(Arc::new(rustlook_secrets::MemorySecrets::default())).unwrap();
     let st = AppState { service: Arc::new(service), require_token: false };
 
-    // Importar OPML (texto tal cual) y ver los canales.
+    // Import OPML (raw text) and see the feeds.
     let opml = r#"<opml version="2.0"><body><outline text="Tec">
         <outline text="Uno" xmlUrl="https://uno.example/rss"/></outline>
         <outline text="Mal" xmlUrl="javascript:alert(1)"/></body></opml>"#;
@@ -47,7 +47,7 @@ async fn feeds_endpoints() {
     let id = v[0]["id"].as_i64().unwrap();
     assert_eq!((v[0]["title"].as_str(), v[0]["folder"].as_str()), (Some("Uno"), Some("Tec")));
 
-    // Entradas (las mete el servicio como si se hubieran descargado).
+    // Items (inserted by the service as if they had been downloaded).
     let item = |g: &str| rustlook_store::NewFeedItem {
         guid: g.into(),
         title: format!("Noticia {g}"),
@@ -87,7 +87,7 @@ async fn feeds_endpoints() {
         StatusCode::NOT_FOUND
     );
 
-    // Cambiar y exportar.
+    // Change and export.
     let (s, v) = call(
         &st,
         "PATCH",

@@ -1,4 +1,4 @@
--- Firma por cuenta y plantillas de mensaje.
+-- Per-account signature and message templates.
 ALTER TABLE accounts ADD COLUMN signature TEXT;
 
 CREATE TABLE templates (

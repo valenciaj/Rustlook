@@ -1,4 +1,4 @@
--- Cuentas CalDAV/CardDAV y estado de sincronización.
+-- CalDAV/CardDAV accounts and sync state.
 CREATE TABLE dav_accounts (
     id        INTEGER PRIMARY KEY,
     name      TEXT NOT NULL,
@@ -12,13 +12,13 @@ ALTER TABLE calendars ADD COLUMN dav_account_id INTEGER
 ALTER TABLE address_books ADD COLUMN dav_account_id INTEGER
     REFERENCES dav_accounts(id) ON DELETE CASCADE;
 
--- href: URL del recurso en el servidor; dirty: cambiado aquí y sin subir.
+-- href: URL of the resource on the server; dirty: changed here and not uploaded.
 ALTER TABLE events ADD COLUMN href TEXT;
 ALTER TABLE events ADD COLUMN dirty INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE contacts ADD COLUMN href TEXT;
 ALTER TABLE contacts ADD COLUMN dirty INTEGER NOT NULL DEFAULT 0;
 
--- Borrados aquí que hay que borrar también en el servidor.
+-- Deleted here and still to be deleted on the server.
 CREATE TABLE dav_deleted (
     id            INTEGER PRIMARY KEY,
     kind          TEXT NOT NULL CHECK (kind IN ('calendar', 'addressbook')),

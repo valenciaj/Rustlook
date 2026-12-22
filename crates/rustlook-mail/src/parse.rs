@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Conversión de un mensaje RFC 5322 en bruto a [`NewMessage`].
+//! Conversion of a raw RFC 5322 message to [`NewMessage`].
 
 use chrono::{DateTime, TimeZone, Utc};
 use mail_parser::{MessageParser, MimeHeaders};
@@ -55,11 +55,11 @@ pub fn parse_message(
 
     let has_html = msg.html_bodies().any(|p| p.is_text_html());
     let body_html = if has_html { msg.body_html(0).map(|s| s.into_owned()) } else { None };
-    // body_text convierte HTML a texto si no hay parte de texto: así la búsqueda funciona igual.
+    // body_text converts HTML to text if there is no text part: that way search works the same.
     let body_text = msg.body_text(0).map(|s| s.into_owned());
 
-    // Adjuntos. El Content-ID solo se conserva si el HTML lo usa (imagen incrustada);
-    // así los adjuntos normales que traen Content-ID siguen contando como adjuntos.
+    // Attachments. The Content-ID is only kept if the HTML uses it (embedded image); that way
+    // normal attachments that carry a Content-ID still count as attachments.
     let attachments =
         msg.attachments()
             .map(|part| {
@@ -86,7 +86,7 @@ pub fn parse_message(
             })
             .filter(|a| !is_crypto_part(&a.content_type))
             .collect();
-    // Cifrado: lo que hay dentro solo se ve al abrirlo; no son adjuntos.
+    // Encrypted: what is inside is only seen on opening it; these are not attachments.
     let attachments = match crate::secure::detect(raw) {
         Some((_, true)) => Vec::new(),
         _ => attachments,
@@ -168,7 +168,7 @@ Content-ID: <otro>\r\nContent-Transfer-Encoding: base64\r\n\r\nJVBERi0xLjQ=\r\n\
         assert_eq!(&logo.data[..4], b"\x89PNG");
         let pdf = m.attachments.iter().find(|a| a.content_type == "application/pdf").unwrap();
         assert_eq!(pdf.filename.as_deref(), Some("factura.pdf"));
-        assert_eq!(pdf.content_id, None, "no se usa en el HTML");
+        assert_eq!(pdf.content_id, None, "not used in the HTML");
         assert_eq!(&pdf.data, b"%PDF-1.4");
     }
 
@@ -181,9 +181,9 @@ Content-ID: <otro>\r\nContent-Transfer-Encoding: base64\r\n\r\nJVBERi0xLjQ=\r\n\
     }
 }
 
-/// ¿Es un mensaje automático o de lista? (No se le contesta automáticamente.)
-/// Mira Auto-Submitted, Precedence, List-Id, X-Autoreply y Return-Path vacío.
-/// Firmas y envoltorios de PGP/MIME y S/MIME: no se muestran como adjuntos.
+/// Is it an automatic or list message? (It is not auto-replied to.) Looks at Auto-Submitted,
+/// Precedence, List-Id, X-Autoreply and an empty Return-Path. PGP/MIME and S/MIME signatures
+/// and wrappers: not shown as attachments.
 fn is_crypto_part(content_type: &str) -> bool {
     matches!(
         content_type,

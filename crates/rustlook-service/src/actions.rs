@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Acciones sobre mensajes: mover, archivar y borrar. Primero en el servidor,
-//! después en local; así la copia local nunca se adelanta a lo que pasó de verdad.
+//! Actions on messages: move, archive and delete. First on the server, then locally; that way
+//! the local copy never gets ahead of what really happened.
 
 use crate::{Error, Result, Service};
 use rustlook_core::{Folder, FolderRole};
+use rustlook_i18n::tr;
 
 impl Service {
-    /// Mueve un mensaje a otra carpeta de la misma cuenta. Llevarlo a Correo no
-    /// deseado enseña al filtro que es spam; sacarlo de allí, que no lo es.
+    /// Moves a message to another folder of the same account. Taking it to Junk teaches the
+    /// filter that it is spam; taking it out, that it is not.
     pub async fn move_message(&self, message_id: i64, target_folder: i64) -> Result<()> {
         let learn = {
             let store = self.store();
@@ -24,12 +25,12 @@ impl Service {
         if let Some(is_spam) = learn
             && let Err(e) = self.train_spam(message_id, is_spam)
         {
-            tracing::warn!(error = %e, "el filtro de spam no pudo aprender");
+            tracing::warn!(error = %e, "the spam filter could not learn");
         }
         self.move_message_untrained(message_id, target_folder).await
     }
 
-    /// Mueve sin enseñar nada al filtro de spam.
+    /// Moves without teaching the spam filter anything.
     pub(crate) async fn move_message_untrained(
         &self,
         message_id: i64,
@@ -42,7 +43,7 @@ impl Service {
             let target = store.folder(target_folder)?;
             if target.account_id != src.account_id {
                 return Err(Error::Invalid(rustlook_core::Error::Invalid(
-                    "la carpeta de destino es de otra cuenta".into(),
+                    tr("the destination folder belongs to another account").into(),
                 )));
             }
             (store.account(src.account_id)?, src, target, m.uid)
@@ -54,12 +55,12 @@ impl Service {
         client.select(&src.path).await?;
         client.move_messages(&[uid], &target.path).await?;
         let _ = client.logout().await;
-        // La copia en el destino llegará con la próxima sincronización (UID nuevo).
+        // The copy in the destination will arrive with the next sync (new UID).
         self.store().delete_message(message_id)?;
         Ok(())
     }
 
-    /// Borra: a la Papelera, o definitivamente si ya está en ella (o no hay Papelera).
+    /// Deletes: to the Trash, or permanently if it is already there (or there is no Trash).
     pub async fn delete_message(&self, message_id: i64) -> Result<()> {
         let trash = self.folder_with_role(message_id, FolderRole::Trash)?;
         let (account, src, uid) = {

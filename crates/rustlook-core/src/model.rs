@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use chrono::{DateTime, Utc};
+use rustlook_i18n::{tr, trf};
 use serde::{Deserialize, Serialize};
 
-/// Seguridad de la conexión con el servidor.
+/// Security of the connection to the server.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Security {
-    /// TLS desde el inicio (IMAPS 993, SMTPS 465).
+    /// TLS from the start (IMAPS 993, SMTPS 465).
     Tls,
-    /// STARTTLS sobre el puerto en claro (IMAP 143, submission 587).
+    /// STARTTLS over the plaintext port (IMAP 143, submission 587).
     Starttls,
 }
 
@@ -37,7 +38,7 @@ pub struct ServerConfig {
     pub username: String,
 }
 
-/// Proveedor con inicio de sesión OAuth 2.0.
+/// Provider with OAuth 2.0 sign-in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum OAuthProvider {
@@ -59,7 +60,7 @@ impl OAuthProvider {
         Self::ALL.into_iter().find(|p| p.as_str() == s)
     }
 
-    /// Nombre para mostrar.
+    /// Display name.
     pub fn label(self) -> &'static str {
         match self {
             OAuthProvider::Google => "Google",
@@ -67,7 +68,7 @@ impl OAuthProvider {
         }
     }
 
-    /// Servidores IMAP y SMTP del proveedor para `email`.
+    /// The provider's IMAP and SMTP servers for `email`.
     pub fn servers(self, email: &str) -> (ServerConfig, ServerConfig) {
         let (imap, smtp) = match self {
             OAuthProvider::Google => ("imap.gmail.com", "smtp.gmail.com"),
@@ -83,19 +84,19 @@ impl OAuthProvider {
     }
 }
 
-/// Cómo se autentica una cuenta.
+/// How an account authenticates.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum AuthMethod {
-    /// Usuario y contraseña (en el llavero).
+    /// Username and password (in the keyring).
     #[default]
     Password,
-    /// OAuth 2.0 con XOAUTH2; el token de refresco vive en el llavero.
+    /// OAuth 2.0 with XOAUTH2; the refresh token lives in the keyring.
     OAuth { provider: OAuthProvider },
 }
 
 impl AuthMethod {
-    /// Representación en la base de datos: `password`, `oauth:google`...
+    /// Database representation: `password`, `oauth:google`...
     pub fn to_db(self) -> String {
         match self {
             AuthMethod::Password => "password".into(),
@@ -114,11 +115,11 @@ impl AuthMethod {
     }
 }
 
-/// Credencial lista para usar en IMAP/SMTP.
+/// Credential ready to use with IMAP/SMTP.
 #[derive(Clone, PartialEq, Eq)]
 pub enum Credential {
     Password(String),
-    /// Token de acceso OAuth 2.0 (mecanismo SASL XOAUTH2).
+    /// OAuth 2.0 access token (SASL XOAUTH2 mechanism).
     OAuth2(String),
 }
 
@@ -131,7 +132,7 @@ impl std::fmt::Debug for Credential {
     }
 }
 
-/// Cuenta de correo. La contraseña nunca se guarda aquí: vive en el llavero.
+/// Mail account. The password is never stored here: it lives in the keyring.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Account {
     pub id: i64,
@@ -139,7 +140,7 @@ pub struct Account {
     pub email: String,
     pub imap: ServerConfig,
     pub smtp: ServerConfig,
-    /// Firma que se añade al redactar (texto plano).
+    /// Signature added when composing (plain text).
     #[serde(default)]
     pub signature: Option<String>,
     #[serde(default)]
@@ -156,7 +157,7 @@ pub struct NewAccount {
     pub auth: AuthMethod,
 }
 
-/// Rol especial de una carpeta (RFC 6154).
+/// Special role of a folder (RFC 6154).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum FolderRole {
@@ -197,7 +198,7 @@ impl FolderRole {
 pub struct Folder {
     pub id: i64,
     pub account_id: i64,
-    /// Ruta completa en el servidor, p. ej. `INBOX/Facturas`.
+    /// Full path on the server, e.g. `INBOX/Invoices`.
     pub path: String,
     pub name: String,
     pub role: Option<FolderRole>,
@@ -219,17 +220,17 @@ pub struct Flags {
     pub draft: bool,
 }
 
-/// Cabecera de mensaje para listas (sin cuerpo).
+/// Message header for lists (without body).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MessageSummary {
     pub id: i64,
     pub folder_id: i64,
     pub uid: u32,
     pub message_id: Option<String>,
-    /// Message-ID al que responde, con `<>`.
+    /// Message-ID it replies to, with `<>`.
     #[serde(default)]
     pub in_reply_to: Option<String>,
-    /// Cabecera References: Message-ID anteriores de la conversación, con `<>`.
+    /// References header: previous Message-IDs of the conversation, with `<>`.
     #[serde(default)]
     pub references: Vec<String>,
     pub subject: String,
@@ -241,12 +242,12 @@ pub struct MessageSummary {
     pub size: i64,
     pub snippet: String,
     pub has_attachments: bool,
-    /// Etiquetas del mensaje (id de `Label`).
+    /// Labels of the message (`Label` ids).
     #[serde(default)]
     pub labels: Vec<i64>,
 }
 
-/// Adjunto guardado (sin contenido).
+/// Stored attachment (without content).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Attachment {
     pub id: i64,
@@ -254,18 +255,18 @@ pub struct Attachment {
     pub filename: Option<String>,
     pub content_type: String,
     pub size: i64,
-    /// Content-ID sin `<>`, para imágenes incrustadas en el HTML (`cid:`).
+    /// Content-ID without `<>`, for images embedded in the HTML (`cid:`).
     pub content_id: Option<String>,
 }
 
-/// Adjunto con contenido, recibido o por enviar.
+/// Attachment with content, received or to be sent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AttachmentData {
     pub filename: Option<String>,
     pub content_type: String,
     #[serde(default)]
     pub content_id: Option<String>,
-    /// Contenido en base64 en JSON.
+    /// Content as base64 in JSON.
     #[serde(with = "base64_bytes")]
     pub data: Vec<u8>,
 }
@@ -282,13 +283,13 @@ pub mod base64_bytes {
     }
 }
 
-/// Datos de un mensaje recibido del servidor, antes de guardarlo.
+/// Data of a message received from the server, before storing it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewMessage {
     pub uid: u32,
     pub message_id: Option<String>,
     pub in_reply_to: Option<String>,
-    /// Cabecera References, con `<>`.
+    /// References header, with `<>`.
     pub references: Vec<String>,
     pub subject: String,
     pub from: Option<Address>,
@@ -299,14 +300,14 @@ pub struct NewMessage {
     pub size: i64,
     pub body_text: Option<String>,
     pub body_html: Option<String>,
-    /// Mensaje completo en bruto (RFC 5322), si se ha descargado.
+    /// Full raw message (RFC 5322), if it has been downloaded.
     pub raw: Option<Vec<u8>>,
     pub attachments: Vec<AttachmentData>,
-    /// Palabras clave IMAP (etiquetas), sin las flags del sistema.
+    /// IMAP keywords (labels), without the system flags.
     pub keywords: Vec<String>,
 }
 
-/// Mensaje que se va a enviar.
+/// Message to be sent.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OutgoingMessage {
     pub to: Vec<Address>,
@@ -316,30 +317,30 @@ pub struct OutgoingMessage {
     pub bcc: Vec<Address>,
     pub subject: String,
     pub body_text: String,
-    /// Message-ID del mensaje al que se responde, con `<>`.
+    /// Message-ID of the message being replied to, with `<>`.
     #[serde(default)]
     pub in_reply_to: Option<String>,
     #[serde(default)]
     pub references: Vec<String>,
     #[serde(default)]
     pub attachments: Vec<AttachmentData>,
-    /// Firma y cifrado al enviar.
+    /// Signing and encryption on send.
     #[serde(default)]
     pub security: SecurityRequest,
 }
 
-/// Sistema de cifrado y firma.
+/// Encryption and signing system.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum CryptoMethod {
     /// OpenPGP (PGP/MIME, RFC 3156).
     #[default]
     Pgp,
-    /// S/MIME (RFC 8551), con certificados X.509.
+    /// S/MIME (RFC 8551), with X.509 certificates.
     Smime,
 }
 
-/// Qué hacer con un mensaje al enviarlo.
+/// What to do with a message when sending it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SecurityRequest {
     #[serde(default)]
@@ -366,60 +367,59 @@ impl CryptoMethod {
     }
 }
 
-/// Clave OpenPGP o certificado S/MIME guardado. La parte secreta, si la hay,
-/// vive en el llavero.
+/// Stored OpenPGP key or S/MIME certificate. The secret part, if any, lives in the keyring.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CryptoKey {
     pub id: i64,
     pub method: CryptoMethod,
-    /// Huella en hexadecimal (OpenPGP) o SHA-256 del certificado (S/MIME).
+    /// Fingerprint in hexadecimal (OpenPGP) or SHA-256 of the certificate (S/MIME).
     pub fingerprint: String,
-    /// Nombre para mostrar (usuario de la clave o sujeto del certificado).
+    /// Display name (key user or certificate subject).
     pub label: String,
     pub emails: Vec<String>,
-    /// Clave pública en armadura ASCII o certificado en PEM.
+    /// Public key in ASCII armor or certificate in PEM.
     pub public: String,
-    /// Es nuestra: tenemos la parte secreta.
+    /// It is ours: we have the secret part.
     pub has_secret: bool,
-    /// Caducidad (RFC 3339), si la tiene.
+    /// Expiry (RFC 3339), if any.
     #[serde(default)]
     pub expires_at: Option<String>,
 }
 
-/// Mensajes que ha aprendido el filtro de correo no deseado.
+/// Messages the junk mail filter has learned.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SpamTotals {
     pub spam: u32,
     pub ham: u32,
 }
 
-/// Estado de la firma de un mensaje recibido.
+/// Signature status of a received message.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum SignatureStatus {
-    /// Firma válida de una clave o certificado de confianza.
+    /// Valid signature from a trusted key or certificate.
     Good { signer: String, fingerprint: String },
-    /// La firma cuadra con el texto pero no tenemos la clave o el certificado
-    /// no es de una autoridad reconocida.
+    /// The signature matches the text but we do not have the key, or the certificate does not
+    /// come from a recognised authority.
     Unknown,
-    /// Se ha alterado el mensaje después de firmarlo o la firma no se puede leer.
+    /// The message was altered after signing or the signature cannot be read.
     Bad { reason: String },
 }
 
-/// Cómo venía protegido un mensaje recibido.
+/// How a received message was protected.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Protection {
     pub method: CryptoMethod,
     pub encrypted: bool,
-    /// `None` si no venía firmado.
+    /// `None` if it was not signed.
     #[serde(default)]
     pub signature: Option<SignatureStatus>,
-    /// No se pudo descifrar (falta la clave, frase incorrecta...).
+    /// Could not be decrypted (missing key, wrong passphrase...).
     #[serde(default)]
     pub error: Option<String>,
 }
 
-/// Mensaje protegido ya abierto (descifrado y con la firma comprobada).
+/// Protected message already opened (decrypted and with its signature checked).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OpenedMessage {
     pub protection: Protection,
@@ -429,7 +429,7 @@ pub struct OpenedMessage {
     pub attachments: Vec<AttachmentData>,
 }
 
-/// Cifrado y firma de una cuenta.
+/// Encryption and signing of an account.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AccountCrypto {
     pub account_id: i64,
@@ -454,13 +454,13 @@ impl SecurityRequest {
 impl OutgoingMessage {
     pub fn validate(&self) -> crate::Result<()> {
         if self.to.is_empty() && self.cc.is_empty() && self.bcc.is_empty() {
-            return Err(crate::Error::Invalid("falta al menos un destinatario".into()));
+            return Err(crate::Error::Invalid(tr("at least one recipient is needed").into()));
         }
         Ok(())
     }
 }
 
-/// Convierte "Nombre <a@b.c>, otro@d.e" en direcciones. Ignora entradas vacías.
+/// Turns "Name <a@b.c>, other@d.e" into addresses. Ignores empty entries.
 pub fn parse_address_list(input: &str) -> crate::Result<Vec<Address>> {
     let mut out = Vec::new();
     for part in input.split([',', ';']).map(str::trim).filter(|s| !s.is_empty()) {
@@ -477,7 +477,7 @@ pub fn parse_address_list(input: &str) -> crate::Result<Vec<Address>> {
         let valid = email.split_once('@').is_some_and(|(u, d)| !u.is_empty() && d.contains('.'))
             && !email.contains(char::is_whitespace);
         if !valid {
-            return Err(crate::Error::Invalid(format!("dirección no válida: {part}")));
+            return Err(crate::Error::Invalid(trf!("invalid address: {part}", part = part)));
         }
         out.push(Address { name, email: email.to_string() });
     }
@@ -491,23 +491,23 @@ pub struct MessageBody {
 }
 
 impl NewAccount {
-    /// Comprobaciones básicas antes de guardar la cuenta.
+    /// Basic checks before saving the account.
     pub fn validate(&self) -> crate::Result<()> {
         let invalid = |m: &str| Err(crate::Error::Invalid(m.into()));
         let email = self.email.trim();
         match email.split_once('@') {
             Some((user, domain)) if !user.is_empty() && domain.contains('.') => {}
-            _ => return invalid("email no válido"),
+            _ => return invalid(tr("invalid email")),
         }
         for (name, s) in [("IMAP", &self.imap), ("SMTP", &self.smtp)] {
             if s.host.trim().is_empty() || s.host.contains(char::is_whitespace) {
-                return invalid(&format!("servidor {name} no válido"));
+                return invalid(&trf!("invalid {name} server", name = name));
             }
             if s.port == 0 {
-                return invalid(&format!("puerto {name} no válido"));
+                return invalid(&trf!("invalid {name} port", name = name));
             }
             if s.username.trim().is_empty() {
-                return invalid(&format!("usuario {name} vacío"));
+                return invalid(&trf!("empty {name} username", name = name));
             }
         }
         Ok(())
@@ -557,7 +557,7 @@ mod tests {
     }
 }
 
-/// Plantilla de mensaje reutilizable.
+/// Reusable message template.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Template {
     pub id: i64,
@@ -566,7 +566,7 @@ pub struct Template {
     pub body: String,
 }
 
-/// Campo del mensaje que mira una regla.
+/// Message field a rule looks at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RuleField {
@@ -575,17 +575,17 @@ pub enum RuleField {
     Subject,
 }
 
-/// Qué hace una regla con el mensaje.
+/// What a rule does with the message.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RuleAction {
-    /// Mover a `target_folder_id` (de la misma cuenta).
+    /// Move to `target_folder_id` (in the same account).
     Move,
     MarkRead,
     Flag,
-    /// A la Papelera.
+    /// To the Trash.
     Delete,
-    /// Poner la etiqueta `label_id`.
+    /// Apply the label `label_id`.
     Label,
 }
 
@@ -629,20 +629,20 @@ impl RuleAction {
     }
 }
 
-/// Regla para el correo nuevo de la bandeja de entrada.
+/// Rule for new mail in the inbox.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NewRule {
     pub name: String,
-    /// `None`: todas las cuentas (no vale para mover).
+    /// `None`: all accounts (not valid for moving).
     #[serde(default)]
     pub account_id: Option<i64>,
     pub field: RuleField,
-    /// Texto que debe contener el campo (sin distinguir mayúsculas).
+    /// Text the field must contain (case-insensitive).
     pub contains: String,
     pub action: RuleAction,
     #[serde(default)]
     pub target_folder_id: Option<i64>,
-    /// Etiqueta que pone la acción `label`.
+    /// Label applied by the `label` action.
     #[serde(default)]
     pub label_id: Option<i64>,
 }
@@ -675,7 +675,7 @@ impl NewRule {
         Ok(())
     }
 
-    /// ¿Se cumple para este mensaje?
+    /// Does it match this message?
     pub fn matches(&self, m: &NewMessage) -> bool {
         let needle = self.contains.trim().to_lowercase();
         let addr = |a: &Address| {
@@ -689,15 +689,15 @@ impl NewRule {
     }
 }
 
-/// Respuesta automática de una cuenta (p. ej. vacaciones).
+/// An account's auto-reply (e.g. holidays).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AutoReply {
     pub enabled: bool,
-    /// Vacío: «Re: <asunto original>».
+    /// Empty: "Re: <original subject>".
     #[serde(default)]
     pub subject: String,
     pub body: String,
-    /// Último día en que se responde (incluido). `None`: sin fin.
+    /// Last day on which replies are sent (inclusive). `None`: no end.
     #[serde(default)]
     pub until: Option<chrono::NaiveDate>,
 }
