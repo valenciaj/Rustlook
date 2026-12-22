@@ -1,0 +1,16 @@
+name: macOS
+on:
+  push:
+    branches: [claude/project-thread-de0baw]
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install gtk4 libadwaita adwaita-icon-theme pkgconf
+      - run: sw_vers; uname -m; pkg-config --modversion gtk4 libadwaita-1
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --workspace --keep-going
+      - if: always()
+        run: cargo test --workspace --exclude rustlook --no-fail-fast
