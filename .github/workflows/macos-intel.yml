@@ -42,13 +42,19 @@ jobs:
       - name: Start the app
         if: ${{ !cancelled() }}
         run: |
+          glib-compile-schemas "$CONDA_PREFIX/share/glib-2.0/schemas" || true
           RUST_LOG=info ./target/debug/rustlook > app.log 2>&1 &
           pid=$!
-          sleep 15
+          for i in 1 2 3; do
+            sleep 12
+            echo "== $i"; curl -sS -m 5 -i http://127.0.0.1:8765/v1/accounts || true
+          done
           screencapture -x screen.png || true
-          curl -sS -i http://127.0.0.1:8765/v1/accounts || true
+          sample $pid 3 -file sample.txt >/dev/null 2>&1 || true
           cat app.log
-          ls -la "$HOME/Library/Application Support" | grep -i rustlook || true
+          echo "== main thread"; grep -A45 "Thread_.*main-thread" sample.txt | cut -c1-200 || true
+          sips -Z 1200 -s format jpeg -s formatOptions 60 screen.png --out s.jpg >/dev/null || true
+          echo "== JPEG"; base64 -i s.jpg | fold -w 4000 | sed 's/^/IMG:/'
           kill -0 $pid && kill $pid
       - uses: actions/upload-artifact@v4
         if: always()
