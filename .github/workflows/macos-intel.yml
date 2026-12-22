@@ -17,12 +17,23 @@ jobs:
       - uses: mamba-org/setup-micromamba@v2
         with:
           environment-name: gtk
-          create-args: --channel conda-forge gtk4 libadwaita adwaita-icon-theme pkg-config glib
+          create-args: --channel conda-forge gtk4 libadwaita adwaita-icon-theme pkg-config glib zlib libexpat libffi pcre2 harfbuzz cairo pango freetype fontconfig libpng libtiff libjpeg-turbo
       - run: |
-          echo "PKG_CONFIG_PATH=$CONDA_PREFIX/lib/pkgconfig:$CONDA_PREFIX/share/pkgconfig" >> "$GITHUB_ENV"
           echo "RUSTFLAGS=-C link-arg=-Wl,-rpath,$CONDA_PREFIX/lib" >> "$GITHUB_ENV"
           echo "XDG_DATA_DIRS=$CONDA_PREFIX/share" >> "$GITHUB_ENV"
-          sw_vers; uname -m; pkg-config --modversion gtk4 libadwaita-1
+          sw_vers; uname -m
+          # conda-forge leaves out some .pc files that are only needed to build GTK itself.
+          stubs=$RUNNER_TEMP/pc; mkdir -p "$stubs"
+          export PKG_CONFIG_PATH="$CONDA_PREFIX/lib/pkgconfig:$CONDA_PREFIX/share/pkgconfig:$stubs"
+          echo "PKG_CONFIG_PATH=$PKG_CONFIG_PATH" >> "$GITHUB_ENV"
+          for _ in $(seq 60); do
+            out=$(pkg-config --cflags --libs libadwaita-1 gtk4 2>&1) && break
+            m=$(sed -nE "s/^Package '?([^ ',]+)'?,? (required by .* not found|was not found).*/\\1/p" <<<"$out" | head -1)
+            test -n "$m" || { echo "$out"; exit 1; }
+            echo "stub: $m"
+            printf 'Name: %s\nDescription: stub\nVersion: 999\n' "$m" > "$stubs/$m.pc"
+          done
+          pkg-config --modversion gtk4 libadwaita-1
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
@@ -53,17 +64,3 @@ jobs:
         run: cargo test -p rustlook-secrets -- --ignored
       - run: cargo clippy --workspace --all-targets -- -D warnings
         if: ${{ !cancelled() }}
-  unmodified:
-    runs-on: macos-15-intel
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: main
-      - uses: mamba-org/setup-micromamba@v2
-        with:
-          environment-name: gtk
-          create-args: --channel conda-forge gtk4 libadwaita adwaita-icon-theme pkg-config glib
-      - uses: dtolnay/rust-toolchain@stable
-      - run: |
-          export PKG_CONFIG_PATH=$CONDA_PREFIX/lib/pkgconfig:$CONDA_PREFIX/share/pkgconfig
-          cargo build --workspace --keep-going
