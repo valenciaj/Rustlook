@@ -6,9 +6,15 @@ use rustlook_crypto::pgp;
 use std::io::Write;
 use std::process::{Command, Stdio};
 
+/// `--homedir` and not `GNUPGHOME`, which portable Windows builds of GnuPG ignore.
+fn command(home: &std::path::Path) -> Command {
+    let mut c = Command::new("gpg");
+    c.arg("--homedir").arg(home);
+    c
+}
+
 fn gpg(home: &std::path::Path, args: &[&str], input: &[u8]) -> (bool, Vec<u8>) {
-    let mut c = Command::new("gpg")
-        .env("GNUPGHOME", home)
+    let mut c = command(home)
         .args(["--batch", "--yes", "--pinentry-mode", "loopback", "--passphrase", ""])
         .args(args)
         .stdin(Stdio::piped())
@@ -44,8 +50,7 @@ fn interoperates_with_gnupg() {
         .0
     );
     let fpr = {
-        let o = Command::new("gpg")
-            .env("GNUPGHOME", dir)
+        let o = command(dir)
             .args(["--batch", "--with-colons", "--list-keys", "luis@example.org"])
             .output()
             .unwrap();
@@ -62,8 +67,7 @@ fn interoperates_with_gnupg() {
     let sig = pgp::sign_detached(&ours, "", data).unwrap();
     std::fs::write(dir.join("d"), data).unwrap();
     std::fs::write(dir.join("d.asc"), &sig).unwrap();
-    let ok = Command::new("gpg")
-        .env("GNUPGHOME", dir)
+    let ok = command(dir)
         .args(["--batch", "--verify"])
         .arg(dir.join("d.asc"))
         .arg(dir.join("d"))

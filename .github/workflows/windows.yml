@@ -68,6 +68,9 @@ jobs:
           $r = Invoke-WebRequest http://127.0.0.1:8765/v1/accounts -SkipHttpErrorCheck
           "$($r.StatusCode) $($r.Content)"
           Stop-Process $p
+      - name: TEMPORARY screenshot in the log
+        if: ${{ !cancelled() }}
+        run: echo SHOT-BEGIN; base64 -w 1000 screen.png; echo SHOT-END
       - uses: actions/upload-artifact@v4
         if: always()
         with:
