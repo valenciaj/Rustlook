@@ -11,7 +11,7 @@ use pgp::crypto::hash::HashAlgorithm;
 use pgp::crypto::sym::SymmetricKeyAlgorithm;
 use pgp::packet::Signature;
 use pgp::types::{KeyDetails, Password, SigningKey};
-use rand::thread_rng;
+use rand::rng;
 use rustlook_i18n::{tr, trf};
 
 fn err(e: impl std::fmt::Display) -> Error {
@@ -102,7 +102,7 @@ pub fn generate(name: &str, email: &str) -> Result<String> {
             vec![SymmetricKeyAlgorithm::AES256, SymmetricKeyAlgorithm::AES128].into(),
         )
         .subkeys(vec![enc.build().map_err(err)?]);
-    let key = params.build().map_err(err)?.generate(thread_rng()).map_err(err)?;
+    let key = params.build().map_err(err)?.generate(&mut rng()).map_err(err)?;
     key.to_armored_string(ArmorOptions::default()).map_err(err)
 }
 
@@ -143,7 +143,7 @@ pub fn sign_detached(secret_armored: &str, passphrase: &str, data: &[u8]) -> Res
     let k = read_secret(secret_armored)?;
     let s = signer(&k)?;
     let sig = DetachedSignature::sign_binary_data(
-        thread_rng(),
+        &mut rng(),
         &s,
         &Password::from(passphrase),
         HashAlgorithm::Sha256,
@@ -190,14 +190,14 @@ pub fn encrypt(
         recipients.iter().map(|a| read_public(a)).collect::<Result<_>>()?;
     let signing = signer_key.map(|(a, _)| read_secret(a)).transpose()?;
     let mut b = MessageBuilder::from_bytes("", data.to_vec())
-        .seipd_v1(thread_rng(), SymmetricKeyAlgorithm::AES256);
+        .seipd_v1(&mut rng(), SymmetricKeyAlgorithm::AES256);
     for k in &keys {
         let sub = k
             .public_subkeys
             .iter()
             .find(|s| self_sigs_encrypt(&s.signatures))
             .ok_or_else(|| Error::Pgp(trf!("the key {} cannot encrypt", k.fingerprint())))?;
-        b.encrypt_to_key(thread_rng(), sub).map_err(err)?;
+        b.encrypt_to_key(&mut rng(), sub).map_err(err)?;
     }
     let signer_box = match &signing {
         Some(k) => Some(signer(k)?),
@@ -206,7 +206,7 @@ pub fn encrypt(
     if let (Some(s), Some((_, pw))) = (&signer_box, signer_key) {
         b.sign(**s, Password::from(pw), HashAlgorithm::Sha256);
     }
-    b.to_armored_string(thread_rng(), ArmorOptions::default()).map_err(err)
+    b.to_armored_string(&mut rng(), ArmorOptions::default()).map_err(err)
 }
 
 /// Result of decrypting: the content and, if it was signed inside, the signature.

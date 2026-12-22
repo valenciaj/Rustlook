@@ -9,10 +9,10 @@ rust-version.workspace = true
 
 [dependencies]
 rustlook-i18n.workspace = true
-pgp = "0.22"
+pgp = "0.23"
 openssl = "0.10"
 thiserror.workspace = true
-rand = "0.8"
+rand = "0.10"
 
 [dev-dependencies]
 tempfile.workspace = true
