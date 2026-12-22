@@ -3335,6 +3335,7 @@ dependencies = [
  "chrono",
  "gtk4",
  "libadwaita",
+ "mail-parser",
  "rustlook-api",
  "rustlook-core",
  "rustlook-feeds",
@@ -3486,6 +3487,7 @@ dependencies = [
  "getrandom 0.4.4",
  "oo7",
  "rustlook-i18n",
+ "security-framework",
  "thiserror 2.0.21",
  "tokio",
 ]

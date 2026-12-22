@@ -937,7 +937,7 @@ impl MailView {
         let body_view: gtk::Widget = match html {
             Some(html) => {
                 let html = crate::attachments::inline_images(&html, &self.service, &atts);
-                crate::html_view::new(&html, reading.remote_images).upcast()
+                crate::html_view::new(&html, reading.remote_images)
             }
             None => {
                 let buffer = gtk::TextBuffer::new(None);
@@ -1074,7 +1074,7 @@ impl MailView {
             let body: gtk::Widget = match html {
                 Some(h) => {
                     let h = crate::attachments::inline_images_data(&h, &opened.attachments);
-                    crate::html_view::new(&h, remote).upcast()
+                    crate::html_view::new(&h, remote)
                 }
                 None => {
                     let buffer = gtk::TextBuffer::new(None);

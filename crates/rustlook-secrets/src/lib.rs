@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Rustlook secrets: database key, and account passwords and OAuth tokens.
 //!
-//! In production they are stored in the system keyring (GNOME Keyring / KWallet via
-//! Secret Service, or the portal in Flatpak) with [`Keyring`]. For tests, [`MemorySecrets`].
+//! In production they are stored in the system keyring with [`Keyring`]: GNOME Keyring / KWallet
+//! via Secret Service (or the portal in Flatpak) on Linux, and the login Keychain on macOS.
+//! For tests, [`MemorySecrets`].
 
 use rustlook_i18n::{tr, trf};
 use std::collections::HashMap;
@@ -10,10 +11,24 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::Mutex;
 
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(target_os = "macos")]
+pub use macos::Keyring;
+#[cfg(not(target_os = "macos"))]
+mod secret_service;
+#[cfg(not(target_os = "macos"))]
+pub use secret_service::Keyring;
+
+#[cfg(not(target_os = "macos"))]
+type BackendError = oo7::Error;
+#[cfg(target_os = "macos")]
+type BackendError = security_framework::base::Error;
+
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("{}", trf!("keyring error: {0}", .0))]
-    Keyring(#[from] oo7::Error),
+    Keyring(#[from] BackendError),
     #[error("{}", tr("the stored secret is not UTF-8 text"))]
     NotUtf8,
     #[error("{}", trf!("could not generate random bytes: {0}", .0))]
@@ -66,6 +81,8 @@ impl SecretKind {
         a
     }
 
+    /// Attributes as a map (used by the Secret Service backend).
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
     fn attribute_map(&self) -> HashMap<&'static str, String> {
         self.attributes().into_iter().collect()
     }
@@ -81,49 +98,6 @@ pub trait SecretStore: Send + Sync {
         value: &'a str,
     ) -> BoxFuture<'a, Result<()>>;
     fn delete<'a>(&'a self, kind: &'a SecretKind) -> BoxFuture<'a, Result<()>>;
-}
-
-/// System keyring (Secret Service over D-Bus, or the portal if the app is sandboxed).
-pub struct Keyring(oo7::Keyring);
-
-impl Keyring {
-    pub async fn new() -> Result<Self> {
-        let k = oo7::Keyring::new().await?;
-        k.unlock().await?;
-        Ok(Self(k))
-    }
-}
-
-impl SecretStore for Keyring {
-    fn get<'a>(&'a self, kind: &'a SecretKind) -> BoxFuture<'a, Result<Option<String>>> {
-        Box::pin(async move {
-            let items = self.0.search_items(&kind.attribute_map()).await?;
-            let Some(item) = items.first() else { return Ok(None) };
-            item.unlock().await?;
-            let secret = item.secret().await?;
-            let s = std::str::from_utf8(&secret).map_err(|_| Error::NotUtf8)?;
-            Ok(Some(s.to_owned()))
-        })
-    }
-
-    fn set<'a>(
-        &'a self,
-        kind: &'a SecretKind,
-        label: &'a str,
-        value: &'a str,
-    ) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async move {
-            self.0.create_item(label, &kind.attribute_map(), value, true).await?;
-            Ok(())
-        })
-    }
-
-    fn delete<'a>(&'a self, kind: &'a SecretKind) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async move {
-            self.0.delete(&kind.attribute_map()).await?;
-            Ok(())
-        })
-    }
 }
 
 /// In-memory store for tests and for running without a keyring.

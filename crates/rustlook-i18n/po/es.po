@@ -1346,6 +1346,10 @@ msgid "Delete (Del)"
 msgstr "Borrar (Supr)"
 
 #: rustlook-app/src/feeds_view.rs
+msgid "Open in the browser"
+msgstr "Abrir en el navegador"
+
+#: rustlook-app/src/feeds_view.rs
 msgid "Open in the browser (Enter)"
 msgstr "Abrir en el navegador (Intro)"
 

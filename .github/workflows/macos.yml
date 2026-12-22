@@ -1,7 +1,11 @@
 name: macOS
 on:
   push:
-    branches: [claude/project-thread-de0baw]
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
 jobs:
   build:
     runs-on: macos-latest
@@ -10,7 +14,29 @@ jobs:
       - run: brew install gtk4 libadwaita adwaita-icon-theme pkgconf
       - run: sw_vers; uname -m; pkg-config --modversion gtk4 libadwaita-1
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
       - uses: Swatinem/rust-cache@v2
-      - run: cargo build --workspace --keep-going
-      - if: always()
-        run: cargo test --workspace --exclude rustlook --no-fail-fast
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo build -p rustlook
+      # Without the IMAP, SMTP and DAV test servers: those run in the Linux CI.
+      - run: cargo test --workspace --no-fail-fast
+      - name: Real Keychain
+        run: cargo test -p rustlook-secrets -- --ignored
+      - name: Start the app (fails if it exits by itself)
+        run: |
+          RUST_LOG=info ./target/debug/rustlook > app.log 2>&1 &
+          pid=$!
+          sleep 15
+          screencapture -x screen.png || true
+          curl -sS -i http://127.0.0.1:8765/v1/accounts || true
+          cat app.log
+          ls -la "$HOME/Library/Application Support" | grep -i rustlook
+          kill -0 $pid && kill $pid
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos-screen
+          path: |
+            screen.png
+            app.log
