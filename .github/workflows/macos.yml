@@ -17,13 +17,15 @@ jobs:
         with:
           components: clippy
       - uses: Swatinem/rust-cache@v2
-      - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo build -p rustlook
       # Without the IMAP, SMTP and DAV test servers: those run in the Linux CI.
       - run: cargo test --workspace --no-fail-fast
+        if: ${{ !cancelled() }}
       - name: Real Keychain
+        if: ${{ !cancelled() }}
         run: cargo test -p rustlook-secrets -- --ignored
       - name: Start the app (fails if it exits by itself)
+        if: ${{ !cancelled() }}
         run: |
           RUST_LOG=info ./target/debug/rustlook > app.log 2>&1 &
           pid=$!
@@ -40,3 +42,5 @@ jobs:
           path: |
             screen.png
             app.log
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+        if: ${{ !cancelled() }}

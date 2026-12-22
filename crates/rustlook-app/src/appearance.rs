@@ -56,6 +56,7 @@ fn color_scheme(t: Theme) -> adw::ColorScheme {
 }
 
 /// Should message HTML be darkened right now?
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub fn dark_messages() -> bool {
     DARK_MESSAGES.with(Cell::get) && adw::StyleManager::default().is_dark()
 }
@@ -119,6 +120,7 @@ fn css(density: Density, monospace_plain: bool) -> String {
 
 /// Extra style for the message HTML: inverts the colours in the dark theme (images are
 /// inverted again so they look right).
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub fn html_dark_style() -> &'static str {
     "html{filter:invert(1) hue-rotate(180deg);background:#fff}\
      img,video,picture,svg,[style*=\"background-image\"]\
