@@ -2,6 +2,7 @@ name: Windows
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 permissions:
@@ -23,7 +24,7 @@ jobs:
           update: true
           pacboy: >-
             rust:p gcc:p pkgconf:p openssl:p gtk4:p libadwaita:p adwaita-icon-theme:p librsvg:p
-            gnupg:p libpst:p
+            gnupg:p libpst:p nsis:p
       - run: which cargo cargo-clippy; rustc -vV; cargo clippy --version; pkg-config --modversion gtk4 libadwaita-1 openssl
       - uses: actions/cache@v4
         with:
@@ -32,6 +33,11 @@ jobs:
             target
           key: windows-${{ hashFiles('Cargo.lock') }}
           restore-keys: windows-
+      - name: Check the tag version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          v=$(cargo pkgid -p rustlook | sed 's/.*[#@]//')
+          test "v$v" = "$GITHUB_REF_NAME" || { echo "Tag $GITHUB_REF_NAME does not match version $v"; exit 1; }
       - name: OpenSSL for SQLCipher
         run: |
           echo "OPENSSL_DIR=$(cygpath -m "$MINGW_PREFIX")" >> "$GITHUB_ENV"
@@ -68,6 +74,45 @@ jobs:
           $r = Invoke-WebRequest http://127.0.0.1:8765/v1/accounts -SkipHttpErrorCheck
           "$($r.StatusCode) $($r.Content)"
           Stop-Process $p
+      - run: scripts/windows-installer.sh target/windows/rustlook target/installer
+        if: ${{ !cancelled() }}
+      - name: Install, start, update and uninstall
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $setup = (Get-Item target\installer\*-setup.exe).FullName
+          $dir = "$env:LOCALAPPDATA\Programs\Rustlook"
+          $link = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Rustlook.lnk"
+          $key = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Rustlook"
+          $data = "$env:LOCALAPPDATA\valenciaj\rustlook\data\rustlook.db"
+          function Run($file) {
+            $r = Start-Process $file /S -Wait -PassThru
+            "$file -> $($r.ExitCode)"
+            $script:code = $r.ExitCode
+          }
+          function Check($what, $ok) { if (-not $ok) { throw "failed: $what" }; "ok: $what" }
+          Run $setup
+          Check "installs" ($code -eq 0 -and (Test-Path "$dir\bin\rustlook.exe"))
+          Check "Start menu" (Test-Path $link)
+          Get-ItemProperty $key | Select-Object DisplayName, DisplayVersion, EstimatedSize, UninstallString
+          $info = (Get-Item "$dir\bin\rustlook.exe").VersionInfo
+          Check "program version $($info.ProductVersion)" ($info.ProductName -eq "Rustlook")
+          Start-Process $link
+          Start-Sleep 15
+          $r = Invoke-WebRequest http://127.0.0.1:8765/v1/accounts -SkipHttpErrorCheck
+          Check "starts from the Start menu" ($r.StatusCode -eq 200)
+          Run $setup
+          Check "does not update while open" ($code -eq 2 -and (Test-Path "$dir\bin\rustlook.exe"))
+          Get-Process rustlook | Stop-Process -PassThru | Wait-Process
+          Set-Content "$dir\bin\old.dll" x
+          Run $setup
+          Check "updates" ($code -eq 0 -and -not (Test-Path "$dir\bin\old.dll"))
+          Run "$dir\uninstall.exe"
+          # The uninstaller continues in a copy of itself.
+          for ($i = 0; $i -lt 30 -and (Test-Path $dir); $i++) { Start-Sleep 1 }
+          Check "uninstalls" (-not ((Test-Path $dir) -or (Test-Path $link) -or (Test-Path $key)))
+          Check "keeps the user's mail" (Test-Path $data)
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -78,5 +123,20 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
-          name: rustlook-windows
-          path: target/windows/
+          name: rustlook-windows-installer
+          path: target/installer/
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: rustlook-windows-installer
+      - name: Publish to Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/publish-release.sh *-setup.exe
