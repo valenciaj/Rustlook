@@ -2,6 +2,7 @@
 //! Coloured labels and virtual folders: Preferences → Labels, editors and pieces used by the
 //! mail view.
 
+use crate::icons::RowIcon;
 use adw::prelude::*;
 use gtk::glib;
 use rustlook_core::config::Config;
@@ -85,12 +86,14 @@ pub fn label_editor(
     let page = adw::PreferencesPage::new();
     let group = adw::PreferencesGroup::new();
     page.add(&group);
-    let name = adw::EntryRow::builder().title(tr("Name")).build();
+    let name =
+        adw::EntryRow::builder().title(tr("Name")).build().with_icon("text-x-generic-symbolic");
     let color_button = gtk::ColorDialogButton::builder()
         .dialog(&gtk::ColorDialog::builder().with_alpha(false).build())
         .valign(gtk::Align::Center)
         .build();
-    let color_row = adw::ActionRow::builder().title(tr("Colour")).build();
+    let color_row =
+        adw::ActionRow::builder().title(tr("Colour")).build().with_icon("color-select-symbolic");
     color_row.add_suffix(&color_button);
     group.add(&name);
     group.add(&color_row);
@@ -163,11 +166,16 @@ pub fn folder_editor(
     page.add(&what);
     page.add(&filters);
 
-    let name = adw::EntryRow::builder().title(tr("Name")).build();
+    let name =
+        adw::EntryRow::builder().title(tr("Name")).build().with_icon("text-x-generic-symbolic");
     if let Some(s) = &existing {
         name.set_text(&s.name);
     }
-    let text = adw::EntryRow::builder().title(tr("Search")).text(c.query.as_str()).build();
+    let text = adw::EntryRow::builder()
+        .title(tr("Search"))
+        .text(c.query.as_str())
+        .build()
+        .with_icon("system-search-symbolic");
     let hint = gtk::Label::builder()
         .label(tr("Empty: every message. Accepts from:, to:, subject: and body:."))
         .wrap(true)
@@ -184,7 +192,8 @@ pub fn folder_editor(
     let account = adw::ComboRow::builder()
         .title(tr("Account"))
         .model(&gtk::StringList::new(&account_names.iter().map(String::as_str).collect::<Vec<_>>()))
-        .build();
+        .build()
+        .with_icon("avatar-default-symbolic");
     let pos = c.account_id.and_then(|id| accounts.iter().position(|a| a.id == id));
     account.set_selected(pos.map(|p| p as u32 + 1).unwrap_or(0));
     let mut label_names = vec![tr("Any").to_string()];
@@ -192,18 +201,22 @@ pub fn folder_editor(
     let label = adw::ComboRow::builder()
         .title(tr("Label"))
         .model(&gtk::StringList::new(&label_names.iter().map(String::as_str).collect::<Vec<_>>()))
-        .build();
+        .build()
+        .with_icon("user-bookmarks-symbolic");
     let pos = c.label_id.and_then(|id| labels.iter().position(|l| l.id == id));
     label.set_selected(pos.map(|p| p as u32 + 1).unwrap_or(0));
     let switch = |title: &str, on: bool| adw::SwitchRow::builder().title(title).active(on).build();
-    let unread = switch(tr("Unread messages"), c.unread_only);
-    let flagged = switch(tr("Starred"), c.flagged_only);
-    let attachments = switch(tr("With attachments"), c.attachments_only);
-    let days = adw::SpinRow::with_range(0.0, 3650.0, 1.0);
+    let unread = switch(tr("Unread messages"), c.unread_only).with_icon("mail-unread-symbolic");
+    let flagged = switch(tr("Starred"), c.flagged_only).with_icon("starred-symbolic");
+    let attachments =
+        switch(tr("With attachments"), c.attachments_only).with_icon("mail-attachment-symbolic");
+    let days =
+        adw::SpinRow::with_range(0.0, 3650.0, 1.0).with_icon("document-open-recent-symbolic");
     days.set_title(tr("From the last days"));
     days.set_subtitle(tr("0: no limit"));
     days.set_value(f64::from(c.newer_than_days.unwrap_or(0)));
-    let trash = switch(tr("Include Trash and Junk"), c.include_trash);
+    let trash =
+        switch(tr("Include Trash and Junk"), c.include_trash).with_icon("user-trash-symbolic");
     filters.add(&account);
     filters.add(&label);
     filters.add(&unread);
@@ -299,14 +312,18 @@ pub fn page(dialog: &adw::PreferencesDialog, service: &Arc<Service>, c: &Config)
             tr("Store labels on the server"),
             tr("As IMAP keywords: Thunderbird and other computers can see them"),
             l.sync_to_server,
-        ),
-        show_in_list: row(tr("Show labels in the list"), "", l.show_in_list),
+        )
+        .with_icon("network-server-symbolic"),
+        show_in_list: row(tr("Show labels in the list"), "", l.show_in_list)
+            .with_icon("user-bookmarks-symbolic"),
         show_virtual: row(
             tr("Show virtual folders"),
             tr("In the sidebar, next to the labels"),
             l.show_virtual_folders,
-        ),
-        counts: row(tr("Count unread messages in virtual folders"), "", l.virtual_unread_counts),
+        )
+        .with_icon("folder-saved-search-symbolic"),
+        counts: row(tr("Count unread messages in virtual folders"), "", l.virtual_unread_counts)
+            .with_icon("mail-unread-symbolic"),
     };
     let options = adw::PreferencesGroup::builder().title(tr("Options")).build();
     options.add(&prefs.sync_to_server);
@@ -371,7 +388,12 @@ impl Lists {
         let labels = self.service.store().labels().unwrap_or_default();
         let all_labels = labels.clone();
         if labels.is_empty() {
-            self.labels.append(&adw::ActionRow::builder().title(tr("No labels")).build());
+            self.labels.append(
+                &adw::ActionRow::builder()
+                    .title(tr("No labels"))
+                    .build()
+                    .with_icon("dialog-information-symbolic"),
+            );
         }
         for (i, l) in labels.into_iter().enumerate() {
             let row = adw::ActionRow::builder().title(l.name.as_str()).build();
@@ -412,7 +434,8 @@ impl Lists {
                 &adw::ActionRow::builder()
                     .title(tr("No virtual folders"))
                     .subtitle(tr("You can also save a search from the message list."))
-                    .build(),
+                    .build()
+                    .with_icon("dialog-information-symbolic"),
             );
         }
         for f in folders {

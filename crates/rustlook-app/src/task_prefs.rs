@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Preferences → Tasks: settings of the `[tasks]` section of config.toml.
 
+use crate::icons::RowIcon;
 use crate::task_dialog::{PRIORITIES, priority_index};
 use adw::prelude::*;
 use rustlook_core::config::{Config, TaskSort};
@@ -39,7 +40,8 @@ impl TaskPrefs {
                 .selected(selected as u32)
                 .build()
         };
-        let purge_days = adw::SpinRow::with_range(0.0, 3650.0, 1.0);
+        let purge_days =
+            adw::SpinRow::with_range(0.0, 3650.0, 1.0).with_icon("user-trash-symbolic");
         purge_days.set_title(tr("Delete completed ones after (days)"));
         purge_days.set_subtitle(tr(
             "0: never delete them. They are also deleted from the CalDAV server.",
@@ -50,23 +52,28 @@ impl TaskPrefs {
                 tr("Show completed"),
                 tr("In the task list, also completed and cancelled ones"),
                 t.show_completed,
-            ),
+            )
+            .with_icon("object-select-symbolic"),
             show_in_calendar: switch(
                 tr("Show in the calendar"),
                 tr("Tasks with a due date appear in the agenda and mark their day"),
                 t.show_in_calendar,
-            ),
+            )
+            .with_icon("x-office-calendar-symbolic"),
             sort: combo(
                 tr("Sort"),
                 &SORTS.map(|s| tr(s.0)),
                 SORTS.iter().position(|s| s.1 == t.sort).unwrap_or(0),
-            ),
+            )
+            .with_icon("view-sort-ascending-symbolic"),
             default_priority: combo(
                 tr("Priority of new ones"),
                 &PRIORITIES.map(|p| tr(p.0)),
                 priority_index(t.default_priority),
-            ),
-            notify_due: switch(tr("Notify when a task is due"), "", t.notify_due),
+            )
+            .with_icon("emblem-important-symbolic"),
+            notify_due: switch(tr("Notify when a task is due"), "", t.notify_due)
+                .with_icon("preferences-system-notifications-symbolic"),
             purge_days,
         };
         let list = adw::PreferencesGroup::builder().title(tr("List")).build();

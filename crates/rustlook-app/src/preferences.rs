@@ -5,6 +5,7 @@
 //! Edits `~/.config/rustlook/config.toml`. API changes take effect when
 //! Rustlook restarts; tokens work right away.
 
+use crate::icons::RowIcon;
 use adw::prelude::*;
 use rustlook_core::config::{Config, Layout};
 use rustlook_core::{AuthMethod, OAuthProvider};
@@ -47,8 +48,11 @@ pub fn present_at(window: &adw::ApplicationWindow, service: &Arc<Service>, open:
             path.display()
         ))
         .build();
-    let enabled =
-        adw::SwitchRow::builder().title(tr("Enable the API")).active(loaded.api.enabled).build();
+    let enabled = adw::SwitchRow::builder()
+        .title(tr("Enable the API"))
+        .active(loaded.api.enabled)
+        .build()
+        .with_icon("system-shutdown-symbolic");
     let network = adw::SwitchRow::builder()
         .title(tr("Network access"))
         .subtitle(tr(
@@ -56,12 +60,15 @@ pub fn present_at(window: &adw::ApplicationWindow, service: &Arc<Service>, open:
                 requires a token.",
         ))
         .active(loaded.api.network)
-        .build();
+        .build()
+        .with_icon("network-workgroup-symbolic");
     let bind = adw::EntryRow::builder()
         .title(tr("Network address"))
         .text(loaded.api.bind.to_string())
-        .build();
-    let port = adw::SpinRow::with_range(1.0, 65535.0, 1.0);
+        .build()
+        .with_icon("network-server-symbolic");
+    let port =
+        adw::SpinRow::with_range(1.0, 65535.0, 1.0).with_icon("network-transmit-receive-symbolic");
     port.set_title(tr("Port"));
     port.set_value(loaded.api.port.into());
     api.add(&enabled);
@@ -94,8 +101,11 @@ pub fn present_at(window: &adw::ApplicationWindow, service: &Arc<Service>, open:
         .description(tr("Each application uses its token in the Authorization: Bearer header."))
         .build();
     page.add(&tokens);
-    let new_token =
-        adw::EntryRow::builder().title(tr("Name of the new token")).show_apply_button(true).build();
+    let new_token = adw::EntryRow::builder()
+        .title(tr("Name of the new token"))
+        .show_apply_button(true)
+        .build()
+        .with_icon("list-add-symbolic");
     let list = gtk::ListBox::builder()
         .css_classes(["boxed-list"])
         .selection_mode(gtk::SelectionMode::None)
@@ -143,11 +153,13 @@ pub fn present_at(window: &adw::ApplicationWindow, service: &Arc<Service>, open:
     let g_id = adw::EntryRow::builder()
         .title("Client ID")
         .text(loaded.oauth.google.client_id.as_str())
-        .build();
+        .build()
+        .with_icon("application-certificate-symbolic");
     let g_secret = adw::PasswordEntryRow::builder()
         .title("Client secret")
         .text(loaded.oauth.google.client_secret.as_str())
-        .build();
+        .build()
+        .with_icon("dialog-password-symbolic");
     google.add(&g_id);
     google.add(&g_secret);
     cloud.add(&google);
@@ -162,7 +174,8 @@ pub fn present_at(window: &adw::ApplicationWindow, service: &Arc<Service>, open:
     let m_id = adw::EntryRow::builder()
         .title("Client ID")
         .text(loaded.oauth.microsoft.client_id.as_str())
-        .build();
+        .build()
+        .with_icon("application-certificate-symbolic");
     microsoft.add(&m_id);
     cloud.add(&microsoft);
 
@@ -251,11 +264,21 @@ fn dav_page(dialog: &adw::PreferencesDialog, service: &Arc<Service>) {
 
     let add = adw::PreferencesGroup::builder().title(tr("Add account")).build();
     page.add(&add);
-    let name = adw::EntryRow::builder().title(tr("Name (optional)")).build();
-    let url = adw::EntryRow::builder().title(tr("Server address")).build();
+    let name = adw::EntryRow::builder()
+        .title(tr("Name (optional)"))
+        .build()
+        .with_icon("text-x-generic-symbolic");
+    let url = adw::EntryRow::builder()
+        .title(tr("Server address"))
+        .build()
+        .with_icon("network-server-symbolic");
     url.set_input_purpose(gtk::InputPurpose::Url);
-    let user = adw::EntryRow::builder().title(tr("Username")).build();
-    let password = adw::PasswordEntryRow::builder().title(tr("Password")).build();
+    let user =
+        adw::EntryRow::builder().title(tr("Username")).build().with_icon("avatar-default-symbolic");
+    let password = adw::PasswordEntryRow::builder()
+        .title(tr("Password"))
+        .build()
+        .with_icon("dialog-password-symbolic");
     for r in [&name, &url, &user] {
         add.add(r);
     }
@@ -340,7 +363,11 @@ fn refresh_google(lists: &DavLists, service: &Arc<Service>, dialog: &adw::Prefer
             }
             _ => tr("Google Calendar and Contacts, with the same sign-in as mail"),
         };
-        let row = adw::ActionRow::builder().title(a.email.as_str()).subtitle(what).build();
+        let row = adw::ActionRow::builder()
+            .title(a.email.as_str())
+            .subtitle(what)
+            .build()
+            .with_icon("x-office-calendar-symbolic");
         let link = gtk::Button::builder()
             .label(tr("Link"))
             .valign(gtk::Align::Center)
@@ -379,7 +406,8 @@ fn refresh_dav(lists: &DavLists, service: &Arc<Service>, dialog: &adw::Preferenc
             &adw::ActionRow::builder()
                 .title(tr("No accounts"))
                 .subtitle(tr("Calendars and contacts are stored on this computer only."))
-                .build(),
+                .build()
+                .with_icon("dialog-information-symbolic"),
         );
     }
     for a in accounts {
@@ -387,7 +415,8 @@ fn refresh_dav(lists: &DavLists, service: &Arc<Service>, dialog: &adw::Preferenc
         let row = adw::ActionRow::builder()
             .title(a.name.as_str())
             .subtitle(trf!("{} · Last sync: {last}", last = last, a.username))
-            .build();
+            .build()
+            .with_icon("x-office-calendar-symbolic");
         let sync = gtk::Button::builder()
             .icon_name("view-refresh-symbolic")
             .tooltip_text(tr("Sync now"))
@@ -509,12 +538,14 @@ impl General {
                 1440.0,
                 1.0,
                 c.mail.sync_minutes,
-            ),
+            )
+            .with_icon("view-refresh-symbolic"),
             idle: switch(
                 tr("Instant new mail"),
                 tr("Keeps the inbox open (IMAP IDLE). Takes effect on restart."),
                 c.mail.idle,
-            ),
+            )
+            .with_icon("mail-send-receive-symbolic"),
             page_size: spin(
                 tr("Messages per list"),
                 tr("In each folder and in searches"),
@@ -522,18 +553,22 @@ impl General {
                 5000.0,
                 50.0,
                 c.mail.page_size,
-            ),
-            mark_read: switch(tr("Mark as read when opened"), "", c.reading.mark_read_on_open),
+            )
+            .with_icon("view-list-symbolic"),
+            mark_read: switch(tr("Mark as read when opened"), "", c.reading.mark_read_on_open)
+                .with_icon("mail-read-symbolic"),
             prefer_html: switch(
                 tr("Show the HTML version"),
                 tr("Otherwise the text is shown, when there is any"),
                 c.reading.prefer_html,
-            ),
+            )
+            .with_icon("web-browser-symbolic"),
             remote_images: switch(
                 tr("Load remote images"),
                 tr("The sender can tell that you opened the message"),
                 c.reading.remote_images,
-            ),
+            )
+            .with_icon("image-x-generic-symbolic"),
             autosave: spin(
                 tr("Save draft every (seconds)"),
                 tr("0: only on close"),
@@ -541,7 +576,8 @@ impl General {
                 600.0,
                 5.0,
                 c.compose.autosave_seconds,
-            ),
+            )
+            .with_icon("document-save-symbolic"),
             suggestions: spin(
                 tr("Suggested contacts"),
                 tr("While typing recipients"),
@@ -549,13 +585,16 @@ impl General {
                 20.0,
                 1.0,
                 c.compose.suggestions,
-            ),
-            notify: switch(tr("Notify about new mail"), "", c.notifications.enabled),
+            )
+            .with_icon("system-users-symbolic"),
+            notify: switch(tr("Notify about new mail"), "", c.notifications.enabled)
+                .with_icon("preferences-system-notifications-symbolic"),
             notify_inactive: switch(
                 tr("Only with the window in the background"),
                 "",
                 c.notifications.only_when_inactive,
-            ),
+            )
+            .with_icon("focus-windows-symbolic"),
             cal_sync: spin(
                 tr("Sync every (minutes)"),
                 tr("CalDAV/CardDAV, Google and Microsoft accounts. 0: only with the button"),
@@ -563,7 +602,8 @@ impl General {
                 1440.0,
                 1.0,
                 c.calendar.sync_minutes,
-            ),
+            )
+            .with_icon("view-refresh-symbolic"),
             agenda_days: spin(
                 tr("Days in the agenda"),
                 tr("Starting from the chosen day"),
@@ -571,7 +611,8 @@ impl General {
                 60.0,
                 1.0,
                 c.calendar.agenda_days,
-            ),
+            )
+            .with_icon("x-office-calendar-symbolic"),
             repeat_days: spin(
                 tr("Do not reply again to the same sender for (days)"),
                 tr("Auto-reply on IMAP accounts"),
@@ -579,13 +620,15 @@ impl General {
                 60.0,
                 1.0,
                 c.autoreply.repeat_days,
-            ),
+            )
+            .with_icon("mail-replied-symbolic"),
             threads: crate::thread_prefs::ThreadPrefs::new(c),
             spam_enabled: switch(
                 tr("Set junk mail aside"),
                 tr("Checks new mail in the inbox and moves it to Junk"),
                 c.spam.enabled,
-            ),
+            )
+            .with_icon("mail-mark-junk-symbolic"),
             spam_threshold: spin(
                 tr("Strictness (%)"),
                 tr("Score from which a message is spam. Higher: fewer false positives"),
@@ -593,7 +636,8 @@ impl General {
                 99.0,
                 1.0,
                 c.spam.threshold,
-            ),
+            )
+            .with_icon("security-high-symbolic"),
             spam_min: spin(
                 tr("Learn before deciding"),
                 tr("Messages of each kind (spam and good) that must be marked first"),
@@ -601,13 +645,16 @@ impl General {
                 1000.0,
                 1.0,
                 c.spam.min_trained,
-            ),
+            )
+            .with_icon("emoji-objects-symbolic"),
             spam_server: switch(
                 tr("Trust the server"),
                 tr("If the server already marks it as spam (X-Spam-Flag)"),
                 c.spam.trust_server,
-            ),
-            spam_read: switch(tr("Mark it as read"), "", c.spam.mark_read),
+            )
+            .with_icon("network-server-symbolic"),
+            spam_read: switch(tr("Mark it as read"), "", c.spam.mark_read)
+                .with_icon("mail-read-symbolic"),
             archive: crate::archive_prefs::ArchivePrefs::new(&c.archive, service),
             layout: {
                 let names: Vec<&str> = Layout::ALL.iter().map(|l| l.label()).collect();
@@ -618,7 +665,8 @@ impl General {
                         folders and list. Vertical: three columns.",
                     ))
                     .model(&gtk::StringList::new(&names))
-                    .build();
+                    .build()
+                    .with_icon("view-dual-symbolic");
                 let pos = Layout::ALL.iter().position(|l| *l == c.view.layout).unwrap_or(0);
                 row.set_selected(pos as u32);
                 row
@@ -666,7 +714,10 @@ impl General {
                 Ok(t) => trf!("Learned: {} spam and {} good", t.spam, t.ham),
                 Err(_) => String::new(),
             };
-            let stats = adw::ActionRow::builder().title(learned(service)).build();
+            let stats = adw::ActionRow::builder()
+                .title(learned(service))
+                .build()
+                .with_icon("dialog-information-symbolic");
             let reset = gtk::Button::builder()
                 .label(tr("Forget what was learned"))
                 .valign(gtk::Align::Center)
@@ -754,7 +805,8 @@ fn refresh_tokens(list: &gtk::ListBox, service: &Arc<Service>) {
             &adw::ActionRow::builder()
                 .title(tr("No tokens"))
                 .subtitle(tr("In network mode the API does not respond until you create one."))
-                .build(),
+                .build()
+                .with_icon("dialog-information-symbolic"),
         );
     }
     for t in tokens {
@@ -762,7 +814,8 @@ fn refresh_tokens(list: &gtk::ListBox, service: &Arc<Service>) {
         let row = adw::ActionRow::builder()
             .title(t.name.as_str())
             .subtitle(trf!("Created: {} · Last used: {used}", used = used, fmt_date(&t.created_at)))
-            .build();
+            .build()
+            .with_icon("dialog-password-symbolic");
         let revoke = gtk::Button::builder()
             .icon_name("user-trash-symbolic")
             .tooltip_text(tr("Revoke"))

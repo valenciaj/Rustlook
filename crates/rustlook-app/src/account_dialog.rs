@@ -2,6 +2,7 @@
 //! Dialog to add and edit an account: IMAP/SMTP with a password, or Google/Microsoft with
 //! sign-in in the browser (OAuth).
 
+use crate::icons::RowIcon;
 use crate::{run_bg, show_main};
 use adw::prelude::*;
 use rustlook_core::{
@@ -19,15 +20,20 @@ struct ServerRows {
 
 impl ServerRows {
     fn new(group: &adw::PreferencesGroup, default_port: f64, default_security: u32) -> Self {
-        let host = adw::EntryRow::builder().title(tr("Server")).build();
-        let port = adw::SpinRow::with_range(1.0, 65535.0, 1.0);
+        let host = adw::EntryRow::builder()
+            .title(tr("Server"))
+            .build()
+            .with_icon("network-server-symbolic");
+        let port = adw::SpinRow::with_range(1.0, 65535.0, 1.0)
+            .with_icon("network-transmit-receive-symbolic");
         port.set_title(tr("Port"));
         port.set_value(default_port);
         let security = adw::ComboRow::builder()
             .title(tr("Security"))
             .model(&gtk::StringList::new(&["TLS", "STARTTLS"]))
             .selected(default_security)
-            .build();
+            .build()
+            .with_icon("channel-secure-symbolic");
         group.add(&host);
         group.add(&port);
         group.add(&security);
@@ -73,8 +79,8 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>, existing
             None => String::new(),
         })
         .build();
-    let name = adw::EntryRow::builder().title(tr("Name")).build();
-    let email = adw::EntryRow::builder().title("Email").build();
+    let name = adw::EntryRow::builder().title(tr("Name")).build().with_icon("user-info-symbolic");
+    let email = adw::EntryRow::builder().title("Email").build().with_icon("mail-unread-symbolic");
     account.add(&name);
     account.add(&email);
     page.add(&account);
@@ -98,7 +104,8 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>, existing
                 .subtitle(subtitle)
                 .activatable(available)
                 .sensitive(available)
-                .build();
+                .build()
+                .with_icon("web-browser-symbolic");
             row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
             providers.add(&row);
             (p, row)
@@ -110,8 +117,14 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>, existing
         .title(if existing.is_none() { tr("Or with username and password") } else { tr("Access") })
         .visible(oauth.is_none())
         .build();
-    let username = adw::EntryRow::builder().title(tr("Username (if not the email)")).build();
-    let password = adw::PasswordEntryRow::builder().title(tr("Password")).build();
+    let username = adw::EntryRow::builder()
+        .title(tr("Username (if not the email)"))
+        .build()
+        .with_icon("avatar-default-symbolic");
+    let password = adw::PasswordEntryRow::builder()
+        .title(tr("Password"))
+        .build()
+        .with_icon("dialog-password-symbolic");
     login.add(&username);
     login.add(&password);
     page.add(&login);
@@ -162,10 +175,18 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>, existing
             .to_string(),
         })
         .build();
-    let ar_enabled = adw::SwitchRow::builder().title(tr("Enabled")).build();
-    let ar_subject =
-        adw::EntryRow::builder().title(tr("Subject (empty: “Re: …” of the original)")).build();
-    let ar_until = adw::EntryRow::builder().title(tr("Until (YYYY-MM-DD, optional)")).build();
+    let ar_enabled = adw::SwitchRow::builder()
+        .title(tr("Enabled"))
+        .build()
+        .with_icon("system-shutdown-symbolic");
+    let ar_subject = adw::EntryRow::builder()
+        .title(tr("Subject (empty: “Re: …” of the original)"))
+        .build()
+        .with_icon("insert-text-symbolic");
+    let ar_until = adw::EntryRow::builder()
+        .title(tr("Until (YYYY-MM-DD, optional)"))
+        .build()
+        .with_icon("x-office-calendar-symbolic");
     let ar_buffer = gtk::TextBuffer::new(None);
     let ar_view = gtk::TextView::builder()
         .buffer(&ar_buffer)
@@ -206,7 +227,8 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>, existing
         .subtitle(tr("If you changed your password or withdrew Rustlook's access"))
         .activatable(true)
         .visible(oauth.is_some())
-        .build();
+        .build()
+        .with_icon("dialog-password-symbolic");
     reauth.add_suffix(&gtk::Image::from_icon_name("view-refresh-symbolic"));
     account.add(&reauth);
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Preferences > General > Conversations.
 
+use crate::icons::RowIcon;
 use adw::prelude::*;
 use rustlook_core::config::Config;
 use rustlook_i18n::tr;
@@ -28,28 +29,34 @@ impl ThreadPrefs {
                 tr("Group into conversations"),
                 tr("One row per thread, with the newest message"),
                 t.enabled,
-            ),
+            )
+            .with_icon("mail-reply-all-symbolic"),
             by_subject: switch(
                 tr("Also group by subject"),
                 tr("Joins “Re: Report” with “Report” even if the reply headers are missing"),
                 t.by_subject,
-            ),
+            )
+            .with_icon("insert-text-symbolic"),
             other_folders: switch(
                 tr("Include other folders"),
                 tr("The conversation also shows your replies in Sent"),
                 t.other_folders,
-            ),
+            )
+            .with_icon("folder-symbolic"),
             newest_first: switch(
                 tr("Newest on top"),
                 tr("Conversation order in the reader"),
                 t.newest_first,
-            ),
+            )
+            .with_icon("view-sort-descending-symbolic"),
             nested: switch(
                 tr("Nested view"),
                 tr("Expands each thread in the list as a reply tree"),
                 t.nested,
-            ),
-            expanded: switch(tr("Threads expanded"), tr("When opening a folder"), t.expanded),
+            )
+            .with_icon("format-indent-more-symbolic"),
+            expanded: switch(tr("Threads expanded"), tr("When opening a folder"), t.expanded)
+                .with_icon("view-list-bullet-symbolic"),
         };
         let rows =
             [&p.enabled, &p.nested, &p.expanded, &p.by_subject, &p.other_folders, &p.newest_first];
