@@ -1,19 +1,25 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! HTML mail viewer with WebKitGTK, in safe mode: no JavaScript, no remote content (CSP), and
 //! links open in the browser.
+//!
+//! WebKitGTK does not exist for macOS: there, the message is shown as plain text.
 
 use gtk::prelude::*;
+#[cfg(not(target_os = "macos"))]
 use webkit::prelude::*;
 
 /// Security policy: nothing external; only inline styles and embedded images.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 pub const CSP: &str =
     "default-src 'none'; style-src 'unsafe-inline'; img-src data: cid:; font-src data:";
 
 /// CSP that also allows loading remote images (if the user enables it).
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 pub const CSP_REMOTE_IMAGES: &str = "default-src 'none'; style-src 'unsafe-inline'; img-src data: cid: https: http:; font-src data:";
 
 /// Wraps the mail's HTML with the CSP and a readable base style. `extra_css` is appended to
 /// the base style (e.g. the dark theme's).
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 pub fn wrap_html(html: &str, remote_images: bool, extra_css: &str) -> String {
     let csp = if remote_images { CSP_REMOTE_IMAGES } else { CSP };
     format!(
@@ -24,7 +30,23 @@ pub fn wrap_html(html: &str, remote_images: bool, extra_css: &str) -> String {
     )
 }
 
-pub fn new(html: &str, remote_images: bool) -> webkit::WebView {
+/// Message as plain text, without loading anything external.
+#[cfg(target_os = "macos")]
+pub fn new(html: &str, _remote_images: bool) -> gtk::Widget {
+    let buffer = gtk::TextBuffer::new(None);
+    buffer.set_text(mail_parser::decoders::html::html_to_text(html).trim());
+    let text = gtk::TextView::builder()
+        .buffer(&buffer)
+        .editable(false)
+        .cursor_visible(false)
+        .wrap_mode(gtk::WrapMode::WordChar)
+        .css_classes([crate::appearance::PLAIN_BODY_CLASS])
+        .build();
+    gtk::ScrolledWindow::builder().child(&text).vexpand(true).hexpand(true).build().upcast()
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn new(html: &str, remote_images: bool) -> gtk::Widget {
     let settings = webkit::Settings::builder()
         .enable_javascript(false)
         .enable_javascript_markup(false)
@@ -66,7 +88,7 @@ pub fn new(html: &str, remote_images: bool) -> webkit::WebView {
     let extra =
         if crate::appearance::dark_messages() { crate::appearance::html_dark_style() } else { "" };
     view.load_html(&wrap_html(html, remote_images, extra), None);
-    view
+    view.upcast()
 }
 
 #[cfg(test)]

@@ -11,6 +11,7 @@ use rustlook_service::Service;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
+#[cfg(not(target_os = "macos"))]
 use webkit::prelude::*;
 
 const LIST_LIMIT: u32 = 1000;
@@ -154,7 +155,8 @@ fn item_row(i: &FeedItem, feed: Option<&str>) -> gtk::ListBoxRow {
 
 /// The item's web page: with JavaScript (like a browser), but new windows open in the system
 /// browser.
-fn web_page(url: &str) -> webkit::WebView {
+#[cfg(not(target_os = "macos"))]
+fn web_page(url: &str) -> gtk::Widget {
     let settings = webkit::Settings::builder()
         .enable_developer_extras(false)
         .media_playback_requires_user_gesture(true)
@@ -180,7 +182,20 @@ fn web_page(url: &str) -> webkit::WebView {
         true
     });
     view.load_uri(url);
-    view
+    view.upcast()
+}
+
+/// Without WebKitGTK (macOS), a button that opens the item in the browser.
+#[cfg(target_os = "macos")]
+fn web_page(url: &str) -> gtk::Widget {
+    gtk::LinkButton::builder()
+        .uri(url)
+        .label(tr("Open in the browser"))
+        .halign(gtk::Align::Center)
+        .valign(gtk::Align::Center)
+        .vexpand(true)
+        .build()
+        .upcast()
 }
 
 /// Item header (linked title, feed, author and date) + content.
@@ -355,13 +370,12 @@ impl FeedsView {
         let cfg = self.service.settings().feeds;
         let web = self.web_toggle.is_active();
         let widget: gtk::Widget = match (&i.link, web) {
-            (Some(link), true) => web_page(link).upcast(),
+            (Some(link), true) => web_page(link),
             _ => {
                 let feed =
                     self.service.store().feed(i.feed_id).map(|f| f.title).unwrap_or_default();
                 let content = self.service.store().feed_item_content(id).unwrap_or_default();
                 crate::html_view::new(&summary_html(&i, &feed, &content), cfg.remote_images)
-                    .upcast()
             }
         };
         self.reader.append(&widget);
