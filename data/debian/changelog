@@ -1,3 +1,12 @@
+rustlook (0.2.0-1) noble; urgency=medium
+
+  * Interface in English or Spanish, following the system language.
+  * Customizable keyboard shortcuts in Preferences > Keyboard.
+  * Icons in menus and settings.
+  * Experimental versions for Windows and macOS, with installers.
+
+ -- Rustlook Project <valenciaj@users.noreply.github.com>  Wed, 23 Dec 2026 13:30:00 +0100
+
 rustlook (0.1.0-1) noble; urgency=medium
 
   * First version.

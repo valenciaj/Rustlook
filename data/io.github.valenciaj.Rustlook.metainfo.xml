@@ -42,6 +42,14 @@
     <binary>rustlook</binary>
   </provides>
   <releases>
+    <release version="0.2.0" date="2026-12-23">
+      <description>
+        <p>Interface in English and Spanish, customizable keyboard shortcuts, icons in menus and
+        settings, and experimental versions for Windows and macOS.</p>
+        <p xml:lang="es">Interfaz en inglés y castellano, atajos de teclado configurables, iconos en menús y
+        ajustes, y versiones experimentales para Windows y macOS.</p>
+      </description>
+    </release>
     <release version="0.1.0" date="2026-12-18">
       <description>
         <p>First version: mail (IMAP/SMTP, Gmail and Microsoft 365), synced calendar and
