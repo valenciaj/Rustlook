@@ -3706,3 +3706,87 @@ msgstr "ese calendario no admite tareas"
 #: rustlook-store/src/tasks.rs
 msgid "task {}"
 msgstr "tarea {}"
+
+#: rustlook-app/src/mail_view/selection.rs
+msgid "Select messages"
+msgstr "Seleccionar mensajes"
+
+#: rustlook-app/src/mail_view/selection.rs
+msgid "Cancel the selection (Esc)"
+msgstr "Cancelar la selección (Esc)"
+
+#: rustlook-app/src/mail_view/selection.rs
+msgid "Choose messages"
+msgstr "Elige mensajes"
+
+#: rustlook-app/src/mail_view/selection.rs
+msgid "1 selected"
+msgstr "1 seleccionado"
+
+#: rustlook-app/src/mail_view/selection.rs
+msgid "{n} selected"
+msgstr "{n} seleccionados"
+
+#: rustlook-app/src/mail_view/selection.rs
+msgid "Only messages of the same account can be moved together"
+msgstr "Solo se pueden mover juntos los mensajes de una misma cuenta"
+
+#: rustlook-app/src/mail_view/selection.rs
+msgid "Delete 1 message permanently?"
+msgstr "¿Borrar 1 mensaje definitivamente?"
+
+#: rustlook-app/src/mail_view/selection.rs
+msgid "Delete {n} messages permanently?"
+msgstr "¿Borrar {n} mensajes definitivamente?"
+
+#: rustlook-app/src/mail_view/selection.rs
+msgid "This cannot be undone."
+msgstr "No se puede deshacer."
+
+#: rustlook-app/src/mail_view/selection.rs
+msgid "1 message archived"
+msgstr "1 mensaje archivado"
+
+#: rustlook-app/src/mail_view/selection.rs
+msgid "{n} messages archived"
+msgstr "{n} mensajes archivados"
+
+#: rustlook-app/src/mail_view/selection.rs
+msgid "1 message deleted"
+msgstr "1 mensaje borrado"
+
+#: rustlook-app/src/mail_view/selection.rs
+msgid "{n} messages deleted"
+msgstr "{n} mensajes borrados"
+
+#: rustlook-app/src/mail_view/selection.rs
+msgid "1 message moved"
+msgstr "1 mensaje movido"
+
+#: rustlook-app/src/mail_view/selection.rs
+msgid "{n} messages moved"
+msgstr "{n} mensajes movidos"
+
+#: rustlook-app/src/mail_view/selection.rs
+msgid "1 message moved to junk. The filter has learned."
+msgstr "1 mensaje movido a no deseado. El filtro ha aprendido."
+
+#: rustlook-app/src/mail_view/selection.rs
+msgid "{n} messages moved to junk. The filter has learned."
+msgstr "{n} mensajes movidos a no deseado. El filtro ha aprendido."
+
+#: rustlook-app/src/mail_view/selection.rs
+msgid "1 message returned to the inbox. The filter has learned."
+msgstr "1 mensaje devuelto a la bandeja de entrada. El filtro ha aprendido."
+
+#: rustlook-app/src/mail_view/selection.rs
+msgid "{n} messages returned to the inbox. The filter has learned."
+msgstr "{n} mensajes devueltos a la bandeja de entrada. El filtro ha aprendido."
+
+#: rustlook-service/src/bulk.rs
+msgid "the message is no longer there"
+msgstr "el mensaje ya no está"
+
+#: rustlook-service/src/bulk.rs
+msgid "{failed} of {total} messages failed: {reason}"
+msgstr "Han fallado {failed} de {total} mensajes: {reason}"

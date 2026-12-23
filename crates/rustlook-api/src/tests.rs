@@ -858,3 +858,27 @@ async fn scheduled_and_follow_up_endpoints() {
     let (s, _) = send(app(), "DELETE", "/v1/follow-ups/999", None, None).await;
     assert_eq!(s, StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn batch_actions() {
+    use serde_json::json;
+    let app = router(state(false));
+    let post = |body| send(app.clone(), "POST", "/v1/messages/batch", None, Some(body));
+    // Already unread: no need to contact the server. What does not exist counts as failed.
+    let (s, v) = post(json!({"ids": [1, 1, 999], "action": "unread"})).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!((v["done"].as_u64(), v["failed"].as_u64()), (Some(1), Some(1)));
+    assert_eq!(v["errors"].as_array().unwrap().len(), 1);
+    // The test account has no archive folder.
+    let (s, v) = post(json!({"ids": [1], "action": "archive"})).await;
+    assert_eq!((s, v["failed"].as_u64()), (StatusCode::OK, Some(1)));
+    for (body, status) in [
+        (json!({"ids": [1], "action": "move", "folder_id": 999}), StatusCode::NOT_FOUND),
+        (json!({"ids": [1], "action": "add_label", "label_id": 999}), StatusCode::NOT_FOUND),
+        (json!({"ids": [1], "action": "move"}), StatusCode::BAD_REQUEST),
+        (json!({"ids": [1], "action": "explode"}), StatusCode::BAD_REQUEST),
+        (json!({"action": "read"}), StatusCode::BAD_REQUEST),
+    ] {
+        assert_eq!(post(body.clone()).await.0, status, "{body}");
+    }
+}

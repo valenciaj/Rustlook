@@ -206,7 +206,7 @@ impl Service {
                         // On the server (if so configured), so the label travels with the message
                         // if another rule moves it.
                         if self.settings().labels.sync_to_server {
-                            client.store_keywords(m.uid, &[keyword.as_str()], &[]).await?;
+                            client.store_keywords(&[m.uid], &[keyword.as_str()], &[]).await?;
                         }
                         let store = self.store();
                         let mut kws: Vec<String> =

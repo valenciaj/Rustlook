@@ -42,7 +42,7 @@ impl Service {
             };
             let mut client = self.imap_connect(&account).await?;
             client.select(&path).await?;
-            client.store_keywords(uid, &add, &remove).await?;
+            client.store_keywords(&[uid], &add, &remove).await?;
             let _ = client.logout().await;
         }
         let next: Vec<String> = next.into_iter().collect();

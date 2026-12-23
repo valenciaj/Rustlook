@@ -5,6 +5,7 @@
 //! year and month of the message date (`Archive/2025/2025-03`). Missing
 //! subfolders are created on the server.
 
+use crate::bulk::CHUNK;
 use crate::{Error, Result, Service};
 use chrono::{DateTime, Datelike, Local, Utc};
 use rustlook_core::config::{ArchiveConfig, ArchiveGranularity};
@@ -13,9 +14,6 @@ use rustlook_i18n::tr;
 use rustlook_mail::imap::ImapClient;
 use rustlook_store::ArchiveCandidate;
 use std::collections::{BTreeMap, HashMap};
-
-/// Messages per MOVE command.
-const CHUNK: usize = 200;
 
 /// Path of the folder where a message with that date goes.
 pub fn archive_path(

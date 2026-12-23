@@ -12,6 +12,7 @@ use std::sync::{Arc, Mutex, MutexGuard, RwLock};
 pub mod actions;
 pub mod archive;
 mod autoreply;
+pub mod bulk;
 pub mod calendar;
 pub mod cloud;
 pub mod config;

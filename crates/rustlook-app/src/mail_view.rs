@@ -2,6 +2,8 @@
 //! Main mail view: folders, message list and reader, in the layout chosen in Preferences
 //! (classic, wide or vertical, as in Thunderbird).
 
+mod selection;
+
 use crate::run_bg;
 use crate::shortcuts::{self, Command, Scope};
 use adw::prelude::*;
@@ -68,6 +70,8 @@ struct MailView {
     labels: RefCell<Vec<Label>>,
     search: gtk::SearchEntry,
     current_message: RefCell<Option<(MessageSummary, String)>>,
+    /// Several messages at once.
+    selection: selection::Selection,
 }
 
 pub fn build(service: &Arc<Service>) -> gtk::Widget {
@@ -165,10 +169,13 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         .build();
     let list_header = adw::HeaderBar::new();
     list_header.pack_end(&search_toggle);
+    let selection = selection::Selection::new();
+    list_header.pack_end(selection.toggle());
     let list_view = adw::ToolbarView::new();
     list_view.add_top_bar(&list_header);
     list_view.add_top_bar(&search_bar);
     list_view.set_content(Some(&scrolled(&messages)));
+    list_view.add_bottom_bar(selection.bar());
     let list_page = adw::NavigationPage::builder().title(tr("Mail")).child(&list_view).build();
     let reader_header = adw::HeaderBar::new();
     reader_header.pack_start(&reply_button);
@@ -211,8 +218,10 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         search,
         current_message: RefCell::default(),
         idle_tasks: RefCell::default(),
+        selection,
     });
     *view.this.borrow_mut() = Rc::downgrade(&view);
+    view.setup_selection();
 
     {
         let v = view.clone();
@@ -230,6 +239,9 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
     {
         let v = view.clone();
         view.messages.connect_row_activated(move |_, row| {
+            if !v.row_opened(row) {
+                return;
+            }
             let m = v.message_rows.borrow().get(row.index() as usize).cloned();
             if let Some(m) = m {
                 if v.in_drafts() {
@@ -278,7 +290,9 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         let toggle = search_toggle.clone();
         shortcuts::on(&toasts, move |command| {
             let Some(v) = weak.upgrade() else { return false };
-            let open = v.current_message.borrow().is_some();
+            // With several selected, the actions are for them.
+            let selected = v.selection.active();
+            let open = selected || v.current_message.borrow().is_some();
             let action = match command {
                 Command::New => return shortcuts::press(&compose_button),
                 Command::Refresh => return shortcuts::press(&v.sync_button),
@@ -288,6 +302,14 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
                     return true;
                 }
                 Command::Reply => return shortcuts::press(&v.reply_button),
+                Command::SelectMode => {
+                    v.selection.toggle().set_active(!v.selection.toggle().is_active());
+                    return true;
+                }
+                Command::Archive if selected => Some(Action::Archive),
+                Command::Delete if selected => Some(Action::Delete),
+                Command::ToggleRead if selected => Some(Action::ToggleSeen),
+                Command::ToggleStar if selected => Some(Action::ToggleFlag),
                 Command::Archive => return shortcuts::press(&archive_button),
                 Command::Delete => return shortcuts::press(&delete_button),
                 Command::ToggleRead => return shortcuts::press(&v.unread_button),
@@ -765,6 +787,8 @@ impl MailView {
             (Vec::new(), tr("Empty folder"))
         };
         drop(store);
+        let kept = self.keep_selection(query);
+        let focused = self.take_focus();
         self.messages.remove_all();
         let labels = self.labels.borrow();
         let shown: &[Label] =
@@ -788,6 +812,7 @@ impl MailView {
                 });
                 expanders.push((b, crate::thread_view::key(t)));
             }
+            self.selection.add_check(&row);
             self.messages.append(&row);
         }
         let list = threads.iter().map(crate::thread_view::to_open).collect();
@@ -803,16 +828,23 @@ impl MailView {
                 b.set_active(true);
             }
         }
-        // On reload (e.g. after a sync) the open message stays selected.
+        self.restore_selection(kept);
+        if let Some(at) = focused {
+            self.focus_row(at);
+        }
+    }
+
+    /// On reload (e.g. after a sync) the open message stays selected.
+    fn select_open_message(&self) {
         let open = self.current_message.borrow().as_ref().map(|(m, _)| m.id);
         let pos = open.and_then(|id| {
             let rows = self.message_rows.borrow();
             // From the bottom up: in an expanded thread, the message's own row.
             rows.iter().rposition(|m| m.id == id)
         });
-        match pos {
-            Some(i) => self.messages.select_row(self.messages.row_at_index(i as i32).as_ref()),
-            None => self.messages.unselect_all(),
+        self.messages.unselect_all();
+        if let Some(row) = pos.and_then(|i| self.messages.row_at_index(i as i32)) {
+            self.messages.select_row(Some(&row));
         }
     }
 
@@ -833,6 +865,7 @@ impl MailView {
             let mut threads = self.thread_rows.borrow_mut();
             for (k, (depth, m, folder)) in tree.into_iter().enumerate() {
                 let child = crate::thread_view::child_row(depth, &m, folder.as_deref());
+                self.selection.add_check(&child);
                 self.messages.insert(&child, (at + k) as i32);
                 rows.insert(at + k, m);
                 threads.insert(at + k, t.clone());
@@ -840,15 +873,17 @@ impl MailView {
         } else {
             self.expanded.borrow_mut().remove(&key);
             // The expanded rows following the thread's row are removed.
-            loop {
-                let Some(child) = self.messages.row_at_index(at as i32) else { break };
-                if !child.has_css_class("thread-child") {
-                    break;
+            self.change_selection(|| {
+                loop {
+                    let Some(child) = self.messages.row_at_index(at as i32) else { break };
+                    if !child.has_css_class("thread-child") {
+                        break;
+                    }
+                    self.messages.remove(&child);
+                    self.message_rows.borrow_mut().remove(at);
+                    self.thread_rows.borrow_mut().remove(at);
                 }
-                self.messages.remove(&child);
-                self.message_rows.borrow_mut().remove(at);
-                self.thread_rows.borrow_mut().remove(at);
-            }
+            });
         }
     }
 
@@ -904,11 +939,13 @@ impl MailView {
         };
         *self.current_message.borrow_mut() = Some((m.clone(), text.clone()));
         self.reply_button.set_sensitive(true);
-        self.actions.set_sensitive(true);
+        self.update_reader_actions();
         // Opening it marks it as read (if so configured).
         let mark = reading.mark_read_on_open;
         self.update_action_icons(&rustlook_core::Flags { seen: m.flags.seen || mark, ..m.flags });
-        self.move_menu.set_popover(Some(&self.move_popover(m.folder_id)));
+        self.move_menu.set_popover(Some(
+            &self.move_popover(self.account_of_folder(m.folder_id), Some(m.folder_id)),
+        ));
         self.label_menu.set_popover(Some(&self.label_popover(&m.labels)));
         let body_view: gtk::Widget = match html {
             Some(html) => {
@@ -1111,16 +1148,15 @@ impl MailView {
         shortcuts::tooltip(&self.star_button, text, Command::ToggleStar);
     }
 
-    fn move_popover(self: &Rc<Self>, current: i64) -> gtk::Popover {
+    fn move_popover(self: &Rc<Self>, account: i64, except: Option<i64>) -> gtk::Popover {
         let list = gtk::ListBox::builder().css_classes(["navigation-sidebar"]).build();
-        let account = self.account_of_folder(current);
         let folders: Vec<_> = self
             .service
             .store()
             .folders(account)
             .unwrap_or_default()
             .into_iter()
-            .filter(|f| f.id != current)
+            .filter(|f| Some(f.id) != except)
             .collect();
         for f in &folders {
             list.append(&crate::icons::content(folder_icon(f), &display_name(f)));
@@ -1137,8 +1173,20 @@ impl MailView {
         popover
     }
 
-    /// Runs an action on the open message, in the background.
+    /// The buttons of the reader are for the open message; with several selected they are off,
+    /// so that it is clear which ones the action is for.
+    fn update_reader_actions(&self) {
+        let open = self.current_message.borrow().is_some();
+        self.actions.set_sensitive(open && !self.selection.active());
+    }
+
+    /// Runs an action on the open message (or on the selected ones, if there are several), in
+    /// the background.
     fn act(self: Rc<Self>, action: Action) {
+        if self.selection.active() {
+            self.act_selected(action);
+            return;
+        }
         let Some((m, _)) = self.current_message.borrow().clone() else { return };
         // Current state: after opening it, the message is read.
         let current = self.service.store().message(m.id).map(|x| x.flags).unwrap_or(m.flags);
@@ -1183,7 +1231,7 @@ impl MailView {
                 .map_err(|e| e.to_string())
             })
             .await;
-            self.actions.set_sensitive(true);
+            self.update_reader_actions();
             match res {
                 Err(e) => self.toasts.add_toast(adw::Toast::builder().title(e).timeout(6).build()),
                 Ok(()) if removes => {
@@ -1193,33 +1241,26 @@ impl MailView {
                     self.toasts.add_toast(adw::Toast::new(done_msg));
                 }
                 Ok(()) => {
-                    // Careful: do not chain another store() inside the if-let (the temporary guard
-                    // lives for the whole block and would deadlock the mutex).
-                    let updated = self.service.store().message(id);
-                    if let Ok(updated) = updated {
-                        self.update_action_icons(&updated.flags);
-                        self.show_reader_labels(&updated.labels);
-                        self.label_menu.set_popover(Some(&self.label_popover(&updated.labels)));
-                        let body = self
-                            .service
-                            .store()
-                            .message_body(id)
-                            .ok()
-                            .flatten()
-                            .and_then(|b| b.text)
-                            .unwrap_or_default();
-                        *self.current_message.borrow_mut() = Some((updated, body));
-                    }
+                    self.refresh_open_message(id);
                     self.load_messages();
-                    // The list was rebuilt: select the open message again.
-                    let pos = self.message_rows.borrow().iter().position(|m| m.id == id);
-                    if let Some(row) = pos.and_then(|p| self.messages.row_at_index(p as i32)) {
-                        self.messages.select_row(Some(&row));
-                    }
                     self.refresh_folder_counts();
                 }
             }
         });
+    }
+
+    /// Shows the current flags and labels of the open message.
+    fn refresh_open_message(self: &Rc<Self>, id: i64) {
+        // Careful: do not chain another store() inside the if-let (the temporary guard lives for
+        // the whole block and would deadlock the mutex).
+        let updated = self.service.store().message(id);
+        let Ok(updated) = updated else { return };
+        self.update_action_icons(&updated.flags);
+        self.show_reader_labels(&updated.labels);
+        self.label_menu.set_popover(Some(&self.label_popover(&updated.labels)));
+        if let Some((m, _)) = self.current_message.borrow_mut().as_mut() {
+            *m = updated;
+        }
     }
 
     /// Labels of the open message under the header.

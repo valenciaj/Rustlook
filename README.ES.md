@@ -24,6 +24,8 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas. Última versión:
   - Firma y cifrado con OpenPGP (PGP/MIME) y S/MIME.
   - Conversaciones: lista agrupada por hilos, con vista anidada desplegable.
   - Etiquetas de colores (compatibles con Thunderbird) y carpetas virtuales.
+  - Seleccionar varios mensajes y archivarlos, borrarlos, moverlos, etiquetarlos o
+    marcarlos a la vez.
   - Filtro de correo no deseado que aprende de lo que marcas.
   - Archivo en subcarpetas por año o mes, y archivado automático de lo antiguo.
   - Importar correo de Thunderbird (perfiles y mbox), Maildir y Outlook (PST).
@@ -189,6 +191,20 @@ guardan tareas en el calendario, así que esas se quedan en este equipo. Los aju
 (orden, mostrar las hechas, avisos, borrar las hechas antiguas…) están en
 Preferencias > Tareas.
 
+### Varios mensajes a la vez
+
+- **Seleccionar**: Ctrl+clic añade mensajes de uno en uno, Mayús+clic un rango y Ctrl+A toda
+  la lista. El botón ✓ de encima de la lista (o X) muestra casillas, para elegir sin teclado.
+- **Actuar**: bajo la lista aparece una barra para archivar, borrar, marcar como no deseado,
+  mover, etiquetar, marcar como leído o destacar. Las teclas de siempre también valen para
+  toda la selección.
+- **Salir**: Esc.
+
+Al seleccionar una conversación se seleccionan todos sus mensajes de la lista. Se pueden
+seleccionar juntos mensajes de varias cuentas, pero solo moverlos a una carpeta si son de la
+misma. Borrar desde la Papelera es definitivo, así que pregunta antes. En la API:
+`POST /v1/messages/batch`.
+
 ### Archivo
 
 «Archivar» lleva el mensaje a la carpeta de archivo de su cuenta; por defecto, a una
@@ -219,7 +235,7 @@ Cada cambio se deshace con su flecha, o todos con «Restaurar todo».
 | Dónde | Teclas de serie |
 | --- | --- |
 | Toda la ventana | Ctrl+1 a Ctrl+5 vistas, Ctrl+N nuevo, F5 sincronizar, Ctrl+F buscar, Ctrl+, preferencias |
-| Correo | Ctrl+R responder, A archivar, Supr borrar, M leído/no leído, S destacar, J es spam, Mayús+J no es spam, 1 a 9 etiquetas, 0 sin etiquetas |
+| Correo | Ctrl+R responder, A archivar, Supr borrar, M leído/no leído, S destacar, J es spam, Mayús+J no es spam, 1 a 9 etiquetas, 0 sin etiquetas, X seleccionar |
 | Noticias | S destacar, U no leída, W página web, Intro navegador, Supr borrar |
 | Redactar | Ctrl+Intro enviar, Ctrl+Mayús+A adjuntar |
 
