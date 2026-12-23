@@ -26,6 +26,8 @@ mod icons;
 mod importer;
 mod keyboard_prefs;
 mod labels;
+#[cfg(target_os = "macos")]
+mod macos_bundle;
 mod mail_view;
 mod oauth_login;
 mod preferences;
@@ -73,6 +75,8 @@ fn attach_console() {
 }
 
 fn main() -> gtk::glib::ExitCode {
+    #[cfg(target_os = "macos")]
+    macos_bundle::init();
     #[cfg(windows)]
     attach_console();
     tracing_subscriber::fmt()

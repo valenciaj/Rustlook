@@ -63,6 +63,18 @@ Para publicar una versión: sube la versión en `Cargo.toml`, añade la entrada 
 `git push origin vX.Y.Z` o desde GitHub > Releases > *Draft a new release*).
 La CI adjunta el `.deb` a la Release.
 
+## macOS (experimental)
+
+Descarga el `.dmg` de [Releases](https://github.com/valenciaj/Rustlook/releases), ábrelo y arrastra
+Rustlook a Aplicaciones. Está compilado para Intel; en Apple Silicon necesita Rosetta.
+
+La app no está firmada con una cuenta de desarrollador de Apple, así que macOS la bloquea la primera
+vez: intenta abrirla, ve a Ajustes del Sistema > Privacidad y seguridad y pulsa *Abrir igualmente*.
+
+Los correos HTML se ven como texto, porque WebKitGTK no está disponible para macOS. Las contraseñas y
+la clave de la base de datos se guardan en el Llavero. Para compilarla tú, sigue los pasos de
+[macos.yml](.github/workflows/macos.yml).
+
 ## Windows (experimental)
 
 Las versiones posteriores a la 0.1.0 tienen un instalador, `rustlook_<versión>_x64-setup.exe`, en
