@@ -1150,14 +1150,6 @@ msgid "Choose a news item"
 msgstr "Elige una noticia"
 
 #: rustlook-app/src/feeds_view.rs
-msgid "Unstar (S)"
-msgstr "Quitar de destacadas (S)"
-
-#: rustlook-app/src/feeds_view.rs
-msgid "Star (S)"
-msgstr "Destacar (S)"
-
-#: rustlook-app/src/feeds_view.rs
 msgid "This item has no link"
 msgstr "Esta noticia no tiene enlace"
 
@@ -1338,24 +1330,8 @@ msgid "Search"
 msgstr "Buscar"
 
 #: rustlook-app/src/feeds_view.rs
-msgid "Mark as unread (U)"
-msgstr "Marcar como no leída (U)"
-
-#: rustlook-app/src/feeds_view.rs
-msgid "Delete (Del)"
-msgstr "Borrar (Supr)"
-
-#: rustlook-app/src/feeds_view.rs
 msgid "Open in the browser"
 msgstr "Abrir en el navegador"
-
-#: rustlook-app/src/feeds_view.rs
-msgid "Open in the browser (Enter)"
-msgstr "Abrir en el navegador (Intro)"
-
-#: rustlook-app/src/feeds_view.rs
-msgid "View the web page instead of the summary (W)"
-msgstr "Ver la página web en lugar del resumen (W)"
 
 #: rustlook-app/src/feeds_view.rs
 msgid "News item"
@@ -1364,6 +1340,10 @@ msgstr "Noticia"
 #: rustlook-app/src/feeds_view.rs
 msgid "{n} marked as read"
 msgstr "{n} marcadas como leídas"
+
+#: rustlook-app/src/feeds_view.rs
+msgid "View the web page instead of the summary"
+msgstr "Ver la página web en lugar del resumen"
 
 #: rustlook-app/src/importer.rs
 msgid "Thunderbird profile"
@@ -1548,6 +1528,70 @@ msgstr ""
 #: rustlook-app/src/importer.rs
 msgid "Imported {} messages"
 msgstr "Importados {} mensajes"
+
+#: rustlook-app/src/keyboard_prefs.rs
+msgid "{key} is already in use"
+msgstr "{key} ya está en uso"
+
+#: rustlook-app/src/keyboard_prefs.rs
+msgid "“{other}” uses it. If you replace it, that command is left without a key."
+msgstr "La usa «{other}». Si la reemplazas, esa orden se queda sin tecla."
+
+#: rustlook-app/src/keyboard_prefs.rs
+msgid "Replace"
+msgstr "Reemplazar"
+
+#: rustlook-app/src/keyboard_prefs.rs
+msgid "Keyboard"
+msgstr "Teclado"
+
+#: rustlook-app/src/keyboard_prefs.rs
+msgid "Restore all"
+msgstr "Restaurar todo"
+
+#: rustlook-app/src/keyboard_prefs.rs
+msgid "Press a command to change its key."
+msgstr "Pulsa una orden para cambiar su tecla."
+
+#: rustlook-app/src/keyboard_prefs.rs
+msgid "Keys without Ctrl or Alt work with the focus on the message list."
+msgstr "Las teclas sin Ctrl ni Alt funcionan con el foco en la lista de mensajes."
+
+#: rustlook-app/src/keyboard_prefs.rs
+msgid "Keys without Ctrl or Alt work with the focus on the news list."
+msgstr "Las teclas sin Ctrl ni Alt funcionan con el foco en la lista de noticias."
+
+#: rustlook-app/src/keyboard_prefs.rs
+msgid "Restore all shortcuts?"
+msgstr "¿Restaurar todos los atajos?"
+
+#: rustlook-app/src/keyboard_prefs.rs
+msgid "Your changes to the keyboard will be lost."
+msgstr "Se perderán tus cambios en el teclado."
+
+#: rustlook-app/src/keyboard_prefs.rs
+msgid "Restore"
+msgstr "Restaurar"
+
+#: rustlook-app/src/keyboard_prefs.rs
+msgid "No shortcut"
+msgstr "Sin atajo"
+
+#: rustlook-app/src/keyboard_prefs.rs
+msgid "Restore the default key"
+msgstr "Restaurar la tecla original"
+
+#: rustlook-app/src/keyboard_prefs.rs
+msgid "Press the new key, Backspace to leave it without one or Esc to cancel."
+msgstr "Pulsa la nueva tecla, Retroceso para dejarla sin ninguna o Esc para cancelar."
+
+#: rustlook-app/src/keyboard_prefs.rs
+msgid "New shortcut"
+msgstr "Nuevo atajo"
+
+#: rustlook-app/src/keyboard_prefs.rs
+msgid "General"
+msgstr "General"
 
 #: rustlook-app/src/labels.rs
 msgid "Labels"
@@ -1742,10 +1786,6 @@ msgid "Labels (keys 1 to 9)"
 msgstr "Etiquetas (teclas 1 a 9)"
 
 #: rustlook-app/src/mail_view.rs
-msgid "Spam (J)"
-msgstr "Es spam (J)"
-
-#: rustlook-app/src/mail_view.rs
 msgid "Rules"
 msgstr "Reglas"
 
@@ -1772,10 +1812,6 @@ msgstr "Buscar en todo el correo"
 #: rustlook-app/src/mail_view.rs
 msgid "Save as virtual folder"
 msgstr "Guardar como carpeta virtual"
-
-#: rustlook-app/src/mail_view.rs
-msgid "Search (Ctrl+F)"
-msgstr "Buscar (Ctrl+F)"
 
 #: rustlook-app/src/mail_view.rs
 msgid "Mail"
@@ -1846,10 +1882,6 @@ msgstr ""
 #: rustlook-app/src/mail_view.rs
 msgid "(the body has not been downloaded yet)"
 msgstr "(el cuerpo aún no se ha descargado)"
-
-#: rustlook-app/src/mail_view.rs
-msgid "Not spam (Shift+J)"
-msgstr "No es spam (Mayús+J)"
 
 #: rustlook-app/src/mail_view.rs
 msgid "Mark as read"
@@ -2264,8 +2296,8 @@ msgid "Calendar and contacts"
 msgstr "Calendario y contactos"
 
 #: rustlook-app/src/preferences.rs
-msgid "Learns from “Spam” (J) and “Not spam” (Shift+J), and from what you move to or from Junk. Mail from your contacts is never set aside."
-msgstr "Aprende de «Es spam» (J) y «No es spam» (Mayús+J), y de lo que muevas a o desde Correo no deseado. Lo que llega de tus contactos nunca se aparta."
+msgid "Learns from “Spam” and “Not spam”, and from what you move to or from Junk. Mail from your contacts is never set aside."
+msgstr "Aprende de «Es spam» y «No es spam», y de lo que muevas a o desde Correo no deseado. Lo que llega de tus contactos nunca se aparta."
 
 #: rustlook-app/src/preferences.rs
 msgid "Learned: {} spam and {} good"
@@ -2686,6 +2718,74 @@ msgstr "«Recordarme si no contestan»: se quita solo al llegar la respuesta."
 #: rustlook-app/src/send_later.rs
 msgid "View scheduled messages and follow-ups"
 msgstr "Ver programados y seguimientos"
+
+#: rustlook-app/src/shortcuts.rs
+msgid "Go to Mail"
+msgstr "Ir a Correo"
+
+#: rustlook-app/src/shortcuts.rs
+msgid "Go to Calendar"
+msgstr "Ir a Calendario"
+
+#: rustlook-app/src/shortcuts.rs
+msgid "Go to Contacts"
+msgstr "Ir a Contactos"
+
+#: rustlook-app/src/shortcuts.rs
+msgid "Go to Tasks"
+msgstr "Ir a Tareas"
+
+#: rustlook-app/src/shortcuts.rs
+msgid "Go to News"
+msgstr "Ir a Noticias"
+
+#: rustlook-app/src/shortcuts.rs
+msgid "New (message, event, contact, task or feed)"
+msgstr "Nuevo (mensaje, evento, contacto, tarea o canal)"
+
+#: rustlook-app/src/shortcuts.rs
+msgid "Sync the current view"
+msgstr "Sincronizar la vista actual"
+
+#: rustlook-app/src/shortcuts.rs
+msgid "Mark as read or unread"
+msgstr "Marcar como leído o no leído"
+
+#: rustlook-app/src/shortcuts.rs
+msgid "Star or unstar"
+msgstr "Destacar o quitar destacado"
+
+#: rustlook-app/src/shortcuts.rs
+msgid "Spam"
+msgstr "Es spam"
+
+#: rustlook-app/src/shortcuts.rs
+msgid "Not spam"
+msgstr "No es spam"
+
+#: rustlook-app/src/shortcuts.rs
+msgid "Label {n}"
+msgstr "Etiqueta {n}"
+
+#: rustlook-app/src/shortcuts.rs
+msgid "Remove all labels"
+msgstr "Quitar todas las etiquetas"
+
+#: rustlook-app/src/shortcuts.rs
+msgid "Switch between summary and web page"
+msgstr "Cambiar entre resumen y página web"
+
+#: rustlook-app/src/shortcuts.rs
+msgid "That key is used to edit text."
+msgstr "Esa tecla se usa para editar texto."
+
+#: rustlook-app/src/shortcuts.rs
+msgid "Combine it with Ctrl or Alt, or use a function key."
+msgstr "Combínala con Ctrl o Alt, o usa una tecla de función."
+
+#: rustlook-app/src/shortcuts.rs
+msgid "That key is used to move around the list."
+msgstr "Esa tecla se usa para moverse por la lista."
 
 #: rustlook-app/src/task_dialog.rs
 msgid "No priority"

@@ -29,6 +29,16 @@ pub struct Config {
     pub appearance: AppearanceConfig,
     pub view: ViewConfig,
     pub feeds: FeedsConfig,
+    pub keyboard: KeyboardConfig,
+}
+
+/// Keyboard shortcuts (Preferences → Keyboard).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct KeyboardConfig {
+    /// Changed shortcuts, by command: `mail-reply = "<Control>r"`. Empty: no key. Commands
+    /// that are not here use their default key.
+    pub shortcuts: std::collections::BTreeMap<String, String>,
 }
 
 /// Look: theme, density and font (Preferences → Appearance).
@@ -657,6 +667,17 @@ mod tests {
         assert_eq!(c.view.layout, Layout::Wide);
         let d = serde_json::to_value(Config::default()).unwrap();
         assert_eq!(d["view"]["layout"], "vertical");
+    }
+
+    #[test]
+    fn shortcuts_in_toml() {
+        let c: Config = serde_json::from_value(
+            serde_json::json!({"keyboard": {"shortcuts": {"mail-reply": "r", "search": ""}}}),
+        )
+        .unwrap();
+        assert_eq!(c.keyboard.shortcuts["mail-reply"], "r");
+        assert_eq!(c.keyboard.shortcuts["search"], "");
+        assert!(Config::default().keyboard.shortcuts.is_empty());
     }
 
     #[test]

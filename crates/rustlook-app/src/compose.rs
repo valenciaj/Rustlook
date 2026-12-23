@@ -2,6 +2,7 @@
 //! Compose window (new message and reply).
 
 use crate::run_bg;
+use crate::shortcuts::{self, Command};
 use adw::prelude::*;
 use gtk::glib;
 use rustlook_core::AttachmentData;
@@ -167,10 +168,8 @@ fn present_dyn(
     let window_title = adw::WindowTitle::new(title, "");
     let header = adw::HeaderBar::builder().title_widget(&window_title).build();
     header.pack_end(&send);
-    let attach = gtk::Button::builder()
-        .icon_name("mail-attachment-symbolic")
-        .tooltip_text(tr("Attach files"))
-        .build();
+    let attach = gtk::Button::builder().icon_name("mail-attachment-symbolic").build();
+    shortcuts::tooltip(&attach, tr("Attach files"), Command::Attach);
     header.pack_start(&attach);
     let templates = gtk::MenuButton::builder()
         .icon_name("insert-text-symbolic")
@@ -472,6 +471,17 @@ fn present_dyn(
         });
     });
 
+    {
+        let (send, attach) = (send.downgrade(), attach.downgrade());
+        shortcuts::on_compose(&dialog, move |command| {
+            let button = match command {
+                Command::Send => send.upgrade(),
+                Command::Attach => attach.upgrade(),
+                _ => None,
+            };
+            button.is_some_and(|b| shortcuts::press(&b))
+        });
+    }
     dialog.present(Some(parent));
 }
 

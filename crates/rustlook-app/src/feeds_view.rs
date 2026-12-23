@@ -3,6 +3,7 @@
 //! the item on the right (summary or web page).
 
 use crate::icons::RowIcon;
+use crate::shortcuts::{self, Command, Scope};
 use adw::prelude::*;
 use gtk::{gio, glib};
 use rustlook_core::config::FeedOpen;
@@ -229,6 +230,8 @@ impl FeedsView {
     fn refresh_sidebar(self: &Rc<Self>) {
         let feeds = self.feeds();
         let selected = self.source.get();
+        // Selecting a row takes the focus: give it back, or the list's keys would stop working.
+        let focus = self.list.root().and_then(|r| r.focus()).filter(|f| f.is_ancestor(&self.list));
         while let Some(r) = self.sidebar.row_at_index(0) {
             self.sidebar.remove(&r);
         }
@@ -259,6 +262,9 @@ impl FeedsView {
         *self.sources.borrow_mut() = sources;
         if let Some(r) = self.sidebar.row_at_index(idx as i32) {
             self.sidebar.select_row(Some(&r));
+        }
+        if let Some(f) = focus {
+            f.grab_focus();
         }
     }
 
@@ -348,16 +354,16 @@ impl FeedsView {
         } else {
             "non-starred-symbolic"
         });
-        self.star.set_tooltip_text(Some(if i.is_starred {
-            tr("Unstar (S)")
-        } else {
-            tr("Star (S)")
-        }));
+        let text = if i.is_starred { tr("Unstar") } else { tr("Star") };
+        shortcuts::tooltip(&self.star, text, Command::FeedStar);
         self.reader_page.set_title(&i.title);
         if cfg.mark_read_on_open && !i.is_read {
             let _ = self.service.store().set_feed_item_read(i.id, true);
             self.mark_row(i.id, |it| it.is_read = true);
             self.refresh_sidebar();
+            if let Some(row) = self.list.selected_row() {
+                row.grab_focus();
+            }
         }
         self.show_current();
         self.inner.set_show_content(true);
@@ -739,15 +745,11 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
     let list = gtk::ListBox::builder().css_classes(["navigation-sidebar"]).build();
     let reader = gtk::Box::new(gtk::Orientation::Vertical, 0);
 
-    let refresh = gtk::Button::builder()
-        .icon_name("view-refresh-symbolic")
-        .tooltip_text(tr("Get news"))
-        .build();
+    let refresh = gtk::Button::builder().icon_name("view-refresh-symbolic").build();
+    shortcuts::tooltip(&refresh, tr("Get news"), Command::Refresh);
     let spinner = gtk::Spinner::builder().spinning(true).visible(false).build();
-    let add = gtk::Button::builder()
-        .icon_name("list-add-symbolic")
-        .tooltip_text(tr("Subscribe to a feed"))
-        .build();
+    let add = gtk::Button::builder().icon_name("list-add-symbolic").build();
+    shortcuts::tooltip(&add, tr("Subscribe to a feed"), Command::New);
     let menu = crate::icons::menu(&[
         ("mail-read-symbolic", tr("Mark all as read"), "feeds.read-all"),
         ("document-open-symbolic", tr("Import OPML…"), "feeds.import"),
@@ -775,10 +777,8 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         gtk::SearchEntry::builder().placeholder_text(tr("Search the news")).hexpand(true).build();
     let search_bar = gtk::SearchBar::builder().child(&search).build();
     search_bar.connect_entry(&search);
-    let search_toggle = gtk::ToggleButton::builder()
-        .icon_name("system-search-symbolic")
-        .tooltip_text(tr("Search"))
-        .build();
+    let search_toggle = gtk::ToggleButton::builder().icon_name("system-search-symbolic").build();
+    shortcuts::tooltip(&search_toggle, tr("Search"), Command::Search);
     search_toggle
         .bind_property("active", &search_bar, "search-mode-enabled")
         .bidirectional()
@@ -796,27 +796,23 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
     list_view.add_top_bar(&search_bar);
     let list_page = adw::NavigationPage::builder().title(tr("All news")).child(&list_view).build();
 
-    let star = gtk::Button::builder()
-        .icon_name("non-starred-symbolic")
-        .tooltip_text(tr("Star (S)"))
-        .build();
-    let unread = gtk::Button::builder()
-        .icon_name("mail-unread-symbolic")
-        .tooltip_text(tr("Mark as unread (U)"))
-        .build();
-    let delete = gtk::Button::builder()
-        .icon_name("user-trash-symbolic")
-        .tooltip_text(tr("Delete (Del)"))
-        .build();
-    let browser = gtk::Button::builder()
-        .icon_name("adw-external-link-symbolic")
-        .tooltip_text(tr("Open in the browser (Enter)"))
-        .build();
+    let star = gtk::Button::builder().icon_name("non-starred-symbolic").build();
+    shortcuts::tooltip(&star, tr("Star"), Command::FeedStar);
+    let unread = gtk::Button::builder().icon_name("mail-unread-symbolic").build();
+    shortcuts::tooltip(&unread, tr("Mark as unread"), Command::FeedUnread);
+    let delete = gtk::Button::builder().icon_name("user-trash-symbolic").build();
+    shortcuts::tooltip(&delete, tr("Delete"), Command::FeedDelete);
+    let browser = gtk::Button::builder().icon_name("adw-external-link-symbolic").build();
+    shortcuts::tooltip(&browser, tr("Open in the browser"), Command::FeedBrowser);
     let web_toggle = gtk::ToggleButton::builder()
         .icon_name("web-browser-symbolic")
-        .tooltip_text(tr("View the web page instead of the summary (W)"))
         .active(service.settings().feeds.open_as == FeedOpen::WebPage)
         .build();
+    shortcuts::tooltip(
+        &web_toggle,
+        tr("View the web page instead of the summary"),
+        Command::FeedWeb,
+    );
     let actions = gtk::Box::builder().spacing(2).sensitive(false).build();
     for w in [star.upcast_ref::<gtk::Widget>(), unread.upcast_ref(), delete.upcast_ref()] {
         actions.append(w);
@@ -943,30 +939,28 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
     action("export", |v| v.export_opml());
     toasts.insert_action_group("feeds", Some(&group));
 
-    // Keys for the list and the reader (as in mail).
-    let keys = gtk::EventControllerKey::new();
     {
-        let v = view.clone();
-        keys.connect_key_pressed(move |_, key, _, mods| {
-            if !mods.is_empty() && mods != gtk::gdk::ModifierType::SHIFT_MASK {
-                return glib::Propagation::Proceed;
+        let weak = Rc::downgrade(&view);
+        shortcuts::on(&toasts, move |command| {
+            let Some(v) = weak.upgrade() else { return false };
+            match command {
+                Command::New => shortcuts::press(&add),
+                Command::Refresh => shortcuts::press(&v.refresh),
+                Command::Search => {
+                    search_toggle.set_active(true);
+                    v.search.grab_focus();
+                    true
+                }
+                Command::FeedStar => shortcuts::press(&v.star),
+                Command::FeedUnread => shortcuts::press(&unread),
+                Command::FeedDelete => shortcuts::press(&delete),
+                Command::FeedBrowser => shortcuts::press(&browser),
+                Command::FeedWeb => shortcuts::press(&v.web_toggle),
+                _ => false,
             }
-            if v.search.has_focus() {
-                return glib::Propagation::Proceed;
-            }
-            use gtk::gdk::Key;
-            match key {
-                Key::s | Key::S => v.toggle_star(),
-                Key::u | Key::U => v.mark_unread(),
-                Key::w | Key::W => v.web_toggle.set_active(!v.web_toggle.is_active()),
-                Key::Delete | Key::KP_Delete => v.delete_current(),
-                Key::Return | Key::KP_Enter => v.open_in_browser(),
-                _ => return glib::Propagation::Proceed,
-            }
-            glib::Propagation::Stop
         });
     }
-    list.add_controller(keys);
+    shortcuts::on_list(&list, Scope::Feeds);
 
     view.refresh_all();
     {

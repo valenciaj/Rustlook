@@ -3,6 +3,7 @@
 //! (classic, wide or vertical, as in Thunderbird).
 
 use crate::run_bg;
+use crate::shortcuts::{self, Command, Scope};
 use adw::prelude::*;
 use gtk::glib;
 use rustlook_core::config::Layout;
@@ -74,46 +75,39 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
     let folders = gtk::ListBox::builder().css_classes(["navigation-sidebar"]).build();
     let messages = gtk::ListBox::builder().css_classes(["navigation-sidebar"]).build();
     let reader = gtk::Box::new(gtk::Orientation::Vertical, 12);
-    let sync_button =
-        gtk::Button::builder().icon_name("view-refresh-symbolic").tooltip_text(tr("Sync")).build();
+    let sync_button = gtk::Button::builder().icon_name("view-refresh-symbolic").build();
+    shortcuts::tooltip(&sync_button, tr("Sync"), Command::Refresh);
     let spinner = gtk::Spinner::builder().spinning(true).visible(false).build();
 
-    let compose_button = gtk::Button::builder()
-        .icon_name("document-edit-symbolic")
-        .tooltip_text(tr("New message"))
-        .build();
-    let reply_button = gtk::Button::builder()
-        .icon_name("mail-reply-sender-symbolic")
-        .tooltip_text(tr("Reply"))
-        .sensitive(false)
-        .build();
+    let compose_button = gtk::Button::builder().icon_name("document-edit-symbolic").build();
+    shortcuts::tooltip(&compose_button, tr("New message"), Command::New);
+    let reply_button =
+        gtk::Button::builder().icon_name("mail-reply-sender-symbolic").sensitive(false).build();
+    shortcuts::tooltip(&reply_button, tr("Reply"), Command::Reply);
     let actions = gtk::Box::builder().spacing(2).sensitive(false).build();
-    let archive_button = gtk::Button::builder()
-        .icon_name("folder-download-symbolic")
-        .tooltip_text(tr("Archive message"))
-        .build();
-    let delete_button = gtk::Button::builder()
-        .icon_name("user-trash-symbolic")
-        .tooltip_text(tr("Delete (Del)"))
-        .build();
-    let unread_button = gtk::Button::builder()
-        .icon_name("mail-unread-symbolic")
-        .tooltip_text(tr("Mark as unread"))
-        .build();
-    let star_button =
-        gtk::Button::builder().icon_name("non-starred-symbolic").tooltip_text(tr("Star")).build();
+    let archive_button = gtk::Button::builder().icon_name("folder-download-symbolic").build();
+    shortcuts::tooltip(&archive_button, tr("Archive message"), Command::Archive);
+    let delete_button = gtk::Button::builder().icon_name("user-trash-symbolic").build();
+    shortcuts::tooltip(&delete_button, tr("Delete"), Command::Delete);
+    let unread_button = gtk::Button::builder().icon_name("mail-unread-symbolic").build();
+    shortcuts::tooltip(&unread_button, tr("Mark as unread"), Command::ToggleRead);
+    let star_button = gtk::Button::builder().icon_name("non-starred-symbolic").build();
+    shortcuts::tooltip(&star_button, tr("Star"), Command::ToggleStar);
     let move_menu = gtk::MenuButton::builder()
         .icon_name("folder-symbolic")
         .tooltip_text(tr("Move to…"))
         .build();
-    let label_menu = gtk::MenuButton::builder()
-        .icon_name("user-bookmarks-symbolic")
-        .tooltip_text(tr("Labels (keys 1 to 9)"))
-        .build();
-    let spam_button = gtk::Button::builder()
-        .icon_name("mail-mark-junk-symbolic")
-        .tooltip_text(tr("Spam (J)"))
-        .build();
+    let label_menu = gtk::MenuButton::builder().icon_name("user-bookmarks-symbolic").build();
+    shortcuts::tooltip_with(&label_menu, || {
+        let key = |n| shortcuts::label(Command::Label(n));
+        if (1..=9).all(|n| key(n) == Some(n.to_string())) {
+            tr("Labels (keys 1 to 9)").into()
+        } else {
+            tr("Labels").into()
+        }
+    });
+    let spam_button = gtk::Button::builder().icon_name("mail-mark-junk-symbolic").build();
+    shortcuts::tooltip(&spam_button, tr("Spam"), Command::Spam);
     for w in [
         archive_button.upcast_ref::<gtk::Widget>(),
         delete_button.upcast_ref(),
@@ -163,10 +157,8 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
     search_box.append(&save_search);
     let search_bar = gtk::SearchBar::builder().child(&search_box).build();
     search_bar.connect_entry(&search);
-    let search_toggle = gtk::ToggleButton::builder()
-        .icon_name("system-search-symbolic")
-        .tooltip_text(tr("Search (Ctrl+F)"))
-        .build();
+    let search_toggle = gtk::ToggleButton::builder().icon_name("system-search-symbolic").build();
+    shortcuts::tooltip(&search_toggle, tr("Search"), Command::Search);
     search_toggle
         .bind_property("active", &search_bar, "search-mode-enabled")
         .bidirectional()
@@ -178,20 +170,6 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
     list_view.add_top_bar(&search_bar);
     list_view.set_content(Some(&scrolled(&messages)));
     let list_page = adw::NavigationPage::builder().title(tr("Mail")).child(&list_view).build();
-    // Ctrl+F opens the search.
-    let shortcut = gtk::ShortcutController::new();
-    shortcut.set_scope(gtk::ShortcutScope::Global);
-    {
-        let t = search_toggle.clone();
-        shortcut.add_shortcut(gtk::Shortcut::new(
-            gtk::ShortcutTrigger::parse_string("<Control>f"),
-            Some(gtk::CallbackAction::new(move |_, _| {
-                t.set_active(true);
-                glib::Propagation::Stop
-            })),
-        ));
-    }
-    list_view.add_controller(shortcut);
     let reader_header = adw::HeaderBar::new();
     reader_header.pack_start(&reply_button);
     reader_header.pack_start(&actions);
@@ -296,44 +274,41 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
             let in_junk = v.current_in_junk();
             v.clone().act(Action::Spam(!in_junk));
         });
-        // Delete removes the open message.
-        let v = view.clone();
-        let keys = gtk::EventControllerKey::new();
-        keys.connect_key_pressed(move |_, key, _, mods| {
-            // Ctrl+1…5 switch views: only plain keys (or with Shift) act on the message.
-            use gtk::gdk::ModifierType as Mods;
-            if mods.intersects(Mods::CONTROL_MASK | Mods::ALT_MASK | Mods::SUPER_MASK) {
-                return glib::Propagation::Proceed;
-            }
-            if key == gtk::gdk::Key::Delete && v.current_message.borrow().is_some() {
-                v.clone().act(Action::Delete);
-                return glib::Propagation::Stop;
-            }
-            // 1…9 add or remove label N; 0 removes them all (like Thunderbird).
-            let digit = key.to_unicode().and_then(|c| c.to_digit(10));
-            if let Some(d) = digit.filter(|_| v.current_message.borrow().is_some()) {
-                let action = match d {
-                    0 => Some(Action::ClearLabels),
-                    n => v.labels.borrow().get(n as usize - 1).map(|l| Action::ToggleLabel(l.id)),
-                };
-                if let Some(a) = action {
-                    v.clone().act(a);
-                    return glib::Propagation::Stop;
-                }
-            }
-            // J: spam; Shift+J: not spam.
+        let weak = Rc::downgrade(&view);
+        let toggle = search_toggle.clone();
+        shortcuts::on(&toasts, move |command| {
+            let Some(v) = weak.upgrade() else { return false };
             let open = v.current_message.borrow().is_some();
-            if open && key == gtk::gdk::Key::j {
-                v.clone().act(Action::Spam(true));
-                return glib::Propagation::Stop;
+            let action = match command {
+                Command::New => return shortcuts::press(&compose_button),
+                Command::Refresh => return shortcuts::press(&v.sync_button),
+                Command::Search => {
+                    toggle.set_active(true);
+                    v.search.grab_focus();
+                    return true;
+                }
+                Command::Reply => return shortcuts::press(&v.reply_button),
+                Command::Archive => return shortcuts::press(&archive_button),
+                Command::Delete => return shortcuts::press(&delete_button),
+                Command::ToggleRead => return shortcuts::press(&v.unread_button),
+                Command::ToggleStar => return shortcuts::press(&v.star_button),
+                Command::Spam => Some(Action::Spam(true)),
+                Command::NotSpam => Some(Action::Spam(false)),
+                Command::Label(n) => {
+                    v.labels.borrow().get(n as usize - 1).map(|l| Action::ToggleLabel(l.id))
+                }
+                Command::ClearLabels => Some(Action::ClearLabels),
+                _ => None,
+            };
+            match action {
+                Some(a) if open => {
+                    v.act(a);
+                    true
+                }
+                _ => false,
             }
-            if open && key == gtk::gdk::Key::J {
-                v.clone().act(Action::Spam(false));
-                return glib::Propagation::Stop;
-            }
-            glib::Propagation::Proceed
         });
-        view.messages.add_controller(keys);
+        shortcuts::on_list(&view.messages, Scope::Mail);
     }
     {
         let v = view.clone();
@@ -1114,28 +1089,26 @@ impl MailView {
         } else {
             "mail-mark-junk-symbolic"
         });
-        self.spam_button.set_tooltip_text(Some(if junk {
-            tr("Not spam (Shift+J)")
+        if junk {
+            shortcuts::tooltip(&self.spam_button, tr("Not spam"), Command::NotSpam);
         } else {
-            tr("Spam (J)")
-        }));
+            shortcuts::tooltip(&self.spam_button, tr("Spam"), Command::Spam);
+        }
         let seen = f.seen;
         self.unread_button.set_icon_name(if seen {
             "mail-unread-symbolic"
         } else {
             "mail-read-symbolic"
         });
-        self.unread_button.set_tooltip_text(Some(if seen {
-            tr("Mark as unread")
-        } else {
-            tr("Mark as read")
-        }));
+        let text = if seen { tr("Mark as unread") } else { tr("Mark as read") };
+        shortcuts::tooltip(&self.unread_button, text, Command::ToggleRead);
         self.star_button.set_icon_name(if f.flagged {
             "starred-symbolic"
         } else {
             "non-starred-symbolic"
         });
-        self.star_button.set_tooltip_text(Some(if f.flagged { tr("Unstar") } else { tr("Star") }));
+        let text = if f.flagged { tr("Unstar") } else { tr("Star") };
+        shortcuts::tooltip(&self.star_button, text, Command::ToggleStar);
     }
 
     fn move_popover(self: &Rc<Self>, current: i64) -> gtk::Popover {

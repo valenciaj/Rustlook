@@ -135,6 +135,8 @@ default_days = 3
 flag_when_due = true # star in Sent when due without a reply
 notify = true
 keep_done_days = 30
+[keyboard.shortcuts]   # only the ones you change; "" leaves a command without a key
+mail-reply = "<Control><Shift>r"
 ```
 
 Everything can be changed from Preferences > General and takes effect right away, except
@@ -191,6 +193,21 @@ In the News tab (Ctrl+5), as in Thunderbird:
 - **Import and export** the feed list as OPML (sidebar menu).
 - Feeds are checked at startup and every 100 minutes; each one can have its own interval
   or be paused (properties button). The settings are in Preferences > News.
+
+### Keyboard shortcuts
+
+Preferences > Keyboard lists every command with its key. Press one to change it; it works
+right away. If another command already uses that key, Rustlook asks before replacing it.
+Each change can be undone with its arrow, or all of them with "Restore all".
+
+| Where | Default keys |
+| --- | --- |
+| Whole window | Ctrl+1 to Ctrl+5 views, Ctrl+N new, F5 sync, Ctrl+F search, Ctrl+, preferences |
+| Mail | Ctrl+R reply, A archive, Delete, M read/unread, S star, J spam, Shift+J not spam, 1 to 9 labels, 0 no labels |
+| News | S star, U unread, W web page, Enter browser, Delete |
+| Composing | Ctrl+Enter send, Ctrl+Shift+A attach |
+
+Keys without Ctrl or Alt only work with the focus on the message or news list.
 
 ### Signing and encrypting (OpenPGP and S/MIME)
 

@@ -2,6 +2,7 @@
 //! Calendar view: month on the left (days with events or tasks marked) and, on the right, the
 //! agenda of the chosen day and the following ones, with the tasks due.
 
+use crate::shortcuts::{self, Command};
 use adw::prelude::*;
 use chrono::{Datelike, Duration, Local, NaiveDate, NaiveTime, TimeZone, Utc};
 use rustlook_core::{Occurrence, Task, TaskStatus};
@@ -299,8 +300,8 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         Rc::new(CalendarView { service: service.clone(), month: month.clone(), agenda, title });
 
     let today = gtk::Button::builder().label(tr("Today")).build();
-    let add =
-        gtk::Button::builder().icon_name("list-add-symbolic").tooltip_text(tr("New event")).build();
+    let add = gtk::Button::builder().icon_name("list-add-symbolic").build();
+    shortcuts::tooltip(&add, tr("New event"), Command::New);
     let add_task = gtk::Button::builder()
         .icon_name("object-select-symbolic")
         .tooltip_text(tr("New task for this day"))
@@ -316,10 +317,11 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
     let content_header = adw::HeaderBar::builder().title_widget(&view.title).build();
     content_header.pack_end(&add);
     content_header.pack_end(&add_task);
-    {
+    let sync = {
         let v = view.clone();
-        side_header.pack_end(&crate::dav_sync::button(service, &toasts, move || v.refresh()));
-    }
+        crate::dav_sync::button(service, &toasts, move || v.refresh())
+    };
+    side_header.pack_end(&sync);
     let content = adw::ToolbarView::new();
     content.add_top_bar(&content_header);
     content.set_content(Some(
@@ -373,6 +375,11 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         let v = view.clone();
         split.connect_map(move |_| v.refresh());
     }
+    shortcuts::on(&split, move |command| match command {
+        Command::New => shortcuts::press(&add),
+        Command::Refresh => shortcuts::press(&sync),
+        _ => false,
+    });
     toasts.set_child(Some(&split));
     toasts.upcast()
 }
