@@ -31,7 +31,11 @@ mod check {
 
     const HOOKS: Hooks = Hooks {
         open: |url, _| OPENED.lock().unwrap().push(url.into()),
-        key: |_, _| false,
+        key: |key, mods| {
+            let name = gtk::accelerator_name(key, mods);
+            OPENED.lock().unwrap().push(format!("key {name}"));
+            true
+        },
         data_dir: || Some(std::env::temp_dir().join("rustlook-native-web")),
     };
 
@@ -95,6 +99,54 @@ mod check {
             .await
             .expect("could not save the screen");
         gdk::Texture::from_filename(file).expect("there is no screenshot")
+    }
+
+    /// Clicks that place of the screen (from 0 to 1) and, on Windows, presses Ctrl+K afterwards.
+    async fn click(x: f64, y: f64) {
+        let windows = format!(
+            "Add-Type -Name U -Namespace W -MemberDefinition '\
+             [DllImport(\"user32.dll\")] public static extern bool SetCursorPos(int x, int y); \
+             [DllImport(\"user32.dll\")] public static extern void mouse_event(\
+             uint f, uint x, uint y, uint d, System.UIntPtr e);'; \
+             Add-Type -AssemblyName System.Windows.Forms; \
+             $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; \
+             [void][W.U]::SetCursorPos([int]($b.Width * {x}), [int]($b.Height * {y})); \
+             Start-Sleep 1; \
+             [W.U]::mouse_event(2, 0, 0, 0, [System.UIntPtr]::Zero); \
+             [W.U]::mouse_event(4, 0, 0, 0, [System.UIntPtr]::Zero); \
+             Start-Sleep 2; [System.Windows.Forms.SendKeys]::SendWait('^k')"
+        );
+        let macos = format!(
+            "import CoreGraphics; import Foundation; \
+             let b = CGDisplayBounds(CGMainDisplayID()); \
+             let p = CGPoint(x: b.width * {x}, y: b.height * {y}); \
+             for t in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] {{ \
+             CGEvent(mouseEventSource: nil, mouseType: t, mouseCursorPosition: p, \
+             mouseButton: .left)?.post(tap: .cghidEventTap); usleep(300000) }}"
+        );
+        let command = if cfg!(windows) {
+            let script = std::env::temp_dir().join("rustlook-click.ps1");
+            std::fs::write(&script, windows).expect("could not write the script");
+            vec![
+                "powershell".into(),
+                "-NoProfile".into(),
+                "-ExecutionPolicy".into(),
+                "Bypass".into(),
+                "-File".into(),
+                script.into_os_string(),
+            ]
+        } else {
+            let script = std::env::temp_dir().join("rustlook-click.swift");
+            std::fs::write(&script, macos).expect("could not write the script");
+            vec![std::ffi::OsString::from("/usr/bin/swift"), script.into_os_string()]
+        };
+        let command: Vec<_> = command.iter().map(|c| c.as_os_str()).collect();
+        gio::Subprocess::newv(&command, gio::SubprocessFlags::NONE)
+            .expect("could not click")
+            .wait_future()
+            .await
+            .expect("could not click");
+        glib::timeout_future(Duration::from_secs(2)).await;
     }
 
     /// Part of the screen with that colour, in thousandths. Screens change colours slightly.
@@ -178,7 +230,10 @@ mod check {
 
         slot.remove(&first);
         // More than the 2 MB that WebView2 takes as text.
-        let big = format!("<!--{}-->", "x".repeat(3_000_000));
+        let big = format!(
+            "<a href='https://example.com/big' style='position:fixed;inset:0'></a><!--{}-->",
+            "x".repeat(3_000_000)
+        );
         slot.append(&message(Colour::Blue, &big));
         let screen = screenshot(&folder.join("8-next-message.png")).await;
         check("shows the next message", amount(&screen, Colour::Blue) > full * 9 / 10);
@@ -189,6 +244,18 @@ mod check {
         let more = amount(&screen, Colour::Blue);
         println!("blue: {more}/1000");
         check("follows the size of the window", more > full * 5 / 4);
+
+        // The window covers most of the screen, and the whole page is a link.
+        click(0.5, 0.5).await;
+        let opened = OPENED.lock().unwrap().clone();
+        println!("{opened:?}");
+        let links = opened.iter().filter(|o| *o == "https://example.com/big").count();
+        check("a link opens outside, once", links == 1);
+        if cfg!(windows) {
+            check("shortcuts work after a click", opened.contains(&"key <Control>k".into()));
+        }
+        let screen = screenshot(&folder.join("10-clicked.png")).await;
+        check("and the message stays", amount(&screen, Colour::Blue) > full * 5 / 4);
 
         window.close();
         glib::timeout_future(Duration::from_secs(1)).await;
