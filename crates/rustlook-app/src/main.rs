@@ -22,6 +22,7 @@ mod event_dialog;
 mod feeds_prefs;
 mod feeds_view;
 mod html_view;
+mod icons;
 mod importer;
 mod keyboard_prefs;
 mod labels;

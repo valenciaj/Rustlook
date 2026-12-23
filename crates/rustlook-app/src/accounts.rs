@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Accounts window: view, edit and delete accounts.
 
+use crate::icons::RowIcon;
 use crate::{run_bg, show_main};
 use adw::prelude::*;
 use rustlook_core::{Account, Security};
@@ -57,17 +58,26 @@ fn account_row(
     let row = adw::ExpanderRow::builder()
         .title(a.display_name.as_str())
         .subtitle(a.email.as_str())
-        .build();
-    for line in
-        [server_line(tr("IMAP incoming"), &a.imap), server_line(tr("SMTP outgoing"), &a.smtp)]
-    {
-        row.add_row(&adw::ActionRow::builder().title(line).css_classes(["property"]).build());
+        .build()
+        .with_icon("avatar-default-symbolic");
+    for (icon, line) in [
+        ("mail-unread-symbolic", server_line(tr("IMAP incoming"), &a.imap)),
+        ("mail-send-symbolic", server_line(tr("SMTP outgoing"), &a.smtp)),
+    ] {
+        row.add_row(
+            &adw::ActionRow::builder()
+                .title(line)
+                .css_classes(["property"])
+                .build()
+                .with_icon(icon),
+        );
     }
     let folders = service.store().folders(a.id).map(|f| f.len()).unwrap_or(0);
     row.add_row(
         &adw::ActionRow::builder()
             .title(trf!("{folders} synced folders", folders = folders))
-            .build(),
+            .build()
+            .with_icon("folder-symbolic"),
     );
 
     let edit = gtk::Button::builder()

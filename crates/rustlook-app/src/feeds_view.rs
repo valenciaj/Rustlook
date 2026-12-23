@@ -2,6 +2,7 @@
 //! News (RSS/Atom), as in Thunderbird: feeds by folder on the left, items in the centre and
 //! the item on the right (summary or web page).
 
+use crate::icons::RowIcon;
 use crate::shortcuts::{self, Command, Scope};
 use adw::prelude::*;
 use gtk::{gio, glib};
@@ -520,8 +521,14 @@ impl FeedsView {
     }
 
     fn subscribe_dialog(self: &Rc<Self>) {
-        let url = adw::EntryRow::builder().title(tr("Address of the feed or website")).build();
-        let folder = adw::EntryRow::builder().title(tr("Folder (optional)")).build();
+        let url = adw::EntryRow::builder()
+            .title(tr("Address of the feed or website"))
+            .build()
+            .with_icon("application-rss+xml-symbolic");
+        let folder = adw::EntryRow::builder()
+            .title(tr("Folder (optional)"))
+            .build()
+            .with_icon("folder-symbolic");
         if let Source::Feed(id) = self.source.get()
             && let Some(f) = self.service.store().feed(id).ok().and_then(|f| f.folder)
         {
@@ -572,13 +579,23 @@ impl FeedsView {
     fn feed_dialog(self: &Rc<Self>) {
         let Source::Feed(id) = self.source.get() else { return };
         let Ok(f) = self.service.store().feed(id) else { return };
-        let title = adw::EntryRow::builder().title(tr("Name")).text(&f.title).build();
+        let title = adw::EntryRow::builder()
+            .title(tr("Name"))
+            .text(&f.title)
+            .build()
+            .with_icon("text-x-generic-symbolic");
         let folder = adw::EntryRow::builder()
             .title(tr("Folder"))
             .text(f.folder.as_deref().unwrap_or_default())
-            .build();
-        let url = adw::EntryRow::builder().title(tr("Feed address")).text(&f.url).build();
-        let minutes = adw::SpinRow::with_range(0.0, 7.0 * 24.0 * 60.0, 5.0);
+            .build()
+            .with_icon("folder-symbolic");
+        let url = adw::EntryRow::builder()
+            .title(tr("Feed address"))
+            .text(&f.url)
+            .build()
+            .with_icon("application-rss+xml-symbolic");
+        let minutes = adw::SpinRow::with_range(0.0, 7.0 * 24.0 * 60.0, 5.0)
+            .with_icon("view-refresh-symbolic");
         minutes.set_title(tr("Check every (minutes)"));
         minutes.set_subtitle(tr("0 = as in Preferences"));
         minutes.set_value(f.update_minutes.unwrap_or(0) as f64);
@@ -586,7 +603,8 @@ impl FeedsView {
             .title(tr("Paused"))
             .subtitle(tr("Not checked automatically"))
             .active(f.paused)
-            .build();
+            .build()
+            .with_icon("media-playback-pause-symbolic");
         let list = gtk::ListBox::builder()
             .css_classes(["boxed-list"])
             .selection_mode(gtk::SelectionMode::None)
@@ -732,15 +750,16 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
     let spinner = gtk::Spinner::builder().spinning(true).visible(false).build();
     let add = gtk::Button::builder().icon_name("list-add-symbolic").build();
     shortcuts::tooltip(&add, tr("Subscribe to a feed"), Command::New);
-    let menu = gio::Menu::new();
-    menu.append(Some(tr("Mark all as read")), Some("feeds.read-all"));
-    menu.append(Some(tr("Import OPML…")), Some("feeds.import"));
-    menu.append(Some(tr("Export OPML…")), Some("feeds.export"));
-    menu.append(Some(tr("Preferences")), Some("app.preferences"));
+    let menu = crate::icons::menu(&[
+        ("mail-read-symbolic", tr("Mark all as read"), "feeds.read-all"),
+        ("document-open-symbolic", tr("Import OPML…"), "feeds.import"),
+        ("document-save-symbolic", tr("Export OPML…"), "feeds.export"),
+        ("preferences-system-symbolic", tr("Preferences"), "app.preferences"),
+    ]);
     let menu_button = gtk::MenuButton::builder()
         .icon_name("open-menu-symbolic")
         .tooltip_text(tr("News menu"))
-        .menu_model(&menu)
+        .popover(&menu)
         .build();
     let side_header = adw::HeaderBar::new();
     side_header.pack_start(&refresh);

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Preferences → General → Archive: subfolders by date and automatic archiving.
 
+use crate::icons::RowIcon;
 use adw::prelude::*;
 use rustlook_core::config::{ArchiveConfig, ArchiveGranularity, Config};
 use rustlook_i18n::{tr, trc, trf};
@@ -32,13 +33,16 @@ impl ArchivePrefs {
             .subtitle(tr("By message date: Archive/2025 or Archive/2025/2025-03"))
             .model(&gtk::StringList::new(&[tr("None"), tr("By year"), tr("By year and month")]))
             .selected(GRANULARITIES.iter().position(|g| *g == c.granularity).unwrap_or(1) as u32)
-            .build();
+            .build()
+            .with_icon("folder-new-symbolic");
         let auto = adw::SwitchRow::builder()
             .title(tr("Archive automatically"))
             .subtitle(tr("Moves old messages to the archive when syncing"))
             .active(c.auto)
-            .build();
-        let days = adw::SpinRow::with_range(1.0, 3650.0, 1.0);
+            .build()
+            .with_icon("folder-download-symbolic");
+        let days =
+            adw::SpinRow::with_range(1.0, 3650.0, 1.0).with_icon("document-open-recent-symbolic");
         days.set_title(tr("Older than (days)"));
         days.set_value(f64::from(c.older_than_days));
         let check = |label: &str, on: bool| {
@@ -52,20 +56,26 @@ impl ArchivePrefs {
         let folders = adw::ActionRow::builder()
             .title(tr("Folders"))
             .subtitle(tr("“Your own”: the ones you created (never trash, junk or drafts)"))
-            .build();
+            .build()
+            .with_icon("folder-symbolic");
         for b in [&inbox, &sent, &other] {
             folders.add_suffix(b);
         }
         let keep_unread = adw::SwitchRow::builder()
             .title(tr("Keep unread messages"))
             .active(c.keep_unread)
-            .build();
+            .build()
+            .with_icon("mail-unread-symbolic");
         let keep_flagged = adw::SwitchRow::builder()
             .title(tr("Keep starred messages"))
             .active(c.keep_flagged)
-            .build();
-        let now =
-            adw::ActionRow::builder().title(tr("Archive now")).subtitle(pending(service)).build();
+            .build()
+            .with_icon("starred-symbolic");
+        let now = adw::ActionRow::builder()
+            .title(tr("Archive now"))
+            .subtitle(pending(service))
+            .build()
+            .with_icon("system-run-symbolic");
         let run = gtk::Button::builder()
             .label(tr("Archive old mail now"))
             .valign(gtk::Align::Center)

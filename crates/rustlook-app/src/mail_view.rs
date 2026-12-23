@@ -119,17 +119,18 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
     ] {
         actions.append(w);
     }
-    let menu = gtk::gio::Menu::new();
-    menu.append(Some(tr("Accounts")), Some("app.accounts"));
-    menu.append(Some(tr("Rules")), Some("app.rules"));
-    menu.append(Some(tr("Import mail…")), Some("app.import"));
-    menu.append(Some(tr("Scheduled and follow-up")), Some("app.scheduled"));
-    menu.append(Some(tr("Preferences")), Some("app.preferences"));
-    menu.append(Some(tr("About Rustlook")), Some("app.about"));
+    let menu = crate::icons::menu(&[
+        ("system-users-symbolic", tr("Accounts"), "app.accounts"),
+        ("view-list-bullet-symbolic", tr("Rules"), "app.rules"),
+        ("document-open-symbolic", tr("Import mail…"), "app.import"),
+        ("alarm-symbolic", tr("Scheduled and follow-up"), "app.scheduled"),
+        ("preferences-system-symbolic", tr("Preferences"), "app.preferences"),
+        ("help-about-symbolic", tr("About Rustlook"), "app.about"),
+    ]);
     let menu_button = gtk::MenuButton::builder()
         .icon_name("open-menu-symbolic")
         .tooltip_text(tr("Main menu"))
-        .menu_model(&menu)
+        .popover(&menu)
         .primary(true)
         .build();
     let folders_header = adw::HeaderBar::new();
@@ -1122,7 +1123,7 @@ impl MailView {
             .filter(|f| f.id != current)
             .collect();
         for f in &folders {
-            list.append(&gtk::Label::builder().label(display_name(f)).xalign(0.0).build());
+            list.append(&crate::icons::content(folder_icon(f), &display_name(f)));
         }
         let popover = gtk::Popover::builder().child(&list).build();
         let v = self.clone();
@@ -1260,7 +1261,7 @@ impl MailView {
         }
         list.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
         let manage = gtk::Button::builder()
-            .label(tr("Manage labels…"))
+            .child(&crate::icons::content("preferences-system-symbolic", tr("Manage labels…")))
             .css_classes(["flat"])
             .action_name("app.preferences")
             .build();
@@ -1344,8 +1345,8 @@ fn folder_row(f: &Folder) -> gtk::ListBoxRow {
     gtk::ListBoxRow::builder().child(&folder_content(f)).build()
 }
 
-fn folder_content(f: &Folder) -> gtk::Box {
-    let icon = match f.role {
+fn folder_icon(f: &Folder) -> &'static str {
+    match f.role {
         Some(FolderRole::Inbox) => "mail-unread-symbolic",
         Some(FolderRole::Sent) => "mail-send-symbolic",
         Some(FolderRole::Drafts) => "document-edit-symbolic",
@@ -1353,8 +1354,11 @@ fn folder_content(f: &Folder) -> gtk::Box {
         Some(FolderRole::Junk) => "mail-mark-junk-symbolic",
         Some(FolderRole::Archive) => "folder-download-symbolic",
         None => "folder-symbolic",
-    };
-    sidebar_content(icon, &display_name(f), f.unread_count)
+    }
+}
+
+fn folder_content(f: &Folder) -> gtk::Box {
+    sidebar_content(folder_icon(f), &display_name(f), f.unread_count)
 }
 
 fn label_content(l: &Label) -> gtk::Box {

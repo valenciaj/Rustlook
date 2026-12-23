@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Rules window: they filter new mail in the inbox.
 
+use crate::icons::RowIcon;
 use adw::prelude::*;
 use rustlook_core::{Account, Folder, NewRule, Rule, RuleAction, RuleField};
 use rustlook_i18n::{msg, tr, trf};
@@ -40,16 +41,21 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>) {
     // ---------- New rule ----------
     let form = adw::PreferencesGroup::builder().title(tr("New rule")).build();
     let accounts = service.store().accounts().unwrap_or_default();
-    let name = adw::EntryRow::builder().title(tr("Name")).build();
+    let name =
+        adw::EntryRow::builder().title(tr("Name")).build().with_icon("text-x-generic-symbolic");
     let mut account_names = vec![tr("All accounts").to_string()];
     account_names.extend(accounts.iter().map(|a| a.email.clone()));
-    let account = combo(tr("Account"), &account_names);
-    let field = combo(tr("If the field"), &FIELDS.map(|f| tr(f.1).to_string()));
-    let contains = adw::EntryRow::builder().title(tr("contains")).build();
-    let action = combo(tr("Then"), &ACTIONS.map(|a| tr(a.1).to_string()));
-    let folder = combo(tr("Folder"), &[]);
+    let account = combo(tr("Account"), &account_names).with_icon("avatar-default-symbolic");
+    let field = combo(tr("If the field"), &FIELDS.map(|f| tr(f.1).to_string()))
+        .with_icon("edit-find-symbolic");
+    let contains =
+        adw::EntryRow::builder().title(tr("contains")).build().with_icon("insert-text-symbolic");
+    let action =
+        combo(tr("Then"), &ACTIONS.map(|a| tr(a.1).to_string())).with_icon("system-run-symbolic");
+    let folder = combo(tr("Folder"), &[]).with_icon("folder-symbolic");
     let labels = service.store().labels().unwrap_or_default();
-    let label = combo(tr("Label"), &labels.iter().map(|l| l.name.clone()).collect::<Vec<_>>());
+    let label = combo(tr("Label"), &labels.iter().map(|l| l.name.clone()).collect::<Vec<_>>())
+        .with_icon("user-bookmarks-symbolic");
     for w in [
         name.upcast_ref::<gtk::Widget>(),
         account.upcast_ref(),
@@ -184,13 +190,25 @@ fn refresh(rows: &gtk::ListBox, service: &Arc<Service>) {
     rows.remove_all();
     let rules = service.store().rules().unwrap_or_default();
     if rules.is_empty() {
-        rows.append(&adw::ActionRow::builder().title(tr("No rules yet")).build());
+        rows.append(
+            &adw::ActionRow::builder()
+                .title(tr("No rules yet"))
+                .build()
+                .with_icon("dialog-information-symbolic"),
+        );
     }
     for r in rules {
         let row = adw::ActionRow::builder()
             .title(r.rule.name.as_str())
             .subtitle(describe(service, &r))
-            .build();
+            .build()
+            .with_icon(match r.rule.action {
+                RuleAction::Move => "folder-symbolic",
+                RuleAction::Label => "user-bookmarks-symbolic",
+                RuleAction::MarkRead => "mail-read-symbolic",
+                RuleAction::Flag => "starred-symbolic",
+                RuleAction::Delete => "user-trash-symbolic",
+            });
         let switch = gtk::Switch::builder().active(r.enabled).valign(gtk::Align::Center).build();
         let (svc, id) = (service.clone(), r.id);
         switch.connect_active_notify(move |s| {

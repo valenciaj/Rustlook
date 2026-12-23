@@ -553,7 +553,8 @@ fn templates_menu(
         );
     }
     for t in &templates {
-        let row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        row.append(&gtk::Image::from_icon_name("text-x-generic-symbolic"));
         row.append(
             &gtk::Label::builder()
                 .label(&t.name)
@@ -589,7 +590,12 @@ fn templates_menu(
     content.append(&list);
     content.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
     let name = gtk::Entry::builder().placeholder_text(tr("Template name")).build();
-    let save = gtk::Button::builder().label(tr("Save this message as a template")).build();
+    let save = gtk::Button::builder()
+        .child(&crate::icons::content(
+            "document-save-symbolic",
+            tr("Save this message as a template"),
+        ))
+        .build();
     {
         let (svc, p, subject, buffer, name) =
             (service.clone(), popover.clone(), subject.clone(), buffer.clone(), name.clone());

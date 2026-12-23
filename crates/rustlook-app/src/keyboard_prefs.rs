@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Preferences → Keyboard page: every shortcut, to change it, remove it or restore it.
 
+use crate::icons::RowIcon;
 use crate::shortcuts::{self, COMMANDS, Info, Scope};
 use adw::prelude::*;
 use gtk::gdk::Key;
@@ -135,7 +136,11 @@ pub fn page(dialog: &adw::PreferencesDialog, c: &Config) -> Rc<Prefs> {
 }
 
 fn row(dialog: &adw::PreferencesDialog, prefs: &Rc<Prefs>, info: &'static Info) -> adw::ActionRow {
-    let row = adw::ActionRow::builder().title(info.title()).activatable(true).build();
+    let row = adw::ActionRow::builder()
+        .title(info.title())
+        .activatable(true)
+        .build()
+        .with_icon(info.icon);
     let key = gtk::ShortcutLabel::builder()
         .disabled_text(tr("No shortcut"))
         .valign(gtk::Align::Center)

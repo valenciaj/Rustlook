@@ -2,6 +2,7 @@
 //! Send later, undo send and follow-up reminders: composer options, "Scheduled and follow-up"
 //! window, periodic check and Preferences → Sending.
 
+use crate::icons::RowIcon;
 use crate::run_bg;
 use adw::prelude::*;
 use chrono::{DateTime, Local, TimeZone, Utc};
@@ -108,8 +109,9 @@ impl ComposeOptions {
             .margin_end(6)
             .width_request(300)
             .build();
-        let title_row = |text: &str, sw: &gtk::Switch| {
+        let title_row = |icon: &str, text: &str, sw: &gtk::Switch| {
             let b = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+            b.append(&gtk::Image::from_icon_name(icon));
             b.append(
                 &gtk::Label::builder()
                     .label(text)
@@ -121,7 +123,7 @@ impl ComposeOptions {
             b.append(sw);
             b
         };
-        content.append(&title_row(tr("Send later"), &this.later));
+        content.append(&title_row("alarm-symbolic", tr("Send later"), &this.later));
         let presets = gtk::FlowBox::builder()
             .selection_mode(gtk::SelectionMode::None)
             .max_children_per_line(2)
@@ -133,7 +135,7 @@ impl ComposeOptions {
         for p in SendLaterPreset::ALL {
             let at = p.resolve_local(conf.send_later.morning_hour, conf.send_later.afternoon_hour);
             let b = gtk::Button::builder()
-                .label(p.label())
+                .child(&crate::icons::content(preset_icon(p), p.label()))
                 .tooltip_text(when(at))
                 .css_classes(["flat"])
                 .build();
@@ -153,7 +155,11 @@ impl ComposeOptions {
         time.append(&this.minute);
         content.append(&time);
         content.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
-        content.append(&title_row(tr("Remind me if nobody replies"), &this.follow));
+        content.append(&title_row(
+            "mail-replied-symbolic",
+            tr("Remind me if nobody replies"),
+            &this.follow,
+        ));
         let days_row = gtk::Box::builder().spacing(8).build();
         days_row.append(&gtk::Label::builder().label(tr("After")).xalign(0.0).build());
         days_row.append(&this.days);
@@ -631,6 +637,15 @@ impl Prefs {
     }
 }
 
+fn preset_icon(p: SendLaterPreset) -> &'static str {
+    match p {
+        SendLaterPreset::InOneHour => "alarm-symbolic",
+        SendLaterPreset::ThisAfternoon => "daytime-sunset-symbolic",
+        SendLaterPreset::TomorrowMorning => "daytime-sunrise-symbolic",
+        SendLaterPreset::NextMonday => "x-office-calendar-symbolic",
+    }
+}
+
 pub fn page(dialog: &adw::PreferencesDialog, service: &Arc<Service>, c: &Config) -> Prefs {
     let page = adw::PreferencesPage::builder()
         .title(tr("Sending"))
@@ -655,43 +670,52 @@ pub fn page(dialog: &adw::PreferencesDialog, service: &Arc<Service>, c: &Config)
             0.0,
             60.0,
             s.undo_seconds,
-        ),
+        )
+        .with_icon("edit-undo-symbolic"),
         morning: spin(
             tr("“Morning” hour"),
             tr("For “tomorrow” and “Monday”"),
             0.0,
             23.0,
             s.morning_hour,
-        ),
-        afternoon: spin(tr("“This afternoon” hour"), "", 0.0, 23.0, s.afternoon_hour),
+        )
+        .with_icon("daytime-sunrise-symbolic"),
+        afternoon: spin(tr("“This afternoon” hour"), "", 0.0, 23.0, s.afternoon_hour)
+            .with_icon("daytime-sunset-symbolic"),
         attempts: spin(
             tr("Attempts on failure"),
             tr("Retried after 1, 2, 4… minutes; then it notifies you"),
             1.0,
             50.0,
             s.max_attempts,
-        ),
+        )
+        .with_icon("view-refresh-symbolic"),
         notify_sent: switch(
             tr("Notify when a scheduled message is sent"),
             tr("Failures are always notified"),
             s.notify,
-        ),
+        )
+        .with_icon("preferences-system-notifications-symbolic"),
         days: spin(
             tr("Default days"),
             tr("What the composer suggests"),
             1.0,
             365.0,
             f.default_days,
-        ),
-        flag: switch(tr("Star the sent message when due"), tr("Stars it in Sent"), f.flag_when_due),
-        notify_due: switch(tr("Notify when due"), tr("Desktop notification"), f.notify),
+        )
+        .with_icon("x-office-calendar-symbolic"),
+        flag: switch(tr("Star the sent message when due"), tr("Stars it in Sent"), f.flag_when_due)
+            .with_icon("starred-symbolic"),
+        notify_due: switch(tr("Notify when due"), tr("Desktop notification"), f.notify)
+            .with_icon("preferences-system-notifications-symbolic"),
         keep: spin(
             tr("Keep finished ones (days)"),
             tr("Answered or dismissed follow-ups"),
             0.0,
             3650.0,
             f.keep_done_days,
-        ),
+        )
+        .with_icon("document-open-recent-symbolic"),
     };
     let g = adw::PreferencesGroup::builder()
         .title(tr("Send later"))
@@ -726,7 +750,8 @@ pub fn page(dialog: &adw::PreferencesDialog, service: &Arc<Service>, c: &Config)
     let open = adw::ActionRow::builder()
         .title(tr("View scheduled messages and follow-ups"))
         .activatable(true)
-        .build();
+        .build()
+        .with_icon("alarm-symbolic");
     open.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
     let (svc, d) = (service.clone(), dialog.clone());
     open.connect_activated(move |_| present_list(&d, &svc));
