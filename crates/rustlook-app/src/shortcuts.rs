@@ -43,6 +43,7 @@ pub enum Command {
     /// Adds or removes the label with this number (1 to 9).
     Label(u8),
     ClearLabels,
+    SelectMode,
     FeedStar,
     FeedUnread,
     FeedDelete,
@@ -111,7 +112,7 @@ const fn info(
 }
 
 /// Every command, in the order shown in Preferences.
-pub static COMMANDS: [Info; 37] = [
+pub static COMMANDS: [Info; 38] = [
     info(
         ViewMail,
         "mail-unread-symbolic",
@@ -239,6 +240,14 @@ pub static COMMANDS: [Info; 37] = [
         Scope::Mail,
         msg!("Remove all labels"),
         "0",
+    ),
+    info(
+        SelectMode,
+        "selection-mode-symbolic",
+        "mail-select",
+        Scope::Mail,
+        msg!("Select messages"),
+        "x",
     ),
     info(FeedStar, "starred-symbolic", "news-star", Scope::Feeds, msg!("Star or unstar"), "s"),
     info(

@@ -24,6 +24,7 @@ Status: the four phases of the [plan](PLAN.md) are done; about to release versio
   - Signing and encryption with OpenPGP (PGP/MIME) and S/MIME.
   - Conversations: list grouped by threads, with an expandable nested view.
   - Coloured labels (compatible with Thunderbird) and virtual folders.
+  - Select several messages and archive, delete, move, label or mark them at once.
   - Junk mail filter that learns from what you mark.
   - Archive in subfolders by year or month, and automatic archiving of old mail.
   - Import mail from Thunderbird (profiles and mbox), Maildir and Outlook (PST).
@@ -185,6 +186,18 @@ calendar sync both ways. Google and Microsoft do not store tasks in the calendar
 stay on this computer. The settings (order, show completed, notifications, delete old
 completed ones…) are in Preferences > Tasks.
 
+### Several messages at once
+
+- **Select**: Ctrl+click adds messages one by one, Shift+click a range and Ctrl+A the whole
+  list. The ✓ button above the list (or X) shows checkboxes, to select without the keyboard.
+- **Act**: a bar appears below the list to archive, delete, mark as junk, move, label, mark
+  as read or star. The usual keys also work on the whole selection.
+- **Leave**: Esc.
+
+Selecting a conversation selects all its messages in the list. Messages from several accounts
+can be selected together, but only moved to a folder if they are from the same one. Deleting
+from the Trash is permanent, so it asks first. In the API: `POST /v1/messages/batch`.
+
 ### Archive
 
 "Archive message" takes the message to its account's archive folder; by default, to a
@@ -215,7 +228,7 @@ Each change can be undone with its arrow, or all of them with "Restore all".
 | Where | Default keys |
 | --- | --- |
 | Whole window | Ctrl+1 to Ctrl+5 views, Ctrl+N new, F5 sync, Ctrl+F search, Ctrl+, preferences |
-| Mail | Ctrl+R reply, A archive, Delete, M read/unread, S star, J spam, Shift+J not spam, 1 to 9 labels, 0 no labels |
+| Mail | Ctrl+R reply, A archive, Delete, M read/unread, S star, J spam, Shift+J not spam, 1 to 9 labels, 0 no labels, X select |
 | News | S star, U unread, W web page, Enter browser, Delete |
 | Composing | Ctrl+Enter send, Ctrl+Shift+A attach |
 
