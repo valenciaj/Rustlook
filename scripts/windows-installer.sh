@@ -9,6 +9,8 @@ out=${2:-target/windows}
 version=$(cargo pkgid -p rustlook | sed 's/.*[#@]//')
 native() { if command -v cygpath >/dev/null; then cygpath -aw "$1"; else realpath "$1"; fi; }
 
+# An installer of another version may be left from an earlier build.
+rm -f "$out"/rustlook_*_x64-setup.exe
 mkdir -p "$out"
 makensis -V2 -WX -INPUTCHARSET UTF8 "-DVERSION=$version" "-DSOURCE=$(native "$source")" \
     "-DOUTPUT=$(native "$out")/rustlook_${version}_x64-setup.exe" data/windows/installer.nsi
