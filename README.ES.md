@@ -2,9 +2,9 @@
 
 [English version](README.md)
 
-Cliente de correo, calendario y contactos libre para Ubuntu, escrito en Rust con GTK4 + libadwaita.
+Cliente de correo, calendario y contactos libre para Ubuntu, Windows y macOS, escrito en Rust con GTK4 + libadwaita.
 
-Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas; a punto para la versión 0.1.0.
+Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas. Última versión: 0.2.0.
 
 ![Vista de correo: carpetas y etiquetas, lista de mensajes y un mensaje abierto](docs/screenshots/mail-es.png)
 
@@ -47,7 +47,7 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas; a punto para la v
 Descarga el `.deb` de [Releases](https://github.com/valenciaj/Rustlook/releases) e instálalo:
 
 ```
-sudo apt install ./rustlook_0.1.0-1_amd64.deb
+sudo apt install ./rustlook_0.2.0-1_amd64.deb
 ```
 
 Para generarlo tú mismo:
@@ -61,7 +61,7 @@ cargo deb -p rustlook        # deja el paquete en target/debian/
 Para publicar una versión: sube la versión en `Cargo.toml`, añade la entrada en
 `data/debian/changelog` y en el metainfo, y crea la etiqueta `vX.Y.Z` (con
 `git push origin vX.Y.Z` o desde GitHub > Releases > *Draft a new release*).
-La CI adjunta el `.deb` a la Release.
+La CI adjunta a la Release los instaladores de Ubuntu, Windows y macOS.
 
 ## macOS (experimental)
 
@@ -77,7 +77,7 @@ la clave de la base de datos se guardan en el Llavero. Para compilarla tú, sigu
 
 ## Windows (experimental)
 
-Las versiones posteriores a la 0.1.0 tienen un instalador, `rustlook_<versión>_x64-setup.exe`, en
+Descarga el instalador, `rustlook_<versión>_x64-setup.exe`, de
 [Releases](https://github.com/valenciaj/Rustlook/releases). Instala solo para tu usuario, sin permisos
 de administrador. No está firmado, así que Windows puede mostrar un aviso. Al desinstalar se conservan
 tu correo, en `%LOCALAPPDATA%\valenciaj\rustlook`, y tu configuración, en

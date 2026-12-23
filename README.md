@@ -2,9 +2,9 @@
 
 [Versión en castellano](README.ES.md)
 
-Free mail, calendar and contacts client for Ubuntu, written in Rust with GTK4 + libadwaita.
+Free mail, calendar and contacts client for Ubuntu, Windows and macOS, written in Rust with GTK4 + libadwaita.
 
-Status: the four phases of the [plan](PLAN.md) are done; about to release version 0.1.0.
+Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.2.0.
 
 ![Mail view: folders and labels, message list and an open message](docs/screenshots/mail-en.png)
 
@@ -46,7 +46,7 @@ Status: the four phases of the [plan](PLAN.md) are done; about to release versio
 Download the `.deb` from [Releases](https://github.com/valenciaj/Rustlook/releases) and install it:
 
 ```
-sudo apt install ./rustlook_0.1.0-1_amd64.deb
+sudo apt install ./rustlook_0.2.0-1_amd64.deb
 ```
 
 To build it yourself:
@@ -60,7 +60,7 @@ cargo deb -p rustlook        # leaves the package in target/debian/
 To publish a version: bump the version in `Cargo.toml`, add the entry to
 `data/debian/changelog` and to the metainfo, and create the tag `vX.Y.Z` (with
 `git push origin vX.Y.Z` or from GitHub > Releases > *Draft a new release*).
-The CI attaches the `.deb` to the Release.
+The CI attaches the Ubuntu, Windows and macOS installers to the Release.
 
 ## macOS (experimental)
 
@@ -76,7 +76,7 @@ database key are stored in the Keychain. To build it yourself, follow the steps 
 
 ## Windows (experimental)
 
-Versions after 0.1.0 have an installer, `rustlook_<version>_x64-setup.exe`, in
+Download the installer, `rustlook_<version>_x64-setup.exe`, from
 [Releases](https://github.com/valenciaj/Rustlook/releases). It installs for your user only, without
 administrator rights. It is not signed, so Windows may show a warning. Uninstalling keeps your mail,
 in `%LOCALAPPDATA%\valenciaj\rustlook`, and your settings, in `%APPDATA%\valenciaj\rustlook`.

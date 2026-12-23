@@ -1,7 +1,7 @@
 openapi: 3.2.0
 info:
   title: Rustlook API
-  version: 0.1.0
+  version: 0.2.0
   summary: Rustlook's local REST API.
   description: |
     API to read the mail stored by Rustlook.
