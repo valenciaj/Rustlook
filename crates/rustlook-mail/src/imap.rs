@@ -48,6 +48,26 @@ pub struct ImapClient {
     session: Session,
 }
 
+/// Flags that the user sets by hand.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum SystemFlag {
+    Seen,
+    Flagged,
+}
+
+impl SystemFlag {
+    fn name(self) -> &'static str {
+        match self {
+            SystemFlag::Seen => "\\Seen",
+            SystemFlag::Flagged => "\\Flagged",
+        }
+    }
+}
+
+fn uid_set(uids: &[u32]) -> String {
+    uids.iter().map(u32::to_string).collect::<Vec<_>>().join(",")
+}
+
 impl ImapClient {
     /// Connects and authenticates with the system's normal TLS verification.
     pub async fn connect(server: &ServerConfig, credential: &Credential) -> Result<Self> {
@@ -186,7 +206,16 @@ impl ImapClient {
     }
 
     /// Adds and removes keywords (labels) on a message in the selected folder.
-    pub async fn store_keywords(&mut self, uid: u32, add: &[&str], remove: &[&str]) -> Result<()> {
+    pub async fn store_keywords(
+        &mut self,
+        uids: &[u32],
+        add: &[&str],
+        remove: &[&str],
+    ) -> Result<()> {
+        if uids.is_empty() {
+            return Ok(());
+        }
+        let set = uid_set(uids);
         for (op, list) in [("+", add), ("-", remove)] {
             let list: Vec<&str> =
                 list.iter().copied().filter(|k| rustlook_core::is_keyword(k)).collect();
@@ -194,8 +223,7 @@ impl ImapClient {
                 continue;
             }
             let cmd = format!("{op}FLAGS.SILENT ({})", list.join(" "));
-            let _: Vec<Fetch> =
-                self.session.uid_store(uid.to_string(), cmd).await?.try_collect().await?;
+            let _: Vec<Fetch> = self.session.uid_store(&set, cmd).await?.try_collect().await?;
         }
         Ok(())
     }
@@ -205,7 +233,7 @@ impl ImapClient {
         if uids.is_empty() {
             return Ok(Vec::new());
         }
-        let set = uids.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
+        let set = uid_set(uids);
         let fetches: Vec<Fetch> = self
             .session
             .uid_fetch(&set, "(UID FLAGS RFC822.SIZE INTERNALDATE BODY.PEEK[])")
@@ -275,12 +303,22 @@ impl ImapClient {
         Ok(())
     }
 
+    /// Sets or clears one flag on several messages of the selected folder; the others stay.
+    pub async fn store_flag(&mut self, uids: &[u32], flag: SystemFlag, on: bool) -> Result<()> {
+        if uids.is_empty() {
+            return Ok(());
+        }
+        let cmd = format!("{}FLAGS.SILENT ({})", if on { "+" } else { "-" }, flag.name());
+        let _: Vec<Fetch> = self.session.uid_store(uid_set(uids), cmd).await?.try_collect().await?;
+        Ok(())
+    }
+
     /// Deletes messages from the selected folder (marks \Deleted and does EXPUNGE).
     pub async fn delete_messages(&mut self, uids: &[u32]) -> Result<()> {
         if uids.is_empty() {
             return Ok(());
         }
-        let set = uids.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
+        let set = uid_set(uids);
         let _: Vec<Fetch> =
             self.session.uid_store(&set, "+FLAGS.SILENT (\\Deleted)").await?.try_collect().await?;
         let _: Vec<_> = self.session.expunge().await?.try_collect().await?;
@@ -293,7 +331,7 @@ impl ImapClient {
         if uids.is_empty() {
             return Ok(());
         }
-        let set = uids.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
+        let set = uid_set(uids);
         if self.session.capabilities().await?.has_str("MOVE") {
             self.session.uid_mv(&set, target).await?;
         } else {

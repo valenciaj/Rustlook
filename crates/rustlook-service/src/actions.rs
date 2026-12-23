@@ -14,13 +14,7 @@ impl Service {
             let store = self.store();
             let src = store.folder(store.message(message_id)?.folder_id)?.role;
             let dst = store.folder(target_folder)?.role;
-            match (src, dst) {
-                (Some(FolderRole::Junk), Some(FolderRole::Junk)) => None,
-                (_, Some(FolderRole::Junk)) => Some(true),
-                (Some(FolderRole::Junk), Some(FolderRole::Trash)) => None,
-                (Some(FolderRole::Junk), _) => Some(false),
-                _ => None,
-            }
+            crate::bulk::lesson(src, dst)
         };
         if let Some(is_spam) = learn
             && let Err(e) = self.train_spam(message_id, is_spam)

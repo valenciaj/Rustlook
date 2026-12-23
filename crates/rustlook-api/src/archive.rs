@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Archive routes: archiving several messages and automatic archiving by date.
+//! Archive routes (several messages, automatic by date) and actions on many messages.
 
 use crate::{ApiError, AppState};
 use axum::{
@@ -9,6 +9,7 @@ use axum::{
     http::StatusCode,
     routing::{get, post},
 };
+use rustlook_service::bulk::BulkAction;
 use serde::{Deserialize, Serialize};
 
 pub(crate) fn routes() -> Router<AppState> {
@@ -16,6 +17,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/archive", get(status))
         .route("/archive/run", post(run))
         .route("/messages/archive", post(archive_many))
+        .route("/messages/batch", post(batch))
 }
 
 #[derive(Serialize)]
@@ -72,4 +74,28 @@ async fn archive_many(
 ) -> Result<Json<Archived>, ApiError> {
     let m = body(b)?;
     Ok(Json(Archived { archived: st.service.archive_messages(&m.ids).await? }))
+}
+
+#[derive(Deserialize)]
+struct Batch {
+    ids: Vec<i64>,
+    #[serde(flatten)]
+    action: BulkAction,
+}
+
+#[derive(Serialize)]
+struct BatchReport {
+    done: usize,
+    failed: usize,
+    errors: Vec<String>,
+}
+
+/// The same action on many messages.
+async fn batch(
+    State(st): State<AppState>,
+    b: Result<Json<Batch>, JsonRejection>,
+) -> Result<Json<BatchReport>, ApiError> {
+    let b = body(b)?;
+    let r = st.service.bulk(&b.ids, b.action).await?;
+    Ok(Json(BatchReport { done: r.done, failed: r.failed, errors: r.errors }))
 }

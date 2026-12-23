@@ -610,6 +610,33 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Unprocessable' }
         '502': { $ref: '#/components/responses/MailServer' }
+  /v1/messages/batch:
+    post:
+      tags: [messages]
+      operationId: batchMessages
+      summary: Applies one action to many messages (from one or more accounts)
+      description: >-
+        Uses a single server connection per account. If some messages fail, the rest are still
+        processed and the response says how many. An unknown folder or label, or a folder of
+        another account, is rejected before anything is changed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Batch' }
+            examples:
+              move: { value: { ids: [12, 15], action: move, folder_id: 3 } }
+              read: { value: { ids: [12, 15], action: read } }
+      responses:
+        '200':
+          description: What was done
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BatchReport' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
   /v1/archive:
     get:
       tags: [archive]
@@ -2217,6 +2244,24 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
   schemas:
+    Batch:
+      type: object
+      required: [ids, action]
+      properties:
+        ids: { type: array, items: { type: integer } }
+        action:
+          type: string
+          enum: [archive, delete, spam, not_spam, move, read, unread, star, unstar, add_label, remove_label, clear_labels]
+          description: '`delete` moves to the Trash, or deletes permanently what is already there (or if there is no Trash).'
+        folder_id: { type: integer, description: 'Destination; required by `move`.' }
+        label_id: { type: integer, description: 'Required by `add_label` and `remove_label`.' }
+    BatchReport:
+      type: object
+      required: [done, failed, errors]
+      properties:
+        done: { type: integer }
+        failed: { type: integer }
+        errors: { type: array, items: { type: string }, description: Reasons without repetitions }
     DavAccount:
       type: object
       required: [id, name, url, username]
