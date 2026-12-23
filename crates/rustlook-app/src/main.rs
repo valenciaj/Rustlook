@@ -23,6 +23,7 @@ mod feeds_prefs;
 mod feeds_view;
 mod html_view;
 mod importer;
+mod keyboard_prefs;
 mod labels;
 mod mail_view;
 mod oauth_login;
@@ -31,6 +32,7 @@ mod recipients;
 mod rules;
 mod secure_view;
 mod send_later;
+mod shortcuts;
 mod task_dialog;
 mod task_prefs;
 mod tasks_view;
@@ -41,6 +43,7 @@ use adw::prelude::*;
 use rustlook_core::config::Config;
 use rustlook_i18n::tr;
 use rustlook_service::Service;
+use shortcuts::Command;
 use std::future::Future;
 use std::sync::{Arc, LazyLock};
 
@@ -133,6 +136,7 @@ async fn start(window: adw::ApplicationWindow) {
         }
     };
     service.set_settings(&full);
+    shortcuts::apply(&full.keyboard);
     let config = full.api;
     if config.network && service.store().api_tokens().map(|t| t.is_empty()).unwrap_or(true) {
         tracing::warn!(
@@ -149,6 +153,7 @@ async fn start(window: adw::ApplicationWindow) {
     }
 
     install_actions(&window, &service);
+    shortcuts::install(&window);
     show_main(&window, &service);
 }
 
@@ -159,7 +164,6 @@ fn install_actions(window: &adw::ApplicationWindow, service: &Arc<Service>) {
     let (w, s) = (window.clone(), service.clone());
     prefs.connect_activate(move |_, _| preferences::present(&w, &s));
     app.add_action(&prefs);
-    app.set_accels_for_action("app.preferences", &["<Control>comma"]);
 
     let import = gtk::gio::SimpleAction::new("import", None);
     let (w, s) = (window.clone(), service.clone());
@@ -232,7 +236,7 @@ pub fn show_main(window: &adw::ApplicationWindow, service: &Arc<Service>) {
     window.set_content(Some(&modules(window, service, accounts[0].id)));
 }
 
-/// Mail, Calendar, Contacts, Tasks and News, with the switcher at the bottom (Ctrl+1 to Ctrl+5).
+/// Mail, Calendar, Contacts, Tasks and News, with the switcher at the bottom.
 fn modules(window: &adw::ApplicationWindow, service: &Arc<Service>, account: i64) -> gtk::Widget {
     let stack = adw::ViewStack::new();
     stack.add_titled_with_icon(
@@ -277,22 +281,20 @@ fn modules(window: &adw::ApplicationWindow, service: &Arc<Service>, account: i64
     tasks_view::start_reminders(service);
     send_later::start_auto(service);
     let bar = adw::ViewSwitcherBar::builder().stack(&stack).reveal(true).build();
-    let shortcuts = gtk::ShortcutController::new();
-    shortcuts.set_scope(gtk::ShortcutScope::Global);
-    for (i, name) in ["mail", "calendar", "contacts", "tasks", "feeds"].into_iter().enumerate() {
-        let st = stack.clone();
-        shortcuts.add_shortcut(gtk::Shortcut::new(
-            gtk::ShortcutTrigger::parse_string(&format!("<Control>{}", i + 1)),
-            Some(gtk::CallbackAction::new(move |_, _| {
-                st.set_visible_child_name(name);
-                gtk::glib::Propagation::Stop
-            })),
-        ));
-    }
     let view = adw::ToolbarView::new();
     view.set_content(Some(&stack));
     view.add_bottom_bar(&bar);
-    view.add_controller(shortcuts);
+    shortcuts::on(&view, move |command| {
+        stack.set_visible_child_name(match command {
+            Command::ViewMail => "mail",
+            Command::ViewCalendar => "calendar",
+            Command::ViewContacts => "contacts",
+            Command::ViewTasks => "tasks",
+            Command::ViewFeeds => "feeds",
+            _ => return false,
+        });
+        true
+    });
     view.upcast()
 }
 

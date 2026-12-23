@@ -137,6 +137,8 @@ default_days = 3
 flag_when_due = true # estrella en Enviados al vencer sin respuesta
 notify = true
 keep_done_days = 30
+[keyboard.shortcuts]   # solo los que cambies; "" deja la orden sin tecla
+mail-reply = "<Control><Shift>r"
 ```
 
 Todo se puede cambiar desde Preferencias > General y se aplica al momento, salvo la API
@@ -195,6 +197,21 @@ En la pestaña Noticias (Ctrl+5), como en Thunderbird:
 - **Importar y exportar** la lista de canales en OPML (menú de la barra lateral).
 - Se comprueba al arrancar y cada 100 minutos; cada canal puede tener los suyos o
   estar en pausa (botón de propiedades). Los ajustes están en Preferencias > Noticias.
+
+### Atajos de teclado
+
+Preferencias > Teclado muestra todas las órdenes con su tecla. Pulsa una para cambiarla; se
+aplica al momento. Si otra orden ya usa esa tecla, Rustlook pregunta antes de reemplazarla.
+Cada cambio se deshace con su flecha, o todos con «Restaurar todo».
+
+| Dónde | Teclas de serie |
+| --- | --- |
+| Toda la ventana | Ctrl+1 a Ctrl+5 vistas, Ctrl+N nuevo, F5 sincronizar, Ctrl+F buscar, Ctrl+, preferencias |
+| Correo | Ctrl+R responder, A archivar, Supr borrar, M leído/no leído, S destacar, J es spam, Mayús+J no es spam, 1 a 9 etiquetas, 0 sin etiquetas |
+| Noticias | S destacar, U no leída, W página web, Intro navegador, Supr borrar |
+| Redactar | Ctrl+Intro enviar, Ctrl+Mayús+A adjuntar |
+
+Las teclas sin Ctrl ni Alt solo funcionan con el foco en la lista de mensajes o de noticias.
 
 ### Firmar y cifrar (OpenPGP y S/MIME)
 

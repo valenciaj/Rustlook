@@ -2,6 +2,7 @@
 //! Tasks view: quick add on top and the list (with a checkbox to mark them as done). Also the
 //! due notifications and the clean-up of completed ones.
 
+use crate::shortcuts::{self, Command};
 use adw::prelude::*;
 use chrono::{DateTime, Local, Utc};
 use gtk::glib;
@@ -208,10 +209,8 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         quick.connect_entry_activated(add);
     }
 
-    let add = gtk::Button::builder()
-        .icon_name("list-add-symbolic")
-        .tooltip_text(tr("New task with date and details"))
-        .build();
+    let add = gtk::Button::builder().icon_name("list-add-symbolic").build();
+    shortcuts::tooltip(&add, tr("New task with date and details"), Command::New);
     {
         let v = view.clone();
         add.connect_clicked(move |b| {
@@ -226,10 +225,16 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
     let header = adw::HeaderBar::builder().title_widget(&title).build();
     header.pack_end(&add);
     header.pack_end(&show_closed);
-    {
+    let sync = {
         let v = view.clone();
-        header.pack_start(&crate::dav_sync::button(service, &toasts, move || v.refresh()));
-    }
+        crate::dav_sync::button(service, &toasts, move || v.refresh())
+    };
+    header.pack_start(&sync);
+    shortcuts::on(&toasts, move |command| match command {
+        Command::New => shortcuts::press(&add),
+        Command::Refresh => shortcuts::press(&sync),
+        _ => false,
+    });
     let body = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(12)

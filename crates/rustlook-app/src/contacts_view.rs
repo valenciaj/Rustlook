@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Contacts view: searchable list on the left and editable card on the right.
 
+use crate::shortcuts::{self, Command};
 use adw::prelude::*;
 use rustlook_core::{Contact, NewContact};
 use rustlook_i18n::tr;
@@ -121,10 +122,8 @@ pub fn build(service: &Arc<Service>, compose: impl Fn(&str) + 'static) -> gtk::W
         .margin_end(6)
         .margin_bottom(6)
         .build();
-    let add = gtk::Button::builder()
-        .icon_name("list-add-symbolic")
-        .tooltip_text(tr("New contact"))
-        .build();
+    let add = gtk::Button::builder().icon_name("list-add-symbolic").build();
+    shortcuts::tooltip(&add, tr("New contact"), Command::New);
     let side_header = adw::HeaderBar::new();
     side_header.pack_end(&add);
     let side_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -250,11 +249,16 @@ pub fn build(service: &Arc<Service>, compose: impl Fn(&str) + 'static) -> gtk::W
             }
         });
     }
-    {
+    let sync = {
         let v = view.clone();
-        side_header
-            .pack_start(&crate::dav_sync::button(service, &view.toasts, move || v.refresh_list()));
-    }
+        crate::dav_sync::button(service, &view.toasts, move || v.refresh_list())
+    };
+    side_header.pack_start(&sync);
+    shortcuts::on(&toasts, move |command| match command {
+        Command::New => shortcuts::press(&add),
+        Command::Refresh => shortcuts::press(&sync),
+        _ => false,
+    });
     view.refresh_list();
     view.open(None);
     {

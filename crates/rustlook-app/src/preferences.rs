@@ -31,6 +31,7 @@ pub fn present_at(window: &adw::ApplicationWindow, service: &Arc<Service>, open:
     let dialog = adw::PreferencesDialog::builder().title(tr("Preferences")).build();
     let general = General::build(&dialog, &loaded, service);
     let appearance = crate::appearance::page(&dialog, &loaded);
+    let keyboard = crate::keyboard_prefs::page(&dialog, &loaded);
     let task_prefs = crate::task_prefs::TaskPrefs::build(&dialog, &loaded);
     let page = adw::PreferencesPage::builder()
         .title(tr("REST API"))
@@ -200,6 +201,7 @@ pub fn present_at(window: &adw::ApplicationWindow, service: &Arc<Service>, open:
             labels.apply(&mut c);
             import.apply(&mut c);
             appearance.apply(&mut c);
+            keyboard.apply(&mut c);
             task_prefs.apply(&mut c);
             feeds.apply(&mut c);
             sending.apply(&mut c);
@@ -648,10 +650,8 @@ impl General {
         {
             let gr = adw::PreferencesGroup::builder()
                 .title(tr("Junk"))
-                .description(tr(
-                    "Learns from “Spam” (J) and “Not spam” (Shift+J), and from what you move to \
-                    or from Junk. Mail from your contacts is never set aside.",
-                ))
+                .description(tr("Learns from “Spam” and “Not spam”, and from what you move to \
+                    or from Junk. Mail from your contacts is never set aside."))
                 .build();
             for r in [
                 g.spam_enabled.upcast_ref::<gtk::Widget>(),
