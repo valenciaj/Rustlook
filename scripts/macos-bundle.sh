@@ -3,6 +3,7 @@
 # Run it after `cargo build --release -p rustlook`, with GTK from conda-forge ($CONDA_PREFIX).
 # Usage: scripts/macos-bundle.sh [output folder]
 set -euo pipefail
+trap 'echo "macos-bundle.sh: line $LINENO failed" >&2' ERR
 cd "$(dirname "$0")/.."
 out=${1:-target/macos}
 prefix=${CONDA_PREFIX:?activate the conda environment with GTK}
@@ -19,9 +20,10 @@ cp "$target/release/rustlook" "$app/MacOS/"
 
 # Image loader for SVG icons; the common formats are built into gdk-pixbuf.
 cp "$prefix"/lib/gdk-pixbuf-2.0/2.10.0/loaders/libpixbufloader_svg.* "$res/loaders/"
+# conda's gdk-pixbuf reads relative paths from the folder above the program's: Contents.
 "$prefix/bin/gdk-pixbuf-query-loaders" "$prefix"/lib/gdk-pixbuf-2.0/2.10.0/loaders/libpixbufloader_svg.* |
-    sed -E 's|^"/.*/loaders/|"@executable_path/../Resources/loaders/|' > "$res/loaders.cache"
-grep -q '^"@executable_path' "$res/loaders.cache"
+    sed -E 's|^"[^"]*/(libpixbufloader[^"/]*)"|"Resources/loaders/\1"|' > "$res/loaders.cache"
+grep -q '^"Resources/loaders/' "$res/loaders.cache" || { cat "$res/loaders.cache"; exit 1; }
 
 # Libraries that a file needs, except macOS's own, as paths in conda's folder.
 needs() {
