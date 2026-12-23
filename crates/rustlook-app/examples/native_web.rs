@@ -53,8 +53,11 @@ mod check {
     }
 
     fn message(colour: Colour, body: &str) -> adw::Bin {
+        // The policy of `html_view.rs`.
         let html = format!(
-            "<!DOCTYPE html><html style='background:{colour:?}'><head><meta charset=utf-8></head>\
+            "<!DOCTYPE html><html style='background:{colour:?}'><head><meta charset=utf-8>\
+             <meta http-equiv=Content-Security-Policy content=\"default-src 'none'; \
+             style-src 'unsafe-inline'; img-src data: cid:; font-src data:\"></head>\
              <body style='color:white;font:28px sans-serif'><h1>Correo HTML ñ</h1>\
              <p><a href='https://example.com/link'>Link</a></p>{body}</body></html>"
         )
@@ -99,7 +102,7 @@ mod check {
         let (width, height) = (screen.width() as usize, screen.height() as usize);
         let mut data = vec![0; width * height * 4];
         screen.download(&mut data, width * 4);
-        let found = data.chunks_exact(4).filter(|p| {
+        let found = data.as_chunks::<4>().0.iter().filter(|p| {
             // Blue, green, red.
             let (high, low) = match colour {
                 Colour::Green => (p[1], p[0].max(p[2])),
@@ -181,11 +184,11 @@ mod check {
         check("shows the next message", amount(&screen, Colour::Blue) > full * 9 / 10);
         check("and not the previous one", amount(&screen, Colour::Green) < full / 10);
 
-        window.set_default_size(500, 400);
-        let screen = screenshot(&folder.join("9-smaller.png")).await;
-        let less = amount(&screen, Colour::Blue);
-        println!("blue: {less}/1000");
-        check("follows the size of the window", less < full * 3 / 4 && less > full / 10);
+        window.maximize();
+        let screen = screenshot(&folder.join("9-maximized.png")).await;
+        let more = amount(&screen, Colour::Blue);
+        println!("blue: {more}/1000");
+        check("follows the size of the window", more > full * 5 / 4);
 
         window.close();
         glib::timeout_future(Duration::from_secs(1)).await;
