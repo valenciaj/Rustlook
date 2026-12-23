@@ -2,6 +2,7 @@
 //! Preferences → Import: bring mail from Thunderbird (profiles, mbox), Maildir folders and
 //! Outlook PST files into an account.
 
+use crate::icons::RowIcon;
 use crate::run_bg;
 use adw::prelude::*;
 use gtk::{gio, glib};
@@ -70,26 +71,31 @@ pub fn page(dialog: &adw::PreferencesDialog, service: &Arc<Service>, c: &Config)
         root: adw::EntryRow::builder()
             .title(tr("Folder to import into (empty: the account's root)"))
             .text(&i.root_folder)
-            .build(),
+            .build()
+            .with_icon("folder-symbolic"),
         skip_duplicates: switch(
             tr("Skip messages already there"),
             tr("Same Message-ID in the account: importing again creates no duplicates"),
             i.skip_duplicates,
-        ),
+        )
+        .with_icon("edit-copy-symbolic"),
         keep_flags: switch(
             tr("Keep read, starred and labels"),
             tr("Also answered and Thunderbird's coloured labels"),
             i.keep_flags,
-        ),
+        )
+        .with_icon("starred-symbolic"),
         skip_deleted: switch(
             tr("Skip deleted messages not yet compacted"),
             tr("Thunderbird keeps deleted messages until the folder is compacted"),
             i.skip_deleted,
-        ),
+        )
+        .with_icon("user-trash-symbolic"),
         readpst: adw::EntryRow::builder()
             .title(tr("PST converter (readpst, pst-utils package)"))
             .text(&i.readpst)
-            .build(),
+            .build()
+            .with_icon("system-run-symbolic"),
     };
 
     // ---------- Sources ----------
@@ -117,7 +123,8 @@ pub fn page(dialog: &adw::PreferencesDialog, service: &Arc<Service>, c: &Config)
         let row = adw::ActionRow::builder()
             .title(format!("Thunderbird: {}", p.name))
             .subtitle(p.path.display().to_string())
-            .build();
+            .build()
+            .with_icon("mail-read-symbolic");
         if p.default {
             row.set_title(&trf!("Thunderbird: {} (default)", p.name));
         }
@@ -129,7 +136,14 @@ pub fn page(dialog: &adw::PreferencesDialog, service: &Arc<Service>, c: &Config)
     }
     let pick =
         |title: &str, subtitle: &str, kind: SourceKind, folder: bool, filter: Option<&str>| {
-            let row = adw::ActionRow::builder().title(title).subtitle(subtitle).build();
+            let icon = match kind {
+                SourceKind::Thunderbird => "mail-read-symbolic",
+                SourceKind::Pst => "package-x-generic-symbolic",
+                SourceKind::Mbox if folder => "folder-symbolic",
+                SourceKind::Mbox => "text-x-generic-symbolic",
+            };
+            let row =
+                adw::ActionRow::builder().title(title).subtitle(subtitle).build().with_icon(icon);
             let b = button(if folder { tr("Choose folder…") } else { tr("Choose file…") });
             let start = start.clone();
             let filter = filter.map(str::to_string);
@@ -247,7 +261,8 @@ fn wizard(
     let account = adw::ComboRow::builder()
         .title(tr("Destination account"))
         .model(&gtk::StringList::new(&names))
-        .build();
+        .build()
+        .with_icon("avatar-default-symbolic");
     source.add(&account);
     content.append(&source);
     // Progress and result on top, so they are visible without scrolling.
@@ -292,10 +307,14 @@ fn wizard(
         folders.append(
             &adw::ActionRow::builder()
                 .title(trf!("Those in the PST, under {where_}", where_ = where_))
-                .build(),
+                .build()
+                .with_icon("folder-symbolic"),
         );
     } else {
-        let spinner = adw::ActionRow::builder().title(tr("Looking for folders…")).build();
+        let spinner = adw::ActionRow::builder()
+            .title(tr("Looking for folders…"))
+            .build()
+            .with_icon("content-loading-symbolic");
         folders.append(&spinner);
         let (svc, folders, go, path) = (service.clone(), folders.clone(), go.clone(), path.clone());
         glib::spawn_future_local(async move {
@@ -304,7 +323,10 @@ fn wizard(
             match r {
                 Ok(plan) if plan.is_empty() => {
                     folders.append(
-                        &adw::ActionRow::builder().title(tr("There is no mail here")).build(),
+                        &adw::ActionRow::builder()
+                            .title(tr("There is no mail here"))
+                            .build()
+                            .with_icon("dialog-information-symbolic"),
                     );
                     go.set_sensitive(false);
                 }
@@ -313,7 +335,8 @@ fn wizard(
                         let row = adw::ActionRow::builder()
                             .title(glib::markup_escape_text(&p.source))
                             .subtitle(glib::markup_escape_text(&format!("→ {}", p.target)))
-                            .build();
+                            .build()
+                            .with_icon("folder-symbolic");
                         folders.append(&row);
                     }
                 }
@@ -321,7 +344,8 @@ fn wizard(
                     let row = adw::ActionRow::builder()
                         .title(tr("Cannot import"))
                         .subtitle(glib::markup_escape_text(&e.to_string()))
-                        .build();
+                        .build()
+                        .with_icon("dialog-error-symbolic");
                     folders.append(&row);
                     go.set_sensitive(false);
                 }

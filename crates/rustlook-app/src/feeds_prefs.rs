@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Preferences → News: every setting of `[feeds]` in config.toml.
 
+use crate::icons::RowIcon;
 use adw::prelude::*;
 use rustlook_core::config::{Config, FeedOpen};
 use rustlook_i18n::tr;
@@ -39,7 +40,8 @@ pub fn page(dialog: &adw::PreferencesDialog, c: &Config) -> FeedsPrefs {
             FeedOpen::Summary => 0,
             FeedOpen::WebPage => 1,
         })
-        .build();
+        .build()
+        .with_icon("web-browser-symbolic");
     let p = FeedsPrefs {
         update: spin(
             tr("Check every (minutes)"),
@@ -47,39 +49,47 @@ pub fn page(dialog: &adw::PreferencesDialog, c: &Config) -> FeedsPrefs {
             7.0 * 24.0 * 60.0,
             5.0,
             f.update_minutes,
-        ),
-        on_start: switch(tr("Check at startup"), "", f.check_on_start),
+        )
+        .with_icon("view-refresh-symbolic"),
+        on_start: switch(tr("Check at startup"), "", f.check_on_start)
+            .with_icon("media-playback-start-symbolic"),
         keep_days: spin(
             tr("Keep news for (days)"),
             tr("0: forever. Starred items are never deleted"),
             3650.0,
             1.0,
             f.keep_days,
-        ),
+        )
+        .with_icon("document-open-recent-symbolic"),
         keep_unread: switch(
             tr("Do not delete unread items"),
             tr("Even when their days are up"),
             f.keep_unread,
-        ),
+        )
+        .with_icon("mail-unread-symbolic"),
         max_items: spin(
             tr("Maximum items per feed"),
             tr("0: no limit. Starred items do not count"),
             100_000.0,
             50.0,
             f.max_items,
-        ),
+        )
+        .with_icon("view-list-symbolic"),
         open_as,
         images: switch(
             tr("Load images"),
             tr("In the summary. The feed's website can tell that you have read it"),
             f.remote_images,
-        ),
-        mark_read: switch(tr("Mark news as read when opened"), "", f.mark_read_on_open),
+        )
+        .with_icon("image-x-generic-symbolic"),
+        mark_read: switch(tr("Mark news as read when opened"), "", f.mark_read_on_open)
+            .with_icon("mail-read-symbolic"),
         notify: switch(
             tr("Notify about new items"),
             tr("With the window in the background"),
             f.notify,
-        ),
+        )
+        .with_icon("preferences-system-notifications-symbolic"),
     };
     let page = adw::PreferencesPage::builder()
         .title(tr("News"))

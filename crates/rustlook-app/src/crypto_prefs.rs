@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Preferences → Encryption: own and contacts' keys, and what each account uses.
 
+use crate::icons::RowIcon;
 use crate::run_bg;
 use adw::prelude::*;
 use gtk::{gio, glib};
@@ -65,8 +66,11 @@ pub fn page(dialog: &adw::PreferencesDialog, service: &Arc<Service>) {
     let emails: Vec<String> =
         service.store().accounts().unwrap_or_default().into_iter().map(|a| a.email).collect();
     let refs: Vec<&str> = emails.iter().map(String::as_str).collect();
-    let for_account =
-        adw::ComboRow::builder().title(tr("To")).model(&gtk::StringList::new(&refs)).build();
+    let for_account = adw::ComboRow::builder()
+        .title(tr("To"))
+        .model(&gtk::StringList::new(&refs))
+        .build()
+        .with_icon("avatar-default-symbolic");
     create.add(&for_account);
     let buttons = gtk::Box::builder().spacing(6).margin_top(6).build();
     let new_pgp = gtk::Button::with_label(tr("Create OpenPGP key"));
@@ -84,7 +88,8 @@ pub fn page(dialog: &adw::PreferencesDialog, service: &Arc<Service>) {
     page.add(&importing);
     let password = adw::PasswordEntryRow::builder()
         .title(tr("Password or passphrase of the file (if any)"))
-        .build();
+        .build()
+        .with_icon("dialog-password-symbolic");
     importing.add(&password);
     let import = gtk::Button::builder()
         .label(tr("Import key or certificate…"))
@@ -251,7 +256,12 @@ impl Page {
             (&self.contacts, others, tr("None yet")),
         ] {
             if keys.is_empty() {
-                list.append(&adw::ActionRow::builder().title(empty).build());
+                list.append(
+                    &adw::ActionRow::builder()
+                        .title(empty)
+                        .build()
+                        .with_icon("dialog-information-symbolic"),
+                );
             }
             for k in keys {
                 list.append(&self.key_row(&k));
@@ -272,7 +282,8 @@ impl Page {
             .title(glib::markup_escape_text(&k.label).as_str())
             .subtitle(glib::markup_escape_text(&subtitle).as_str())
             .tooltip_text(trf!("Fingerprint: {}", k.fingerprint))
-            .build();
+            .build()
+            .with_icon("dialog-password-symbolic");
         let export = gtk::Button::builder()
             .icon_name("document-save-symbolic")
             .tooltip_text(tr("Save the public part (to give it to others)"))
@@ -353,7 +364,10 @@ impl Page {
         }
         let accounts = self.service.store().accounts().unwrap_or_default();
         if accounts.is_empty() {
-            let r = adw::ActionRow::builder().title(tr("No mail accounts")).build();
+            let r = adw::ActionRow::builder()
+                .title(tr("No mail accounts"))
+                .build()
+                .with_icon("dialog-information-symbolic");
             self.accounts.add(&r);
             self.account_rows.borrow_mut().push(r.upcast());
         }
@@ -374,12 +388,14 @@ impl Page {
                         if c.encrypt_by_default { tr(" · always encrypt") } else { "" }
                     ),
                 })
-                .build();
+                .build()
+                .with_icon("avatar-default-symbolic");
             let method = adw::ComboRow::builder()
                 .title(tr("System"))
                 .model(&gtk::StringList::new(&["OpenPGP", "S/MIME"]))
                 .selected(if c.method == CryptoMethod::Smime { 1 } else { 0 })
-                .build();
+                .build()
+                .with_icon("preferences-system-symbolic");
             let pick = |m: CryptoMethod, current: Option<i64>| {
                 let keys: Vec<&CryptoKey> = own.iter().filter(|k| k.method == m).collect();
                 let mut names = vec![tr("None").to_string()];
@@ -395,7 +411,8 @@ impl Page {
                     .title(trf!("{} key", method_name(m)))
                     .model(&gtk::StringList::new(&refs))
                     .selected(pos as u32)
-                    .build();
+                    .build()
+                    .with_icon("dialog-password-symbolic");
                 let ids: Vec<i64> = keys.iter().map(|k| k.id).collect();
                 (row, ids)
             };
@@ -404,12 +421,14 @@ impl Page {
             let sign = adw::SwitchRow::builder()
                 .title(tr("Always sign"))
                 .active(c.sign_by_default)
-                .build();
+                .build()
+                .with_icon("document-edit-symbolic");
             let encrypt = adw::SwitchRow::builder()
                 .title(tr("Always encrypt"))
                 .subtitle(tr("Messages can only be sent if there is a key for every recipient"))
                 .active(c.encrypt_by_default)
-                .build();
+                .build()
+                .with_icon("channel-secure-symbolic");
             for w in [
                 method.upcast_ref::<gtk::Widget>(),
                 pgp.upcast_ref(),

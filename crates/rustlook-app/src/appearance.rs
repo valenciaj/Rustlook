@@ -3,6 +3,7 @@
 //!
 //! Applied at startup and right away from Preferences → Appearance.
 
+use crate::icons::RowIcon;
 use adw::prelude::*;
 use rustlook_core::config::{AppearanceConfig, Config, Density, Theme};
 use rustlook_i18n::tr;
@@ -184,24 +185,29 @@ pub fn page(dialog: &adw::PreferencesDialog, c: &Config) -> std::rc::Rc<Prefs> {
 
     let themes: Vec<&str> = Theme::ALL.iter().map(|t| t.label()).collect();
     let densities: Vec<&str> = Density::ALL.iter().map(|d| d.label()).collect();
-    let scale = adw::SpinRow::with_range(75.0, 200.0, 5.0);
+    let scale = adw::SpinRow::with_range(75.0, 200.0, 5.0).with_icon("zoom-in-symbolic");
     scale.set_title(tr("Font size"));
     scale.set_subtitle(tr("As a % of the system size"));
     scale.set_value(a.font_scale.into());
-    let family_row = adw::ActionRow::builder().title(tr("Interface font")).build();
+    let family_row = adw::ActionRow::builder()
+        .title(tr("Interface font"))
+        .build()
+        .with_icon("preferences-desktop-font-symbolic");
     let prefs = std::rc::Rc::new(Prefs {
         theme: combo(
             tr("Theme"),
             tr("System: follows the desktop's light or dark style"),
             &themes,
             Theme::ALL.iter().position(|t| *t == a.theme).unwrap_or(0),
-        ),
+        )
+        .with_icon("preferences-desktop-appearance-symbolic"),
         density: combo(
             tr("Density"),
             tr("Space between rows and buttons"),
             &densities,
             Density::ALL.iter().position(|d| *d == a.density).unwrap_or(1),
-        ),
+        )
+        .with_icon("view-continuous-symbolic"),
         family: RefCell::new(a.font_family.clone()),
         family_row,
         scale,
@@ -209,12 +215,14 @@ pub fn page(dialog: &adw::PreferencesDialog, c: &Config) -> std::rc::Rc<Prefs> {
             .title(tr("Plain text in a fixed-width font"))
             .subtitle(tr("For messages without HTML (text tables, patches…)"))
             .active(a.monospace_plain)
-            .build(),
+            .build()
+            .with_icon("utilities-terminal-symbolic"),
         dark_messages: adw::SwitchRow::builder()
             .title(tr("Darken HTML messages"))
             .subtitle(tr("With the dark theme, inverts the message colours (not the images)"))
             .active(a.dark_messages)
-            .build(),
+            .build()
+            .with_icon("night-light-symbolic"),
     });
     prefs.show_family();
 
