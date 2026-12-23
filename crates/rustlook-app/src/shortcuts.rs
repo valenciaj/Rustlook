@@ -546,6 +546,30 @@ pub fn install(window: &adw::ApplicationWindow) {
     window.add_controller(keys);
 }
 
+/// Runs the command of a key pressed in the web view of a message, which GTK does not see.
+#[cfg(not(target_os = "linux"))]
+pub fn run_key(key: Key, mods: Mods) -> bool {
+    let wanted = normalize(key, mods);
+    let found: Vec<_> = STATE.with(|s| {
+        let all = &s.borrow().keys;
+        all.iter()
+            .filter(|(_, scope, k, m)| *scope != Scope::Compose && works_anywhere(*k, *m))
+            .filter(|(_, _, k, m)| (*k, *m) == wanted)
+            .map(|k| (k.0, k.1))
+            .collect()
+    });
+    found.into_iter().any(|(command, scope)| {
+        if scope != Scope::Menu {
+            return run(command);
+        }
+        let app = gtk::gio::Application::default();
+        let info = COMMANDS.iter().find(|i| i.command == command);
+        let (Some(app), Some(info)) = (app, info) else { return false };
+        app.activate_action(info.id, None);
+        true
+    })
+}
+
 /// Keys of the open message or news item, with the focus on its list.
 pub fn on_list(list: &gtk::ListBox, scope: Scope) {
     let keys = gtk::EventControllerKey::new();

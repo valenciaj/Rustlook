@@ -1,0 +1,620 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Mail pages in the system's own web view: WebView2 on Windows and WKWebView on macOS.
+//!
+//! GTK cannot draw those views, so they are placed on top of the GTK window, over an empty
+//! widget (the *area*), and follow it: after each frame GTK paints, [`View::sync`] moves, crops
+//! or hides them. They always cover what GTK draws, so they make room for dialogs and toasts.
+//!
+//! - Windows: a child window. While it has the keyboard, the shortcuts are handed to GTK.
+//! - macOS: a borderless window attached to the main one, because GTK keeps for itself the mouse
+//!   events of its own windows. It never takes the keyboard.
+//!
+//! The pages come from the internet: no JavaScript, no cookies kept, and no navigation. A page
+//! is served from memory with a `sandbox` policy, and links are handed to [`Hooks::open`].
+
+use gtk::gdk::{Key, ModifierType};
+use gtk::prelude::*;
+use gtk::{gdk, glib};
+use std::cell::{Cell, RefCell};
+use std::path::PathBuf;
+use std::rc::{Rc, Weak};
+use std::sync::{Arc, Mutex, PoisonError};
+use wry::{NewWindowResponse, WebContext, WebView, WebViewBuilder};
+
+const SCHEME: &str = "rustlook";
+
+/// On top of the page's own policy. Without `allow-scripts`, `<meta http-equiv="refresh">` does
+/// nothing either; `allow-popups` is for links that ask for a new tab.
+const SANDBOX: &str = "sandbox allow-popups allow-popups-to-escape-sandbox";
+
+/// What the view needs from the application.
+#[derive(Clone, Copy)]
+pub struct Hooks {
+    /// Opens a link that was clicked.
+    pub open: fn(&str, Option<&gtk::Window>),
+    /// Runs the shortcut of a key pressed in the page. Returns whether there was one.
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    pub key: fn(Key, ModifierType) -> bool,
+    /// Folder for the browser engine's own files (Windows).
+    pub data_dir: fn() -> Option<PathBuf>,
+}
+
+/// Position of the area in its window, in logical pixels from the top left corner.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Place {
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+    /// macOS measures from the bottom.
+    window_height: f64,
+    scale: f64,
+}
+
+/// The page being shown. `wry` asks for something that could be used from another thread.
+type Page = Arc<Mutex<String>>;
+
+struct View {
+    // Before `host`: it has to be dropped first.
+    webview: WebView,
+    host: platform::Host,
+    page: Page,
+    /// Different address for each page, or the view would think it is already there.
+    serial: Cell<u32>,
+    root: glib::WeakRef<gtk::Widget>,
+    area: RefCell<glib::WeakRef<gtk::Widget>>,
+    shown: Cell<Option<Place>>,
+    clock: RefCell<Option<(gdk::FrameClock, glib::SignalHandlerId)>>,
+}
+
+thread_local! {
+    /// Starting a view is slow, so each window keeps its own for the next message.
+    static VIEWS: RefCell<Vec<Rc<View>>> = const { RefCell::new(Vec::new()) };
+    static CONTEXT: RefCell<Option<WebContext>> = const { RefCell::new(None) };
+}
+
+/// Shows `html` over `area` while it is on screen. Calls `failed` if the system has no web view.
+pub fn show(area: &impl IsA<gtk::Widget>, html: String, hooks: Hooks, failed: impl Fn() + 'static) {
+    let html = Rc::new(html);
+    let failed = Rc::new(failed);
+    let current: Rc<RefCell<Weak<View>>> = Rc::default();
+    let area = area.upcast_ref::<gtk::Widget>();
+    let view = current.clone();
+    area.connect_map(move |area| {
+        if let Some(view) = view.borrow().upgrade() {
+            view.sync();
+            return;
+        }
+        // Later: starting a view runs the system's event loop, which must not happen while GTK
+        // is laying out its widgets.
+        let (area, view) = (area.downgrade(), view.clone());
+        let (html, failed) = (html.clone(), failed.clone());
+        glib::idle_add_local_once(move || {
+            let Some(area) = area.upgrade().filter(|a| a.is_mapped()) else { return };
+            if view.borrow().upgrade().is_some() {
+                return;
+            }
+            match View::take(&area, hooks) {
+                // It may have been closed while the view started.
+                Ok(v) if area.is_mapped() => {
+                    *view.borrow_mut() = Rc::downgrade(&v);
+                    *v.area.borrow_mut() = area.downgrade();
+                    v.load(html.to_string());
+                    v.sync();
+                }
+                Ok(_) => {}
+                Err(e) => {
+                    tracing::warn!(error = %e, "no web view: showing the message as text");
+                    failed();
+                }
+            }
+        });
+    });
+    let view = current.clone();
+    area.connect_unmap(move |_| {
+        if let Some(view) = view.borrow().upgrade() {
+            view.place(None);
+        }
+    });
+    area.connect_unrealize(move |_| {
+        if let Some(view) = current.take().upgrade() {
+            *view.area.borrow_mut() = glib::WeakRef::new();
+            view.place(None);
+            view.load(String::new());
+        }
+    });
+}
+
+impl View {
+    /// A free view of the area's window, or a new one.
+    fn take(area: &gtk::Widget, hooks: Hooks) -> Result<Rc<View>, Box<dyn std::error::Error>> {
+        let native = area.native().ok_or("the area is not in a window")?;
+        let root = native.upcast_ref::<gtk::Widget>();
+        let free = VIEWS.with_borrow(|views| {
+            let free = |v: &&Rc<View>| {
+                v.root.upgrade().as_ref() == Some(root) && v.area.borrow().upgrade().is_none()
+            };
+            views.iter().find(free).cloned()
+        });
+        if let Some(view) = free {
+            return Ok(view);
+        }
+        let surface = native.surface().ok_or("the window is not ready")?;
+        let host = platform::Host::new(&surface)?;
+        let page = Page::default();
+        let mut context = CONTEXT.take().unwrap_or_else(|| WebContext::new((hooks.data_dir)()));
+        let built = build(&mut context, &host, page.clone(), root, hooks);
+        CONTEXT.set(Some(context));
+        let view = Rc::new(View {
+            webview: built?,
+            host,
+            page,
+            serial: Cell::new(0),
+            root: root.downgrade(),
+            area: RefCell::new(glib::WeakRef::new()),
+            shown: Cell::new(None),
+            clock: RefCell::new(None),
+        });
+        platform::connect(&view, hooks);
+        let weak = Rc::downgrade(&view);
+        let clock = surface.frame_clock();
+        let id = clock.connect_after_paint(move |_| {
+            if let Some(view) = weak.upgrade() {
+                view.sync();
+            }
+        });
+        *view.clock.borrow_mut() = Some((clock, id));
+        // The system's window goes away with GTK's.
+        let weak = Rc::downgrade(&view);
+        root.connect_unrealize(move |_| {
+            let gone = weak.upgrade();
+            VIEWS
+                .with_borrow_mut(|v| v.retain(|v| gone.as_ref().is_none_or(|g| !Rc::ptr_eq(v, g))));
+        });
+        VIEWS.with_borrow_mut(|v| v.push(view.clone()));
+        Ok(view)
+    }
+
+    fn load(&self, html: String) {
+        *self.page.lock().unwrap_or_else(PoisonError::into_inner) = html;
+        self.serial.set(self.serial.get().wrapping_add(1));
+        let url = format!("{}{}", origin(), self.serial.get());
+        if let Err(e) = self.webview.load_url(&url) {
+            tracing::warn!(error = %e, "could not show the message");
+        }
+    }
+
+    /// Puts the view where its area is now.
+    fn sync(&self) {
+        let area = self.area.borrow().upgrade();
+        self.place(area.and_then(|a| place_of(&a)));
+    }
+
+    fn place(&self, place: Option<Place>) {
+        if self.shown.replace(place) == place {
+            return;
+        }
+        if let Err(e) = self.host.place(&self.webview, place) {
+            tracing::warn!(error = %e, "could not move the web view");
+        }
+    }
+}
+
+impl Drop for View {
+    fn drop(&mut self) {
+        if let Some((clock, id)) = self.clock.take() {
+            clock.disconnect(id);
+        }
+    }
+}
+
+/// Address of the pages: WebView2 only accepts made-up schemes as a host name.
+fn origin() -> String {
+    if cfg!(windows) {
+        format!("http://{SCHEME}.localhost/")
+    } else {
+        format!("{SCHEME}://localhost/")
+    }
+}
+
+/// Is it the page itself (or a place inside it), and not a link to somewhere else?
+fn is_own(url: &str) -> bool {
+    url.starts_with(&origin()) || url.starts_with("about:")
+}
+
+fn build(
+    context: &mut WebContext,
+    host: &platform::Host,
+    page: Page,
+    root: &gtk::Widget,
+    hooks: Hooks,
+) -> wry::Result<WebView> {
+    let root = root.downgrade();
+    let open = move |url: String| {
+        let root = root.clone();
+        // Later: the web view is waiting for an answer.
+        glib::idle_add_local_once(move || {
+            let window = root.upgrade().and_downcast::<gtk::Window>();
+            (hooks.open)(&url, window.as_ref());
+        });
+    };
+    let open_new = open.clone();
+    let builder = WebViewBuilder::new_with_web_context(context)
+        .with_javascript_disabled()
+        .with_incognito(true)
+        .with_devtools(false)
+        .with_focused(false)
+        .with_visible(false)
+        .with_general_autofill_enabled(false)
+        // On macOS the view is never the active window.
+        .with_accept_first_mouse(true)
+        .with_custom_protocol(SCHEME.into(), move |_, _| {
+            let html = page.lock().unwrap_or_else(PoisonError::into_inner).clone();
+            wry::http::Response::builder()
+                .header("Content-Type", "text/html; charset=utf-8")
+                .header("Content-Security-Policy", SANDBOX)
+                .header("Referrer-Policy", "no-referrer")
+                .header("X-DNS-Prefetch-Control", "off")
+                .header("Cache-Control", "no-store")
+                .body(html.into_bytes().into())
+                .expect("the headers are valid")
+        })
+        .with_navigation_handler(move |url| {
+            let own = is_own(&url);
+            if !own {
+                open(url);
+            }
+            own
+        })
+        .with_new_window_req_handler(move |url, _| {
+            if !is_own(&url) {
+                open_new(url);
+            }
+            NewWindowResponse::Deny
+        })
+        .with_download_started_handler(|_, _| false);
+    platform::configure(builder).build_as_child(host)
+}
+
+/// Where the area can be seen, or `None` if it is hidden or a dialog covers it.
+fn place_of(area: &gtk::Widget) -> Option<Place> {
+    if !area.is_mapped() || has_dialog(area) {
+        return None;
+    }
+    let native = area.native()?;
+    let bounds = area.compute_bounds(&native)?;
+    let mut bottom = bounds.y() + bounds.height();
+    let mut parent = area.parent();
+    while let Some(widget) = parent {
+        parent = widget.parent();
+        if let Some(toasts) = widget.downcast_ref::<adw::ToastOverlay>() {
+            for toast in children(toasts).filter(|c| Some(c) != toasts.child().as_ref()) {
+                if let Some(t) = toast.compute_bounds(&native).filter(|t| t.height() > 0.0) {
+                    bottom = bottom.min(t.y());
+                }
+            }
+        }
+    }
+    let surface = native.surface()?;
+    // The window's own shadow is part of the surface.
+    let (dx, dy) = native.surface_transform();
+    let left = (f64::from(bounds.x()) + dx).max(0.0).round();
+    let top = (f64::from(bounds.y()) + dy).max(0.0).round();
+    let right = (f64::from(bounds.x() + bounds.width()) + dx).min(surface.width().into()).round();
+    let bottom = (f64::from(bottom) + dy).min(surface.height().into()).round();
+    (right > left && bottom > top).then_some(Place {
+        x: left,
+        y: top,
+        width: right - left,
+        height: bottom - top,
+        window_height: surface.height().into(),
+        scale: surface.scale(),
+    })
+}
+
+fn children(widget: &impl IsA<gtk::Widget>) -> impl Iterator<Item = gtk::Widget> {
+    std::iter::successors(widget.first_child(), |c| c.next_sibling())
+}
+
+fn has_dialog(area: &gtk::Widget) -> bool {
+    use adw::prelude::{AdwApplicationWindowExt, AdwWindowExt};
+    let Some(root) = area.root() else { return false };
+    if let Some(w) = root.downcast_ref::<adw::ApplicationWindow>() {
+        return w.visible_dialog().is_some();
+    }
+    root.downcast_ref::<adw::Window>().is_some_and(|w| w.visible_dialog().is_some())
+}
+
+#[cfg(windows)]
+mod platform {
+    use super::*;
+    use gtk::glib::translate::FromGlib;
+    use std::num::NonZeroIsize;
+    use webview2_com::AcceleratorKeyPressedEventHandler;
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        COREWEBVIEW2_KEY_EVENT_KIND, COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN,
+        COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN,
+    };
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+        GetFocus, GetKeyState, MAPVK_VK_TO_CHAR, MapVirtualKeyW, VK_CONTROL, VK_F1, VK_F24,
+        VK_MENU, VK_RETURN, VK_SHIFT,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::IsChild;
+    use wry::dpi::{PhysicalPosition, PhysicalSize};
+    use wry::raw_window_handle::{
+        HandleError, HasWindowHandle, RawWindowHandle, Win32WindowHandle, WindowHandle,
+    };
+    use wry::{WebViewBuilderExtWindows, WebViewExtWindows};
+
+    /// GTK's window, where the web view is a child window.
+    pub struct Host(NonZeroIsize);
+
+    impl HasWindowHandle for Host {
+        fn window_handle(&self) -> Result<WindowHandle<'_>, HandleError> {
+            let raw = RawWindowHandle::Win32(Win32WindowHandle::new(self.0));
+            // SAFETY: the view is dropped when GTK's window is unrealized, before it is destroyed.
+            Ok(unsafe { WindowHandle::borrow_raw(raw) })
+        }
+    }
+
+    impl Host {
+        pub fn new(surface: &gdk::Surface) -> Result<Self, Box<dyn std::error::Error>> {
+            let surface = surface
+                .downcast_ref::<gdk_win32::Win32Surface>()
+                .ok_or("GTK is not using Windows' own windows")?;
+            Ok(Self(NonZeroIsize::new(surface.handle().0 as isize).ok_or("no window")?))
+        }
+
+        pub fn place(&self, webview: &WebView, place: Option<Place>) -> wry::Result<()> {
+            let Some(p) = place else {
+                focus_gtk(webview);
+                return webview.set_visible(false);
+            };
+            let px = |v: f64| (v * p.scale).round() as i32;
+            webview.set_bounds(wry::Rect {
+                position: PhysicalPosition::new(px(p.x), px(p.y)).into(),
+                size: PhysicalSize::new(px(p.width) as u32, px(p.height) as u32).into(),
+            })?;
+            webview.set_visible(true)
+        }
+    }
+
+    pub fn configure(builder: WebViewBuilder<'_>) -> WebViewBuilder<'_> {
+        // Find, print, reload… make no sense in a message. Copying still works.
+        builder.with_browser_accelerator_keys(false)
+    }
+
+    pub fn connect(view: &Rc<View>, hooks: Hooks) {
+        // Clicking GTK's part of the window does not give it the keyboard back by itself.
+        let click = gtk::GestureClick::builder()
+            .button(0)
+            .propagation_phase(gtk::PropagationPhase::Capture)
+            .build();
+        let weak = Rc::downgrade(view);
+        click.connect_pressed(move |_, _, _, _| {
+            if let Some(view) = weak.upgrade() {
+                focus_gtk(&view.webview);
+            }
+        });
+        if let Some(root) = view.root.upgrade() {
+            root.add_controller(click);
+        }
+
+        let handler = AcceleratorKeyPressedEventHandler::create(Box::new(move |_, args| {
+            let Some(args) = args else { return Ok(()) };
+            let mut kind = COREWEBVIEW2_KEY_EVENT_KIND::default();
+            let mut code = 0;
+            // SAFETY: both point to live variables.
+            unsafe {
+                args.KeyEventKind(&mut kind)?;
+                args.VirtualKey(&mut code)?;
+            }
+            let down =
+                [COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN, COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN];
+            if down.contains(&kind)
+                && let Some(key) = key_of(code)
+                && (hooks.key)(key, modifiers())
+            {
+                // SAFETY: `args` is valid during the call.
+                unsafe { args.SetHandled(true)? };
+            }
+            Ok(())
+        }));
+        let mut token = Default::default();
+        // SAFETY: the controller keeps its own reference to the handler.
+        let added =
+            unsafe { view.webview.controller().add_AcceleratorKeyPressed(&handler, &mut token) };
+        if let Err(e) = added {
+            tracing::warn!(error = %e, "shortcuts will not work while a message has the focus");
+        }
+    }
+
+    /// Gives the keyboard back to GTK if the page has it.
+    fn focus_gtk(webview: &WebView) {
+        let own = webview.hwnd().0;
+        // SAFETY: they only compare window handles.
+        let focused = unsafe { IsChild(own as _, GetFocus()) != 0 };
+        if focused && let Err(e) = webview.focus_parent() {
+            tracing::debug!(error = %e, "could not take the focus from the message");
+        }
+    }
+
+    fn key_of(code: u32) -> Option<Key> {
+        if (u32::from(VK_F1)..=u32::from(VK_F24)).contains(&code) {
+            return Key::from_name(format!("F{}", code - u32::from(VK_F1) + 1));
+        }
+        if code == u32::from(VK_RETURN) {
+            return Some(Key::Return);
+        }
+        // SAFETY: takes and returns plain numbers.
+        let c = unsafe { MapVirtualKeyW(code, MAPVK_VK_TO_CHAR) };
+        // The high bit marks dead keys.
+        let c = char::from_u32(c & 0x7fff_ffff).filter(|c| !c.is_control())?;
+        // SAFETY: takes and returns plain numbers.
+        Some(unsafe { Key::from_glib(gdk::ffi::gdk_unicode_to_keyval(c.into())) }.to_lower())
+    }
+
+    fn modifiers() -> ModifierType {
+        [
+            (VK_CONTROL, ModifierType::CONTROL_MASK),
+            (VK_SHIFT, ModifierType::SHIFT_MASK),
+            (VK_MENU, ModifierType::ALT_MASK),
+        ]
+        .into_iter()
+        // SAFETY: takes and returns plain numbers.
+        .filter(|(code, _)| unsafe { GetKeyState((*code).into()) } < 0)
+        .fold(ModifierType::empty(), |all, (_, m)| all | m)
+    }
+}
+
+#[cfg(target_os = "macos")]
+mod platform {
+    use super::*;
+    use objc2::rc::Retained;
+    use objc2::{MainThreadMarker, MainThreadOnly};
+    use objc2_app_kit::{
+        NSBackingStoreType, NSWindow, NSWindowCollectionBehavior, NSWindowOrderingMode,
+        NSWindowStyleMask,
+    };
+    use objc2_foundation::{NSPoint, NSRect, NSSize};
+    use std::ptr::NonNull;
+    use wry::WebViewExtMacOS;
+    use wry::dpi::{LogicalPosition, LogicalSize};
+    use wry::raw_window_handle::{
+        AppKitWindowHandle, HandleError, HasWindowHandle, RawWindowHandle, WindowHandle,
+    };
+
+    /// A borderless window attached to GTK's.
+    pub struct Host {
+        parent: Retained<NSWindow>,
+        window: Retained<NSWindow>,
+        attached: Cell<bool>,
+    }
+
+    impl HasWindowHandle for Host {
+        fn window_handle(&self) -> Result<WindowHandle<'_>, HandleError> {
+            let view = self.window.contentView().ok_or(HandleError::Unavailable)?;
+            let raw =
+                RawWindowHandle::AppKit(AppKitWindowHandle::new(NonNull::from(&*view).cast()));
+            // SAFETY: `self.window` keeps its content view.
+            Ok(unsafe { WindowHandle::borrow_raw(raw) })
+        }
+    }
+
+    impl Host {
+        pub fn new(surface: &gdk::Surface) -> Result<Self, Box<dyn std::error::Error>> {
+            let thread = MainThreadMarker::new().ok_or("not in the main thread")?;
+            if surface.type_().name() != "GdkMacosToplevelSurface" {
+                return Err("GTK is not using macOS's own windows".into());
+            }
+            let native = surface.property::<glib::Pointer>("native").cast::<NSWindow>();
+            // SAFETY: it is GTK's NSWindow, alive while the surface is, or null.
+            let parent = unsafe { Retained::retain(native) }.ok_or("no window")?;
+            let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(1.0, 1.0));
+            // SAFETY: called on the main thread; the window is released only by `Retained`.
+            let window = unsafe {
+                let window = NSWindow::initWithContentRect_styleMask_backing_defer(
+                    NSWindow::alloc(thread),
+                    frame,
+                    NSWindowStyleMask::Borderless,
+                    NSBackingStoreType::Buffered,
+                    false,
+                );
+                window.setReleasedWhenClosed(false);
+                window
+            };
+            window.setHasShadow(false);
+            window.setCollectionBehavior(NSWindowCollectionBehavior::FullScreenAuxiliary);
+            Ok(Self { parent, window, attached: Cell::new(false) })
+        }
+
+        pub fn place(&self, webview: &WebView, place: Option<Place>) -> wry::Result<()> {
+            let Some(p) = place else {
+                self.detach();
+                return webview.set_visible(false);
+            };
+            let content = self.parent.contentView().map(|v| v.frame()).unwrap_or_default();
+            let content = self.parent.convertRectToScreen(content);
+            // From the bottom left corner of the screen.
+            let y = content.origin.y + p.window_height - p.y - p.height;
+            let frame = NSRect::new(
+                NSPoint::new(content.origin.x + p.x, y),
+                NSSize::new(p.width, p.height),
+            );
+            self.window.setFrame_display(frame, true);
+            webview.set_bounds(wry::Rect {
+                position: LogicalPosition::new(0.0, 0.0).into(),
+                size: LogicalSize::new(p.width, p.height).into(),
+            })?;
+            webview.set_visible(true)?;
+            if !self.attached.replace(true) {
+                // SAFETY: both windows are alive, and it is detached before either goes away.
+                unsafe {
+                    self.parent.addChildWindow_ordered(&self.window, NSWindowOrderingMode::Above);
+                }
+            }
+            Ok(())
+        }
+
+        fn detach(&self) {
+            if self.attached.replace(false) {
+                self.parent.removeChildWindow(&self.window);
+                self.window.orderOut(None);
+            }
+        }
+    }
+
+    impl Drop for Host {
+        fn drop(&mut self) {
+            self.detach();
+            self.window.close();
+        }
+    }
+
+    pub fn configure(builder: WebViewBuilder<'_>) -> WebViewBuilder<'_> {
+        builder
+    }
+
+    /// The page never has the keyboard: copies its selection when GTK does not use the key.
+    pub fn connect(view: &Rc<View>, _: Hooks) {
+        let keys = gtk::EventControllerKey::new();
+        let weak = Rc::downgrade(view);
+        keys.connect_key_pressed(move |_, key, _, mods| {
+            let command = mods.intersects(ModifierType::META_MASK | ModifierType::CONTROL_MASK);
+            if let Some(view) = weak.upgrade()
+                && command
+                && key.to_lower() == Key::c
+                && view.shown.get().is_some()
+            {
+                let webview = view.webview.webview();
+                // SAFETY: `copy:` is an action every responder that can copy implements, with
+                // the sender, which may be nil, as its only argument.
+                unsafe {
+                    let _: () = objc2::msg_send![
+                        &*webview,
+                        copy: Option::<&objc2::runtime::AnyObject>::None
+                    ];
+                }
+                return glib::Propagation::Stop;
+            }
+            glib::Propagation::Proceed
+        });
+        if let Some(root) = view.root.upgrade() {
+            root.add_controller(keys);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_page_itself_opens_inside() {
+        assert!(is_own(&format!("{}3#top", origin())));
+        assert!(is_own("about:blank"));
+        for url in ["https://example.com/", "mailto:ana@example.com", "file:///etc/passwd"] {
+            assert!(!is_own(url), "{url}");
+        }
+    }
+}

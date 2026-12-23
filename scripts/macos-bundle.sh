@@ -92,7 +92,12 @@ dmg=$out/Rustlook-$version-macos-$arch.dmg
 mkdir "$out/dmg"
 cp -R "$out/Rustlook.app" "$out/dmg/"
 ln -s /Applications "$out/dmg/Applications"
-hdiutil create -volname Rustlook -srcfolder "$out/dmg" -format UDZO -ov "$dmg"
+# macOS may still be examining the new files in the image, and then hdiutil says "Resource busy".
+for try in 1 2 3 4 5; do
+    hdiutil create -volname Rustlook -srcfolder "$out/dmg" -format UDZO -ov "$dmg" && break
+    [ $try -lt 5 ]
+    sleep $((try * 5))
+done
 rm -r "$out/dmg"
 echo "macOS $minimum or later"
 du -sh "$out/Rustlook.app" "$dmg"

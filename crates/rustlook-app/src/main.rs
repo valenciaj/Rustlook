@@ -29,6 +29,8 @@ mod labels;
 #[cfg(target_os = "macos")]
 mod macos_bundle;
 mod mail_view;
+#[cfg(not(target_os = "linux"))]
+mod native_web;
 mod oauth_login;
 mod preferences;
 mod recipients;

@@ -71,8 +71,8 @@ Rustlook to Applications. It is built for Intel; on Apple silicon it needs Roset
 The app is not signed with an Apple developer account, so macOS blocks it the first time: try to
 open it, go to System Settings > Privacy & Security and click *Open Anyway*.
 
-HTML mail is shown as text, because WebKitGTK is not available for macOS. Passwords and the
-database key are stored in the Keychain. To build it yourself, follow the steps in
+HTML mail is shown with the system's own web view (WKWebView). Passwords and the database key are
+stored in the Keychain. To build it yourself, follow the steps in
 [macos.yml](.github/workflows/macos.yml).
 
 ## Windows (experimental)
@@ -92,8 +92,9 @@ scripts/windows-bundle.sh   # target/windows/rustlook/bin/rustlook.exe
 scripts/windows-installer.sh   # target/windows/rustlook_<version>_x64-setup.exe
 ```
 
-HTML mail is shown as text, because WebKitGTK is not available for Windows. Passwords and the
-database key are stored encrypted for your Windows user (DPAPI).
+HTML mail is shown with [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/), which
+comes with Windows 11 and almost every Windows 10. Without it, messages are shown as text. Passwords
+and the database key are stored encrypted for your Windows user (DPAPI).
 
 ## Quick start
 

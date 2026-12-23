@@ -45,6 +45,9 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       # Without the IMAP, SMTP and DAV test servers: those run in the Linux CI.
       - run: cargo test --workspace --no-fail-fast
+      - name: HTML messages on the screen
+        if: ${{ !cancelled() }}
+        run: cargo run --release -p rustlook --example native_web -- target/native-web
       # A failing test does not hide whether the app is built and starts.
       - run: cargo build --release -p rustlook
         if: ${{ !cancelled() }}
@@ -120,6 +123,7 @@ jobs:
           path: |
             screen.png
             app.log
+            target/native-web/
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:

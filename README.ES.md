@@ -73,8 +73,8 @@ Rustlook a Aplicaciones. Está compilado para Intel; en Apple Silicon necesita R
 La app no está firmada con una cuenta de desarrollador de Apple, así que macOS la bloquea la primera
 vez: intenta abrirla, ve a Ajustes del Sistema > Privacidad y seguridad y pulsa *Abrir igualmente*.
 
-Los correos HTML se ven como texto, porque WebKitGTK no está disponible para macOS. Las contraseñas y
-la clave de la base de datos se guardan en el Llavero. Para compilarla tú, sigue los pasos de
+Los correos HTML se ven con el visor web del propio sistema (WKWebView). Las contraseñas y la clave
+de la base de datos se guardan en el Llavero. Para compilarla tú, sigue los pasos de
 [macos.yml](.github/workflows/macos.yml).
 
 ## Windows (experimental)
@@ -95,8 +95,9 @@ scripts/windows-bundle.sh   # target/windows/rustlook/bin/rustlook.exe
 scripts/windows-installer.sh   # target/windows/rustlook_<version>_x64-setup.exe
 ```
 
-Los correos HTML se ven como texto, porque WebKitGTK no está disponible para Windows. Las contraseñas
-y la clave de la base de datos se guardan cifradas para tu usuario de Windows (DPAPI).
+Los correos HTML se ven con [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/), que
+viene con Windows 11 y casi todos los Windows 10. Sin él, se ven como texto. Las contraseñas y la
+clave de la base de datos se guardan cifradas para tu usuario de Windows (DPAPI).
 
 ## Uso rápido
 
