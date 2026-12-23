@@ -64,14 +64,19 @@ The CI attaches the `.deb` to the Release.
 
 ## Windows (experimental)
 
-There is no installer yet. Build from an [MSYS2](https://www.msys2.org) UCRT64 terminal; the last
-command leaves a folder that runs on a Windows without MSYS2:
+Versions after 0.1.0 have an installer, `rustlook_<version>_x64-setup.exe`, in
+[Releases](https://github.com/valenciaj/Rustlook/releases). It installs for your user only, without
+administrator rights. It is not signed, so Windows may show a warning. Uninstalling keeps your mail,
+in `%LOCALAPPDATA%\valenciaj\rustlook`, and your settings, in `%APPDATA%\valenciaj\rustlook`.
+
+To build it, use an [MSYS2](https://www.msys2.org) UCRT64 terminal:
 
 ```sh
-pacman -S --needed git mingw-w64-ucrt-x86_64-{rust,gcc,pkgconf,openssl,gtk4,libadwaita,adwaita-icon-theme,librsvg,gnupg,libpst}
+pacman -S --needed git mingw-w64-ucrt-x86_64-{rust,gcc,pkgconf,openssl,gtk4,libadwaita,adwaita-icon-theme,librsvg,gnupg,libpst,nsis}
 export OPENSSL_DIR="$(cygpath -m "$MINGW_PREFIX")" OPENSSL_STATIC=0
 cargo build --release -p rustlook
 scripts/windows-bundle.sh   # target/windows/rustlook/bin/rustlook.exe
+scripts/windows-installer.sh   # target/windows/rustlook_<version>_x64-setup.exe
 ```
 
 HTML mail is shown as text, because WebKitGTK is not available for Windows. Passwords and the

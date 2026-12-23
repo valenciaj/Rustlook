@@ -38,6 +38,9 @@ mail-parser = "0.11"
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_System_Console"] }
 
+[build-dependencies]
+winresource = "0.1"
+
 [package.metadata.deb]
 name = "rustlook"
 maintainer = "Rustlook Project <valenciaj@users.noreply.github.com>"
