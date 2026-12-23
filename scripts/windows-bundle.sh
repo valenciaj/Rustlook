@@ -16,6 +16,9 @@ cp "$prefix"/bin/gspawn-win64-helper{,-console}.exe "$prefix/bin/gdbus.exe" "$ou
 # Imports Outlook .pst files (MSYS2 package libpst).
 cp "$prefix/bin/readpst.exe" "$out/bin/"
 cp -r "$prefix/lib/gdk-pixbuf-2.0" "$out/lib/"
+# Finds the system's WebView2, which shows the HTML messages. It comes with a Rust package.
+loader=$(ls -t "$target"/release/build/webview2-com-sys-*/out/x64/WebView2Loader.dll | head -1)
+cp "$loader" "$out/bin/"
 
 # DLLs of the programs and of the image loaders, except Windows' own.
 find "$out" -name '*.exe' -o -name '*.dll' | while read -r f; do ldd "$f"; done |
