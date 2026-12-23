@@ -33,9 +33,12 @@ async fn open_creates_key_and_reopens() {
     let svc = Service::open(&data, secrets).await.unwrap();
     assert_eq!(svc.store().accounts().unwrap().len(), 1);
 
-    use std::os::unix::fs::PermissionsExt;
-    let mode = std::fs::metadata(&data).unwrap().permissions().mode() & 0o777;
-    assert_eq!(mode, 0o700);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&data).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o700);
+    }
 }
 
 #[tokio::test]

@@ -72,10 +72,11 @@ pub enum Error {
 
 pub type Result<T> = std::result::Result<T, Error>;
 
-/// Default data directory (`~/.local/share/rustlook`).
+/// Default data directory: `~/.local/share/rustlook`, or `%LOCALAPPDATA%` on Windows (the database
+/// is too large for the roaming profile).
 pub fn default_data_dir() -> Result<PathBuf> {
     directories::ProjectDirs::from("io.github", "valenciaj", "rustlook")
-        .map(|d| d.data_dir().to_path_buf())
+        .map(|d| d.data_local_dir().to_path_buf())
         .ok_or(Error::NoDataDir)
 }
 
@@ -262,10 +263,17 @@ impl Service {
     }
 }
 
+#[cfg(unix)]
 fn create_private_dir(dir: &Path) -> std::io::Result<()> {
     use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
     std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
     std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))
+}
+
+/// On Windows the user's profile is already private to the user.
+#[cfg(not(unix))]
+fn create_private_dir(dir: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(dir)
 }
 
 #[cfg(test)]

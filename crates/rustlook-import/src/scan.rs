@@ -93,7 +93,13 @@ fn walk(dir: &Path, prefix: &[String], out: &mut Vec<SourceFolder>) -> Result<()
     Ok(())
 }
 
-/// Files of a Maildir (`cur/` and `new/`), with the flags from the name (`:2,FRS`).
+/// Flags in a Maildir file name (`1.host:2,FS` → `FS`). Windows does not allow `:` in names:
+/// there, programs write `;` or `!` instead.
+fn maildir_flags(name: &str) -> &str {
+    [":2,", ";2,", "!2,"].iter().find_map(|s| name.rsplit_once(s)).map_or("", |(_, f)| f)
+}
+
+/// Files of a Maildir (`cur/` and `new/`), with the flags from the name.
 pub fn maildir_files(dir: &Path) -> Result<Vec<(PathBuf, String)>> {
     let mut out = Vec::new();
     for sub in ["cur", "new"] {
@@ -103,7 +109,7 @@ pub fn maildir_files(dir: &Path) -> Result<Vec<(PathBuf, String)>> {
             if name.starts_with('.') {
                 continue;
             }
-            let flags = name.rsplit_once(":2,").map(|(_, f)| f.to_string()).unwrap_or_default();
+            let flags = maildir_flags(&name).to_string();
             out.push((e.path(), flags));
         }
     }
@@ -119,12 +125,15 @@ pub struct ThunderbirdProfile {
     pub default: bool,
 }
 
-/// Directories where Thunderbird keeps `profiles.ini` (regular, Snap and Flatpak).
+/// Directories where Thunderbird keeps `profiles.ini` (regular, Snap and Flatpak
+/// on Linux; Windows; macOS).
 pub fn thunderbird_dirs(home: &Path) -> Vec<PathBuf> {
     vec![
         home.join(".thunderbird"),
         home.join("snap/thunderbird/common/.thunderbird"),
         home.join(".var/app/org.mozilla.Thunderbird/.thunderbird"),
+        home.join("AppData/Roaming/Thunderbird"),
+        home.join("Library/Thunderbird"),
     ]
 }
 
@@ -265,7 +274,8 @@ mod tests {
         for s in ["cur", "new", "tmp"] {
             fs::create_dir_all(m.join(s)).unwrap();
         }
-        fs::write(m.join("cur/1.host:2,FS"), "Subject: a\r\n\r\nx\r\n").unwrap();
+        let seen = if cfg!(windows) { "cur/1.host;2,FS" } else { "cur/1.host:2,FS" };
+        fs::write(m.join(seen), "Subject: a\r\n\r\nx\r\n").unwrap();
         fs::write(m.join("new/2.host"), "Subject: b\r\n\r\nx\r\n").unwrap();
         let found = scan(d.path()).unwrap();
         assert_eq!(
@@ -274,6 +284,14 @@ mod tests {
         );
         let files = maildir_files(&m).unwrap();
         assert_eq!(files.iter().map(|(_, f)| f.as_str()).collect::<Vec<_>>(), ["FS", ""]);
+    }
+
+    #[test]
+    fn maildir_flag_separators() {
+        for name in ["1.host:2,FS", "1.host;2,FS", "1.host!2,FS"] {
+            assert_eq!(maildir_flags(name), "FS");
+        }
+        assert_eq!(maildir_flags("1.host"), "");
     }
 
     #[test]

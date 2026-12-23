@@ -3348,6 +3348,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "webkit6",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3427,6 +3428,9 @@ dependencies = [
 [[package]]
 name = "rustlook-i18n"
 version = "0.1.0"
+dependencies = [
+ "sys-locale",
+]
 
 [[package]]
 name = "rustlook-import"
@@ -3484,12 +3488,15 @@ dependencies = [
 name = "rustlook-secrets"
 version = "0.1.0"
 dependencies = [
+ "directories",
  "getrandom 0.4.4",
  "oo7",
  "rustlook-i18n",
  "security-framework",
+ "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -4071,6 +4078,15 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "sys-locale"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8eab9a99a024a169fe8a903cf9d4a3b3601109bcc13bd9e3c6fff259138626c4"
+dependencies = [
+ "libc",
 ]
 
 [[package]]

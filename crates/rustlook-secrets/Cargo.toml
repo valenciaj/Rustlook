@@ -12,11 +12,16 @@ rustlook-i18n.workspace = true
 thiserror.workspace = true
 getrandom = "0.4"
 
-[target.'cfg(not(target_os = "macos"))'.dependencies]
+[target.'cfg(target_os = "linux")'.dependencies]
 oo7 = { version = "0.7", default-features = false, features = ["tokio", "native_crypto"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 security-framework = "3"
 
+[target.'cfg(windows)'.dependencies]
+directories = "6"
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
+
 [dev-dependencies]
 tokio.workspace = true
+tempfile.workspace = true

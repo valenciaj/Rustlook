@@ -63,6 +63,21 @@ Para publicar una versión: sube la versión en `Cargo.toml`, añade la entrada 
 `git push origin vX.Y.Z` o desde GitHub > Releases > *Draft a new release*).
 La CI adjunta el `.deb` a la Release.
 
+## Windows (experimental)
+
+Todavía no hay instalador. Se compila desde una terminal UCRT64 de [MSYS2](https://www.msys2.org);
+el último comando deja una carpeta que funciona en un Windows sin MSYS2:
+
+```sh
+pacman -S --needed git mingw-w64-ucrt-x86_64-{rust,gcc,pkgconf,openssl,gtk4,libadwaita,adwaita-icon-theme,librsvg,gnupg,libpst}
+export OPENSSL_DIR="$(cygpath -m "$MINGW_PREFIX")" OPENSSL_STATIC=0
+cargo build --release -p rustlook
+scripts/windows-bundle.sh   # target/windows/rustlook/bin/rustlook.exe
+```
+
+Los correos HTML se ven como texto, porque WebKitGTK no está disponible para Windows. Las contraseñas
+y la clave de la base de datos se guardan cifradas para tu usuario de Windows (DPAPI).
+
 ## Uso rápido
 
 ```

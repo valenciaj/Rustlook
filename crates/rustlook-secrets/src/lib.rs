@@ -2,8 +2,8 @@
 //! Rustlook secrets: database key, and account passwords and OAuth tokens.
 //!
 //! In production they are stored in the system keyring with [`Keyring`]: GNOME Keyring / KWallet
-//! via Secret Service (or the portal in Flatpak) on Linux, and the login Keychain on macOS.
-//! For tests, [`MemorySecrets`].
+//! via Secret Service (or the portal in Flatpak) on Linux, the login Keychain on macOS, and
+//! files encrypted with DPAPI on Windows. For tests, [`MemorySecrets`].
 
 use rustlook_i18n::{tr, trf};
 use std::collections::HashMap;
@@ -15,15 +15,21 @@ use std::sync::Mutex;
 mod macos;
 #[cfg(target_os = "macos")]
 pub use macos::Keyring;
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
 mod secret_service;
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
 pub use secret_service::Keyring;
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+pub use windows::Keyring;
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
 type BackendError = oo7::Error;
 #[cfg(target_os = "macos")]
 type BackendError = security_framework::base::Error;
+#[cfg(windows)]
+type BackendError = std::io::Error;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -82,7 +88,7 @@ impl SecretKind {
     }
 
     /// Attributes as a map (used by the Secret Service backend).
-    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     fn attribute_map(&self) -> HashMap<&'static str, String> {
         self.attributes().into_iter().collect()
     }

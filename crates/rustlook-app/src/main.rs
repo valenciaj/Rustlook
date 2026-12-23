@@ -4,6 +4,9 @@
 //! At startup it opens the encrypted database (key in the keyring), launches the
 //! local API in the background and, if there are no accounts, shows the add-account page.
 
+// Without this, Windows opens a console next to the window. Debug builds keep it for the log.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 mod account_dialog;
 mod accounts;
 mod appearance;
@@ -57,7 +60,17 @@ where
     async move { handle.await.expect("background task aborted") }
 }
 
+/// Lets the terminal commands write to the terminal they were run from.
+#[cfg(windows)]
+fn attach_console() {
+    use windows_sys::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
+    // SAFETY: it takes no pointers; it fails harmlessly if there is no parent console.
+    unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
+}
+
 fn main() -> gtk::glib::ExitCode {
+    #[cfg(windows)]
+    attach_console();
     tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
         .with_writer(std::io::stderr)

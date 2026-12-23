@@ -29,7 +29,9 @@ struct Current {
 pub type Catalogue = HashMap<(String, String), String>;
 
 static CURRENT: LazyLock<Current> = LazyLock::new(|| {
-    let language = pick_language(|name| std::env::var(name).ok());
+    let language = pick_language(|name| {
+        std::env::var(name).ok().or_else(|| if name == "LANG" { system_locale() } else { None })
+    });
     let texts = CATALOGUES
         .iter()
         .find(|(code, _)| *code == language)
@@ -130,6 +132,17 @@ pub fn fill(text: &str, args: &[(&str, &dyn Display)]) -> String {
     out
 }
 
+/// The system's language where desktop apps do not get it in `LANG`.
+#[cfg(not(target_os = "linux"))]
+fn system_locale() -> Option<String> {
+    sys_locale::get_locale()
+}
+
+#[cfg(target_os = "linux")]
+fn system_locale() -> Option<String> {
+    None
+}
+
 /// Chooses the language as gettext does: the locale comes from `LC_ALL`, `LC_MESSAGES` or
 /// `LANG`; `LANGUAGE` lists preferences, except in the C locale.
 fn pick_language(var: impl Fn(&str) -> Option<String>) -> &'static str {
@@ -152,9 +165,9 @@ fn pick_language(var: impl Fn(&str) -> Option<String>) -> &'static str {
     "en"
 }
 
-/// `es_ES.UTF-8@euro` → `es`.
+/// `es_ES.UTF-8@euro` or `es-ES` → `es`.
 fn code(locale: &str) -> &str {
-    locale.split(['_', '.', '@']).next().unwrap_or_default()
+    locale.split(['_', '-', '.', '@']).next().unwrap_or_default()
 }
 
 /// Reads a catalogue in gettext's PO format (without plurals).
@@ -230,6 +243,7 @@ mod tests {
         assert_eq!(pick(&[]), "en");
         assert_eq!(pick(&[("LANG", "es_ES.UTF-8")]), "es");
         assert_eq!(pick(&[("LANG", "es")]), "es");
+        assert_eq!(pick(&[("LANG", "es-ES")]), "es");
         assert_eq!(pick(&[("LANG", "de_DE.UTF-8")]), "en");
         assert_eq!(pick(&[("LC_ALL", "en_GB.UTF-8"), ("LANG", "es_ES.UTF-8")]), "en");
         assert_eq!(pick(&[("LC_ALL", ""), ("LANG", "es_MX.UTF-8")]), "es");

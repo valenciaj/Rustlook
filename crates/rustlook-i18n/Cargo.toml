@@ -8,3 +8,7 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+
+# On macOS and Windows desktop apps do not get the language in LANG.
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+sys-locale = "0.3"
