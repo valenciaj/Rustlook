@@ -4,6 +4,7 @@ name: macOS
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 permissions:
@@ -14,14 +15,17 @@ defaults:
 jobs:
   build:
     runs-on: macos-15-intel
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
     steps:
       - uses: actions/checkout@v4
       - uses: mamba-org/setup-micromamba@v2
         with:
           environment-name: gtk
-          create-args: --channel conda-forge gtk4 libadwaita adwaita-icon-theme pkg-config glib zlib libexpat libffi pcre2 harfbuzz cairo pango freetype fontconfig libpng libtiff libjpeg-turbo
+          create-args: --channel conda-forge gtk4 libadwaita adwaita-icon-theme librsvg gdk-pixbuf pkg-config glib zlib libexpat libffi pcre2 harfbuzz cairo pango freetype fontconfig libpng libtiff libjpeg-turbo
       - run: |
-          echo "RUSTFLAGS=-C link-arg=-Wl,-rpath,$CONDA_PREFIX/lib" >> "$GITHUB_ENV"
+          # Room for the script of the bundle to change the library paths.
+          echo "RUSTFLAGS=-C link-arg=-Wl,-headerpad_max_install_names -C link-arg=-Wl,-rpath,$CONDA_PREFIX/lib" >> "$GITHUB_ENV"
           echo "XDG_DATA_DIRS=$CONDA_PREFIX/share" >> "$GITHUB_ENV"
           sw_vers; uname -m
           # conda-forge leaves out some .pc files that are only needed to build GTK itself.
@@ -40,24 +44,36 @@ jobs:
         with:
           components: clippy
       - uses: Swatinem/rust-cache@v2
-      - run: cargo build -p rustlook
-      - name: Start the app and call its API
-        if: ${{ !cancelled() }}
-        env:
-          # The virtual machine has no GPU and emulating OpenGL blocks the window.
-          GSK_RENDERER: cairo
+      - name: Check the tag version
+        if: startsWith(github.ref, 'refs/tags/v')
         run: |
-          glib-compile-schemas "$CONDA_PREFIX/share/glib-2.0/schemas"
-          RUST_LOG=info ./target/debug/rustlook > app.log 2>&1 &
-          pid=$!
-          for _ in $(seq 30); do
+          v=$(sed -nE 's/^version = "(.*)"/\1/p' Cargo.toml | head -1)
+          test "v$v" = "$GITHUB_REF_NAME" || { echo "Tag $GITHUB_REF_NAME does not match version $v"; exit 1; }
+      - run: cargo build --release -p rustlook
+      - run: scripts/macos-bundle.sh target/macos
+      - name: Install the .dmg, start the app without conda and call its API
+        run: |
+          hdiutil attach -nobrowse -mountpoint "$RUNNER_TEMP/dmg" target/macos/*.dmg
+          cp -R "$RUNNER_TEMP/dmg/Rustlook.app" /Applications/
+          hdiutil detach "$RUNNER_TEMP/dmg"
+          mv "$CONDA_PREFIX" "$CONDA_PREFIX.away"
+          trap 'mv "$CONDA_PREFIX.away" "$CONDA_PREFIX"' EXIT
+          exe=/Applications/Rustlook.app/Contents/MacOS/rustlook
+          clean() { env -i HOME="$HOME" USER="$USER" PATH=/usr/bin:/bin "$@"; }
+          clean $exe help
+          # The virtual machine has no GPU and emulating OpenGL blocks the window: cairo.
+          clean GSK_RENDERER=cairo RUST_LOG=info $exe > app.log 2>&1 &
+          for _ in $(seq 40); do
             curl -sS -m 5 -f http://127.0.0.1:8765/v1/accounts && ok=1 && break
             sleep 1
           done
           sleep 3
+          pid=$(pgrep -x rustlook)
           screencapture -x screen.png || true
           cat app.log
-          kill -0 $pid && kill $pid
+          echo "Libraries from outside the app:"
+          vmmap "$pid" | grep -oE '/[^ ]+\.(dylib|so)' | sort -u | grep -vE '^/(usr/lib|System|Applications/Rustlook.app)/' && exit 1
+          kill "$pid"
           test "${ok:-}" = 1
       - uses: actions/upload-artifact@v4
         if: always()
@@ -66,6 +82,11 @@ jobs:
           path: |
             screen.png
             app.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rustlook-macos
+          path: target/macos/*.dmg
+      # Without the IMAP, SMTP and DAV test servers: those run in the Linux CI.
       - run: cargo test --workspace --no-fail-fast
         if: ${{ !cancelled() }}
       - name: Real Keychain
@@ -73,3 +94,20 @@ jobs:
         run: cargo test -p rustlook-secrets -- --ignored
       - run: cargo clippy --workspace --all-targets -- -D warnings
         if: ${{ !cancelled() }}
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: rustlook-macos
+      - run: scripts/publish-release.sh ./*.dmg
+        env:
+          GH_TOKEN: ${{ github.token }}
