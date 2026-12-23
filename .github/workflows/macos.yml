@@ -53,10 +53,6 @@ jobs:
       - name: HTML messages on the screen
         # The virtual machine has no GPU and emulating OpenGL blocks the window: cairo.
         run: GSK_RENDERER=cairo cargo run --release -p rustlook --example native_web -- target/native-web
-      - name: TEMPORARY screenshots in the log
-        if: always()
-        run: |
-          for f in target/native-web/*.png; do sips -Z 700 -s format jpeg -s formatOptions 45 "$f" --out s.jpg >/dev/null; echo "SHOT $(basename "$f") $(base64 -i s.jpg | tr -d '\n')"; done
       - run: scripts/macos-bundle.sh target/macos
       - name: Install the .dmg, start the app without conda and call its API
         run: |

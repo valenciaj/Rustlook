@@ -48,18 +48,6 @@ jobs:
       - name: HTML messages on the screen
         if: ${{ !cancelled() }}
         run: cargo run --release -p rustlook --example native_web -- target/native-web
-      - name: TEMPORARY screenshots in the log
-        if: always()
-        shell: pwsh
-        run: |
-          Add-Type -AssemblyName System.Drawing
-          Get-ChildItem target\native-web\*.png | ForEach-Object {
-            $i = [System.Drawing.Image]::FromFile($_.FullName)
-            $b = New-Object System.Drawing.Bitmap $i, 700, ([int](700 * $i.Height / $i.Width))
-            $m = New-Object System.IO.MemoryStream
-            $b.Save($m, [System.Drawing.Imaging.ImageFormat]::Jpeg)
-            "SHOT $($_.Name) " + [Convert]::ToBase64String($m.ToArray())
-          }
       # A failing test does not hide whether the app is built and starts.
       - run: cargo build --release -p rustlook
         if: ${{ !cancelled() }}
