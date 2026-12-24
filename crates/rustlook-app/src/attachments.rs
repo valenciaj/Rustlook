@@ -7,6 +7,7 @@ use gtk::{gio, glib};
 use rustlook_core::{Attachment, AttachmentData};
 use rustlook_i18n::tr;
 use rustlook_service::Service;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 pub fn human_size(bytes: i64) -> String {
@@ -25,7 +26,8 @@ pub fn inline_images(html: &str, service: &Service, list: &[Attachment]) -> Stri
     let mut out = html.to_string();
     for a in list.iter().filter(|a| a.content_id.is_some() && a.content_type.starts_with("image/"))
     {
-        let Ok((_, data)) = service.store().attachment_data(a.id) else { continue };
+        // Embedded images are never uploaded to the storage: their content is always here.
+        let Ok((_, Some(data))) = service.store().attachment_data(a.id) else { continue };
         let uri = format!(
             "data:{};base64,{}",
             a.content_type,
@@ -110,12 +112,16 @@ pub fn bar(service: &Arc<Service>, list: &[Attachment]) -> Option<gtk::Widget> {
     for a in files {
         let name = a.filename.clone().unwrap_or_else(|| "adjunto".into());
         let content = adw::ButtonContent::builder()
-            .icon_name("mail-attachment-symbolic")
+            .icon_name(if a.remote { "folder-remote-symbolic" } else { "mail-attachment-symbolic" })
             .label(format!("{name} ({})", human_size(a.size)))
             .build();
         let button = gtk::Button::builder()
             .child(&content)
-            .tooltip_text(tr("Save attachment"))
+            .tooltip_text(if a.remote {
+                tr("Save attachment (it is in your S3 storage)")
+            } else {
+                tr("Save attachment")
+            })
             .css_classes(["pill"])
             .build();
         let svc = service.clone();
@@ -128,50 +134,70 @@ pub fn bar(service: &Arc<Service>, list: &[Attachment]) -> Option<gtk::Widget> {
 fn save(widget: &gtk::Button, service: &Arc<Service>, id: i64, name: &str) {
     let dialog = gtk::FileDialog::builder().title(tr("Save attachment")).initial_name(name).build();
     let root = widget.root().and_then(|r| r.downcast::<gtk::Window>().ok());
-    let svc = service.clone();
+    let (svc, button) = (service.clone(), widget.clone());
     dialog.save(root.as_ref(), gio::Cancellable::NONE, move |res| {
-        let Ok(file) = res else { return };
-        let Some(path) = file.path() else { return };
-        match svc.store().attachment_data(id) {
-            Ok((_, data)) => {
-                if let Err(e) = std::fs::write(&path, data) {
-                    tracing::error!(error = %e, path = %path.display(), "could not save the attachment");
-                }
+        let Some(path) = res.ok().and_then(|f| f.path()) else { return };
+        // It may have to be downloaded from the storage.
+        button.set_sensitive(false);
+        glib::spawn_future_local(async move {
+            let saved = crate::run_bg(async move {
+                let (_, data) = svc.attachment_content(id).await.map_err(|e| e.to_string())?;
+                std::fs::write(&path, data).map_err(|e| e.to_string())
+            })
+            .await;
+            button.set_sensitive(true);
+            if let Err(e) = saved {
+                tracing::error!(error = %e, "could not save the attachment");
+                let alert =
+                    adw::AlertDialog::new(Some(tr("Could not save the attachment")), Some(&e));
+                alert.add_response("close", tr("Close"));
+                alert.present(Some(&button));
             }
-            Err(e) => tracing::error!(error = %e, "attachment not found"),
-        }
+        });
     });
+}
+
+/// Asks the user for files and gives their paths.
+pub fn pick_paths(
+    parent: &impl IsA<gtk::Widget>,
+    title: &str,
+    done: impl Fn(Vec<PathBuf>) + 'static,
+) {
+    let dialog = gtk::FileDialog::builder().title(title).build();
+    let root = parent.root().and_then(|r| r.downcast::<gtk::Window>().ok());
+    dialog.open_multiple(root.as_ref(), gio::Cancellable::NONE, move |res| {
+        let Ok(files) = res else { return };
+        let paths = (0..files.n_items())
+            .filter_map(|i| files.item(i).and_downcast::<gio::File>()?.path())
+            .collect();
+        glib::idle_add_local_once(move || done(paths));
+    });
+}
+
+/// MIME type of a file, from its name and, if given, its content.
+pub fn mime_type(path: &Path, data: Option<&[u8]>) -> String {
+    let (ct, _) = gio::content_type_guess(Some(path), data);
+    gio::content_type_get_mime_type(&ct)
+        .map(|m| m.to_string())
+        .unwrap_or_else(|| "application/octet-stream".into())
 }
 
 /// Asks the user for files and returns them as attachments ready to send.
 pub fn pick_files(parent: &impl IsA<gtk::Widget>, done: impl Fn(Vec<AttachmentData>) + 'static) {
-    let dialog = gtk::FileDialog::builder().title(tr("Attach files")).build();
-    let root = parent.root().and_then(|r| r.downcast::<gtk::Window>().ok());
-    dialog.open_multiple(root.as_ref(), gio::Cancellable::NONE, move |res| {
-        let Ok(files) = res else { return };
+    pick_paths(parent, tr("Attach files"), move |paths| {
         let mut out = Vec::new();
-        for i in 0..files.n_items() {
-            let Some(file) = files.item(i).and_then(|o| o.downcast::<gio::File>().ok()) else {
-                continue;
-            };
-            let Some(path) = file.path() else { continue };
+        for path in paths {
             match std::fs::read(&path) {
-                Ok(data) => {
-                    let (ct, _) = gio::content_type_guess(Some(&path), Some(data.as_slice()));
-                    let mime = gio::content_type_get_mime_type(&ct)
-                        .map(|m| m.to_string())
-                        .unwrap_or_else(|| "application/octet-stream".into());
-                    out.push(AttachmentData {
-                        filename: path.file_name().map(|n| n.to_string_lossy().into_owned()),
-                        content_type: mime,
-                        content_id: None,
-                        data,
-                    });
-                }
+                Ok(data) => out.push(AttachmentData {
+                    filename: path.file_name().map(|n| n.to_string_lossy().into_owned()),
+                    content_type: mime_type(&path, Some(&data)),
+                    content_id: None,
+                    data,
+                }),
                 Err(e) => tracing::error!(error = %e, path = %path.display(), "could not read"),
             }
         }
-        glib::idle_add_local_once(move || done(out));
+        done(out);
     });
 }
 

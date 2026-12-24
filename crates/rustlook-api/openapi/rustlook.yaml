@@ -41,6 +41,8 @@ tags:
     description: Coloured labels and virtual folders (saved searches)
   - name: archive
     description: Archive in subfolders by date and automatic archiving
+  - name: storage
+    description: S3-compatible storage for attachments and files shared with a link
 security:
   - {}
   - bearerAuth: []
@@ -735,6 +737,109 @@ paths:
               schema: { type: string, contentMediaType: application/octet-stream }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '502': { $ref: '#/components/responses/StorageServer' }
+  /v1/storage:
+    get:
+      tags: [storage]
+      operationId: storageStatus
+      summary: Storage settings (without the keys)
+      responses:
+        '200':
+          description: Settings
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [enabled, endpoint, bucket, store_attachments, keep_local]
+                properties:
+                  enabled: { type: boolean }
+                  endpoint: { type: string }
+                  bucket: { type: string }
+                  store_attachments: { type: boolean, description: Attachments are uploaded to the bucket }
+                  keep_local: { type: boolean, description: Uploaded attachments also stay on the computer }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /v1/storage/sync:
+    post:
+      tags: [storage]
+      operationId: storageSync
+      summary: Uploads pending attachments and deletes from the bucket what is no longer needed
+      responses:
+        '200':
+          description: What was done
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [uploaded, deleted]
+                properties:
+                  uploaded: { type: integer }
+                  deleted: { type: integer }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '502': { $ref: '#/components/responses/StorageServer' }
+  /v1/shared-files:
+    get:
+      tags: [storage]
+      operationId: listSharedFiles
+      summary: Files shared with a link, newest first
+      responses:
+        '200':
+          description: Files
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/SharedFile' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [storage]
+      operationId: shareFile
+      summary: Uploads a file and creates its link, to put it in a message
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AttachmentData' }
+      responses:
+        '201': { $ref: '#/components/responses/SharedFile' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '413':
+          description: The request takes more than 256 MB
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '502': { $ref: '#/components/responses/StorageServer' }
+  /v1/shared-files/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [storage]
+      operationId: getSharedFile
+      summary: A shared file
+      responses:
+        '200': { $ref: '#/components/responses/SharedFile' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [storage]
+      operationId: deleteSharedFile
+      summary: Deletes the file from the bucket (its links stop working)
+      responses:
+        '204': { description: Deleted }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '502': { $ref: '#/components/responses/StorageServer' }
+  /v1/shared-files/{id}/link:
+    post:
+      tags: [storage]
+      operationId: renewSharedLink
+      summary: Creates a new link for the file
+      responses:
+        '200': { $ref: '#/components/responses/SharedFile' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+      parameters: [{ $ref: '#/components/parameters/Id' }]
   /v1/search:
     get:
       tags: [messages]
@@ -2214,6 +2319,16 @@ components:
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
+    StorageServer:
+      description: Error talking to the S3 storage
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    SharedFile:
+      description: Shared file with its link
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/SharedFile' }
     MailServer:
       description: Error talking to the mail server
       content:
@@ -2588,7 +2703,7 @@ components:
           items: { $ref: '#/components/schemas/MessageSummary' }
     Attachment:
       type: object
-      required: [id, message_id, filename, content_type, size, content_id]
+      required: [id, message_id, filename, content_type, size, content_id, remote]
       properties:
         id: { type: integer, format: int64 }
         message_id: { type: integer, format: int64 }
@@ -2598,6 +2713,23 @@ components:
         content_id:
           type: [string, 'null']
           description: Only for images embedded in the HTML (cid:)
+        remote:
+          type: boolean
+          description: The content is only in the S3 storage; downloading it takes it from there
+    SharedFile:
+      type: object
+      required: [id, key, filename, size, url, created_at, expires_at]
+      properties:
+        id: { type: integer, format: int64 }
+        key: { type: string, description: Path inside the bucket }
+        filename: { type: string }
+        size: { type: integer, format: int64 }
+        url: { type: string, description: Last link created }
+        created_at: { type: string, format: date-time }
+        expires_at:
+          type: [string, 'null']
+          format: date-time
+          description: When that link stops working (null = it does not expire)
     AttachmentData:
       type: object
       required: [filename, content_type, data]

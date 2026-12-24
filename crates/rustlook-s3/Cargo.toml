@@ -1,0 +1,19 @@
+[package]
+name = "rustlook-s3"
+description = "Small S3-compatible storage client for Rustlook"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+rustlook-i18n.workspace = true
+reqwest = { version = "0.13", default-features = false, features = ["native-tls", "stream"] }
+chrono.workspace = true
+hmac = "0.12"
+roxmltree = "0.21"
+sha2.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["fs", "io-util"] }
+url = "2"

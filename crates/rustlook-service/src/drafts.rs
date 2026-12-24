@@ -54,6 +54,8 @@ impl Service {
         let mut attachments = Vec::new();
         for a in store.attachments(message_id)?.into_iter().filter(|a| a.content_id.is_none()) {
             let (meta, data) = store.attachment_data(a.id)?;
+            // Drafts are never uploaded, so their content is always here.
+            let data = data.ok_or(rustlook_store::Error::NotFound)?;
             attachments.push(rustlook_core::AttachmentData {
                 filename: meta.filename,
                 content_type: meta.content_type,

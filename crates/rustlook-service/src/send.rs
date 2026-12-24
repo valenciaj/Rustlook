@@ -16,6 +16,8 @@ impl Service {
     /// Sends a message from the account and stores a copy in its Sent folder.
     pub async fn send_message(&self, account_id: i64, out: &OutgoingMessage) -> Result<SendReport> {
         out.validate()?;
+        // The days a link lasts count from now, not from when it was written.
+        let out = &self.refresh_links(out).await?;
         let account = self.store().account(account_id)?;
         let from =
             Address { name: Some(account.display_name.clone()), email: account.email.clone() };

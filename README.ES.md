@@ -30,6 +30,8 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas. Última versión:
   - Archivo en subcarpetas por año o mes, y archivado automático de lo antiguo.
   - Importar correo de Thunderbird (perfiles y mbox), Maildir y Outlook (PST).
   - Enviar más tarde, deshacer el envío y «recordarme si no contestan».
+  - Almacenamiento propio compatible con S3 (opcional): copias privadas de los adjuntos y
+    enlaces a ficheros en vez de adjuntarlos.
 - **Calendario**: vista de mes y agenda, eventos de día completo y repeticiones.
 - **Contactos**: libreta con búsqueda y autocompletado al escribir destinatarios.
 - **Tareas**: lista con fecha límite, prioridad y avisos; las que vencen salen en la
@@ -310,6 +312,31 @@ rustlook import pst ~/Documentos/Outlook.pst ana@ejemplo.es
   posponer o quitar recordatorios.
 - Los programados salen **con Rustlook abierto**; si estaba cerrado a esa hora, salen al
   abrirlo. Si falla, se reintenta a los 1, 2, 4… minutos y después avisa.
+
+### Almacenamiento S3 para adjuntos y enlaces
+
+En Preferencias > Almacenamiento puedes conectar un bucket de Amazon S3, MinIO, Cloudflare R2,
+Backblaze B2 o cualquier otro servicio compatible. Créalo **privado**; Rustlook necesita una
+clave que pueda leer, escribir y borrar en él. «Comprobar» prueba los ajustes antes de
+guardarlos. La clave secreta se guarda en el llavero.
+
+- **Enlaces a ficheros**: al redactar, el botón del enlace sube un fichero (hasta 5 GB) y escribe
+  su dirección en el mensaje. Al adjuntar algo grande (10 MB por defecto), Rustlook ofrece
+  enviarlo como enlace.
+- Los **enlaces privados** van firmados: el bucket sigue cerrado y el enlace caduca, como máximo a
+  los 7 días (límite de S3). Los días cuentan desde el envío, también en borradores y mensajes
+  programados. Hasta entonces, quien tenga el enlace puede descargar el fichero.
+- Los **enlaces públicos** no caducan, pero tienes que permitir que cualquiera lea la carpeta
+  `shared` del bucket, o servirla desde un dominio tuyo.
+- **Adjuntos de tu correo** (apagado por defecto): se suben en segundo plano. Si apagas «Guardar
+  una copia en este equipo» no ocupan espacio y se descargan al guardarlos; si ya no están en el
+  bucket, se piden al servidor de correo.
+- **Ficheros compartidos**: la lista del final de la página permite copiar un enlace nuevo o
+  borrar el fichero, lo que anula sus enlaces.
+
+Rustlook no cifra los ficheros antes de subirlos: quien gestione el almacenamiento podría
+leerlos, aunque el mensaje vaya cifrado con OpenPGP o S/MIME. En la API: `/v1/storage` y
+`/v1/shared-files`.
 
 ### Cuentas de Google y Microsoft
 

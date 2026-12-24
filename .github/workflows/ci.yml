@@ -25,9 +25,12 @@ jobs:
         run: |
           pip install --break-system-packages radicale
           scripts/test-dav-server.sh
+      - name: Test S3 server
+        run: scripts/test-s3-server.sh
       - run: cargo test --workspace
         env:
           RUSTLOOK_TEST_IMAP: 127.0.0.1:1993
           RUSTLOOK_TEST_IMAP_STARTTLS: 127.0.0.1:1143
           RUSTLOOK_TEST_SMTP: 127.0.0.1:1587
           RUSTLOOK_TEST_DAV: http://127.0.0.1:5232
+          RUSTLOOK_TEST_S3: http://127.0.0.1:9100

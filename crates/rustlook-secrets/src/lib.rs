@@ -59,6 +59,8 @@ pub enum SecretKind {
     DavPassword { dav_account_id: i64 },
     /// Secret part of an own OpenPGP or S/MIME key (JSON).
     CryptoSecret { key_id: i64 },
+    /// Secret key of the S3 storage.
+    StorageKey,
 }
 
 impl SecretKind {
@@ -66,6 +68,7 @@ impl SecretKind {
     fn attributes(&self) -> Vec<(&'static str, String)> {
         let mut a = vec![("application", APP.to_string())];
         match self {
+            SecretKind::StorageKey => a.push(("kind", "storage-key".into())),
             SecretKind::DatabaseKey => a.push(("kind", "database-key".into())),
             SecretKind::AccountPassword { account_id } => {
                 a.push(("kind", "account-password".into()));
