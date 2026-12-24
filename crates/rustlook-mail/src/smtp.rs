@@ -48,6 +48,30 @@ impl lettre::message::header::Header for AutoSubmitted {
         lettre::message::header::HeaderValue::new(Self::name(), "auto-replied".into())
     }
 }
+
+/// `User-Agent: Rustlook/<version>`, as Thunderbird does: tells which program wrote the message.
+#[derive(Clone)]
+struct UserAgent;
+
+impl lettre::message::header::Header for UserAgent {
+    fn name() -> lettre::message::header::HeaderName {
+        lettre::message::header::HeaderName::new_from_ascii_str("User-Agent")
+    }
+    fn parse(_: &str) -> std::result::Result<Self, Box<dyn std::error::Error + Send + Sync>> {
+        Ok(UserAgent)
+    }
+    fn display(&self) -> lettre::message::header::HeaderValue {
+        let value = concat!("Rustlook/", env!("CARGO_PKG_VERSION"));
+        lettre::message::header::HeaderValue::new(Self::name(), value.into())
+    }
+}
+
+/// Adds the `User-Agent` header to a built message. It goes in the outer headers, which no
+/// signature covers, so it also works on signed and encrypted messages.
+pub fn add_user_agent(message: &mut Message) {
+    message.headers_mut().set(UserAgent);
+}
+
 /// Builds a draft: keeps the Bcc, allows having no recipients and uses `message_id` so it can
 /// be found and replaced when saved again.
 pub fn build_draft(from: &Address, m: &OutgoingMessage, message_id: &str) -> Result<Message> {
@@ -206,6 +230,23 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn user_agent_only_when_added() {
+        let from = Address { name: None, email: "ana@example.com".into() };
+        let m = OutgoingMessage {
+            to: vec![Address { name: None, email: "luis@example.com".into() }],
+            subject: "Hola".into(),
+            body_text: "Hola.".into(),
+            ..Default::default()
+        };
+        let mut message = build(&from, &m).unwrap();
+        assert!(!String::from_utf8(message.formatted()).unwrap().contains("User-Agent"));
+        add_user_agent(&mut message);
+        let raw = String::from_utf8(message.formatted()).unwrap();
+        let line = concat!("User-Agent: Rustlook/", env!("CARGO_PKG_VERSION"));
+        assert!(raw.split("\r\n\r\n").next().unwrap().contains(line), "{raw}");
+    }
 
     #[test]
     fn builds_with_attachments_roundtrip() {
