@@ -3794,7 +3794,7 @@ dependencies = [
 
 [[package]]
 name = "rustlook"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -3825,7 +3825,7 @@ dependencies = [
 
 [[package]]
 name = "rustlook-api"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -3844,7 +3844,7 @@ dependencies = [
 
 [[package]]
 name = "rustlook-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -3856,7 +3856,7 @@ dependencies = [
 
 [[package]]
 name = "rustlook-crypto"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "openssl",
  "pgp",
@@ -3868,7 +3868,7 @@ dependencies = [
 
 [[package]]
 name = "rustlook-dav"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "axum",
  "chrono",
@@ -3885,7 +3885,7 @@ dependencies = [
 
 [[package]]
 name = "rustlook-feeds"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "chrono",
  "feed-rs",
@@ -3899,14 +3899,14 @@ dependencies = [
 
 [[package]]
 name = "rustlook-i18n"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "sys-locale",
 ]
 
 [[package]]
 name = "rustlook-import"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "chrono",
  "mail-parser",
@@ -3918,7 +3918,7 @@ dependencies = [
 
 [[package]]
 name = "rustlook-mail"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "async-imap",
  "chrono",
@@ -3938,7 +3938,7 @@ dependencies = [
 
 [[package]]
 name = "rustlook-oauth"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -3958,7 +3958,7 @@ dependencies = [
 
 [[package]]
 name = "rustlook-s3"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "chrono",
  "hmac 0.12.1",
@@ -3973,7 +3973,7 @@ dependencies = [
 
 [[package]]
 name = "rustlook-secrets"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "directories",
  "getrandom 0.4.4",
@@ -3988,7 +3988,7 @@ dependencies = [
 
 [[package]]
 name = "rustlook-service"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "axum",
  "chrono",
@@ -4024,11 +4024,11 @@ dependencies = [
 
 [[package]]
 name = "rustlook-spam"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "rustlook-store"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "chrono",
  "rusqlite",

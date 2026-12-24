@@ -42,6 +42,15 @@
     <binary>rustlook</binary>
   </provides>
   <releases>
+    <release version="0.3.0" date="2026-12-24">
+      <description>
+        <p>Selection of several messages at once, optional S3 storage for attachments and links to
+        files, HTML messages on Windows and macOS, and a User-Agent header in sent mail.</p>
+        <p xml:lang="es">Selección de varios mensajes a la vez, almacenamiento S3 opcional para adjuntos y
+        enlaces a ficheros, correos HTML en Windows y macOS, y cabecera User-Agent en los correos
+        enviados.</p>
+      </description>
+    </release>
     <release version="0.2.0" date="2026-12-23">
       <description>
         <p>Interface in English and Spanish, customizable keyboard shortcuts, icons in menus and
