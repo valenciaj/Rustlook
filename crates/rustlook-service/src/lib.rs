@@ -28,6 +28,7 @@ mod oauth;
 pub mod schedule;
 pub mod send;
 pub mod spam;
+pub mod storage;
 pub mod sync;
 pub mod tasks;
 
@@ -59,6 +60,8 @@ pub enum Error {
     #[error("CalDAV/CardDAV: {0}")]
     Dav(#[from] rustlook_dav::Error),
     #[error(transparent)]
+    Storage(#[from] rustlook_s3::Error),
+    #[error(transparent)]
     Graph(#[from] graph::Error),
     #[error("{}", trf!("could not prepare the data directory: {0}", .0))]
     Io(#[from] std::io::Error),
@@ -89,6 +92,7 @@ pub struct Service {
     oauth_clients: RwLock<HashMap<OAuthProvider, rustlook_oauth::Client>>,
     oauth_refresh: tokio::sync::Mutex<()>,
     dav_sync: tokio::sync::Mutex<()>,
+    storage_sync: tokio::sync::Mutex<()>,
     settings: RwLock<rustlook_core::config::Config>,
     cloud: RwLock<cloud::CloudEndpoints>,
 }
@@ -130,6 +134,7 @@ impl Service {
             oauth_clients: RwLock::default(),
             oauth_refresh: tokio::sync::Mutex::new(()),
             dav_sync: tokio::sync::Mutex::new(()),
+            storage_sync: tokio::sync::Mutex::new(()),
             settings: RwLock::default(),
             cloud: RwLock::default(),
         }

@@ -29,6 +29,8 @@ Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.2.0.
   - Archive in subfolders by year or month, and automatic archiving of old mail.
   - Import mail from Thunderbird (profiles and mbox), Maildir and Outlook (PST).
   - Send later, undo send and "remind me if nobody replies".
+  - Optional S3-compatible storage of your own: private copies of the attachments, and links
+    to files instead of attaching them.
 - **Calendar**: month view and agenda, all-day events and recurrences.
 - **Contacts**: address book with search and autocompletion while typing recipients.
 - **Tasks**: list with due date, priority and notifications; tasks falling due appear in
@@ -302,6 +304,31 @@ rustlook import pst ~/Documents/Outlook.pst ana@example.com
   snooze or dismiss reminders.
 - Scheduled messages go out **while Rustlook is open**; if it was closed at that time, they
   go out when it opens. On failure, it retries after 1, 2, 4… minutes and then notifies you.
+
+### S3 storage for attachments and links
+
+In Preferences > Storage you can connect a bucket of Amazon S3, MinIO, Cloudflare R2, Backblaze
+B2 or any other compatible service. Create it as **private**; Rustlook needs a key that can
+read, write and delete in it. "Check" tests the settings before saving them. The secret key is
+stored in the keyring.
+
+- **Links to files**: when composing, the link button uploads a file (up to 5 GB) and writes its
+  address in the message. When attaching something large (10 MB by default), Rustlook offers to
+  send it as a link.
+- **Private links** are signed: the bucket stays closed and the link expires, after 7 days at
+  most (a limit of S3). The days count from sending, also for drafts and scheduled messages.
+  Whoever has the link can download the file until then.
+- **Public links** do not expire, but you have to allow anyone to read the `shared` folder of
+  the bucket, or serve it from a domain of your own.
+- **Attachments of your mail** (off by default): they are uploaded in the background. If you turn
+  off "Keep a copy on this computer" they take no space, and are downloaded when you save them;
+  if the bucket no longer has them, they are taken from the mail server.
+- **Shared files**: the list at the end of the page lets you copy a new link or delete the file,
+  which cancels its links.
+
+Files are not encrypted by Rustlook before uploading them: whoever runs the storage could read
+them, even if the message is encrypted with OpenPGP or S/MIME. In the API: `/v1/storage` and
+`/v1/shared-files`.
 
 ### Google and Microsoft accounts
 

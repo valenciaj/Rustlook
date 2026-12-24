@@ -257,6 +257,23 @@ pub struct Attachment {
     pub size: i64,
     /// Content-ID without `<>`, for images embedded in the HTML (`cid:`).
     pub content_id: Option<String>,
+    /// The content is only in the S3 storage, not on this computer.
+    pub remote: bool,
+}
+
+/// File uploaded to the S3 storage to share it with a link.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SharedFile {
+    pub id: i64,
+    /// Path inside the bucket.
+    pub key: String,
+    pub filename: String,
+    pub size: i64,
+    /// Last link created.
+    pub url: String,
+    pub created_at: DateTime<Utc>,
+    /// When that link stops working. `None`: it does not expire.
+    pub expires_at: Option<DateTime<Utc>>,
 }
 
 /// Attachment with content, received or to be sent.

@@ -28,6 +28,7 @@ mod labels;
 mod pim;
 mod schedule;
 mod spam;
+mod storage;
 mod tasks;
 mod threads;
 
@@ -71,6 +72,7 @@ pub fn router(state: AppState) -> Router {
         .merge(threads::routes())
         .merge(labels::routes())
         .merge(spam::routes())
+        .merge(storage::routes())
         .merge(archive::routes())
         .merge(feeds::routes())
         .merge(import::routes())
@@ -168,7 +170,7 @@ impl From<rustlook_service::Error> for ApiError {
             E::Import(e) => ApiError(StatusCode::UNPROCESSABLE_ENTITY, e.to_string()),
             E::Mail(e) => ApiError(StatusCode::BAD_GATEWAY, e.to_string()),
             // The OAuth provider failed or it must be authorised again from the app.
-            e @ (E::OAuth(_) | E::ReauthRequired(_) | E::Dav(_)) => {
+            e @ (E::OAuth(_) | E::ReauthRequired(_) | E::Dav(_) | E::Storage(_)) => {
                 ApiError(StatusCode::BAD_GATEWAY, e.to_string())
             }
             other => {
@@ -489,7 +491,7 @@ async fn download_attachment(
     State(st): State<AppState>,
     Path(id): Path<i64>,
 ) -> Result<Response, ApiError> {
-    let (a, data) = st.service.store().attachment_data(id)?;
+    let (a, data) = st.service.attachment_content(id).await?;
     let name = a.filename.unwrap_or_else(|| format!("attachment-{id}"));
     // Safe name for the header: no quotes or line breaks.
     let safe: String =

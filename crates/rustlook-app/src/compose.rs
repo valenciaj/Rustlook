@@ -171,6 +171,12 @@ fn present_dyn(
     let attach = gtk::Button::builder().icon_name("mail-attachment-symbolic").build();
     shortcuts::tooltip(&attach, tr("Attach files"), Command::Attach);
     header.pack_start(&attach);
+    let link = gtk::Button::builder()
+        .icon_name("folder-remote-symbolic")
+        .tooltip_text(tr("Insert a link to a file (S3 storage)"))
+        .visible(service.settings().storage.enabled)
+        .build();
+    header.pack_start(&link);
     let templates = gtk::MenuButton::builder()
         .icon_name("insert-text-symbolic")
         .tooltip_text(tr("Templates"))
@@ -203,12 +209,28 @@ fn present_dyn(
         });
     }
     {
-        let (att_box, attached) = (att_box.clone(), attached.clone());
-        attach.connect_clicked(move |b| {
+        let add: Rc<dyn Fn(Vec<AttachmentData>)> = {
             let (att_box, attached) = (att_box.clone(), attached.clone());
-            crate::attachments::pick_files(b, move |files| {
+            Rc::new(move |files| {
                 attached.borrow_mut().extend(files);
                 refresh_attachments(&att_box, &attached);
+            })
+        };
+        let uploads = crate::storage_ui::Uploads::new(service, &buffer, &send, add.clone());
+        content.insert_child_after(&uploads.status, Some(&att_box));
+        {
+            let uploads = uploads.clone();
+            link.connect_clicked(move |b| {
+                let uploads = uploads.clone();
+                crate::attachments::pick_paths(b, tr("Send as a link"), move |paths| {
+                    uploads.clone().share_paths(paths)
+                });
+            });
+        }
+        attach.connect_clicked(move |b| {
+            let (add, uploads, button) = (add.clone(), uploads.clone(), b.clone());
+            crate::attachments::pick_files(b, move |files| {
+                uploads.clone().offer_links(&button, files, add.clone())
             });
         });
     }

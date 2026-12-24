@@ -882,3 +882,24 @@ async fn batch_actions() {
         assert_eq!(post(body.clone()).await.0, status, "{body}");
     }
 }
+
+#[tokio::test]
+async fn storage_not_set_up() {
+    let app = router(state(false));
+    let (s, v) = get(app.clone(), "/v1/storage", None).await;
+    assert_eq!((s, &v["enabled"]), (StatusCode::OK, &serde_json::json!(false)));
+    let (s, v) = get(app.clone(), "/v1/shared-files", None).await;
+    assert_eq!((s, v), (StatusCode::OK, serde_json::json!([])));
+    let (s, _) = send(app.clone(), "POST", "/v1/storage/sync", None, None).await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+    let file =
+        serde_json::json!({"filename": "a", "content_type": "text/plain", "data": "aG9sYQ=="});
+    let (s, _) = send(app.clone(), "POST", "/v1/shared-files", None, Some(file)).await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+    let (s, _) =
+        send(app.clone(), "POST", "/v1/shared-files", None, Some(serde_json::json!({}))).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    assert_eq!(get(app.clone(), "/v1/shared-files/9", None).await.0, StatusCode::NOT_FOUND);
+    let (s, _) = send(app, "DELETE", "/v1/shared-files/9", None, None).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+}

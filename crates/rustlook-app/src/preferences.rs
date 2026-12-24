@@ -189,6 +189,7 @@ pub fn present_at(window: &adw::ApplicationWindow, service: &Arc<Service>, open:
         dialog.set_visible_page_name(name);
     }
     let sending = crate::send_later::page(&dialog, service, &loaded);
+    let storage = crate::storage_prefs::StoragePrefs::build(&dialog, service, &loaded);
 
     // Save on close, only if something changed.
     {
@@ -218,6 +219,8 @@ pub fn present_at(window: &adw::ApplicationWindow, service: &Arc<Service>, open:
             task_prefs.apply(&mut c);
             feeds.apply(&mut c);
             sending.apply(&mut c);
+            storage.apply(&mut c);
+            storage.save_secret();
             if c == loaded {
                 return;
             }

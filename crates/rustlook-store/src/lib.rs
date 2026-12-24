@@ -28,6 +28,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0015_send_later.sql"),
     include_str!("../migrations/0016_feeds.sql"),
     include_str!("../migrations/0017_rule_label.sql"),
+    include_str!("../migrations/0018_storage.sql"),
 ];
 
 /// Schema version that creates the address book (`0006_calendar_contacts.sql`).
@@ -659,22 +660,27 @@ impl Store {
     /// Attachments of a message (without content), including embedded images.
     pub fn attachments(&self, message_id: i64) -> Result<Vec<Attachment>> {
         let mut st = self.conn.prepare(
-            "SELECT id, message_id, filename, content_type, size, content_id
+            "SELECT id, message_id, filename, content_type, size, content_id,
+                    data IS NULL AND remote_key IS NOT NULL
              FROM attachments WHERE message_id = ?1 ORDER BY id",
         )?;
         let rows = st.query_map([message_id], row_to_attachment)?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// One attachment with its content.
-    pub fn attachment_data(&self, id: i64) -> Result<(Attachment, Vec<u8>)> {
+    /// One attachment with its content, or `None` if it is only in the S3 storage.
+    pub fn attachment_data(&self, id: i64) -> Result<(Attachment, Option<Vec<u8>>)> {
         self.conn
             .query_row(
-                "SELECT id, message_id, filename, content_type, size, content_id, data
+                "SELECT id, message_id, filename, content_type, size, content_id,
+                        data IS NULL AND remote_key IS NOT NULL, data
                  FROM attachments WHERE id = ?1",
                 [id],
                 |r| {
-                    Ok((row_to_attachment(r)?, r.get::<_, Option<Vec<u8>>>(6)?.unwrap_or_default()))
+                    let a = row_to_attachment(r)?;
+                    let data: Option<Vec<u8>> = r.get(7)?;
+                    let data = if a.remote { None } else { Some(data.unwrap_or_default()) };
+                    Ok((a, data))
                 },
             )
             .optional()?
@@ -906,6 +912,7 @@ fn row_to_attachment(r: &Row) -> rusqlite::Result<Attachment> {
         content_type: r.get(3)?,
         size: r.get(4)?,
         content_id: r.get(5)?,
+        remote: r.get(6)?,
     })
 }
 
@@ -975,6 +982,7 @@ mod labels;
 mod pim;
 mod schedule;
 mod spam;
+mod storage;
 mod tasks;
 mod threads;
 pub use tasks::TaskFilter;

@@ -187,7 +187,10 @@ fn attachments_stored_and_flagged() {
     let atts = s.attachments(id).unwrap();
     assert_eq!(atts.len(), 2);
     let (a, data) = s.attachment_data(atts[0].id).unwrap();
-    assert_eq!((a.filename.as_deref(), a.size, data.as_slice()), (Some("a.pdf"), 3, &b"PDF"[..]));
+    assert_eq!(
+        (a.filename.as_deref(), a.size, data.unwrap().as_slice()),
+        (Some("a.pdf"), 3, &b"PDF"[..])
+    );
     assert!(matches!(s.attachment_data(999), Err(Error::NotFound)));
 }
 

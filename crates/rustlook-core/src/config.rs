@@ -30,6 +30,7 @@ pub struct Config {
     pub view: ViewConfig,
     pub feeds: FeedsConfig,
     pub keyboard: KeyboardConfig,
+    pub storage: StorageConfig,
 }
 
 /// Keyboard shortcuts (Preferences → Keyboard).
@@ -536,6 +537,83 @@ impl Default for FeedsConfig {
     }
 }
 
+/// How links to shared files are made.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LinkKind {
+    /// Signed link: the bucket stays private and the link expires (7 days at most).
+    #[default]
+    Signed,
+    /// `public_url` plus the file's path: it does not expire, but the bucket (or its shared
+    /// folder) must be readable by anyone who has the address.
+    Public,
+}
+
+/// S3-compatible storage for attachments (Preferences → Storage). The secret key is not here
+/// but in the keyring.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StorageConfig {
+    pub enabled: bool,
+    /// Server address, without the bucket.
+    pub endpoint: String,
+    /// Empty: `us-east-1`.
+    pub region: String,
+    pub bucket: String,
+    pub access_key: String,
+    /// `server/bucket/file` instead of `bucket.server/file`.
+    pub path_style: bool,
+    /// Folder of the bucket that Rustlook uses. Empty: the root.
+    pub prefix: String,
+    /// Upload the attachments of synced mail to the bucket.
+    pub store_attachments: bool,
+    /// Attachments smaller than this stay on the computer only.
+    pub min_attachment_kb: u32,
+    /// Also keep uploaded attachments on this computer (needed to open them offline).
+    pub keep_local: bool,
+    pub link: LinkKind,
+    /// Days that a signed link works, counted from sending.
+    pub link_days: u32,
+    /// Base address of public links.
+    pub public_url: String,
+    /// Offer a link when attaching files from this size (0 = never).
+    pub suggest_link_mb: u32,
+    /// Delete shared files this many days after uploading them (0 = never).
+    pub delete_shared_days: u32,
+}
+
+impl Default for StorageConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            endpoint: String::new(),
+            region: String::new(),
+            bucket: String::new(),
+            access_key: String::new(),
+            path_style: true,
+            prefix: "rustlook".into(),
+            store_attachments: false,
+            min_attachment_kb: 100,
+            keep_local: true,
+            link: LinkKind::Signed,
+            link_days: 7,
+            public_url: String::new(),
+            suggest_link_mb: 10,
+            delete_shared_days: 0,
+        }
+    }
+}
+
+impl StorageConfig {
+    /// `prefix` ready to put before a file: empty or ending in `/`.
+    pub fn key_prefix(&self) -> String {
+        match self.prefix.trim().trim_matches('/') {
+            "" => String::new(),
+            p => format!("{p}/"),
+        }
+    }
+}
+
 impl Config {
     /// Fixes out-of-range values (e.g. edited by hand).
     pub fn clamped(mut self) -> Self {
@@ -568,6 +646,21 @@ impl Config {
         }
         self.feeds.keep_days = self.feeds.keep_days.min(3650);
         self.feeds.max_items = self.feeds.max_items.min(100_000);
+        let s = &mut self.storage;
+        for text in [
+            &mut s.endpoint,
+            &mut s.region,
+            &mut s.bucket,
+            &mut s.access_key,
+            &mut s.prefix,
+            &mut s.public_url,
+        ] {
+            *text = text.trim().to_string();
+        }
+        s.min_attachment_kb = s.min_attachment_kb.min(1024 * 1024);
+        s.link_days = s.link_days.clamp(1, 7);
+        s.suggest_link_mb = s.suggest_link_mb.min(5 * 1024);
+        s.delete_shared_days = s.delete_shared_days.min(3650);
         self
     }
 }
@@ -733,6 +826,19 @@ mod tests {
         let d = serde_json::to_value(Config::default()).unwrap();
         assert_eq!(d["appearance"]["theme"], "system");
         assert_eq!(d["appearance"]["density"], "normal");
+    }
+
+    #[test]
+    fn storage_clamped() {
+        let mut c = Config::default();
+        assert!(!c.storage.enabled && !c.storage.store_attachments && c.storage.keep_local);
+        c.storage.link_days = 30;
+        c.storage.bucket = " correo ".into();
+        c.storage.prefix = "/a/b/".into();
+        let s = c.clamped().storage;
+        assert_eq!((s.link_days, s.bucket.as_str()), (7, "correo"));
+        assert_eq!(s.key_prefix(), "a/b/");
+        assert_eq!(StorageConfig { prefix: "/".into(), ..s }.key_prefix(), "");
     }
 
     #[test]

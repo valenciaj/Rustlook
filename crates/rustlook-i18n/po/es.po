@@ -3798,3 +3798,319 @@ msgstr "el mensaje ya no está"
 #: rustlook-service/src/bulk.rs
 msgid "{failed} of {total} messages failed: {reason}"
 msgstr "Han fallado {failed} de {total} mensajes: {reason}"
+
+#: rustlook-app/src/storage_ui.rs
+msgid "(the link works for 1 day)"
+msgstr "(el enlace funciona durante 1 día)"
+
+#: rustlook-app/src/storage_ui.rs
+msgid "(the link works for {n} days)"
+msgstr "(el enlace funciona durante {n} días)"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "0: never. A file is never deleted while its link works"
+msgstr "0: nunca. Un fichero nunca se borra mientras funcione su enlace"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "A bucket of your own for attachments and for the files you send as links. The secret key is stored in the keyring."
+msgstr "Un bucket tuyo para los adjuntos y para los ficheros que envías como enlace. La clave secreta se guarda en el llavero."
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "Access key"
+msgstr "Clave de acceso"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "Amazon S3, MinIO, Cloudflare R2, Backblaze B2, Wasabi…"
+msgstr "Amazon S3, MinIO, Cloudflare R2, Backblaze B2, Wasabi…"
+
+#: rustlook-service/src/storage.rs
+msgid "Attach"
+msgstr "Adjuntar"
+
+#: rustlook-service/src/storage.rs
+msgid "Attachments"
+msgstr "Adjuntos"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "Attachments uploaded: {n}"
+msgstr "Adjuntos subidos: {n}"
+
+#: rustlook-service/tests/s3_storage.rs
+msgid "Bucket"
+msgstr "Bucket"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "Bucket in the path"
+msgstr "Bucket en la ruta"
+
+#: rustlook-service/src/storage.rs
+msgid "Check"
+msgstr "Comprobar"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "Check the connection"
+msgstr "Comprobar la conexión"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "Copy a new link"
+msgstr "Copiar un enlace nuevo"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "Could not create the link: {e}"
+msgstr "No se ha podido crear el enlace: {e}"
+
+#: rustlook-app/src/attachments.rs
+msgid "Could not save the attachment"
+msgstr "No se ha podido guardar el adjunto"
+
+#: rustlook-app/src/storage_ui.rs
+msgid "Could not upload “{name}”: {e}"
+msgstr "No se ha podido subir «{name}»: {e}"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "Could not upload: {e}"
+msgstr "No se ha podido subir: {e}"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "Counted from sending. S3 does not allow more than 7"
+msgstr "Contados desde el envío. S3 no permite más de 7"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "Delete shared files after (days)"
+msgstr "Borrar los ficheros compartidos a los (días)"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "Delete the file (its links stop working)"
+msgstr "Borrar el fichero (sus enlaces dejan de funcionar)"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "Delete “{name}”?"
+msgstr "¿Borrar «{name}»?"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "Folder in the bucket"
+msgstr "Carpeta en el bucket"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "From this size (KB)"
+msgstr "A partir de este tamaño (KB)"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "If off, it takes less space, but opening them needs a connection"
+msgstr "Si se apaga ocupa menos, pero para abrirlos hace falta conexión"
+
+#: rustlook-app/src/compose.rs
+msgid "Insert a link to a file (S3 storage)"
+msgstr "Insertar un enlace a un fichero (almacenamiento S3)"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "It does not work: {e}"
+msgstr "No funciona: {e}"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "It is deleted from the bucket. Whoever has the link will no longer be able to download it."
+msgstr "Se borra del bucket. Quien tenga el enlace ya no podrá descargarlo."
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "Keep a copy on this computer"
+msgstr "Guardar una copia en este equipo"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "Link copied"
+msgstr "Enlace copiado"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "Links to files"
+msgstr "Enlaces a ficheros"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "Links work for (days)"
+msgstr "Los enlaces funcionan durante (días)"
+
+#: rustlook-app/src/storage_ui.rs
+msgid "Many servers reject messages with large attachments. Rustlook can upload them to your storage and send a link:\n\n{files}"
+msgstr "Muchos servidores rechazan los mensajes con adjuntos grandes. Rustlook puede subirlos a tu almacenamiento y enviar un enlace:\n\n{files}"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "Offer a link from (MB)"
+msgstr "Ofrecer un enlace a partir de (MB)"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "Otherwise, it is done in the background after syncing mail"
+msgstr "Si no, se hace en segundo plano tras sincronizar el correo"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "Private"
+msgstr "Privado"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "Private: signed, and it expires. Public: it does not expire, but you must make the “shared” folder of the bucket readable by anyone"
+msgstr "Privado: firmado, y caduca. Público: no caduca, pero tienes que permitir que cualquiera lea la carpeta «shared» del bucket"
+
+#: rustlook-service/src/storage.rs
+msgid "Public"
+msgstr "Público"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "Public address (empty: the server's)"
+msgstr "Dirección pública (vacía: la del servidor)"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "Region (empty: us-east-1)"
+msgstr "Región (vacía: us-east-1)"
+
+#: rustlook-service/src/storage.rs
+msgid "Rustlook: storage secret key"
+msgstr "Rustlook: clave secreta del almacenamiento"
+
+#: rustlook-api/src/storage.rs
+msgid "S3 storage"
+msgstr "Almacenamiento S3"
+
+#: rustlook-app/src/attachments.rs
+msgid "Save attachment (it is in your S3 storage)"
+msgstr "Guardar adjunto (está en tu almacenamiento S3)"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "Secret key"
+msgstr "Clave secreta"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "Secret key (stored; type to change it)"
+msgstr "Clave secreta (guardada; escribe para cambiarla)"
+
+#: rustlook-app/src/storage_ui.rs
+msgid "Send a link"
+msgstr "Enviar un enlace"
+
+#: rustlook-app/src/storage_ui.rs
+msgid "Send as a link"
+msgstr "Enviar como enlace"
+
+#: rustlook-app/src/storage_ui.rs
+msgid "Send as a link?"
+msgstr "¿Enviar como enlace?"
+
+#: rustlook-service/src/storage.rs
+msgid "Shared files"
+msgstr "Ficheros compartidos"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "Smaller ones stay on this computer only"
+msgstr "Los más pequeños se quedan solo en este equipo"
+
+#: rustlook-service/src/storage.rs
+msgid "Storage"
+msgstr "Almacenamiento"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "Store attachments in the bucket"
+msgstr "Guardar los adjuntos en el bucket"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "The storage works"
+msgstr "El almacenamiento funciona"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "Type of link"
+msgstr "Tipo de enlace"
+
+#: rustlook-service/src/storage.rs
+msgid "Upload"
+msgstr "Subir"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "Upload now"
+msgstr "Subir ahora"
+
+#: rustlook-app/src/storage_ui.rs
+msgid "Uploading “{name}”…"
+msgstr "Subiendo «{name}»…"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "Uploads those of all your mail, received and sent"
+msgstr "Sube los de todo tu correo, recibido y enviado"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "Uploads, reads and deletes a small test file"
+msgstr "Sube, lee y borra un pequeño fichero de prueba"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "Use S3 storage"
+msgstr "Usar almacenamiento S3"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "When attaching large files. 0: never"
+msgstr "Al adjuntar ficheros grandes. 0: nunca"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "When composing, the link button uploads a file and writes its address in the message."
+msgstr "Al redactar, el botón del enlace sube un fichero y escribe su dirección en el mensaje."
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "You have not shared any files"
+msgstr "No has compartido ningún fichero"
+
+#: rustlook-s3/src/lib.rs
+msgid "could not reach the storage: {0}"
+msgstr "no se ha podido conectar con el almacenamiento: {0}"
+
+#: rustlook-s3/src/lib.rs
+msgid "could not read the file: {0}"
+msgstr "no se ha podido leer el fichero: {0}"
+
+#: rustlook-service/src/storage.rs
+msgid "file"
+msgstr "fichero"
+
+#: rustlook-s3/src/lib.rs
+msgid "invalid storage address: {0}"
+msgstr "dirección de almacenamiento no válida: {0}"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "link expired"
+msgstr "enlace caducado"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "link until {date}"
+msgstr "enlace hasta el {date}"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "server/bucket. If off: bucket.server, as Amazon prefers"
+msgstr "servidor/bucket. Si se apaga: bucket.servidor, como prefiere Amazon"
+
+#: rustlook-s3/src/lib.rs
+msgid "the bucket does not exist"
+msgstr "el bucket no existe"
+
+#: rustlook-s3/src/lib.rs
+msgid "the bucket name is missing or not valid"
+msgstr "falta el nombre del bucket o no es válido"
+
+#: rustlook-s3/src/lib.rs
+msgid "the file is larger than 5 GB, the most that can be uploaded"
+msgstr "el fichero ocupa más de 5 GB, el máximo que se puede subir"
+
+#: rustlook-s3/src/lib.rs
+msgid "the file is not in the storage"
+msgstr "el fichero no está en el almacenamiento"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "the link does not expire"
+msgstr "el enlace no caduca"
+
+#: rustlook-s3/src/lib.rs
+msgid "the storage does not allow this operation with these keys"
+msgstr "el almacenamiento no permite esta operación con estas claves"
+
+#: rustlook-service/src/storage.rs
+msgid "the storage is not set up (Preferences → Storage)"
+msgstr "el almacenamiento no está configurado (Preferencias → Almacenamiento)"
+
+#: rustlook-s3/src/lib.rs
+msgid "the storage rejected the access key or the secret key"
+msgstr "el almacenamiento ha rechazado la clave de acceso o la clave secreta"
+
+#: rustlook-s3/src/lib.rs
+msgid "the storage responded {0}: {1}"
+msgstr "el almacenamiento ha respondido {0}: {1}"

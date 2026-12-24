@@ -38,6 +38,8 @@ mod rules;
 mod secure_view;
 mod send_later;
 mod shortcuts;
+mod storage_prefs;
+mod storage_ui;
 mod task_dialog;
 mod task_prefs;
 mod tasks_view;
@@ -287,6 +289,7 @@ fn modules(window: &adw::ApplicationWindow, service: &Arc<Service>, account: i64
     dav_sync::start_auto(service);
     tasks_view::start_reminders(service);
     send_later::start_auto(service);
+    storage_ui::start_auto(service);
     let bar = adw::ViewSwitcherBar::builder().stack(&stack).reveal(true).build();
     let view = adw::ToolbarView::new();
     view.set_content(Some(&stack));
