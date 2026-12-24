@@ -2208,6 +2208,14 @@ msgid "While typing recipients"
 msgstr "Al escribir destinatarios"
 
 #: rustlook-app/src/preferences.rs
+msgid "Identify Rustlook in sent mail"
+msgstr "Identificar Rustlook en los correos enviados"
+
+#: rustlook-app/src/preferences.rs
+msgid "Recipients can see the program and its version in the message source"
+msgstr "Quien lo recibe puede ver el programa y su versión en el código fuente del mensaje"
+
+#: rustlook-app/src/preferences.rs
 msgid "Notify about new mail"
 msgstr "Avisar del correo nuevo"
 

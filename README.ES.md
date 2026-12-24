@@ -133,6 +133,7 @@ remote_images = false
 [compose]
 autosave_seconds = 30
 suggestions = 6
+user_agent = true    # cabecera `User-Agent: Rustlook/<versión>` en lo que envías
 [notifications]
 enabled = true
 only_when_inactive = true

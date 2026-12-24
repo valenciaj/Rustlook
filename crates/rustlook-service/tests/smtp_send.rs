@@ -80,12 +80,26 @@ async fn send_reply_and_save_to_sent() {
         if raw.contains(&format!("Re: Pregunta {tag}")) {
             found = true;
             assert!(raw.contains("X-Envelope-To: pepe@example.org,oculto@example.org"));
-            let headers = raw.split("\r\n\r\n").nth(1).unwrap_or_default();
+            let headers = raw.split("\r\n\r\n").next().unwrap_or_default();
             assert!(!headers.contains("Bcc"));
             assert!(raw.contains(&format!("In-Reply-To: <orig{tag}@example.org>")));
+            assert!(headers.contains("User-Agent: Rustlook/"));
         }
     }
     assert!(found, "the message did not reach the SMTP server");
+
+    // With the setting off, nothing identifies the program.
+    let mut settings = svc.settings();
+    settings.compose.user_agent = false;
+    svc.set_settings(&settings);
+    let quiet = OutgoingMessage { subject: format!("Discreto {tag}"), ..out.clone() };
+    svc.send_message(acc.id, &quiet).await.unwrap();
+    let raw = std::fs::read_dir(&outdir)
+        .unwrap()
+        .map(|e| std::fs::read_to_string(e.unwrap().path()).unwrap())
+        .find(|raw| raw.contains(&format!("Discreto {tag}")))
+        .expect("the message did not reach the SMTP server");
+    assert!(!raw.contains("User-Agent"));
 
     // Copy in Sent and original marked as answered.
     svc.sync_account(acc.id).await.unwrap();
