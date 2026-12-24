@@ -498,6 +498,7 @@ struct General {
     remote_images: adw::SwitchRow,
     autosave: adw::SpinRow,
     suggestions: adw::SpinRow,
+    user_agent: adw::SwitchRow,
     notify: adw::SwitchRow,
     notify_inactive: adw::SwitchRow,
     cal_sync: adw::SpinRow,
@@ -589,6 +590,12 @@ impl General {
                 c.compose.suggestions,
             )
             .with_icon("system-users-symbolic"),
+            user_agent: switch(
+                tr("Identify Rustlook in sent mail"),
+                tr("Recipients can see the program and its version in the message source"),
+                c.compose.user_agent,
+            )
+            .with_icon("help-about-symbolic"),
             notify: switch(tr("Notify about new mail"), "", c.notifications.enabled)
                 .with_icon("preferences-system-notifications-symbolic"),
             notify_inactive: switch(
@@ -691,7 +698,10 @@ impl General {
             &[g.mark_read.upcast_ref(), g.prefer_html.upcast_ref(), g.remote_images.upcast_ref()],
         );
         page.add(&g.threads.group);
-        group(tr("Composing"), &[g.autosave.upcast_ref(), g.suggestions.upcast_ref()]);
+        group(
+            tr("Composing"),
+            &[g.autosave.upcast_ref(), g.suggestions.upcast_ref(), g.user_agent.upcast_ref()],
+        );
         group(tr("Notifications"), &[g.notify.upcast_ref(), g.notify_inactive.upcast_ref()]);
         group(tr("Calendar and contacts"), &[g.cal_sync.upcast_ref(), g.agenda_days.upcast_ref()]);
         group(tr("Auto-reply"), &[g.repeat_days.upcast_ref()]);
@@ -779,6 +789,7 @@ impl General {
         c.reading.remote_images = self.remote_images.is_active();
         c.compose.autosave_seconds = n(&self.autosave);
         c.compose.suggestions = n(&self.suggestions);
+        c.compose.user_agent = self.user_agent.is_active();
         c.notifications.enabled = self.notify.is_active();
         c.notifications.only_when_inactive = self.notify_inactive.is_active();
         c.calendar.sync_minutes = n(&self.cal_sync);

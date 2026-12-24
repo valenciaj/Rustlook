@@ -222,11 +222,13 @@ pub struct ComposeConfig {
     pub autosave_seconds: u32,
     /// Contacts suggested while typing recipients.
     pub suggestions: u32,
+    /// Name the program and its version in sent messages (`User-Agent` header).
+    pub user_agent: bool,
 }
 
 impl Default for ComposeConfig {
     fn default() -> Self {
-        Self { autosave_seconds: 30, suggestions: 6 }
+        Self { autosave_seconds: 30, suggestions: 6, user_agent: true }
     }
 }
 
