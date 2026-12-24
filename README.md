@@ -4,7 +4,7 @@
 
 Free mail, calendar and contacts client for Ubuntu, Windows and macOS, written in Rust with GTK4 + libadwaita.
 
-Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.2.0.
+Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.3.0.
 
 ![Mail view: folders and labels, message list and an open message](docs/screenshots/mail-en.png)
 
@@ -49,7 +49,7 @@ Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.2.0.
 Download the `.deb` from [Releases](https://github.com/valenciaj/Rustlook/releases) and install it:
 
 ```
-sudo apt install ./rustlook_0.2.0-1_amd64.deb
+sudo apt install ./rustlook_0.3.0-1_amd64.deb
 ```
 
 To build it yourself:
