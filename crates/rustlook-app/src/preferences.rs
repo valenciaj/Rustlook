@@ -523,6 +523,7 @@ struct General {
     layout: adw::ComboRow,
     attachment_reminder: crate::attachment_reminder::ReminderPrefs,
     snooze: crate::snooze::Prefs,
+    spelling: crate::spelling_prefs::SpellingPrefs,
 }
 
 fn spin(title: &str, subtitle: &str, min: f64, max: f64, step: f64, value: u32) -> adw::SpinRow {
@@ -723,6 +724,7 @@ impl General {
             },
             attachment_reminder: crate::attachment_reminder::ReminderPrefs::new(&c.compose),
             snooze: crate::snooze::Prefs::new(c),
+            spelling: crate::spelling_prefs::SpellingPrefs::build(c),
         };
         let group = |title: &str, rows: &[&gtk::Widget]| {
             let gr = adw::PreferencesGroup::builder().title(title).build();
@@ -751,6 +753,7 @@ impl General {
             tr("Composing"),
             &[g.autosave.upcast_ref(), g.suggestions.upcast_ref(), g.user_agent.upcast_ref()],
         );
+        page.add(&g.spelling.group);
         page.add(&g.attachment_reminder.group);
         group(
             tr("Notifications"),
@@ -876,6 +879,7 @@ impl General {
         if let Some(l) = Layout::ALL.get(self.layout.selected() as usize) {
             c.view.layout = *l;
         }
+        self.spelling.apply(c);
     }
 }
 

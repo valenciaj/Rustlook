@@ -47,6 +47,8 @@ mod secure_view;
 mod send_later;
 mod shortcuts;
 mod snooze;
+mod spelling;
+mod spelling_prefs;
 mod storage_prefs;
 mod storage_ui;
 mod task_dialog;

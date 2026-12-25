@@ -16,6 +16,7 @@ rustlook-i18n.workspace = true
 rustlook-core.workspace = true
 rustlook-secrets.workspace = true
 rustlook-service.workspace = true
+rustlook-spell.workspace = true
 rustlook-store.workspace = true
 rustlook-api.workspace = true
 rustlook-oauth.workspace = true
@@ -70,7 +71,7 @@ IMAP/SMTP mail encrypted locally with SQLCipher, passwords in the GNOME
 keyring, full-text search, drafts, attachments and a local REST API
 documented with OpenAPI. Available in English and Spanish."""
 depends = "$auto"
-recommends = "gnome-keyring"
+recommends = "gnome-keyring, hunspell-es, hunspell-en-us"
 suggests = "pst-utils"
 assets = [
     ["target/release/rustlook", "usr/bin/", "755"],

@@ -33,6 +33,7 @@ pub struct Config {
     pub storage: StorageConfig,
     pub background: BackgroundConfig,
     pub snooze: SnoozeConfig,
+    pub spelling: SpellingConfig,
 }
 
 /// What happens when the window is closed.
@@ -64,6 +65,24 @@ pub struct SnoozeConfig {
 impl Default for SnoozeConfig {
     fn default() -> Self {
         Self { mark_unread: true, notify: true }
+    }
+}
+
+/// Spelling checker of the composer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SpellingConfig {
+    /// Underline misspelled words while writing.
+    pub enabled: bool,
+    /// Dictionaries to use at once (`es_ES`, `en_US`...). Empty: the system's language.
+    pub languages: Vec<String>,
+    /// Words the user has added to the dictionary.
+    pub words: Vec<String>,
+}
+
+impl Default for SpellingConfig {
+    fn default() -> Self {
+        Self { enabled: true, languages: Vec::new(), words: Vec::new() }
     }
 }
 
@@ -976,6 +995,15 @@ mod tests {
         assert_eq!((s.link_days, s.bucket.as_str()), (7, "correo"));
         assert_eq!(s.key_prefix(), "a/b/");
         assert_eq!(StorageConfig { prefix: "/".into(), ..s }.key_prefix(), "");
+    }
+
+    #[test]
+    fn spelling_in_toml() {
+        let c: Config =
+            serde_json::from_value(serde_json::json!({"spelling": {"languages": ["es_ES"]}}))
+                .unwrap();
+        assert!(c.spelling.enabled && c.spelling.words.is_empty());
+        assert_eq!(c.spelling.languages, ["es_ES"]);
     }
 
     #[test]

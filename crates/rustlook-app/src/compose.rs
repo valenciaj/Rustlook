@@ -96,6 +96,7 @@ fn present_dyn(
         .vexpand(true)
         .build();
     body.add_css_class("card");
+    crate::spelling::attach(&body, service);
 
     let error =
         gtk::Label::builder().wrap(true).xalign(0.0).css_classes(["error"]).visible(false).build();

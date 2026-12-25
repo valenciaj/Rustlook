@@ -22,6 +22,7 @@ Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.3.0.
   - Reply (to the Reply-To address if there is one), reply to all and forward with attachments.
   - Print messages or save them as PDF.
   - Signatures, templates and rules.
+  - Spelling checker while you write, with several languages at once and your own dictionary.
   - Auto-reply, applied on the server for Google and Microsoft.
   - Signing and encryption with OpenPGP (PGP/MIME) and S/MIME.
   - Conversations: list grouped by threads, with an expandable nested view.
@@ -146,6 +147,10 @@ suggestions = 6
 user_agent = true    # `User-Agent: Rustlook/<version>` header in sent mail
 attachment_reminder = true  # warn if a message mentions an attachment and has none
 attachment_words = "attach, attached, …, adjunt*"  # `*`: any ending; empty: the original ones
+[spelling]
+enabled = true
+languages = []       # e.g. ["en_US", "es_ES"]; empty: the system's language
+words = []           # your own dictionary
 [notifications]
 enabled = true
 only_when_inactive = true

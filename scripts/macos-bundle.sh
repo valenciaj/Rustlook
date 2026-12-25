@@ -61,6 +61,8 @@ cp -r "$prefix/share/icons/Adwaita" "$res/share/icons/"
 cp "$prefix/share/icons/hicolor/index.theme" "$res/share/icons/hicolor/"
 cp data/icons/*.svg "$res/share/icons/hicolor/scalable/apps/"
 cp LICENSE "$res/"
+# Dictionaries of the spelling checker.
+cp -r data/hunspell "$res/share/"
 
 iconset=$out/Rustlook.iconset
 mkdir "$iconset"
