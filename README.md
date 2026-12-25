@@ -28,6 +28,7 @@ Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.3.0.
   - Junk mail filter that learns from what you mark.
   - Archive in subfolders by year or month, and automatic archiving of old mail.
   - Import mail from Thunderbird (profiles and mbox), Maildir and Outlook (PST).
+  - Warning when a message mentions an attachment and has none.
   - Send later, undo send and "remind me if nobody replies".
   - Unsubscribe from newsletters with a button in the message.
   - Optional S3-compatible storage of your own: private copies of the attachments, and links
@@ -136,6 +137,8 @@ remote_images = false
 autosave_seconds = 30
 suggestions = 6
 user_agent = true    # `User-Agent: Rustlook/<version>` header in sent mail
+attachment_reminder = true  # warn if a message mentions an attachment and has none
+attachment_words = "attach, attached, …, adjunt*"  # `*`: any ending; empty: the original ones
 [notifications]
 enabled = true
 only_when_inactive = true
