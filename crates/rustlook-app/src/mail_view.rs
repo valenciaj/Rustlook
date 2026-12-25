@@ -2,6 +2,7 @@
 //! Main mail view: folders, message list and reader, in the layout chosen in Preferences
 //! (classic, wide or vertical, as in Thunderbird).
 
+mod folders;
 mod selection;
 mod snooze;
 
@@ -135,6 +136,7 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
     let menu = crate::icons::menu(&[
         ("system-users-symbolic", tr("Accounts"), "app.accounts"),
         ("view-list-bullet-symbolic", tr("Rules"), "app.rules"),
+        ("folder-new-symbolic", tr("New folder…"), "app.new-folder"),
         ("document-open-symbolic", tr("Import mail…"), "app.import"),
         ("alarm-symbolic", tr("Scheduled and follow-up"), "app.scheduled"),
         ("preferences-system-symbolic", tr("Preferences"), "app.preferences"),
@@ -235,6 +237,7 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
     *view.this.borrow_mut() = Rc::downgrade(&view);
     view.setup_selection();
     view.setup_snooze();
+    view.setup_folder_menu();
 
     {
         let v = view.clone();

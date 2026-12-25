@@ -23,6 +23,7 @@ use std::sync::Arc;
 mod archive;
 mod crypto;
 mod feeds;
+mod folders;
 mod import;
 mod labels;
 mod pim;
@@ -77,6 +78,7 @@ pub fn router(state: AppState) -> Router {
         .merge(storage::routes())
         .merge(archive::routes())
         .merge(feeds::routes())
+        .merge(folders::routes())
         .merge(import::routes())
         .merge(schedule::routes())
         .merge(unsubscribe::routes())

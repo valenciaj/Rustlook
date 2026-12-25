@@ -178,6 +178,36 @@ paths:
                 items: { $ref: '#/components/schemas/Folder' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [folders]
+      operationId: createFolder
+      summary: Creates a folder on the mail server
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string }
+                parent_id:
+                  type: [integer, 'null']
+                  format: int64
+                  description: Folder in which it is created (without it, at the top level)
+      responses:
+        '201':
+          description: Folder created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Folder' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '502': { $ref: '#/components/responses/MailServer' }
   /v1/accounts/{id}/sync:
     post:
       tags: [accounts]
@@ -301,6 +331,69 @@ paths:
               schema: { $ref: '#/components/schemas/Folder' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [folders]
+      operationId: renameFolder
+      summary: Renames a folder; it stays where it is, with its subfolders
+      description: The special folders (those with a `role`) cannot be renamed.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string }
+      responses:
+        '200':
+          description: Folder renamed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Folder' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '502': { $ref: '#/components/responses/MailServer' }
+    delete:
+      tags: [folders]
+      operationId: deleteFolder
+      summary: Deletes a folder, its subfolders and the rules that move mail to them
+      description: >-
+        The messages go to the Trash. They are deleted permanently if the folder is already
+        inside the Trash or the account has none. The special folders (those with a `role`)
+        cannot be deleted.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '204': { description: Folder deleted }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '502': { $ref: '#/components/responses/MailServer' }
+  /v1/folders/{id}/empty:
+    post:
+      tags: [folders]
+      operationId: emptyTrash
+      summary: Permanently deletes everything in the Trash, including its subfolders
+      description: Only for the folder with the `trash` role.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: How many messages were deleted, not counting those in subfolders
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [deleted]
+                properties:
+                  deleted: { type: integer }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '502': { $ref: '#/components/responses/MailServer' }
   /v1/folders/{id}/messages:
     get:
       tags: [messages]

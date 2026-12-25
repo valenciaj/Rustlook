@@ -992,6 +992,7 @@ pub use dav::{DavCollection, SyncItem, Tombstone};
 pub use feeds::{FeedMeta, NewFeedItem};
 mod crypto;
 mod feeds;
+mod folders;
 mod labels;
 mod pim;
 mod schedule;

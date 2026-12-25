@@ -42,6 +42,8 @@ impl Service {
     pub async fn sync_with(&self, account_id: i64, mut client: ImapClient) -> Result<SyncReport> {
         let mut report = SyncReport::default();
         let labels_on_server = self.settings().labels.sync_to_server;
+        // Otherwise a folder renamed between the listing and here would be taken for a deleted one.
+        let folder_list = self.folder_list.lock().await;
         let remote = client.list_folders().await?;
 
         let mut keep = Vec::new();
@@ -54,6 +56,7 @@ impl Service {
             }
         }
         self.store().delete_folders_except(account_id, &keep)?;
+        drop(folder_list);
         report.folders = selectable.len();
 
         let inbox =

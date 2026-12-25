@@ -360,6 +360,17 @@ impl ImapClient {
         Ok(())
     }
 
+    pub async fn unsubscribe(&mut self, path: &str) -> Result<()> {
+        self.session.unsubscribe(path).await?;
+        Ok(())
+    }
+
+    /// Renames a folder; the server renames the ones inside it too.
+    pub async fn rename_folder(&mut self, from: &str, to: &str) -> Result<()> {
+        self.session.rename(from, to).await?;
+        Ok(())
+    }
+
     pub async fn delete_folder(&mut self, path: &str) -> Result<()> {
         self.session.delete(path).await?;
         Ok(())
