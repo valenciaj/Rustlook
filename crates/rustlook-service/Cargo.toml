@@ -17,6 +17,7 @@ rustlook-oauth.workspace = true
 rustlook-dav.workspace = true
 rustlook-crypto.workspace = true
 rustlook-spam.workspace = true
+rustlook-phishing.workspace = true
 rustlook-feeds.workspace = true
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 rustlook-import.workspace = true

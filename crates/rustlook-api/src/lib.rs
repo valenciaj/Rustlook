@@ -25,6 +25,7 @@ mod crypto;
 mod feeds;
 mod import;
 mod labels;
+mod phishing;
 mod pim;
 mod schedule;
 mod spam;
@@ -72,6 +73,7 @@ pub fn router(state: AppState) -> Router {
         .merge(threads::routes())
         .merge(labels::routes())
         .merge(spam::routes())
+        .merge(phishing::routes())
         .merge(storage::routes())
         .merge(archive::routes())
         .merge(feeds::routes())

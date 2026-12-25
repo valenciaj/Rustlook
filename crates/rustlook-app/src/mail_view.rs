@@ -987,6 +987,9 @@ impl MailView {
             self.reader.append(&strip);
         }
         self.reader.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+        let notice = crate::phishing_view::Notice::new(&self.service, m.id);
+        self.reader.append(&notice.area);
+        notice.check(None);
         // What follows is replaced if the message is signed or encrypted.
         let slot = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
@@ -998,7 +1001,7 @@ impl MailView {
         }
         slot.append(&body_view);
         self.reader.append(&slot);
-        self.open_protected(m.id, &slot, reading.prefer_html, reading.remote_images);
+        self.open_protected(m.id, &slot, notice, reading.prefer_html, reading.remote_images);
 
         if !m.flags.seen && mark {
             // In a thread, the row stays bold while anything is unread. Each expanded row keeps its
@@ -1052,7 +1055,14 @@ impl MailView {
 
     /// If the message is signed or encrypted, opens it in the background and puts the status and
     /// the decrypted content in `slot`.
-    fn open_protected(self: &Rc<Self>, id: i64, slot: &gtk::Box, prefer_html: bool, remote: bool) {
+    fn open_protected(
+        self: &Rc<Self>,
+        id: i64,
+        slot: &gtk::Box,
+        notice: crate::phishing_view::Notice,
+        prefer_html: bool,
+        remote: bool,
+    ) {
         let (svc, v, slot) = (self.service.clone(), self.clone(), slot.clone());
         glib::spawn_future_local(async move {
             let s2 = svc.clone();
@@ -1075,6 +1085,7 @@ impl MailView {
                 slot.prepend(&banner);
                 return;
             }
+            notice.check(Some((opened.text.clone(), opened.html.clone())));
             while let Some(c) = slot.first_child() {
                 slot.remove(&c);
             }

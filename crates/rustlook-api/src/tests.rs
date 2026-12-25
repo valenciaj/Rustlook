@@ -903,3 +903,40 @@ async fn storage_not_set_up() {
     let (s, _) = send(app, "DELETE", "/v1/shared-files/9", None, None).await;
     assert_eq!(s, StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn phishing_report_or_null() {
+    let st = state(false);
+    let folder = st.service.store().message(1).unwrap().folder_id;
+    let msg = NewMessage {
+        uid: 99,
+        message_id: None,
+        in_reply_to: None,
+        references: vec![],
+        subject: "x".into(),
+        from: Some(Address {
+            name: Some("info@bank.com".into()),
+            email: "x@evil.example.net".into(),
+        }),
+        to: vec![],
+        cc: vec![],
+        date: Utc.with_ymd_and_hms(2026, 12, 1, 0, 0, 0).unwrap(),
+        flags: Flags::default(),
+        size: 10,
+        body_text: Some("hola".into()),
+        body_html: None,
+        raw: None,
+        attachments: vec![],
+        keywords: vec![],
+    };
+    let id = st.service.store().upsert_message(folder, &msg).unwrap();
+    let app = router(st);
+    let (code, v) = get(app.clone(), "/v1/messages/1/phishing", None).await;
+    assert_eq!((code, v), (StatusCode::OK, serde_json::Value::Null));
+    let (_, v) = get(app.clone(), &format!("/v1/messages/{id}/phishing"), None).await;
+    assert_eq!(v["level"], "danger");
+    assert_eq!(v["reasons"][0]["kind"], "name_shows_other_address");
+    assert_eq!(v["reasons"][0]["shown"], "info@bank.com");
+    let (code, _) = get(app, "/v1/messages/999/phishing", None).await;
+    assert_eq!(code, StatusCode::NOT_FOUND);
+}

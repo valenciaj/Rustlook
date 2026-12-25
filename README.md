@@ -26,6 +26,7 @@ Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.3.0.
   - Coloured labels (compatible with Thunderbird) and virtual folders.
   - Select several messages and archive, delete, move, label or mark them at once.
   - Junk mail filter that learns from what you mark.
+  - Warnings about phishing and forged senders when reading a message.
   - Archive in subfolders by year or month, and automatic archiving of old mail.
   - Import mail from Thunderbird (profiles and mbox), Maildir and Outlook (PST).
   - Send later, undo send and "remind me if nobody replies".
@@ -129,6 +130,7 @@ layout = "vertical" # classic (list on top, message below), wide or vertical (3 
 mark_read_on_open = true
 prefer_html = true
 remote_images = false
+phishing_warnings = true
 [compose]
 autosave_seconds = 30
 suggestions = 6

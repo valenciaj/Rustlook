@@ -499,6 +499,7 @@ struct General {
     mark_read: adw::SwitchRow,
     prefer_html: adw::SwitchRow,
     remote_images: adw::SwitchRow,
+    phishing: adw::SwitchRow,
     autosave: adw::SpinRow,
     suggestions: adw::SpinRow,
     user_agent: adw::SwitchRow,
@@ -575,6 +576,12 @@ impl General {
                 c.reading.remote_images,
             )
             .with_icon("image-x-generic-symbolic"),
+            phishing: switch(
+                tr("Warn about phishing and forged senders"),
+                tr("Checked on this computer, without sending anything"),
+                c.reading.phishing_warnings,
+            )
+            .with_icon("dialog-warning-symbolic"),
             autosave: spin(
                 tr("Save draft every (seconds)"),
                 tr("0: only on close"),
@@ -698,7 +705,12 @@ impl General {
         );
         group(
             tr("Reading"),
-            &[g.mark_read.upcast_ref(), g.prefer_html.upcast_ref(), g.remote_images.upcast_ref()],
+            &[
+                g.mark_read.upcast_ref(),
+                g.prefer_html.upcast_ref(),
+                g.remote_images.upcast_ref(),
+                g.phishing.upcast_ref(),
+            ],
         );
         page.add(&g.threads.group);
         group(
@@ -790,6 +802,7 @@ impl General {
         c.reading.mark_read_on_open = self.mark_read.is_active();
         c.reading.prefer_html = self.prefer_html.is_active();
         c.reading.remote_images = self.remote_images.is_active();
+        c.reading.phishing_warnings = self.phishing.is_active();
         c.compose.autosave_seconds = n(&self.autosave);
         c.compose.suggestions = n(&self.suggestions);
         c.compose.user_agent = self.user_agent.is_active();

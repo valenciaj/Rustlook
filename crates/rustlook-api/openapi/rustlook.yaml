@@ -1350,6 +1350,26 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Unprocessable' }
         '502': { $ref: '#/components/responses/MailServer' }
+  /v1/messages/{id}/phishing:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [messages]
+      operationId: messagePhishing
+      summary: Signs of phishing or of a forged sender
+      description: >
+        Worked out locally from the headers, the sender and the links. Returns `null` if
+        nothing is suspicious, and for messages in Sent or Drafts.
+      responses:
+        '200':
+          description: Report or null
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - { $ref: '#/components/schemas/PhishingReport' }
+                  - { type: 'null' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /v1/import/thunderbird-profiles:
     get:
       tags: [import]
@@ -2746,6 +2766,40 @@ components:
       properties:
         spam: { type: integer, description: Messages learned as spam }
         ham: { type: integer, description: Messages learned as good }
+    PhishingReport:
+      type: object
+      required: [level, reasons]
+      properties:
+        level:
+          type: string
+          enum: [caution, danger]
+        reasons:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [kind]
+            description: The other properties depend on `kind`
+            properties:
+              kind:
+                type: string
+                enum:
+                  - sender_not_verified
+                  - name_shows_other_address
+                  - contact_other_address
+                  - lookalike_sender
+                  - lookalike_link
+                  - misleading_link
+                  - link_to_ip
+                  - password_form
+                  - reply_elsewhere
+              domain: { type: string }
+              imitates: { type: string, description: Domain it is made to look like }
+              shown: { type: string, description: Address or site shown to the reader }
+              actual: { type: string, description: Real address or site }
+              name: { type: string, description: Name of the contact }
+              host: { type: string, description: IP address }
+              address: { type: string, description: Where replies go }
     ImportSource:
       type: object
       required: [kind, path]
