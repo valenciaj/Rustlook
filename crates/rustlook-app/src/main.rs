@@ -12,6 +12,8 @@ mod accounts;
 mod appearance;
 mod archive_prefs;
 mod attachments;
+mod calendar_grid;
+mod calendar_layout;
 mod calendar_view;
 mod cli;
 mod compose;

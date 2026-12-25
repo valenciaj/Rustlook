@@ -256,11 +256,71 @@ pub struct CalendarConfig {
     pub sync_minutes: u32,
     /// Days shown in the agenda, starting from the selected one.
     pub agenda_days: u32,
+    /// View used last.
+    pub view: CalendarMode,
+    /// First day in the week view.
+    pub week_start: WeekStart,
+    /// Hour (0-23) at the top of the day and week views when they are opened.
+    pub day_start_hour: u32,
 }
 
 impl Default for CalendarConfig {
     fn default() -> Self {
-        Self { sync_minutes: 5, agenda_days: 7 }
+        Self {
+            sync_minutes: 5,
+            agenda_days: 7,
+            view: CalendarMode::default(),
+            week_start: WeekStart::default(),
+            day_start_hour: 8,
+        }
+    }
+}
+
+/// How the calendar shows the events.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CalendarMode {
+    /// List by days.
+    #[default]
+    Agenda,
+    /// Hour grid with seven days.
+    Week,
+    /// Hour grid with one day.
+    Day,
+}
+
+impl CalendarMode {
+    pub const ALL: [CalendarMode; 3] =
+        [CalendarMode::Agenda, CalendarMode::Week, CalendarMode::Day];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            CalendarMode::Agenda => tr("Agenda"),
+            CalendarMode::Week => tr("Week"),
+            CalendarMode::Day => tr("Day"),
+        }
+    }
+}
+
+/// First day of the week.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WeekStart {
+    #[default]
+    Monday,
+    Saturday,
+    Sunday,
+}
+
+impl WeekStart {
+    pub const ALL: [WeekStart; 3] = [WeekStart::Monday, WeekStart::Saturday, WeekStart::Sunday];
+
+    pub fn weekday(self) -> chrono::Weekday {
+        match self {
+            WeekStart::Monday => chrono::Weekday::Mon,
+            WeekStart::Saturday => chrono::Weekday::Sat,
+            WeekStart::Sunday => chrono::Weekday::Sun,
+        }
     }
 }
 
@@ -623,6 +683,7 @@ impl Config {
         self.compose.suggestions = self.compose.suggestions.clamp(1, 20);
         self.calendar.sync_minutes = self.calendar.sync_minutes.min(24 * 60);
         self.calendar.agenda_days = self.calendar.agenda_days.clamp(1, 60);
+        self.calendar.day_start_hour = self.calendar.day_start_hour.min(23);
         self.tasks.default_priority = self.tasks.default_priority.min(9);
         self.tasks.purge_completed_days = self.tasks.purge_completed_days.min(3650);
         self.autoreply.repeat_days = self.autoreply.repeat_days.clamp(1, 60);
@@ -786,6 +847,11 @@ mod tests {
         c.calendar.agenda_days = 999;
         let c = c.clamped();
         assert_eq!((c.mail.page_size, c.calendar.agenda_days), (50, 60));
+        let old: CalendarConfig =
+            serde_json::from_value(serde_json::json!({"agenda_days": 3, "week_start": "sunday"}))
+                .unwrap();
+        assert_eq!((old.view, old.day_start_hour), (CalendarMode::Agenda, 8));
+        assert_eq!(old.week_start.weekday(), chrono::Weekday::Sun);
         assert_eq!(c.spam, SpamConfig::default());
         assert_eq!(c.import, ImportConfig::default());
         let mut c = Config::default();

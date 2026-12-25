@@ -32,7 +32,7 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas. Última versión:
   - Enviar más tarde, deshacer el envío y «recordarme si no contestan».
   - Almacenamiento propio compatible con S3 (opcional): copias privadas de los adjuntos y
     enlaces a ficheros en vez de adjuntarlos.
-- **Calendario**: vista de mes y agenda, eventos de día completo y repeticiones.
+- **Calendario**: vistas de agenda, semana y día junto al mes, eventos de día completo y repeticiones.
 - **Contactos**: libreta con búsqueda y autocompletado al escribir destinatarios.
 - **Tareas**: lista con fecha límite, prioridad y avisos; las que vencen salen en la
   agenda. Se sincronizan por CalDAV (VTODO).
@@ -142,6 +142,9 @@ only_when_inactive = true
 [calendar]
 sync_minutes = 5
 agenda_days = 7
+view = "agenda"      # agenda, week (semana) o day (día): la última usada
+week_start = "monday" # monday (lunes), saturday (sábado) o sunday (domingo)
+day_start_hour = 8   # primera hora a la vista en las vistas de día y semana
 [autoreply]
 repeat_days = 4
 [send_later]

@@ -498,6 +498,22 @@ msgid "Today"
 msgstr "Hoy"
 
 #: rustlook-app/src/calendar_view.rs
+msgid "Previous days"
+msgstr "Días anteriores"
+
+#: rustlook-app/src/calendar_view.rs
+msgid "Next days"
+msgstr "Días siguientes"
+
+#: rustlook-app/src/calendar_view.rs
+msgid "{} – {} {month} {year}"
+msgstr "{} – {} de {month} de {year}"
+
+#: rustlook-app/src/calendar_view.rs
+msgid "{} {ma} – {} {mb} {year}"
+msgstr "{} de {ma} – {} de {mb} de {year}"
+
+#: rustlook-app/src/calendar_view.rs
 msgid "New event"
 msgstr "Evento nuevo"
 
@@ -2230,6 +2246,22 @@ msgstr "Cuentas CalDAV/CardDAV, Google y Microsoft. 0: solo con el botón"
 #: rustlook-app/src/preferences.rs
 msgid "Days in the agenda"
 msgstr "Días en la agenda"
+
+#: rustlook-app/src/preferences.rs
+msgid "The week starts on"
+msgstr "La semana empieza en"
+
+#: rustlook-app/src/preferences.rs
+msgid "In the week view of the calendar"
+msgstr "En la vista de semana del calendario"
+
+#: rustlook-app/src/preferences.rs
+msgid "First hour in view"
+msgstr "Primera hora a la vista"
+
+#: rustlook-app/src/preferences.rs
+msgid "In the day and week views. Earlier hours are above, by scrolling"
+msgstr "En las vistas de día y semana. Las horas anteriores quedan encima, desplazando"
 
 #: rustlook-app/src/preferences.rs
 msgid "Starting from the chosen day"
@@ -4114,3 +4146,11 @@ msgstr "el almacenamiento ha rechazado la clave de acceso o la clave secreta"
 #: rustlook-s3/src/lib.rs
 msgid "the storage responded {0}: {1}"
 msgstr "el almacenamiento ha respondido {0}: {1}"
+
+#: rustlook-core/src/config.rs
+msgid "Week"
+msgstr "Semana"
+
+#: rustlook-core/src/config.rs
+msgid "Day"
+msgstr "Día"
