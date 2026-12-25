@@ -4114,3 +4114,75 @@ msgstr "el almacenamiento ha rechazado la clave de acceso o la clave secreta"
 #: rustlook-s3/src/lib.rs
 msgid "the storage responded {0}: {1}"
 msgstr "el almacenamiento ha respondido {0}: {1}"
+
+#: rustlook-app/src/snooze.rs
+msgid "Snooze"
+msgstr "Posponer"
+
+#: rustlook-app/src/snooze.rs
+msgid "Snoozed: back {}"
+msgstr "Pospuesto: vuelve {}"
+
+#: rustlook-app/src/snooze.rs
+msgid "Bring back now"
+msgstr "Que vuelva ahora"
+
+#: rustlook-app/src/snooze.rs
+msgid "Snooze until this day"
+msgstr "Posponer hasta ese día"
+
+#: rustlook-app/src/snooze.rs
+msgid "It was snoozed and has come back"
+msgstr "Estaba pospuesto y ha vuelto"
+
+#: rustlook-app/src/snooze.rs
+msgid "A snoozed message is back"
+msgstr "Ha vuelto un mensaje pospuesto"
+
+#: rustlook-app/src/snooze.rs
+msgid "{n} snoozed messages are back"
+msgstr "Han vuelto {n} mensajes pospuestos"
+
+#: rustlook-app/src/snooze.rs
+msgid "Snoozed messages"
+msgstr "Mensajes pospuestos"
+
+#: rustlook-app/src/snooze.rs
+msgid "They come back while Rustlook is open. The “morning” and “afternoon” hours are those in Sending."
+msgstr "Vuelven mientras Rustlook está abierto. Las horas de «mañana» y «tarde» son las de Envío."
+
+#: rustlook-app/src/snooze.rs
+msgid "Mark as unread when they come back"
+msgstr "Marcar como no leídos al volver"
+
+#: rustlook-app/src/snooze.rs
+msgid "Notify when they come back"
+msgstr "Avisar cuando vuelvan"
+
+#: rustlook-app/src/mail_view.rs
+msgid "Snoozed"
+msgstr "Pospuestos"
+
+#: rustlook-app/src/mail_view/snooze.rs
+msgid "{n} messages snoozed: back {}"
+msgstr "{n} mensajes pospuestos: vuelven {}"
+
+#: rustlook-app/src/mail_view/snooze.rs
+msgid "The message is back"
+msgstr "El mensaje ha vuelto"
+
+#: rustlook-app/src/mail_view/snooze.rs
+msgid "{n} messages are back"
+msgstr "Han vuelto {n} mensajes"
+
+#: rustlook-service/src/snooze.rs
+msgid "choose a time in the future"
+msgstr "elige un momento futuro"
+
+#: rustlook-service/src/snooze.rs
+msgid "a message can be snoozed for 10 years at most"
+msgstr "un mensaje se puede posponer 10 años como mucho"
+
+#: rustlook-service/src/snooze.rs
+msgid "messages in Drafts, Trash and Junk cannot be snoozed"
+msgstr "los mensajes de Borradores, Papelera y Correo no deseado no se pueden posponer"

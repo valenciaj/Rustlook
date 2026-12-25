@@ -35,6 +35,7 @@ pub enum Command {
     Search,
     Reply,
     Archive,
+    Snooze,
     Delete,
     ToggleRead,
     ToggleStar,
@@ -112,7 +113,7 @@ const fn info(
 }
 
 /// Every command, in the order shown in Preferences.
-pub static COMMANDS: [Info; 38] = [
+pub static COMMANDS: [Info; 39] = [
     info(
         ViewMail,
         "mail-unread-symbolic",
@@ -205,6 +206,7 @@ pub static COMMANDS: [Info; 38] = [
         msg!("Archive message"),
         "a",
     ),
+    info(Snooze, crate::snooze::ICON, "mail-snooze", Scope::Mail, msg!("Snooze"), "b"),
     info(Delete, "user-trash-symbolic", "mail-delete", Scope::Mail, msg!("Delete"), "Delete"),
     info(
         ToggleRead,

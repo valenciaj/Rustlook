@@ -16,8 +16,8 @@ pub struct ArchiveCandidate {
 }
 
 impl Store {
-    /// Messages in `folder_id` older than `before`, from oldest to newest. Drafts are never
-    /// archived.
+    /// Messages in `folder_id` older than `before`, from oldest to newest. Drafts and
+    /// snoozed messages are never archived; one that was snoozed counts from when it came back.
     pub fn archive_candidates(
         &self,
         folder_id: i64,
@@ -27,7 +27,8 @@ impl Store {
     ) -> Result<Vec<ArchiveCandidate>> {
         let mut st = self.conn.prepare(
             "SELECT id, folder_id, uid, date FROM messages
-             WHERE folder_id = ?1 AND date < ?2 AND draft = 0
+             WHERE folder_id = ?1 AND COALESCE(returned_at, date) < ?2 AND draft = 0
+               AND snoozed_until IS NULL
                AND (?3 = 0 OR seen = 1) AND (?4 = 0 OR flagged = 0)
              ORDER BY date, id",
         )?;

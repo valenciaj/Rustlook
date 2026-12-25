@@ -637,7 +637,7 @@ impl Prefs {
     }
 }
 
-fn preset_icon(p: SendLaterPreset) -> &'static str {
+pub fn preset_icon(p: SendLaterPreset) -> &'static str {
     match p {
         SendLaterPreset::InOneHour => "alarm-symbolic",
         SendLaterPreset::ThisAfternoon => "daytime-sunset-symbolic",

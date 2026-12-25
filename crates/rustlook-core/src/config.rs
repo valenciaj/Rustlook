@@ -31,6 +31,23 @@ pub struct Config {
     pub feeds: FeedsConfig,
     pub keyboard: KeyboardConfig,
     pub storage: StorageConfig,
+    pub snooze: SnoozeConfig,
+}
+
+/// Snoozed messages. The hours of "tomorrow morning" and the like are those of `send_later`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SnoozeConfig {
+    /// Mark them as unread when they come back.
+    pub mark_unread: bool,
+    /// Desktop notification when they come back.
+    pub notify: bool,
+}
+
+impl Default for SnoozeConfig {
+    fn default() -> Self {
+        Self { mark_unread: true, notify: true }
+    }
 }
 
 /// Keyboard shortcuts (Preferences → Keyboard).

@@ -515,6 +515,7 @@ struct General {
     spam_read: adw::SwitchRow,
     archive: crate::archive_prefs::ArchivePrefs,
     layout: adw::ComboRow,
+    snooze: crate::snooze::Prefs,
 }
 
 fn spin(title: &str, subtitle: &str, min: f64, max: f64, step: f64, value: u32) -> adw::SpinRow {
@@ -683,6 +684,7 @@ impl General {
                 row.set_selected(pos as u32);
                 row
             },
+            snooze: crate::snooze::Prefs::new(c),
         };
         let group = |title: &str, rows: &[&gtk::Widget]| {
             let gr = adw::PreferencesGroup::builder().title(title).build();
@@ -701,6 +703,7 @@ impl General {
             &[g.mark_read.upcast_ref(), g.prefer_html.upcast_ref(), g.remote_images.upcast_ref()],
         );
         page.add(&g.threads.group);
+        page.add(&g.snooze.group);
         group(
             tr("Composing"),
             &[g.autosave.upcast_ref(), g.suggestions.upcast_ref(), g.user_agent.upcast_ref()],
@@ -799,6 +802,7 @@ impl General {
         c.calendar.agenda_days = n(&self.agenda_days);
         c.autoreply.repeat_days = n(&self.repeat_days);
         self.threads.apply(c);
+        self.snooze.apply(c);
         c.spam.enabled = self.spam_enabled.is_active();
         c.spam.threshold = n(&self.spam_threshold);
         c.spam.min_trained = n(&self.spam_min);
