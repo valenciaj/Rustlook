@@ -40,6 +40,7 @@ mod native_web;
 mod oauth_login;
 mod phishing_view;
 mod preferences;
+mod print;
 mod recipients;
 mod rules;
 mod secure_view;

@@ -203,6 +203,10 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         reader_header.pack_start(b);
     }
     reader_header.pack_start(&actions);
+    let print_button = crate::print::button();
+    // Both need an open message.
+    reply_buttons[0].bind_property("sensitive", &print_button, "sensitive").sync_create().build();
+    reader_header.pack_end(&print_button);
     let reader_page = adw::NavigationPage::builder()
         .title(tr("Message"))
         .child(&toolbar(&reader_header, &reader))
@@ -305,6 +309,12 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
             v.clone().act(Action::Spam(!in_junk));
         });
         let weak = Rc::downgrade(&view);
+        crate::print::on_choose(&print_button, move |output| {
+            if let Some(v) = weak.upgrade() {
+                v.print(output);
+            }
+        });
+        let weak = Rc::downgrade(&view);
         let toggle = search_toggle.clone();
         shortcuts::on(&toasts, move |command| {
             let Some(v) = weak.upgrade() else { return false };
@@ -322,6 +332,8 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
                 Command::Reply => return shortcuts::press(&v.reply_buttons[0]),
                 Command::ReplyAll => return shortcuts::press(&v.reply_buttons[1]),
                 Command::Forward => return shortcuts::press(&v.reply_buttons[2]),
+                Command::Print => return v.print(crate::print::Output::Printer),
+                Command::SavePdf => return v.print(crate::print::Output::Pdf),
                 Command::SelectMode => {
                     v.selection.toggle().set_active(!v.selection.toggle().is_active());
                     return true;
@@ -1155,6 +1167,15 @@ impl MailView {
                 *t = text;
             }
         });
+    }
+
+    /// Prints the open message or saves it as a PDF. Returns whether there is one.
+    fn print(&self, output: crate::print::Output) -> bool {
+        let id = self.current_message.borrow().as_ref().map(|(m, _)| m.id);
+        if let Some(id) = id {
+            crate::print::message(&self.toasts, &self.service, id, output);
+        }
+        id.is_some()
     }
 
     /// Is the open message in Junk?

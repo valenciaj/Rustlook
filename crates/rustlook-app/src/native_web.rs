@@ -16,7 +16,7 @@ use gtk::gdk::{Key, ModifierType};
 use gtk::prelude::*;
 use gtk::{gdk, glib};
 use std::cell::{Cell, RefCell};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
 use std::sync::{Arc, Mutex, PoisonError};
 use wry::{NewWindowResponse, WebContext, WebView, WebViewBuilder};
@@ -73,8 +73,50 @@ thread_local! {
     static CONTEXT: RefCell<Option<WebContext>> = const { RefCell::new(None) };
 }
 
+/// A page shown with [`show`], to print it.
+#[derive(Clone)]
+pub struct Shown(Rc<RefCell<Weak<View>>>);
+
+/// Told once how it went.
+type Done = Box<dyn FnOnce(Result<(), String>)>;
+
+impl Shown {
+    fn view(&self) -> Result<Rc<View>, String> {
+        self.0.borrow().upgrade().ok_or_else(|| "the page is not on screen".into())
+    }
+
+    /// Opens the system's print dialog.
+    pub fn print(&self) -> Result<(), String> {
+        let view = self.view()?;
+        platform::print(&view.webview).map_err(|e| e.to_string())
+    }
+
+    /// Saves the page as a PDF, in pages.
+    pub async fn save_pdf(&self, path: &Path) -> Result<(), String> {
+        let view = self.view()?;
+        let result: Rc<RefCell<Option<Result<(), String>>>> = Rc::default();
+        let done: Done = Box::new({
+            let result = result.clone();
+            move |r| *result.borrow_mut() = Some(r)
+        });
+        platform::save_pdf(&view.webview, path, done).map_err(|e| e.to_string())?;
+        // The system answers from its own events, where GTK must not be used.
+        loop {
+            if let Some(r) = result.take() {
+                return r;
+            }
+            glib::timeout_future(std::time::Duration::from_millis(100)).await;
+        }
+    }
+}
+
 /// Shows `html` over `area` while it is on screen. Calls `failed` if the system has no web view.
-pub fn show(area: &impl IsA<gtk::Widget>, html: String, hooks: Hooks, failed: impl Fn() + 'static) {
+pub fn show(
+    area: &impl IsA<gtk::Widget>,
+    html: String,
+    hooks: Hooks,
+    failed: impl Fn() + 'static,
+) -> Shown {
     let html = Rc::new(html);
     let failed = Rc::new(failed);
     let current: Rc<RefCell<Weak<View>>> = Rc::default();
@@ -110,6 +152,7 @@ pub fn show(area: &impl IsA<gtk::Widget>, html: String, hooks: Hooks, failed: im
             }
         });
     });
+    let shown = Shown(current.clone());
     let view = current.clone();
     area.connect_unmap(move |_| {
         if let Some(view) = view.borrow().upgrade() {
@@ -123,6 +166,7 @@ pub fn show(area: &impl IsA<gtk::Widget>, html: String, hooks: Hooks, failed: im
             view.load(String::new());
         }
     });
+    shown
 }
 
 impl View {
@@ -330,11 +374,14 @@ mod platform {
     use super::*;
     use gtk::glib::translate::FromGlib;
     use std::num::NonZeroIsize;
-    use webview2_com::AcceleratorKeyPressedEventHandler;
+    use std::os::windows::ffi::OsStrExt;
     use webview2_com::Microsoft::Web::WebView2::Win32::{
         COREWEBVIEW2_KEY_EVENT_KIND, COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN,
-        COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN,
+        COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN, COREWEBVIEW2_PRINT_DIALOG_KIND_SYSTEM,
+        ICoreWebView2_7, ICoreWebView2_16,
     };
+    use webview2_com::{AcceleratorKeyPressedEventHandler, PrintToPdfCompletedHandler};
+    use windows_core::{Interface, PCWSTR};
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
         GetFocus, GetKeyState, MAPVK_VK_TO_CHAR, MapVirtualKeyW, VK_CONTROL, VK_F1, VK_F24,
         VK_MENU, VK_RETURN, VK_SHIFT,
@@ -429,6 +476,35 @@ mod platform {
         }
     }
 
+    pub fn print(webview: &WebView) -> Result<(), Box<dyn std::error::Error>> {
+        // Not `window.print()`: the pages have no JavaScript.
+        let webview: ICoreWebView2_16 = webview.webview().cast()?;
+        // SAFETY: takes a plain number.
+        unsafe { webview.ShowPrintUI(COREWEBVIEW2_PRINT_DIALOG_KIND_SYSTEM)? };
+        Ok(())
+    }
+
+    pub fn save_pdf(
+        webview: &WebView,
+        path: &Path,
+        done: Done,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let webview: ICoreWebView2_7 = webview.webview().cast()?;
+        let path: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+        let handler = PrintToPdfCompletedHandler::create(Box::new(move |result, saved| {
+            done(match result {
+                Ok(()) if saved => Ok(()),
+                Ok(()) => Err("the PDF could not be written".into()),
+                Err(e) => Err(e.to_string()),
+            });
+            Ok(())
+        }));
+        // SAFETY: the path ends in zero and is copied during the call; without settings, the
+        // default ones are used.
+        unsafe { webview.PrintToPdf(PCWSTR(path.as_ptr()), None, &handler)? };
+        Ok(())
+    }
+
     /// Gives the keyboard back to GTK if the page has it.
     fn focus_gtk(webview: &WebView) {
         let own = webview.hwnd().0;
@@ -471,12 +547,15 @@ mod platform {
 mod platform {
     use super::*;
     use objc2::rc::Retained;
-    use objc2::{MainThreadMarker, MainThreadOnly};
+    use objc2::runtime::{AnyObject, NSObject};
+    use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
     use objc2_app_kit::{
-        NSBackingStoreType, NSWindow, NSWindowCollectionBehavior, NSWindowOrderingMode,
+        NSBackingStoreType, NSPrintInfo, NSPrintJobSavingURL, NSPrintOperation, NSPrintSaveJob,
+        NSPrintingPaginationMode, NSWindow, NSWindowCollectionBehavior, NSWindowOrderingMode,
         NSWindowStyleMask,
     };
-    use objc2_foundation::{NSPoint, NSRect, NSSize};
+    use objc2_foundation::{NSCopying, NSPoint, NSRect, NSSize, NSString, NSURL};
+    use std::ffi::c_void;
     use std::ptr::NonNull;
     use wry::WebViewExtMacOS;
     use wry::dpi::{LogicalPosition, LogicalSize};
@@ -573,6 +652,112 @@ mod platform {
 
     pub fn configure(builder: WebViewBuilder<'_>) -> WebViewBuilder<'_> {
         builder
+    }
+
+    struct WaiterState {
+        done: Cell<Option<Done>>,
+        /// The operation does not keep its delegate: it keeps itself until it is told.
+        me: Cell<Option<Retained<Waiter>>>,
+    }
+
+    define_class!(
+        // SAFETY: `NSObject` can be subclassed freely and there is no `Drop`.
+        #[unsafe(super(NSObject))]
+        #[thread_kind = MainThreadOnly]
+        #[name = "RustlookPrintWaiter"]
+        #[ivars = WaiterState]
+        struct Waiter;
+
+        impl Waiter {
+            // SAFETY: the signature `runOperationModalForWindow:…` asks for.
+            #[unsafe(method(printOperationDidRun:success:contextInfo:))]
+            fn did_run(&self, _: &NSPrintOperation, success: bool, _: *mut c_void) {
+                let _me = self.ivars().me.take();
+                if let Some(done) = self.ivars().done.take() {
+                    done(if success { Ok(()) } else { Err("macOS could not write it".into()) });
+                }
+            }
+        }
+    );
+
+    impl Waiter {
+        fn new(thread: MainThreadMarker, done: Done) -> Retained<Self> {
+            let state = WaiterState { done: Cell::new(Some(done)), me: Cell::new(None) };
+            let this = Self::alloc(thread).set_ivars(state);
+            // SAFETY: `init` of `NSObject`.
+            let this: Retained<Self> = unsafe { msg_send![super(this), init] };
+            this.ivars().me.set(Some(this.clone()));
+            this
+        }
+    }
+
+    /// Paper and margins to print with.
+    fn print_info() -> Retained<NSPrintInfo> {
+        let info = NSPrintInfo::sharedPrintInfo().copy();
+        // Half an inch.
+        for set in [
+            NSPrintInfo::setTopMargin,
+            NSPrintInfo::setBottomMargin,
+            NSPrintInfo::setLeftMargin,
+            NSPrintInfo::setRightMargin,
+        ] {
+            set(&info, 36.0);
+        }
+        info.setHorizontalPagination(NSPrintingPaginationMode::Fit);
+        info.setVerticalPagination(NSPrintingPaginationMode::Automatic);
+        info
+    }
+
+    /// Runs the operation over the page's window, with a dialog if there is no `done`.
+    fn run_operation(
+        webview: &WebView,
+        info: &NSPrintInfo,
+        done: Option<Done>,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let thread = MainThreadMarker::new().ok_or("not in the main thread")?;
+        let webview = webview.webview();
+        let window = webview.window().ok_or("the page is not on screen")?;
+        // SAFETY: called on the main thread. Both exist since macOS 11, the oldest supported.
+        let operation = unsafe { webview.printOperationWithPrintInfo(info) };
+        // Without a size, WebKit prints nothing.
+        if let Some(view) = operation.view() {
+            view.setFrame(webview.bounds());
+        }
+        operation.setShowsPrintPanel(done.is_none());
+        operation.setShowsProgressPanel(done.is_none());
+        let waiter = done.map(|done| Waiter::new(thread, done));
+        let delegate: Option<&AnyObject> = waiter.as_deref().map(|w| w.as_ref());
+        let selector = delegate.map(|_| sel!(printOperationDidRun:success:contextInfo:));
+        // SAFETY: the delegate has that method and lives until it is called.
+        unsafe {
+            operation.runOperationModalForWindow_delegate_didRunSelector_contextInfo(
+                &window,
+                delegate,
+                selector,
+                std::ptr::null_mut(),
+            );
+        }
+        Ok(())
+    }
+
+    pub fn print(webview: &WebView) -> Result<(), Box<dyn std::error::Error>> {
+        run_operation(webview, &print_info(), None)
+    }
+
+    pub fn save_pdf(
+        webview: &WebView,
+        path: &Path,
+        done: Done,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let path = path.to_str().ok_or("the path is not valid text")?;
+        let url = NSURL::fileURLWithPath(&NSString::from_str(path));
+        let info = print_info();
+        // SAFETY: the value of that key is a URL.
+        unsafe {
+            info.setJobDisposition(NSPrintSaveJob);
+            info.dictionary().insert(NSPrintJobSavingURL, url.as_ref());
+        }
+        run_operation(webview, &info, Some(done))
     }
 
     /// The page never has the keyboard: copies its selection when GTK does not use the key.

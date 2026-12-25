@@ -4690,3 +4690,43 @@ msgstr "Hora para los de todo el día"
 #: rustlook-app/src/event_reminders.rs
 msgid "On the day itself"
 msgstr "El mismo día"
+
+#: rustlook-app/src/print.rs
+msgid "Print…"
+msgstr "Imprimir…"
+
+#: rustlook-app/src/print.rs
+msgid "Save as PDF…"
+msgstr "Guardar como PDF…"
+
+#: rustlook-app/src/print.rs
+msgid "Print or save as PDF"
+msgstr "Imprimir o guardar como PDF"
+
+#: rustlook-app/src/print.rs
+msgid "Print"
+msgstr "Imprimir"
+
+#: rustlook-app/src/print.rs
+msgid "Save as PDF"
+msgstr "Guardar como PDF"
+
+#: rustlook-app/src/print.rs
+msgid "Saved as PDF"
+msgstr "Guardado como PDF"
+
+#: rustlook-app/src/print.rs
+msgid "Open"
+msgstr "Abrir"
+
+#: rustlook-app/src/print.rs
+msgid "Date"
+msgstr "Fecha"
+
+#: rustlook-app/src/print.rs
+msgid "Could not print the message: {e}"
+msgstr "No se pudo imprimir el mensaje: {e}"
+
+#: rustlook-app/src/print.rs
+msgid "The system has no web view to print with"
+msgstr "El sistema no tiene un visor web con el que imprimir"
