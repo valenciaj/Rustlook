@@ -510,6 +510,13 @@ impl CalendarView {
         // By day; within each day, items without a time first.
         let mut entries: Vec<(NaiveDate, i64, Entry)> = occ
             .into_iter()
+            // All-day events are in UTC: near midnight, the query also returns the neighbouring days.
+            .filter(|o| {
+                !o.event.event.all_day
+                    || (o.end.max(o.start + Duration::seconds(1))
+                        > day.and_time(NaiveTime::MIN).and_utc()
+                        && o.start.date_naive() < to)
+            })
             .map(|o| {
                 let key = if o.event.event.all_day { i64::MIN } else { o.start.timestamp() };
                 (local_day(&o).max(day), key, Entry::Event(o))
