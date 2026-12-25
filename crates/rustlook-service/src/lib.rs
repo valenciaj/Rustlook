@@ -27,6 +27,7 @@ pub mod labels;
 mod oauth;
 pub mod schedule;
 pub mod send;
+pub mod snooze;
 pub mod spam;
 pub mod storage;
 pub mod sync;

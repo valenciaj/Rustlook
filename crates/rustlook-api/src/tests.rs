@@ -945,3 +945,45 @@ async fn unsubscribe_endpoints() {
     assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
     assert!(e["error"].as_str().unwrap().contains("https://example.org/baja"));
 }
+
+#[tokio::test]
+async fn snooze_messages() {
+    use serde_json::json;
+    let st = state(false);
+    let app = router(st.clone());
+    let put = async |id: i64, body| {
+        send(app.clone(), "PUT", &format!("/v1/messages/{id}/snooze"), None, Some(body)).await
+    };
+    let count = async |uri: &str| get(app.clone(), uri, None).await.1.as_array().unwrap().len();
+    let tomorrow = Utc::now() + chrono::Duration::days(1);
+    let until = json!({"until": tomorrow});
+
+    let (s, v) = put(1, until.clone()).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    assert!(v["snoozed_until"].is_string());
+    assert_eq!(count("/v1/folders/1/messages").await, 0);
+    assert_eq!(count("/v1/snoozed").await, 1);
+    let (s, v) = send(app.clone(), "DELETE", "/v1/messages/1/snooze", None, None).await;
+    assert_eq!((s, &v["snoozed_until"]), (StatusCode::OK, &json!(null)));
+    assert_eq!(count("/v1/folders/1/messages").await, 1);
+
+    let batch = |body| send(app.clone(), "POST", "/v1/messages/batch", None, Some(body));
+    let (s, v) = batch(json!({"ids": [1, 999], "action": "snooze", "until": tomorrow})).await;
+    assert_eq!((s, &v["done"], &v["failed"]), (StatusCode::OK, &json!(1), &json!(1)));
+    let (_, v) = batch(json!({"ids": [1], "action": "unsnooze"})).await;
+    assert_eq!(v["done"], 1);
+
+    assert_eq!(
+        put(1, json!({"until": "2020-01-01T00:00:00Z"})).await.0,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    assert_eq!(
+        put(1, json!({"until": "2099-01-01T00:00:00Z"})).await.0,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    assert_eq!(put(1, json!({})).await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(put(999, until.clone()).await.0, StatusCode::NOT_FOUND);
+    // The same folder, now as the Trash.
+    st.service.store().upsert_folder(1, "INBOX", "Papelera", Some(FolderRole::Trash)).unwrap();
+    assert_eq!(put(1, until).await.0, StatusCode::UNPROCESSABLE_ENTITY);
+}

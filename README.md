@@ -31,6 +31,7 @@ Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.3.0.
   - Warning when a message mentions an attachment and has none.
   - Send later, undo send and "remind me if nobody replies".
   - Unsubscribe from newsletters with a button in the message.
+  - Snooze messages: they leave the inbox and come back on the day you choose.
   - Optional S3-compatible storage of your own: private copies of the attachments, and links
     to files instead of attaching them.
 - **Calendar**: month view and agenda, all-day events and recurrences.
@@ -160,6 +161,9 @@ default_days = 3
 flag_when_due = true # star in Sent when due without a reply
 notify = true
 keep_done_days = 30
+[snooze]
+mark_unread = true   # when they come back
+notify = true
 [keyboard.shortcuts]   # only the ones you change; "" leaves a command without a key
 mail-reply = "<Control><Shift>r"
 ```
@@ -240,7 +244,7 @@ Each change can be undone with its arrow, or all of them with "Restore all".
 | Where | Default keys |
 | --- | --- |
 | Whole window | Ctrl+1 to Ctrl+5 views, Ctrl+N new, F5 sync, Ctrl+F search, Ctrl+, preferences, Ctrl+Q quit |
-| Mail | Ctrl+R reply, A archive, Delete, M read/unread, S star, J spam, Shift+J not spam, 1 to 9 labels, 0 no labels, X select |
+| Mail | Ctrl+R reply, A archive, B snooze, Delete, M read/unread, S star, J spam, Shift+J not spam, 1 to 9 labels, 0 no labels, X select |
 | News | S star, U unread, W web page, Enter browser, Delete |
 | Composing | Ctrl+Enter send, Ctrl+Shift+A attach |
 
@@ -312,6 +316,17 @@ rustlook import pst ~/Documents/Outlook.pst ana@example.com
   snooze or dismiss reminders.
 - Scheduled messages go out **while Rustlook is open**; if it was closed at that time, they
   go out when it opens. On failure, it retries after 1, 2, 4… minutes and then notifies you.
+
+### Snoozing messages
+
+The clock button on an open message, or the B key, hides it until the day and time you choose;
+it also works with several selected. Then it returns to the top of its folder, unread and with
+a notification (both can be turned off in Preferences > General > Snoozed messages).
+
+Meanwhile it is in "Snoozed", in the sidebar, where you can change the date or bring it back,
+and searches and labels still find it. Snoozing only happens in this Rustlook: on the server the
+message does not move, so other programs still show it. Messages come back while Rustlook is
+open; if it was closed, when it opens. In the API: `PUT /v1/messages/{id}/snooze`.
 
 ### S3 storage for attachments and links
 

@@ -245,6 +245,19 @@ pub struct MessageSummary {
     /// Labels of the message (`Label` ids).
     #[serde(default)]
     pub labels: Vec<i64>,
+    /// Snoozed: hidden from its folder until then.
+    #[serde(default)]
+    pub snoozed_until: Option<DateTime<Utc>>,
+    /// When it came back after being snoozed.
+    #[serde(default)]
+    pub returned_at: Option<DateTime<Utc>>,
+}
+
+impl MessageSummary {
+    /// Date that gives its place in the list: when it came back, if it was snoozed.
+    pub fn listed_at(&self) -> DateTime<Utc> {
+        self.returned_at.unwrap_or(self.date)
+    }
 }
 
 /// Stored attachment (without content).

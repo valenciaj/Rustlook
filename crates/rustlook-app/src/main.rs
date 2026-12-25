@@ -41,6 +41,7 @@ mod rules;
 mod secure_view;
 mod send_later;
 mod shortcuts;
+mod snooze;
 mod storage_prefs;
 mod storage_ui;
 mod task_dialog;
@@ -296,6 +297,7 @@ fn modules(window: &adw::ApplicationWindow, service: &Arc<Service>, account: i64
     dav_sync::start_auto(service);
     tasks_view::start_reminders(service);
     send_later::start_auto(service);
+    snooze::start_auto(service);
     storage_ui::start_auto(service);
     let view = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     view.append(&module_rail::build(&stack));

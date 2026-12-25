@@ -2243,6 +2243,61 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+  /v1/snoozed:
+    get:
+      tags: [messages]
+      operationId: listSnoozed
+      summary: Snoozed messages, the first to come back on top
+      description: Until then they are missing from the folder lists and counts, but not from searches or labels.
+      responses:
+        '200':
+          description: List
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/MessageSummary' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /v1/messages/{id}/snooze:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    put:
+      tags: [messages]
+      operationId: snoozeMessage
+      summary: Hides the message from its folder until the given time
+      description: >-
+        Only in Rustlook: nothing changes on the mail server. It comes back while Rustlook is open.
+        Messages in Drafts, Trash and Junk cannot be snoozed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [until]
+              properties:
+                until: { type: string, format: date-time, description: 'In the future, 10 years ahead at most' }
+      responses:
+        '200':
+          description: Snoozed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MessageSummary' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+    delete:
+      tags: [messages]
+      operationId: unsnoozeMessage
+      summary: Brings the message back now, in its original place
+      responses:
+        '200':
+          description: The message
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MessageSummary' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /v1/follow-ups:
     get:
       tags: [scheduled]
@@ -2400,10 +2455,11 @@ components:
         ids: { type: array, items: { type: integer } }
         action:
           type: string
-          enum: [archive, delete, spam, not_spam, move, read, unread, star, unstar, add_label, remove_label, clear_labels]
+          enum: [archive, delete, spam, not_spam, move, read, unread, star, unstar, add_label, remove_label, clear_labels, snooze, unsnooze]
           description: '`delete` moves to the Trash, or deletes permanently what is already there (or if there is no Trash).'
         folder_id: { type: integer, description: 'Destination; required by `move`.' }
         label_id: { type: integer, description: 'Required by `add_label` and `remove_label`.' }
+        until: { type: string, format: date-time, description: 'When they come back; required by `snooze`.' }
     Unsubscribe:
       type: object
       required: [method]
@@ -2734,6 +2790,14 @@ components:
           type: array
           description: Ids of the message's labels
           items: { type: integer, format: int64 }
+        snoozed_until:
+          type: [string, 'null']
+          format: date-time
+          description: Hidden from its folder until then
+        returned_at:
+          type: [string, 'null']
+          format: date-time
+          description: When it came back after being snoozed; it is listed by this date
     Thread:
       type: object
       required: [subject, unread, messages]

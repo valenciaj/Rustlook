@@ -32,6 +32,7 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas. Última versión:
   - Aviso si el mensaje menciona un adjunto y no lleva ninguno.
   - Enviar más tarde, deshacer el envío y «recordarme si no contestan».
   - Darse de baja de boletines con un botón en el mensaje.
+  - Posponer mensajes: salen de la bandeja y vuelven el día que elijas.
   - Almacenamiento propio compatible con S3 (opcional): copias privadas de los adjuntos y
     enlaces a ficheros en vez de adjuntarlos.
 - **Calendario**: vista de mes y agenda, eventos de día completo y repeticiones.
@@ -163,6 +164,9 @@ default_days = 3
 flag_when_due = true # estrella en Enviados al vencer sin respuesta
 notify = true
 keep_done_days = 30
+[snooze]
+mark_unread = true   # al volver
+notify = true
 [keyboard.shortcuts]   # solo los que cambies; "" deja la orden sin tecla
 mail-reply = "<Control><Shift>r"
 ```
@@ -247,7 +251,7 @@ Cada cambio se deshace con su flecha, o todos con «Restaurar todo».
 | Dónde | Teclas de serie |
 | --- | --- |
 | Toda la ventana | Ctrl+1 a Ctrl+5 vistas, Ctrl+N nuevo, F5 sincronizar, Ctrl+F buscar, Ctrl+, preferencias, Ctrl+Q salir |
-| Correo | Ctrl+R responder, A archivar, Supr borrar, M leído/no leído, S destacar, J es spam, Mayús+J no es spam, 1 a 9 etiquetas, 0 sin etiquetas, X seleccionar |
+| Correo | Ctrl+R responder, A archivar, B posponer, Supr borrar, M leído/no leído, S destacar, J es spam, Mayús+J no es spam, 1 a 9 etiquetas, 0 sin etiquetas, X seleccionar |
 | Noticias | S destacar, U no leída, W página web, Intro navegador, Supr borrar |
 | Redactar | Ctrl+Intro enviar, Ctrl+Mayús+A adjuntar |
 
@@ -321,6 +325,18 @@ rustlook import pst ~/Documentos/Outlook.pst ana@ejemplo.es
   posponer o quitar recordatorios.
 - Los programados salen **con Rustlook abierto**; si estaba cerrado a esa hora, salen al
   abrirlo. Si falla, se reintenta a los 1, 2, 4… minutos y después avisa.
+
+### Posponer mensajes
+
+El botón del reloj de un mensaje abierto, o la tecla B, lo esconde hasta el día y la hora que
+elijas; también sirve con varios seleccionados. Entonces vuelve arriba en su carpeta, sin leer y
+con un aviso (las dos cosas se pueden quitar en Preferencias > General > Mensajes pospuestos).
+
+Mientras tanto está en «Pospuestos», en la barra lateral, donde puedes cambiar la fecha o hacer
+que vuelva, y las búsquedas y etiquetas lo siguen encontrando. Solo se pospone en este Rustlook:
+en el servidor el mensaje no se mueve, así que otros programas lo siguen mostrando. Los mensajes
+vuelven mientras Rustlook está abierto; si estaba cerrado, al abrirlo. En la API:
+`PUT /v1/messages/{id}/snooze`.
 
 ### Almacenamiento S3 para adjuntos y enlaces
 

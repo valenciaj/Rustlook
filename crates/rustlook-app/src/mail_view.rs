@@ -3,6 +3,7 @@
 //! (classic, wide or vertical, as in Thunderbird).
 
 mod selection;
+mod snooze;
 
 use crate::run_bg;
 use crate::shortcuts::{self, Command, Scope};
@@ -22,6 +23,8 @@ enum Entry {
     Label(i64),
     /// Virtual folder (saved search).
     Virtual(i64),
+    /// Snoozed messages, in every account.
+    Snoozed,
 }
 use rustlook_service::Service;
 use std::cell::{Cell, RefCell};
@@ -64,6 +67,9 @@ struct MailView {
     spam_button: gtk::Button,
     move_menu: gtk::MenuButton,
     label_menu: gtk::MenuButton,
+    snooze_menu: gtk::MenuButton,
+    /// Last notice with "Undo", to replace it with the next one.
+    snooze_toast: RefCell<Option<adw::Toast>>,
     /// Labels of the open message, under the header.
     reader_labels: gtk::Box,
     /// Known labels (to draw the list without a query per row).
@@ -112,8 +118,11 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
     });
     let spam_button = gtk::Button::builder().icon_name("mail-mark-junk-symbolic").build();
     shortcuts::tooltip(&spam_button, tr("Spam"), Command::Spam);
+    let snooze_menu = gtk::MenuButton::builder().icon_name(crate::snooze::ICON).build();
+    shortcuts::tooltip(&snooze_menu, tr("Snooze"), Command::Snooze);
     for w in [
         archive_button.upcast_ref::<gtk::Widget>(),
+        snooze_menu.upcast_ref(),
         delete_button.upcast_ref(),
         spam_button.upcast_ref(),
         move_menu.upcast_ref(),
@@ -214,6 +223,8 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         spam_button,
         move_menu,
         label_menu,
+        snooze_menu,
+        snooze_toast: RefCell::default(),
         reader_labels: gtk::Box::new(gtk::Orientation::Horizontal, 6),
         labels: RefCell::default(),
         search,
@@ -223,6 +234,7 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
     });
     *view.this.borrow_mut() = Rc::downgrade(&view);
     view.setup_selection();
+    view.setup_snooze();
 
     {
         let v = view.clone();
@@ -307,6 +319,7 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
                     v.selection.toggle().set_active(!v.selection.toggle().is_active());
                     return true;
                 }
+                Command::Snooze => return v.open_snooze_menu(),
                 Command::Archive if selected => Some(Action::Archive),
                 Command::Delete if selected => Some(Action::Delete),
                 Command::ToggleRead if selected => Some(Action::ToggleSeen),
@@ -570,8 +583,9 @@ impl MailView {
             return;
         }
         let Some(app) = gtk::gio::Application::default() else { return };
-        let latest = self.service.store().messages_by_role(FolderRole::Inbox, 1, 0);
-        let body = latest.ok().and_then(|l| l.into_iter().next()).map(|m| {
+        let latest = self.service.store().messages_by_role(FolderRole::Inbox, 20, 0);
+        let is_new = |m: &MessageSummary| m.returned_at.is_none();
+        let body = latest.ok().and_then(|l| l.into_iter().find(is_new)).map(|m| {
             let from = m.from.map(|a| a.name.unwrap_or(a.email)).unwrap_or_default();
             format!("{from}: {}", m.subject)
         });
@@ -694,9 +708,14 @@ impl MailView {
         let multi = accounts.len() > 1;
         self.folders.remove_all();
         let mut entries = Vec::new();
+        let any_snoozed = self.service.store().snoozed_count().unwrap_or(0) > 0;
         if multi {
             self.folders.append(&unified_row(&self.service));
             entries.push(Some(Entry::Unified));
+            if any_snoozed {
+                self.folders.append(&snoozed_row(&self.service));
+                entries.push(Some(Entry::Snoozed));
+            }
         }
         for a in &accounts {
             if multi {
@@ -707,6 +726,10 @@ impl MailView {
                 self.folders.append(&folder_row(&f));
                 entries.push(Some(Entry::Folder(f.id)));
             }
+        }
+        if any_snoozed && !multi {
+            self.folders.append(&snoozed_row(&self.service));
+            entries.push(Some(Entry::Snoozed));
         }
         let labels = self.service.store().labels().unwrap_or_default();
         if !labels.is_empty() {
@@ -776,6 +799,9 @@ impl MailView {
                 store.messages_with_label(id, page).unwrap_or_default(),
                 tr("No messages with this label"),
             )
+        } else if let Some(Entry::Snoozed) = self.current.get() {
+            self.list_page.set_title(tr("Snoozed"));
+            (store.snoozed_messages().unwrap_or_default(), tr("No messages"))
         } else if let Some(Entry::Virtual(id)) = self.current.get() {
             match store.saved_search(id) {
                 Ok(f) => {
@@ -794,8 +820,9 @@ impl MailView {
         let labels = self.labels.borrow();
         let shown: &[Label] =
             if self.service.settings().labels.show_in_list { &labels } else { &[] };
-        // Searches and drafts are not grouped into conversations.
-        let threads = if query.is_empty() && !self.in_drafts() {
+        // Searches, drafts and snoozed messages are not grouped into conversations.
+        let snoozed = self.current.get() == Some(Entry::Snoozed);
+        let threads = if query.is_empty() && !self.in_drafts() && !snoozed {
             crate::thread_view::group(&self.service, list)
         } else {
             crate::thread_view::group_none(list)
@@ -1329,6 +1356,7 @@ impl MailView {
             let Some(row) = self.folders.row_at_index(i as i32) else { continue };
             match e {
                 Some(Entry::Unified) => row.set_child(Some(&unified_content(&self.service))),
+                Some(Entry::Snoozed) => row.set_child(Some(&snoozed_content(&self.service))),
                 Some(Entry::Folder(id)) => {
                     let folder = self.service.store().folder(*id);
                     if let Ok(f) = folder {
@@ -1370,6 +1398,16 @@ fn unified_row(service: &Service) -> gtk::ListBoxRow {
 fn unified_content(service: &Service) -> gtk::Box {
     let unread = service.store().unread_by_role(FolderRole::Inbox).unwrap_or(0);
     sidebar_content("mail-send-receive-symbolic", tr(UNIFIED_TITLE), unread)
+}
+
+fn snoozed_row(service: &Service) -> gtk::ListBoxRow {
+    gtk::ListBoxRow::builder().child(&snoozed_content(service)).build()
+}
+
+/// With how many there are, read or not.
+fn snoozed_content(service: &Service) -> gtk::Box {
+    let count = service.store().snoozed_count().unwrap_or(0);
+    sidebar_content(crate::snooze::ICON, tr("Snoozed"), count)
 }
 
 /// Non-selectable header (account email, "Labels"…).
@@ -1477,6 +1515,7 @@ fn message_row(m: &MessageSummary, labels: &[Label]) -> gtk::ListBoxRow {
     if m.has_attachments {
         top.append(&gtk::Image::from_icon_name("mail-attachment-symbolic"));
     }
+    crate::snooze::add_mark(&top, m);
     top.append(&gtk::Label::builder().label(date).css_classes(["dim-label", "caption"]).build());
     let subject = if m.subject.is_empty() { tr("(no subject)") } else { &m.subject };
     let b = gtk::Box::builder()

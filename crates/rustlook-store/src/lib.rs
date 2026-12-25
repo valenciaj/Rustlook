@@ -29,6 +29,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0016_feeds.sql"),
     include_str!("../migrations/0017_rule_label.sql"),
     include_str!("../migrations/0018_storage.sql"),
+    include_str!("../migrations/0021_snooze.sql"),
 ];
 
 /// Schema version that creates the address book (`0006_calendar_contacts.sql`).
@@ -587,8 +588,8 @@ impl Store {
     /// Messages in a folder, from newest to oldest.
     pub fn messages(&self, folder_id: i64, limit: i64, offset: i64) -> Result<Vec<MessageSummary>> {
         let mut st = self.conn.prepare(&format!(
-            "{MESSAGE_SELECT} WHERE m.folder_id = ?1
-             ORDER BY m.date DESC, m.id DESC LIMIT ?2 OFFSET ?3"
+            "{MESSAGE_SELECT} WHERE m.folder_id = ?1 AND m.snoozed_until IS NULL
+             ORDER BY COALESCE(m.returned_at, m.date) DESC, m.id DESC LIMIT ?2 OFFSET ?3"
         ))?;
         let rows: Vec<_> = st
             .query_map(params![folder_id, limit, offset], row_to_summary)?
@@ -604,8 +605,9 @@ impl Store {
         offset: i64,
     ) -> Result<Vec<MessageSummary>> {
         let mut st = self.conn.prepare(&format!(
-            "{MESSAGE_SELECT} JOIN folders f ON f.id = m.folder_id WHERE f.role = ?1
-             ORDER BY m.date DESC, m.id DESC LIMIT ?2 OFFSET ?3"
+            "{MESSAGE_SELECT} JOIN folders f ON f.id = m.folder_id
+             WHERE f.role = ?1 AND m.snoozed_until IS NULL
+             ORDER BY COALESCE(m.returned_at, m.date) DESC, m.id DESC LIMIT ?2 OFFSET ?3"
         ))?;
         let rows: Vec<_> = st
             .query_map(params![role.as_str(), limit, offset], row_to_summary)?
@@ -617,7 +619,7 @@ impl Store {
     pub fn unread_by_role(&self, role: FolderRole) -> Result<i64> {
         Ok(self.conn.query_row(
             "SELECT COUNT(*) FROM messages m JOIN folders f ON f.id = m.folder_id
-             WHERE f.role = ?1 AND m.seen = 0",
+             WHERE f.role = ?1 AND m.seen = 0 AND m.snoozed_until IS NULL",
             [role.as_str()],
             |r| r.get(0),
         )?)
@@ -814,13 +816,14 @@ const ACCOUNT_SELECT: &str = "SELECT id, display_name, email,
     smtp_host, smtp_port, smtp_security, smtp_username, signature, auth FROM accounts";
 
 const FOLDER_SELECT: &str = "SELECT f.id, f.account_id, f.path, f.name, f.role,
-    COALESCE(SUM(m.seen = 0), 0), COUNT(m.id)
+    COALESCE(SUM(m.seen = 0 AND m.snoozed_until IS NULL), 0),
+    COUNT(CASE WHEN m.snoozed_until IS NULL THEN m.id END)
     FROM folders f LEFT JOIN messages m ON m.folder_id = f.id";
 
 pub(crate) const MESSAGE_SELECT: &str = "SELECT m.id, m.folder_id, m.uid, m.message_id, m.subject,
     m.from_name, m.from_email, m.date, m.seen, m.flagged, m.answered, m.draft, m.size, m.snippet,
     EXISTS (SELECT 1 FROM attachments a WHERE a.message_id = m.id AND a.content_id IS NULL),
-    m.in_reply_to, m.refs
+    m.in_reply_to, m.refs, m.snoozed_until, m.returned_at
     FROM messages m";
 
 fn row_to_account(r: &Row) -> rusqlite::Result<Result<Account>> {
@@ -877,6 +880,15 @@ pub(crate) fn row_to_summary(r: &Row) -> rusqlite::Result<Result<MessageSummary>
         Ok(d) => d.with_timezone(&Utc),
         Err(_) => return Ok(Err(Error::Corrupt(date))),
     };
+    let optional = |s: Option<String>| -> std::result::Result<_, Error> {
+        let Some(s) = s else { return Ok(None) };
+        let d = DateTime::parse_from_rfc3339(&s).map_err(|_| Error::Corrupt(s))?;
+        Ok(Some(d.with_timezone(&Utc)))
+    };
+    let (snoozed_until, returned_at) = match (optional(r.get(17)?), optional(r.get(18)?)) {
+        (Ok(s), Ok(b)) => (s, b),
+        (Err(e), _) | (_, Err(e)) => return Ok(Err(e)),
+    };
     let from_email: Option<String> = r.get(6)?;
     let from_name: Option<String> = r.get(5)?;
     Ok(Ok(MessageSummary {
@@ -901,6 +913,8 @@ pub(crate) fn row_to_summary(r: &Row) -> rusqlite::Result<Result<MessageSummary>
         snippet: r.get(13)?,
         has_attachments: r.get(14)?,
         labels: Vec::new(),
+        snoozed_until,
+        returned_at,
     }))
 }
 
@@ -981,6 +995,7 @@ mod feeds;
 mod labels;
 mod pim;
 mod schedule;
+mod snooze;
 mod spam;
 mod storage;
 mod tasks;

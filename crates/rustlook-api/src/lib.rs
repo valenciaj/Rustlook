@@ -27,6 +27,7 @@ mod import;
 mod labels;
 mod pim;
 mod schedule;
+mod snooze;
 mod spam;
 mod storage;
 mod tasks;
@@ -79,6 +80,7 @@ pub fn router(state: AppState) -> Router {
         .merge(import::routes())
         .merge(schedule::routes())
         .merge(unsubscribe::routes())
+        .merge(snooze::routes())
         .route_layer(middleware::from_fn_with_state(state.clone(), auth));
 
     Router::new()

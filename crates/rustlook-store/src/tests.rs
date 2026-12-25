@@ -879,3 +879,47 @@ fn rule_with_label() {
     s.delete_label(label).unwrap();
     assert!(s.rules().unwrap().iter().all(|x| x.id != r.id));
 }
+
+#[test]
+fn snoozed_messages_hide_and_come_back() {
+    let (mut s, inbox) = setup();
+    s.upsert_message(inbox, &msg(3, "Nuevo", "", 5)).unwrap();
+    let old = s.messages(inbox, 10, 0).unwrap()[2].id;
+    let at = |d, h| Utc.with_ymd_and_hms(2026, 12, d, h, 0, 0).unwrap();
+    let subjects = |l: Vec<MessageSummary>| l.into_iter().map(|m| m.subject).collect::<Vec<_>>();
+
+    s.set_snoozed(old, Some(at(20, 8))).unwrap();
+    assert_eq!(subjects(s.messages(inbox, 10, 0).unwrap()), ["Nuevo", "Reunión del lunes"]);
+    assert_eq!(s.messages_by_role(FolderRole::Inbox, 10, 0).unwrap().len(), 2);
+    let f = s.folder(inbox).unwrap();
+    assert_eq!((f.unread_count, f.total_count), (2, 2));
+    assert_eq!(s.unread_by_role(FolderRole::Inbox).unwrap(), 2);
+    // It can still be found, and says when it comes back.
+    assert_eq!(s.search("factura", None, 10).unwrap()[0].snoozed_until, Some(at(20, 8)));
+    assert_eq!(s.snoozed_messages().unwrap()[0].id, old);
+    // Automatic archiving leaves it alone.
+    let archivable = |s: &Store, before| {
+        let l = s.archive_candidates(inbox, before, false, false).unwrap();
+        l.iter().any(|c| c.id == old)
+    };
+    assert!(!archivable(&s, at(30, 0)));
+
+    assert!(s.wake_snoozed(at(20, 7)).unwrap().is_empty());
+    let woken = s.wake_snoozed(at(20, 9)).unwrap();
+    assert_eq!((woken.len(), woken[0].returned_at), (1, Some(at(20, 8))));
+    assert!(s.wake_snoozed(at(20, 9)).unwrap().is_empty());
+    assert_eq!(s.snoozed_count().unwrap(), 0);
+    // On top, also when grouped into conversations.
+    let list = s.messages(inbox, 10, 0).unwrap();
+    assert_eq!(list[0].id, old);
+    assert_eq!(rustlook_core::thread::group(list, false)[0].latest().id, old);
+    assert!(!archivable(&s, at(10, 0)), "it counts from when it came back");
+    assert!(archivable(&s, at(30, 0)));
+
+    // Cancelled: back in its place.
+    let other = s.messages(inbox, 10, 0).unwrap()[2].id;
+    s.set_snoozed(other, Some(at(25, 8))).unwrap();
+    s.set_snoozed(other, None).unwrap();
+    assert_eq!(s.messages(inbox, 10, 0).unwrap()[2].id, other);
+    assert!(matches!(s.set_snoozed(999, None), Err(Error::NotFound)));
+}
