@@ -117,8 +117,13 @@ fn present_dyn(
     let buffer = gtk::TextBuffer::new(None);
     // Account signature: on new messages and replies, not when reopening a draft.
     let signature = service.store().account(account_id).ok().and_then(|a| a.signature);
+    let quotes = draft.in_reply_to.is_some() || !draft.references.is_empty();
     match (&draft_id, &signature) {
-        (None, Some(sig)) => {
+        // The text that a mailto: link brings is part of the message, not a quote.
+        (None, Some(sig)) if !quotes && !draft.body_text.contains(&signature_block(sig)) => {
+            buffer.set_text(&format!("{}{}", draft.body_text, signature_block(sig)))
+        }
+        (None, Some(sig)) if quotes => {
             buffer.set_text(&format!("{}{}", signature_block(sig), draft.body_text))
         }
         _ => buffer.set_text(&draft.body_text),

@@ -31,6 +31,8 @@ Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.3.0.
   - Send later, undo send and "remind me if nobody replies".
   - Optional S3-compatible storage of your own: private copies of the attachments, and links
     to files instead of attaching them.
+  - Opens the email links (`mailto:`) of the browser: Preferences > General > *Default mail
+    application*, or the system's settings.
 - **Calendar**: month view and agenda, all-day events and recurrences.
 - **Contacts**: address book with search and autocompletion while typing recipients.
 - **Tasks**: list with due date, priority and notifications; tasks falling due appear in

@@ -692,6 +692,7 @@ impl General {
             page.add(&gr);
         };
         group(tr("Layout"), &[g.layout.upcast_ref()]);
+        group(tr("System"), &[crate::default_mail::row().upcast_ref()]);
         group(
             tr("Mail"),
             &[g.mail_sync.upcast_ref(), g.idle.upcast_ref(), g.page_size.upcast_ref()],

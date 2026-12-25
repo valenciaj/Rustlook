@@ -30,9 +30,12 @@ pub fn wrap_html(html: &str, remote_images: bool, extra_css: &str) -> String {
     )
 }
 
-/// Opens a link of the message outside. Other kinds of address are ignored.
+/// Opens a link of the message: `mailto:` in the composer and web pages outside. Other kinds of
+/// address are ignored.
 fn open_link(uri: &str, window: Option<&gtk::Window>) {
-    if ["http://", "https://", "mailto:"].iter().any(|s| uri.starts_with(s)) {
+    if rustlook_core::mailto::is_mailto(uri) {
+        crate::mailto::receive(uri.into());
+    } else if ["http://", "https://"].iter().any(|s| uri.starts_with(s)) {
         gtk::UriLauncher::new(uri).launch(window, gtk::gio::Cancellable::NONE, |_| {});
     }
 }

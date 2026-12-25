@@ -43,7 +43,9 @@ gdk-win32 = { package = "gdk4-win32", version = "0.11" }
 webview2-com = "0.39"
 windows-sys = { version = "0.61", features = [
     "Win32_System_Console",
+    "Win32_System_Registry",
     "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
 

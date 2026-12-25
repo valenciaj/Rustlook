@@ -4,6 +4,7 @@
 pub mod config;
 pub mod feeds;
 pub mod labels;
+pub mod mailto;
 pub mod model;
 pub mod pim;
 pub mod schedule;

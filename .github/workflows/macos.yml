@@ -76,8 +76,19 @@ jobs:
           cat app.log
           echo "Libraries from outside the app:"
           vmmap "$pid" | grep -oE '/[^ ]+\.(dylib|so)' | sort -u | grep -vE '^/(usr/lib|System|Applications/Rustlook.app)/' && exit 1
+          # An email link, with the app running and to start it.
+          app=/Applications/Rustlook.app
+          plutil -extract CFBundleURLTypes.0.CFBundleURLSchemes.0 raw "$app/Contents/Info.plist" | grep -x mailto
+          received() { for _ in $(seq 20); do grep -q "mailto link received" "$1" && return; sleep 1; done; cat "$1"; return 1; }
+          open -a "$app" "mailto:ana@example.com?subject=a%20b"
+          received app.log && echo "ok: link with the app running"
+          test "$(pgrep -x rustlook)" = "$pid"
           kill "$pid"
           test "${ok:-}" = 1
+          while pgrep -x rustlook; do sleep 1; done
+          open -a "$app" --env GSK_RENDERER=cairo --env RUST_LOG=info --stderr "$PWD/link.log" "mailto:ana@example.com"
+          received link.log && echo "ok: link that starts the app"
+          pkill -x rustlook
       - uses: actions/upload-artifact@v4
         if: always()
         with:

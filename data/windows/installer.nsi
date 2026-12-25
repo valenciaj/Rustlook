@@ -11,6 +11,9 @@ RequestExecutionLevel user
 
 !include "MUI2.nsh"
 
+; Program that opens mailto: links. Its name is also in crates/rustlook-app/src/default_mail.rs.
+!define MAILTO_KEY "Software\Classes\Rustlook.Url.mailto"
+!define CLIENT_KEY "Software\Clients\Mail\Rustlook"
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Rustlook"
 
 Name "Rustlook"
@@ -41,6 +44,14 @@ VIAddVersionKey "LegalCopyright" "Rustlook Project, GPL-3.0-or-later"
 
 LangString RUNNING ${LANG_ENGLISH} "Rustlook is open. Close it and try again."
 LangString RUNNING ${LANG_SPANISH} "Rustlook está abierto. Ciérralo y vuelve a intentarlo."
+
+LangString DESCRIPTION ${LANG_ENGLISH} "Mail, calendar and contacts"
+LangString DESCRIPTION ${LANG_SPANISH} "Correo, calendario y contactos"
+
+; Windows reads the applications again (SHCNE_ASSOCCHANGED).
+!macro ASSOCIATIONS_CHANGED
+    System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+!macroend
 
 ; Windows does not let a running program be replaced.
 !macro WAIT_UNTIL_CLOSED
@@ -91,6 +102,21 @@ Section
     WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoRepair" 1
     SectionGetSize 0 $0
     WriteRegDWORD HKCU "${UNINSTALL_KEY}" "EstimatedSize" $0
+
+    ; Offers Rustlook as mail application in Settings > Default apps. The user chooses it there.
+    WriteRegStr HKCU "${MAILTO_KEY}" "" "URL:MailTo Protocol"
+    WriteRegStr HKCU "${MAILTO_KEY}" "URL Protocol" ""
+    WriteRegStr HKCU "${MAILTO_KEY}\DefaultIcon" "" "$INSTDIR\bin\rustlook.exe,0"
+    WriteRegStr HKCU "${MAILTO_KEY}\shell\open\command" "" '"$INSTDIR\bin\rustlook.exe" "%1"'
+    WriteRegStr HKCU "${CLIENT_KEY}" "" "Rustlook"
+    WriteRegStr HKCU "${CLIENT_KEY}\DefaultIcon" "" "$INSTDIR\bin\rustlook.exe,0"
+    WriteRegStr HKCU "${CLIENT_KEY}\shell\open\command" "" '"$INSTDIR\bin\rustlook.exe"'
+    WriteRegStr HKCU "${CLIENT_KEY}\Capabilities" "ApplicationName" "Rustlook"
+    WriteRegStr HKCU "${CLIENT_KEY}\Capabilities" "ApplicationDescription" "$(DESCRIPTION)"
+    WriteRegStr HKCU "${CLIENT_KEY}\Capabilities" "ApplicationIcon" "$INSTDIR\bin\rustlook.exe,0"
+    WriteRegStr HKCU "${CLIENT_KEY}\Capabilities\URLAssociations" "mailto" "Rustlook.Url.mailto"
+    WriteRegStr HKCU "Software\RegisteredApplications" "Rustlook" "${CLIENT_KEY}\Capabilities"
+    !insertmacro ASSOCIATIONS_CHANGED
 SectionEnd
 
 Section "Uninstall"
@@ -101,4 +127,8 @@ Section "Uninstall"
     Delete "$INSTDIR\uninstall.exe"
     RMDir "$INSTDIR"
     DeleteRegKey HKCU "${UNINSTALL_KEY}"
+    DeleteRegKey HKCU "${MAILTO_KEY}"
+    DeleteRegKey HKCU "${CLIENT_KEY}"
+    DeleteRegValue HKCU "Software\RegisteredApplications" "Rustlook"
+    !insertmacro ASSOCIATIONS_CHANGED
 SectionEnd
