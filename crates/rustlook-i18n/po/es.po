@@ -4114,3 +4114,135 @@ msgstr "el almacenamiento ha rechazado la clave de acceso o la clave secreta"
 #: rustlook-s3/src/lib.rs
 msgid "the storage responded {0}: {1}"
 msgstr "el almacenamiento ha respondido {0}: {1}"
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "New subfolder…"
+msgstr "Nueva subcarpeta…"
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "Rename…"
+msgstr "Cambiar nombre…"
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "Delete folder…"
+msgstr "Eliminar carpeta…"
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "Empty Trash…"
+msgstr "Vaciar la papelera…"
+
+#: rustlook-app/src/mail_view.rs
+msgid "New folder…"
+msgstr "Nueva carpeta…"
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "Top level"
+msgstr "Primer nivel"
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "Inside"
+msgstr "Dentro de"
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "New folder"
+msgstr "Nueva carpeta"
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "Folder “{}” created"
+msgstr "Carpeta «{}» creada"
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "Rename folder"
+msgstr "Cambiar el nombre de la carpeta"
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "Rename"
+msgstr "Cambiar nombre"
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "The folder is now called “{}”"
+msgstr "La carpeta ahora se llama «{}»"
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "Delete the folder “{}”?"
+msgstr "¿Eliminar la carpeta «{}»?"
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "Folder deleted"
+msgstr "Carpeta eliminada"
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "Everything in it, including its subfolders, will be deleted permanently."
+msgstr "Todo lo que contiene, incluidas sus subcarpetas, se eliminará definitivamente."
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "Empty the Trash?"
+msgstr "¿Vaciar la papelera?"
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "Empty Trash"
+msgstr "Vaciar la papelera"
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "The Trash is empty"
+msgstr "La papelera está vacía"
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "It has no messages."
+msgstr "No tiene mensajes."
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "Its message will go to the Trash."
+msgstr "Su mensaje irá a la papelera."
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "Its {n} messages will go to the Trash."
+msgstr "Sus {n} mensajes irán a la papelera."
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "Its message will be deleted permanently."
+msgstr "Su mensaje se eliminará definitivamente."
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "Its {n} messages will be deleted permanently."
+msgstr "Sus {n} mensajes se eliminarán definitivamente."
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "Its subfolder will be deleted too."
+msgstr "También se eliminará su subcarpeta."
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "Its {n} subfolders will be deleted too."
+msgstr "También se eliminarán sus {n} subcarpetas."
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "The rule that moves mail to it will be deleted too."
+msgstr "También se eliminará la regla que mueve correo a ella."
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "The {n} rules that move mail to it will be deleted too."
+msgstr "También se eliminarán las {n} reglas que mueven correo a ella."
+
+#: rustlook-service/src/folders.rs
+msgid "the folder needs a name"
+msgstr "la carpeta necesita un nombre"
+
+#: rustlook-service/src/folders.rs
+msgid "the folder name has characters that are not allowed"
+msgstr "el nombre de la carpeta tiene caracteres no permitidos"
+
+#: rustlook-service/src/folders.rs
+msgid "the account's special folders cannot be renamed or deleted"
+msgstr "las carpetas especiales de la cuenta no se pueden renombrar ni eliminar"
+
+#: rustlook-service/src/folders.rs
+msgid "the folder is no longer on the server"
+msgstr "la carpeta ya no está en el servidor"
+
+#: rustlook-service/src/folders.rs
+msgid "the folder still has messages, so it has not been deleted"
+msgstr "la carpeta todavía tiene mensajes, así que no se ha eliminado"
+
+#: rustlook-service/src/folders.rs
+msgid "only the Trash can be emptied"
+msgstr "solo se puede vaciar la papelera"

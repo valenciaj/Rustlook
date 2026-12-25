@@ -20,6 +20,7 @@ pub mod crypto;
 pub mod dav;
 pub mod drafts;
 pub mod feeds;
+pub mod folders;
 pub mod graph;
 pub mod idle;
 pub mod import;
@@ -92,6 +93,8 @@ pub struct Service {
     oauth_clients: RwLock<HashMap<OAuthProvider, rustlook_oauth::Client>>,
     oauth_refresh: tokio::sync::Mutex<()>,
     dav_sync: tokio::sync::Mutex<()>,
+    /// Taken while the list of folders changes, here or on the server.
+    folder_list: tokio::sync::Mutex<()>,
     storage_sync: tokio::sync::Mutex<()>,
     settings: RwLock<rustlook_core::config::Config>,
     cloud: RwLock<cloud::CloudEndpoints>,
@@ -134,6 +137,7 @@ impl Service {
             oauth_clients: RwLock::default(),
             oauth_refresh: tokio::sync::Mutex::new(()),
             dav_sync: tokio::sync::Mutex::new(()),
+            folder_list: tokio::sync::Mutex::new(()),
             storage_sync: tokio::sync::Mutex::new(()),
             settings: RwLock::default(),
             cloud: RwLock::default(),

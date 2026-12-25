@@ -24,6 +24,7 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas. Última versión:
   - Firma y cifrado con OpenPGP (PGP/MIME) y S/MIME.
   - Conversaciones: lista agrupada por hilos, con vista anidada desplegable.
   - Etiquetas de colores (compatibles con Thunderbird) y carpetas virtuales.
+  - Crear, renombrar y borrar carpetas, y vaciar la papelera (clic derecho en una carpeta).
   - Seleccionar varios mensajes y archivarlos, borrarlos, moverlos, etiquetarlos o
     marcarlos a la vez.
   - Filtro de correo no deseado que aprende de lo que marcas.

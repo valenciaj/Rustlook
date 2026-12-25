@@ -24,6 +24,7 @@ Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.3.0.
   - Signing and encryption with OpenPGP (PGP/MIME) and S/MIME.
   - Conversations: list grouped by threads, with an expandable nested view.
   - Coloured labels (compatible with Thunderbird) and virtual folders.
+  - Create, rename and delete folders, and empty the Trash (right click on a folder).
   - Select several messages and archive, delete, move, label or mark them at once.
   - Junk mail filter that learns from what you mark.
   - Archive in subfolders by year or month, and automatic archiving of old mail.
