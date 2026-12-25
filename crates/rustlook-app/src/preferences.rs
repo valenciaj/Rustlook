@@ -7,7 +7,7 @@
 
 use crate::icons::RowIcon;
 use adw::prelude::*;
-use rustlook_core::config::{Config, Layout};
+use rustlook_core::config::{ComposeFormat, Config, Layout};
 use rustlook_core::{AuthMethod, OAuthProvider};
 use rustlook_i18n::{tr, trf};
 use rustlook_service::{Service, config};
@@ -502,6 +502,7 @@ struct General {
     autosave: adw::SpinRow,
     suggestions: adw::SpinRow,
     user_agent: adw::SwitchRow,
+    format: adw::ComboRow,
     notify: adw::SwitchRow,
     notify_inactive: adw::SwitchRow,
     cal_sync: adw::SpinRow,
@@ -522,6 +523,17 @@ fn spin(title: &str, subtitle: &str, min: f64, max: f64, step: f64, value: u32) 
     row.set_title(title);
     row.set_subtitle(subtitle);
     row.set_value(f64::from(value));
+    row
+}
+
+fn format_row(current: ComposeFormat) -> adw::ComboRow {
+    let row = adw::ComboRow::builder()
+        .title(tr("Format of messages"))
+        .subtitle(tr("Plain text hides the formatting bar"))
+        .model(&gtk::StringList::new(&ComposeFormat::ALL.map(ComposeFormat::label)))
+        .build();
+    let selected = ComposeFormat::ALL.iter().position(|f| *f == current);
+    row.set_selected(selected.unwrap_or(0) as u32);
     row
 }
 
@@ -599,6 +611,7 @@ impl General {
                 c.compose.user_agent,
             )
             .with_icon("help-about-symbolic"),
+            format: format_row(c.compose.format).with_icon("format-text-rich-symbolic"),
             notify: switch(tr("Notify about new mail"), "", c.notifications.enabled)
                 .with_icon("preferences-system-notifications-symbolic"),
             notify_inactive: switch(
@@ -703,7 +716,12 @@ impl General {
         page.add(&g.threads.group);
         group(
             tr("Composing"),
-            &[g.autosave.upcast_ref(), g.suggestions.upcast_ref(), g.user_agent.upcast_ref()],
+            &[
+                g.format.upcast_ref(),
+                g.autosave.upcast_ref(),
+                g.suggestions.upcast_ref(),
+                g.user_agent.upcast_ref(),
+            ],
         );
         group(tr("Notifications"), &[g.notify.upcast_ref(), g.notify_inactive.upcast_ref()]);
         group(tr("Calendar and contacts"), &[g.cal_sync.upcast_ref(), g.agenda_days.upcast_ref()]);
@@ -793,6 +811,8 @@ impl General {
         c.compose.autosave_seconds = n(&self.autosave);
         c.compose.suggestions = n(&self.suggestions);
         c.compose.user_agent = self.user_agent.is_active();
+        let format = ComposeFormat::ALL.get(self.format.selected() as usize);
+        c.compose.format = format.copied().unwrap_or_default();
         c.notifications.enabled = self.notify.is_active();
         c.notifications.only_when_inactive = self.notify_inactive.is_active();
         c.calendar.sync_minutes = n(&self.cal_sync);

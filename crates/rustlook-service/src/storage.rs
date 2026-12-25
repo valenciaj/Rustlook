@@ -246,7 +246,10 @@ impl Service {
         let used: Vec<_> = files
             .into_iter()
             .filter_map(|f| Some((f.url.split_once('?')?.0.to_string(), f)))
-            .filter(|(base, _)| out.body_text.contains(base.as_str()))
+            .filter(|(base, _)| {
+                let html = out.body_html.as_deref().unwrap_or_default();
+                out.body_text.contains(base.as_str()) || html.contains(base.as_str())
+            })
             .collect();
         if used.is_empty() {
             return Ok(out);
@@ -259,8 +262,11 @@ impl Service {
                 continue;
             }
             let (url, expires) = make_link(&c, &client, &f.key);
-            if let Some(text) = replace_link(&out.body_text, &base, &url) {
-                out.body_text = text;
+            let text = replace_link(&out.body_text, &base, &url);
+            let html = out.body_html.as_deref().and_then(|h| replace_html_link(h, &base, &url));
+            if text.is_some() || html.is_some() {
+                out.body_text = text.unwrap_or(out.body_text);
+                out.body_html = html.or(out.body_html);
                 self.store().set_shared_link(f.id, &url, expires)?;
             }
         }
@@ -324,6 +330,49 @@ fn replace_link(text: &str, base: &str, url: &str) -> Option<String> {
     found.then_some(out)
 }
 
+/// Like [`replace_link`], in HTML: skips what is inside `<blockquote>`.
+fn replace_html_link(html: &str, base: &str, url: &str) -> Option<String> {
+    let start = format!("{base}?");
+    let url = url.replace('&', "&amp;");
+    let (mut found, mut depth) = (false, 0usize);
+    let mut out = String::with_capacity(html.len());
+    let mut rest = html;
+    loop {
+        let marks = [start.as_str(), "<blockquote", "</blockquote"];
+        let next = marks.iter().filter_map(|m| Some((rest.find(m)?, *m))).min();
+        let Some((i, mark)) = next else { break };
+        out.push_str(&rest[..i]);
+        rest = &rest[i + mark.len()..];
+        match mark {
+            "<blockquote" => depth += 1,
+            "</blockquote" => depth = depth.saturating_sub(1),
+            _ if depth == 0 => {
+                found = true;
+                out.push_str(&url);
+                rest = &rest[query_len(rest)..];
+                continue;
+            }
+            _ => {}
+        }
+        out.push_str(mark);
+    }
+    out.push_str(rest);
+    found.then_some(out)
+}
+
+/// How much of `s`, which is HTML, is still the query of an address.
+fn query_len(s: &str) -> usize {
+    let mut len = 0;
+    while let Some(c) = s[len..].chars().next() {
+        len += match c {
+            '&' if s[len..].starts_with("&amp;") => "&amp;".len(),
+            c if c.is_ascii_alphanumeric() || "-._~%=".contains(c) => 1,
+            _ => break,
+        };
+    }
+    len
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -336,6 +385,18 @@ mod tests {
             "Hola NEW, mira\n> https://s/b/f.pdf?X=1\nNEW"
         );
         assert_eq!(replace_link("> https://s/b/f.pdf?X=1", "https://s/b/f.pdf", "NEW"), None);
+    }
+
+    #[test]
+    fn replaces_links_in_html_except_quoted() {
+        let html = "<a href=\"https://s/f?X=1&amp;S=a%2F\">https://s/f?X=1&amp;S=a%2F</a>&nbsp;\
+                    <blockquote>https://s/f?X=1</blockquote>https://s/f?X=2&lt;";
+        assert_eq!(
+            replace_html_link(html, "https://s/f", "NEW?a=1&b=2").unwrap(),
+            "<a href=\"NEW?a=1&amp;b=2\">NEW?a=1&amp;b=2</a>&nbsp;\
+             <blockquote>https://s/f?X=1</blockquote>NEW?a=1&amp;b=2&lt;"
+        );
+        assert_eq!(replace_html_link("<p>nada</p>", "https://s/f", "NEW"), None);
     }
 
     #[test]

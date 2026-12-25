@@ -50,16 +50,17 @@ impl Service {
     pub fn open_draft(&self, message_id: i64) -> Result<(OutgoingMessage, Option<String>)> {
         let store = self.store();
         let m = store.message(message_id)?;
-        let body = store.message_body(message_id)?.and_then(|b| b.text).unwrap_or_default();
+        let body = store.message_body(message_id)?;
+        let (body_text, body_html) = body.map(|b| (b.text, b.html)).unwrap_or_default();
         let mut attachments = Vec::new();
-        for a in store.attachments(message_id)?.into_iter().filter(|a| a.content_id.is_none()) {
+        for a in store.attachments(message_id)? {
             let (meta, data) = store.attachment_data(a.id)?;
             // Drafts are never uploaded, so their content is always here.
             let data = data.ok_or(rustlook_store::Error::NotFound)?;
             attachments.push(rustlook_core::AttachmentData {
                 filename: meta.filename,
                 content_type: meta.content_type,
-                content_id: None,
+                content_id: a.content_id,
                 data,
             });
         }
@@ -67,7 +68,8 @@ impl Service {
             to: m.to,
             cc: m.cc,
             subject: m.subject,
-            body_text: body,
+            body_text: body_text.unwrap_or_default(),
+            body_html,
             attachments,
             ..Default::default()
         };

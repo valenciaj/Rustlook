@@ -4114,3 +4114,87 @@ msgstr "el almacenamiento ha rechazado la clave de acceso o la clave secreta"
 #: rustlook-s3/src/lib.rs
 msgid "the storage responded {0}: {1}"
 msgstr "el almacenamiento ha respondido {0}: {1}"
+
+#: rustlook-app/src/rich_editor.rs
+msgid "Bold"
+msgstr "Negrita"
+
+#: rustlook-app/src/rich_editor.rs
+msgid "Italic"
+msgstr "Cursiva"
+
+#: rustlook-app/src/rich_editor.rs
+msgid "Underline"
+msgstr "Subrayado"
+
+#: rustlook-app/src/rich_editor.rs
+msgid "Strikethrough"
+msgstr "Tachado"
+
+#: rustlook-app/src/rich_editor.rs
+msgid "Bulleted list"
+msgstr "Lista con viñetas"
+
+#: rustlook-app/src/rich_editor.rs
+msgid "Numbered list"
+msgstr "Lista numerada"
+
+#: rustlook-app/src/rich_editor.rs
+msgid "Insert link"
+msgstr "Insertar enlace"
+
+#: rustlook-app/src/rich_editor.rs
+msgid "Insert image"
+msgstr "Insertar imagen"
+
+#: rustlook-app/src/rich_editor.rs
+msgid "Clear formatting"
+msgstr "Quitar formato"
+
+#: rustlook-app/src/rich_editor.rs
+msgid "image"
+msgstr "imagen"
+
+#: rustlook-app/src/rich_editor.rs
+msgid "Address (https://…)"
+msgstr "Dirección (https://…)"
+
+#: rustlook-app/src/rich_editor.rs
+msgid "Text to show"
+msgstr "Texto que se ve"
+
+#: rustlook-app/src/rich_editor.rs
+msgid "Remove link"
+msgstr "Quitar enlace"
+
+#: rustlook-app/src/rich_editor.rs
+msgid "Insert"
+msgstr "Insertar"
+
+#: rustlook-app/src/rich_editor.rs
+msgid "Change"
+msgstr "Cambiar"
+
+#: rustlook-app/src/rich_editor.rs
+msgid "{name}: only PNG, JPEG, GIF and WebP images"
+msgstr "{name}: solo imágenes PNG, JPEG, GIF y WebP"
+
+#: rustlook-app/src/preferences.rs
+msgid "Format of messages"
+msgstr "Formato de los mensajes"
+
+#: rustlook-app/src/preferences.rs
+msgid "Plain text hides the formatting bar"
+msgstr "Con texto plano no sale la barra de formato"
+
+#: rustlook-core/src/config.rs
+msgid "HTML if there is any formatting"
+msgstr "HTML si hay formato"
+
+#: rustlook-core/src/config.rs
+msgid "Always HTML"
+msgstr "Siempre HTML"
+
+#: rustlook-core/src/config.rs
+msgid "Always plain text"
+msgstr "Siempre texto plano"

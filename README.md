@@ -20,6 +20,7 @@ Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.3.0.
   - Local full-text search.
   - HTML mail without remote content, attachments and drafts.
   - Signatures, templates and rules.
+  - Write with formatting: bold, lists, links and embedded images.
   - Auto-reply, applied on the server for Google and Microsoft.
   - Signing and encryption with OpenPGP (PGP/MIME) and S/MIME.
   - Conversations: list grouped by threads, with an expandable nested view.
@@ -133,6 +134,7 @@ remote_images = false
 autosave_seconds = 30
 suggestions = 6
 user_agent = true    # `User-Agent: Rustlook/<version>` header in sent mail
+format = "auto"      # auto (HTML only if there is any formatting), html or plain
 [notifications]
 enabled = true
 only_when_inactive = true
@@ -234,7 +236,7 @@ Each change can be undone with its arrow, or all of them with "Restore all".
 | Whole window | Ctrl+1 to Ctrl+5 views, Ctrl+N new, F5 sync, Ctrl+F search, Ctrl+, preferences |
 | Mail | Ctrl+R reply, A archive, Delete, M read/unread, S star, J spam, Shift+J not spam, 1 to 9 labels, 0 no labels, X select |
 | News | S star, U unread, W web page, Enter browser, Delete |
-| Composing | Ctrl+Enter send, Ctrl+Shift+A attach |
+| Composing | Ctrl+Enter send, Ctrl+Shift+A attach, Ctrl+B bold, Ctrl+I italic, Ctrl+U underline, Ctrl+K link |
 
 Keys without Ctrl or Alt only work with the focus on the message or news list.
 

@@ -225,11 +225,38 @@ pub struct ComposeConfig {
     pub suggestions: u32,
     /// Name the program and its version in sent messages (`User-Agent` header).
     pub user_agent: bool,
+    pub format: ComposeFormat,
+}
+
+/// Format of the messages written.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ComposeFormat {
+    /// HTML only if the message has any formatting.
+    #[default]
+    Auto,
+    /// HTML always.
+    Html,
+    /// Plain text always: the composer has no formatting bar.
+    Plain,
+}
+
+impl ComposeFormat {
+    pub const ALL: [ComposeFormat; 3] =
+        [ComposeFormat::Auto, ComposeFormat::Html, ComposeFormat::Plain];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            ComposeFormat::Auto => tr("HTML if there is any formatting"),
+            ComposeFormat::Html => tr("Always HTML"),
+            ComposeFormat::Plain => tr("Always plain text"),
+        }
+    }
 }
 
 impl Default for ComposeConfig {
     fn default() -> Self {
-        Self { autosave_seconds: 30, suggestions: 6, user_agent: true }
+        Self { autosave_seconds: 30, suggestions: 6, user_agent: true, format: ComposeFormat::Auto }
     }
 }
 

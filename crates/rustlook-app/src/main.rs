@@ -35,6 +35,7 @@ mod native_web;
 mod oauth_login;
 mod preferences;
 mod recipients;
+mod rich_editor;
 mod rules;
 mod secure_view;
 mod send_later;

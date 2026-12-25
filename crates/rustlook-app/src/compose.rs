@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Compose window (new message and reply).
 
+use crate::rich_editor::Editor;
 use crate::run_bg;
 use crate::shortcuts::{self, Command};
 use adw::prelude::*;
@@ -117,14 +118,6 @@ fn present_dyn(
     let buffer = gtk::TextBuffer::new(None);
     // Account signature: on new messages and replies, not when reopening a draft.
     let signature = service.store().account(account_id).ok().and_then(|a| a.signature);
-    match (&draft_id, &signature) {
-        (None, Some(sig)) => {
-            buffer.set_text(&format!("{}{}", signature_block(sig), draft.body_text))
-        }
-        _ => buffer.set_text(&draft.body_text),
-    }
-    // Whatever is typed or inserted (templates) goes above the signature and the quote.
-    buffer.place_cursor(&buffer.start_iter());
     let body = gtk::TextView::builder()
         .buffer(&buffer)
         .wrap_mode(gtk::WrapMode::WordChar)
@@ -135,6 +128,15 @@ fn present_dyn(
         .vexpand(true)
         .build();
     body.add_css_class("card");
+    let editor = Editor::attach(&body, service.settings().compose.format);
+    let not_in_text = editor.load(&draft.body_text, draft.body_html.as_deref(), &draft.attachments);
+    if let (None, Some(sig)) = (&draft_id, &signature) {
+        buffer.begin_irreversible_action();
+        buffer.insert(&mut buffer.start_iter(), &signature_block(sig));
+        buffer.end_irreversible_action();
+    }
+    // Whatever is typed or inserted (templates) goes above the signature and the quote.
+    buffer.place_cursor(&buffer.start_iter());
 
     let error =
         gtk::Label::builder().wrap(true).xalign(0.0).css_classes(["error"]).visible(false).build();
@@ -147,9 +149,9 @@ fn present_dyn(
         .margin_end(12)
         .build();
     content.append(&fields);
+    content.append(&editor.bar);
     content.append(&gtk::ScrolledWindow::builder().child(&body).vexpand(true).build());
-    let attached: Rc<RefCell<Vec<AttachmentData>>> =
-        Rc::new(RefCell::new(draft.attachments.clone()));
+    let attached: Rc<RefCell<Vec<AttachmentData>>> = Rc::new(RefCell::new(not_in_text));
     let att_box = gtk::FlowBox::builder()
         .selection_mode(gtk::SelectionMode::None)
         .column_spacing(6)
@@ -255,12 +257,12 @@ fn present_dyn(
 
     // Reads the form. For drafts, a mistyped address does not prevent saving.
     let collect: Rc<dyn Fn(bool) -> rustlook_core::Result<OutgoingMessage>> = {
-        let (to, cc, bcc, subject, buffer, attached) = (
+        let (to, cc, bcc, subject, editor, attached) = (
             to.clone(),
             cc.clone(),
             bcc.clone(),
             subject.clone(),
-            buffer.clone(),
+            editor.clone(),
             attached.clone(),
         );
         let (in_reply_to, references) = (draft.in_reply_to.clone(), draft.references.clone());
@@ -271,20 +273,22 @@ fn present_dyn(
                 Err(_) if !strict => Ok(Vec::new()),
                 Err(err) => Err(err),
             };
+            let text = editor.content();
             Ok(OutgoingMessage {
                 to: addr(&to)?,
                 cc: addr(&cc)?,
                 bcc: addr(&bcc)?,
                 subject: subject.text().to_string(),
-                body_text: buffer.text(&buffer.start_iter(), &buffer.end_iter(), false).to_string(),
+                body_text: text.text,
                 in_reply_to: in_reply_to.clone(),
                 references: references.clone(),
-                attachments: attached.borrow().clone(),
+                attachments: attached.borrow().iter().cloned().chain(text.images).collect(),
                 security: rustlook_core::SecurityRequest {
                     sign: sign.is_active(),
                     encrypt: encrypt.is_active(),
                     method: method.get(),
                 },
+                body_html: text.html,
             })
         })
     };
@@ -499,7 +503,7 @@ fn present_dyn(
             let button = match command {
                 Command::Send => send.upgrade(),
                 Command::Attach => attach.upgrade(),
-                _ => None,
+                _ => return editor.run(command),
             };
             button.is_some_and(|b| shortcuts::press(&b))
         });
@@ -542,12 +546,8 @@ fn swap_signature(
 ) {
     let old_sig = accounts.iter().find(|a| a.id == old).and_then(|a| a.signature.as_deref());
     let Some(old_sig) = old_sig else { return };
-    let text = buffer.text(&buffer.start_iter(), &buffer.end_iter(), false).to_string();
     let new_block = new.signature.as_deref().map(signature_block).unwrap_or_default();
-    let replaced = text.replacen(&signature_block(old_sig), &new_block, 1);
-    if replaced != text {
-        buffer.set_text(&replaced);
-    }
+    Editor::replace_first(buffer, &signature_block(old_sig), &new_block);
 }
 
 /// List of templates: clicking one inserts it; also save the current one.
