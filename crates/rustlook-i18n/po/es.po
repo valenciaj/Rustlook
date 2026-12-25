@@ -4114,3 +4114,55 @@ msgstr "el almacenamiento ha rechazado la clave de acceso o la clave secreta"
 #: rustlook-s3/src/lib.rs
 msgid "the storage responded {0}: {1}"
 msgstr "el almacenamiento ha respondido {0}: {1}"
+
+#: rustlook-app/src/unsubscribe_bar.rs
+msgid "This message is from a newsletter or mailing list."
+msgstr "Este mensaje es de un boletín o una lista de correo."
+
+#: rustlook-app/src/unsubscribe_bar.rs
+msgid "{target} will be asked to remove you from the list."
+msgstr "Se pedirá a {target} que te quite de la lista."
+
+#: rustlook-app/src/unsubscribe_bar.rs
+msgid "An email asking to be removed will be sent to {target}."
+msgstr "Se enviará a {target} un correo pidiendo la baja."
+
+#: rustlook-app/src/unsubscribe_bar.rs
+msgid "This sender only allows it on its web page, at {target}. It will open in your browser."
+msgstr "Este remitente solo lo permite en su página web, en {target}. Se abrirá en tu navegador."
+
+#: rustlook-app/src/unsubscribe_bar.rs
+msgid "Open page"
+msgstr "Abrir página"
+
+#: rustlook-app/src/unsubscribe_bar.rs
+msgid "Unsubscribe from this newsletter?"
+msgstr "¿Darse de baja de este boletín?"
+
+#: rustlook-app/src/unsubscribe_bar.rs
+msgid "Request sent"
+msgstr "Petición enviada"
+
+#: rustlook-app/src/unsubscribe_bar.rs
+msgid "Unsubscribe request sent by email"
+msgstr "Petición de baja enviada por correo"
+
+#: rustlook-app/src/unsubscribe_bar.rs
+msgid "You have unsubscribed from the newsletter"
+msgstr "Te has dado de baja del boletín"
+
+#: rustlook-app/src/unsubscribe_bar.rs
+msgid "Could not unsubscribe: {e}"
+msgstr "No se ha podido tramitar la baja: {e}"
+
+#: rustlook-service/src/unsubscribe.rs
+msgid "the message does not say how to unsubscribe"
+msgstr "el mensaje no indica cómo darse de baja"
+
+#: rustlook-service/src/unsubscribe.rs
+msgid "this newsletter can only be cancelled on its web page: {url}"
+msgstr "la baja de este boletín solo se puede pedir en su página web: {url}"
+
+#: rustlook-service/src/unsubscribe.rs
+msgid "the unsubscribe address points to the local network"
+msgstr "la dirección de baja apunta a la red local"

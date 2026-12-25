@@ -31,6 +31,7 @@ pub mod spam;
 pub mod storage;
 pub mod sync;
 pub mod tasks;
+pub mod unsubscribe;
 
 const DB_FILE: &str = "rustlook.db";
 

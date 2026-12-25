@@ -46,6 +46,7 @@ mod task_prefs;
 mod tasks_view;
 mod thread_prefs;
 mod thread_view;
+mod unsubscribe_bar;
 
 use adw::prelude::*;
 use rustlook_core::config::Config;

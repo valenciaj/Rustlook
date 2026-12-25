@@ -29,6 +29,7 @@ Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.3.0.
   - Archive in subfolders by year or month, and automatic archiving of old mail.
   - Import mail from Thunderbird (profiles and mbox), Maildir and Outlook (PST).
   - Send later, undo send and "remind me if nobody replies".
+  - Unsubscribe from newsletters with a button in the message.
   - Optional S3-compatible storage of your own: private copies of the attachments, and links
     to files instead of attaching them.
 - **Calendar**: month view and agenda, all-day events and recurrences.
