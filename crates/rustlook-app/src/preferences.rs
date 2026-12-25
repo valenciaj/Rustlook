@@ -7,7 +7,7 @@
 
 use crate::icons::RowIcon;
 use adw::prelude::*;
-use rustlook_core::config::{Config, Layout};
+use rustlook_core::config::{Config, Layout, WeekStart};
 use rustlook_core::{AuthMethod, OAuthProvider};
 use rustlook_i18n::{tr, trf};
 use rustlook_service::{Service, config};
@@ -229,6 +229,7 @@ pub fn present_at(window: &adw::ApplicationWindow, service: &Arc<Service>, open:
             // List and sidebar (labels, virtual folders) with the new settings.
             crate::labels::refresh_mail();
             crate::mail_view::refresh_layout();
+            crate::calendar_view::refresh_open();
             if let Err(e) = config::save(&path, &c) {
                 error_dialog(&w, &trf!("Could not save the configuration: {e}", e = e));
             }
@@ -507,6 +508,8 @@ struct General {
     background: adw::SwitchRow,
     cal_sync: adw::SpinRow,
     agenda_days: adw::SpinRow,
+    week_start: adw::ComboRow,
+    day_start: adw::SpinRow,
     repeat_days: adw::SpinRow,
     threads: crate::thread_prefs::ThreadPrefs,
     spam_enabled: adw::SwitchRow,
@@ -629,6 +632,28 @@ impl General {
                 c.calendar.agenda_days,
             )
             .with_icon("x-office-calendar-symbolic"),
+            week_start: {
+                let names = WeekStart::ALL.map(|w| crate::calendar_view::weekday_name(w.weekday()));
+                let names: Vec<&str> = names.iter().map(String::as_str).collect();
+                let row = adw::ComboRow::builder()
+                    .title(tr("The week starts on"))
+                    .subtitle(tr("In the week view of the calendar"))
+                    .model(&gtk::StringList::new(&names))
+                    .build()
+                    .with_icon("view-grid-symbolic");
+                let pos = WeekStart::ALL.iter().position(|w| *w == c.calendar.week_start);
+                row.set_selected(pos.unwrap_or(0) as u32);
+                row
+            },
+            day_start: spin(
+                tr("First hour in view"),
+                tr("In the day and week views. Earlier hours are above, by scrolling"),
+                0.0,
+                23.0,
+                1.0,
+                c.calendar.day_start_hour,
+            )
+            .with_icon("preferences-system-time-symbolic"),
             repeat_days: spin(
                 tr("Do not reply again to the same sender for (days)"),
                 tr("Auto-reply on IMAP accounts"),
@@ -717,7 +742,15 @@ impl General {
             tr("Notifications"),
             &[g.notify.upcast_ref(), g.notify_inactive.upcast_ref(), g.background.upcast_ref()],
         );
-        group(tr("Calendar and contacts"), &[g.cal_sync.upcast_ref(), g.agenda_days.upcast_ref()]);
+        group(
+            tr("Calendar and contacts"),
+            &[
+                g.cal_sync.upcast_ref(),
+                g.agenda_days.upcast_ref(),
+                g.week_start.upcast_ref(),
+                g.day_start.upcast_ref(),
+            ],
+        );
         group(tr("Auto-reply"), &[g.repeat_days.upcast_ref()]);
         {
             let gr = adw::PreferencesGroup::builder()
@@ -810,6 +843,10 @@ impl General {
         c.background.keep_running = self.background.is_active();
         c.calendar.sync_minutes = n(&self.cal_sync);
         c.calendar.agenda_days = n(&self.agenda_days);
+        if let Some(w) = WeekStart::ALL.get(self.week_start.selected() as usize) {
+            c.calendar.week_start = *w;
+        }
+        c.calendar.day_start_hour = n(&self.day_start);
         c.autoreply.repeat_days = n(&self.repeat_days);
         self.threads.apply(c);
         self.snooze.apply(c);

@@ -14,6 +14,8 @@ mod archive_prefs;
 mod attachment_reminder;
 mod attachments;
 mod background;
+mod calendar_grid;
+mod calendar_layout;
 mod calendar_view;
 mod cli;
 mod compose;

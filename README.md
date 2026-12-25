@@ -36,7 +36,7 @@ Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.3.0.
   - Snooze messages: they leave the inbox and come back on the day you choose.
   - Optional S3-compatible storage of your own: private copies of the attachments, and links
     to files instead of attaching them.
-- **Calendar**: month view and agenda, all-day events and recurrences.
+- **Calendar**: agenda, week and day views next to the month, all-day events and recurrences.
 - **Contacts**: address book with search and autocompletion while typing recipients.
 - **Tasks**: list with due date, priority and notifications; tasks falling due appear in
   the agenda. They sync over CalDAV (VTODO).
@@ -150,6 +150,9 @@ keep_running = true  # closing the window does not quit, so that notifications a
 [calendar]
 sync_minutes = 5
 agenda_days = 7
+view = "agenda"      # agenda, week or day: the last one used
+week_start = "monday" # monday, saturday or sunday
+day_start_hour = 8   # first hour in view in the day and week views
 [autoreply]
 repeat_days = 4
 [send_later]

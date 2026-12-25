@@ -37,7 +37,7 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas. Última versión:
   - Posponer mensajes: salen de la bandeja y vuelven el día que elijas.
   - Almacenamiento propio compatible con S3 (opcional): copias privadas de los adjuntos y
     enlaces a ficheros en vez de adjuntarlos.
-- **Calendario**: vista de mes y agenda, eventos de día completo y repeticiones.
+- **Calendario**: vistas de agenda, semana y día junto al mes, eventos de día completo y repeticiones.
 - **Contactos**: libreta con búsqueda y autocompletado al escribir destinatarios.
 - **Tareas**: lista con fecha límite, prioridad y avisos; las que vencen salen en la
   agenda. Se sincronizan por CalDAV (VTODO).
@@ -153,6 +153,9 @@ keep_running = true  # cerrar la ventana no termina Rustlook, para que lleguen l
 [calendar]
 sync_minutes = 5
 agenda_days = 7
+view = "agenda"      # agenda, week (semana) o day (día): la última usada
+week_start = "monday" # monday (lunes), saturday (sábado) o sunday (domingo)
+day_start_hour = 8   # primera hora a la vista en las vistas de día y semana
 [autoreply]
 repeat_days = 4
 [send_later]

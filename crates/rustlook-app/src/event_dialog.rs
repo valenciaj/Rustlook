@@ -40,6 +40,18 @@ pub fn present(
     day: NaiveDate,
     on_saved: impl Fn() + 'static,
 ) {
+    present_at(parent, service, existing, day, None, on_saved)
+}
+
+/// Same, but a new event starts at `time` (otherwise, on the next full hour).
+pub fn present_at(
+    parent: &impl IsA<gtk::Widget>,
+    service: &Arc<Service>,
+    existing: Option<Event>,
+    day: NaiveDate,
+    time: Option<NaiveTime>,
+    on_saved: impl Fn() + 'static,
+) {
     // Only calendars with events (not task lists), except the event's own.
     let calendars: Vec<_> = service
         .store()
@@ -139,6 +151,10 @@ pub fn present(
             start.set_text(&next);
             let h: u32 = next[..2].parse().unwrap_or(9);
             end.set_text(&format!("{:02}:00", (h + 1).min(23)));
+            if let Some(t) = time {
+                start.set_text(&t.format("%H:%M").to_string());
+                end.set_text(&(t + Duration::hours(1)).format("%H:%M").to_string());
+            }
         }
     }
 
