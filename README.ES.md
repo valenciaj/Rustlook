@@ -19,6 +19,7 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas. Última versión:
   - Sincronización incremental y avisos al instante (IDLE).
   - Búsqueda local de texto completo.
   - Correo HTML sin contenido remoto, adjuntos y borradores.
+  - Imprimir mensajes o guardarlos como PDF.
   - Firmas, plantillas y reglas.
   - Respuesta automática, que en Google y Microsoft se aplica en el servidor.
   - Firma y cifrado con OpenPGP (PGP/MIME) y S/MIME.
@@ -239,7 +240,7 @@ Cada cambio se deshace con su flecha, o todos con «Restaurar todo».
 | Dónde | Teclas de serie |
 | --- | --- |
 | Toda la ventana | Ctrl+1 a Ctrl+5 vistas, Ctrl+N nuevo, F5 sincronizar, Ctrl+F buscar, Ctrl+, preferencias |
-| Correo | Ctrl+R responder, A archivar, Supr borrar, M leído/no leído, S destacar, J es spam, Mayús+J no es spam, 1 a 9 etiquetas, 0 sin etiquetas, X seleccionar |
+| Correo | Ctrl+R responder, Ctrl+P imprimir, A archivar, Supr borrar, M leído/no leído, S destacar, J es spam, Mayús+J no es spam, 1 a 9 etiquetas, 0 sin etiquetas, X seleccionar |
 | Noticias | S destacar, U no leída, W página web, Intro navegador, Supr borrar |
 | Redactar | Ctrl+Intro enviar, Ctrl+Mayús+A adjuntar |
 

@@ -6,6 +6,7 @@
 
 #[cfg(not(target_os = "linux"))]
 #[path = "../src/native_web.rs"]
+#[allow(dead_code)]
 mod native_web;
 
 #[cfg(target_os = "linux")]
@@ -20,7 +21,7 @@ fn main() {
 
 #[cfg(not(target_os = "linux"))]
 mod check {
-    use super::native_web::{self, Hooks};
+    use super::native_web::{self, Hooks, Shown};
     use adw::prelude::*;
     use gtk::{gdk, gio, glib};
     use std::path::{Path, PathBuf};
@@ -56,7 +57,7 @@ mod check {
         Red,
     }
 
-    fn message(colour: Colour, body: &str) -> adw::Bin {
+    fn message(colour: Colour, body: &str) -> (adw::Bin, Shown) {
         // The policy of `html_view.rs`.
         let html = format!(
             "<!DOCTYPE html><html style='background:{colour:?}'><head><meta charset=utf-8>\
@@ -68,11 +69,11 @@ mod check {
         .replace("Green", "rgb(0,170,0)")
         .replace("Blue", "rgb(0,0,220)");
         let area = adw::Bin::builder().vexpand(true).hexpand(true).build();
-        native_web::show(&area, html, HOOKS, || {
+        let shown = native_web::show(&area, html, HOOKS, || {
             eprintln!("there is no web view");
             std::process::exit(1);
         });
-        area
+        (area, shown)
     }
 
     /// Lets the window go on for a while and saves the screen.
@@ -181,7 +182,7 @@ mod check {
         toasts.set_child(Some(&stack));
         window.set_content(Some(&toasts));
 
-        let first = message(Colour::Green, TRICKS);
+        let (first, _) = message(Colour::Green, TRICKS);
         slot.append(&first);
         // The first time, the system starts its browser engine.
         glib::timeout_future(Duration::from_secs(10)).await;
@@ -234,10 +235,18 @@ mod check {
             "<a href='https://example.com/big' style='position:fixed;inset:0'></a><!--{}-->",
             "x".repeat(3_000_000)
         );
-        slot.append(&message(Colour::Blue, &big));
+        let (second, shown) = message(Colour::Blue, &big);
+        slot.append(&second);
         let screen = screenshot(&folder.join("8-next-message.png")).await;
         check("shows the next message", amount(&screen, Colour::Blue) > full * 9 / 10);
         check("and not the previous one", amount(&screen, Colour::Green) < full / 10);
+
+        let pdf = folder.join("message.pdf");
+        let _ = std::fs::remove_file(&pdf);
+        let saved = glib::future_with_timeout(Duration::from_secs(60), shown.save_pdf(&pdf)).await;
+        println!("PDF: {saved:?}");
+        let data = std::fs::read(&pdf).unwrap_or_default();
+        check("saves a PDF", data.starts_with(b"%PDF") && data.len() > 1000);
 
         window.maximize();
         let screen = screenshot(&folder.join("9-maximized.png")).await;

@@ -34,6 +34,8 @@ pub enum Command {
     Refresh,
     Search,
     Reply,
+    Print,
+    SavePdf,
     Archive,
     Delete,
     ToggleRead,
@@ -112,7 +114,7 @@ const fn info(
 }
 
 /// Every command, in the order shown in Preferences.
-pub static COMMANDS: [Info; 38] = [
+pub static COMMANDS: [Info; 40] = [
     info(
         ViewMail,
         "mail-unread-symbolic",
@@ -197,6 +199,8 @@ pub static COMMANDS: [Info; 38] = [
         msg!("Reply"),
         "<Control>r",
     ),
+    info(Print, "document-print-symbolic", "mail-print", Scope::Mail, msg!("Print"), "<Control>p"),
+    info(SavePdf, "document-save-symbolic", "mail-pdf", Scope::Mail, msg!("Save as PDF"), ""),
     info(
         Archive,
         "folder-download-symbolic",

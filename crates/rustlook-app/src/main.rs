@@ -34,6 +34,7 @@ mod module_rail;
 mod native_web;
 mod oauth_login;
 mod preferences;
+mod print;
 mod recipients;
 mod rules;
 mod secure_view;

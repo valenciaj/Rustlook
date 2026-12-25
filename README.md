@@ -19,6 +19,7 @@ Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.3.0.
   - Incremental sync and instant notifications (IDLE).
   - Local full-text search.
   - HTML mail without remote content, attachments and drafts.
+  - Print messages or save them as PDF.
   - Signatures, templates and rules.
   - Auto-reply, applied on the server for Google and Microsoft.
   - Signing and encryption with OpenPGP (PGP/MIME) and S/MIME.
@@ -232,7 +233,7 @@ Each change can be undone with its arrow, or all of them with "Restore all".
 | Where | Default keys |
 | --- | --- |
 | Whole window | Ctrl+1 to Ctrl+5 views, Ctrl+N new, F5 sync, Ctrl+F search, Ctrl+, preferences |
-| Mail | Ctrl+R reply, A archive, Delete, M read/unread, S star, J spam, Shift+J not spam, 1 to 9 labels, 0 no labels, X select |
+| Mail | Ctrl+R reply, Ctrl+P print, A archive, Delete, M read/unread, S star, J spam, Shift+J not spam, 1 to 9 labels, 0 no labels, X select |
 | News | S star, U unread, W web page, Enter browser, Delete |
 | Composing | Ctrl+Enter send, Ctrl+Shift+A attach |
 
