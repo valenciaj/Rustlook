@@ -20,6 +20,7 @@ rustlook-oauth = { path = "crates/rustlook-oauth" }
 rustlook-dav = { path = "crates/rustlook-dav" }
 rustlook-crypto = { path = "crates/rustlook-crypto" }
 rustlook-spam = { path = "crates/rustlook-spam" }
+rustlook-phishing = { path = "crates/rustlook-phishing" }
 rustlook-feeds = { path = "crates/rustlook-feeds" }
 rustlook-i18n = { path = "crates/rustlook-i18n" }
 rustlook-import = { path = "crates/rustlook-import" }

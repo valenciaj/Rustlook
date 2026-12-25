@@ -37,6 +37,7 @@ mod module_rail;
 #[cfg(not(target_os = "linux"))]
 mod native_web;
 mod oauth_login;
+mod phishing_view;
 mod preferences;
 mod recipients;
 mod rules;

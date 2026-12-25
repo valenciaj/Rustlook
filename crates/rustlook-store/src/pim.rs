@@ -360,6 +360,15 @@ impl Store {
         Ok(n > 0)
     }
 
+    /// Name and addresses of every contact that has any.
+    pub fn contact_emails(&self) -> Result<Vec<(String, Vec<String>)>> {
+        let mut st = self
+            .conn
+            .prepare_cached("SELECT full_name, emails FROM contacts WHERE emails <> ''")?;
+        let rows = st.query_map([], |r| Ok((r.get(0)?, split(r.get(1)?))))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// Contacts whose name, email or organisation contain `query` (case-insensitive). Empty: all.
     /// Sorted by name; at most `limit`.
     pub fn search_contacts(&self, query: &str, limit: usize) -> Result<Vec<Contact>> {

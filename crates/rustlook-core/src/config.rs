@@ -210,11 +210,18 @@ pub struct ReadingConfig {
     pub prefer_html: bool,
     /// Load remote images (lets the sender know the message was opened).
     pub remote_images: bool,
+    /// Warn when a message looks like phishing or its sender seems forged.
+    pub phishing_warnings: bool,
 }
 
 impl Default for ReadingConfig {
     fn default() -> Self {
-        Self { mark_read_on_open: true, prefer_html: true, remote_images: false }
+        Self {
+            mark_read_on_open: true,
+            prefer_html: true,
+            remote_images: false,
+            phishing_warnings: true,
+        }
     }
 }
 

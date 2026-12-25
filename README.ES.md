@@ -29,6 +29,7 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas. Última versión:
   - Seleccionar varios mensajes y archivarlos, borrarlos, moverlos, etiquetarlos o
     marcarlos a la vez.
   - Filtro de correo no deseado que aprende de lo que marcas.
+  - Avisos de phishing y de remitentes falsos al leer un mensaje.
   - Archivo en subcarpetas por año o mes, y archivado automático de lo antiguo.
   - Importar correo de Thunderbird (perfiles y mbox), Maildir y Outlook (PST).
   - Aviso si el mensaje menciona un adjunto y no lleva ninguno.
@@ -139,6 +140,7 @@ layout = "vertical" # classic (lista arriba, mensaje debajo), wide o vertical (3
 mark_read_on_open = true
 prefer_html = true
 remote_images = false
+phishing_warnings = true
 [compose]
 autosave_seconds = 30
 suggestions = 6
