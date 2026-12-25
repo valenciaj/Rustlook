@@ -214,9 +214,9 @@ fn present_dyn(
     // Cursor at the start on replies (above the quote), in "To" if it is new.
     if draft.in_reply_to.is_some() {
         buffer.place_cursor(&buffer.start_iter());
-        body.grab_focus();
+        dialog.set_focus(Some(&body));
     } else {
-        to.grab_focus();
+        dialog.set_focus(Some(&to));
     }
 
     // Address it goes out from. A reply uses the one the original was sent to.
