@@ -313,6 +313,30 @@ async fn signature_and_templates_api() {
 }
 
 #[tokio::test]
+async fn aliases_api() {
+    let app = router(state(false));
+    let url = "/v1/accounts/1/aliases";
+    let (s, v) = get(app.clone(), url, None).await;
+    assert_eq!((s, v), (StatusCode::OK, serde_json::json!([])));
+    let list = serde_json::json!([
+        {"name": "Ventas", "email": "ventas@example.com"},
+        {"name": null, "email": "ana.g@example.com"}
+    ]);
+    let (s, v) = send(app.clone(), "PUT", url, None, Some(list.clone())).await;
+    assert_eq!((s, &v), (StatusCode::OK, &list));
+    let (_, v) = get(app.clone(), url, None).await;
+    assert_eq!(v, list);
+    // Not an address: nothing changes.
+    let bad = serde_json::json!([{"name": null, "email": "ventas"}]);
+    let (s, _) = send(app.clone(), "PUT", url, None, Some(bad)).await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+    let (_, v) = get(app.clone(), url, None).await;
+    assert_eq!(v.as_array().unwrap().len(), 2);
+    let (s, _) = get(app, "/v1/accounts/99/aliases", None).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
 async fn rules_api() {
     let app = router(state(false));
     let body = serde_json::json!({

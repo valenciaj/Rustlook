@@ -20,6 +20,7 @@ Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.3.0.
   - Local full-text search.
   - HTML mail without remote content, attachments and drafts.
   - Signatures, templates and rules.
+  - Aliases: several sender addresses per account; replies go out from the one that was written to.
   - Auto-reply, applied on the server for Google and Microsoft.
   - Signing and encryption with OpenPGP (PGP/MIME) and S/MIME.
   - Conversations: list grouped by threads, with an expandable nested view.

@@ -344,6 +344,9 @@ pub struct OutgoingMessage {
     /// Signing and encryption on send.
     #[serde(default)]
     pub security: SecurityRequest,
+    /// Which of the account's addresses it goes out from; `None` = the main one.
+    #[serde(default)]
+    pub from: Option<String>,
 }
 
 /// Encryption and signing system.

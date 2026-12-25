@@ -6,7 +6,7 @@ use crate::icons::RowIcon;
 use crate::{run_bg, show_main};
 use adw::prelude::*;
 use rustlook_core::{
-    Account, AuthMethod, AutoReply, NewAccount, OAuthProvider, Security, ServerConfig,
+    Account, Address, AuthMethod, AutoReply, NewAccount, OAuthProvider, Security, ServerConfig,
 };
 use rustlook_i18n::{tr, trf};
 use rustlook_service::Service;
@@ -138,6 +138,11 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>, existing
     // On OAuth accounts the servers are the provider's.
     imap_group.set_visible(oauth.is_none());
     smtp_group.set_visible(oauth.is_none());
+
+    let aliases = crate::aliases::Editor::new(
+        &existing.as_ref().and_then(|a| service.store().aliases(a.id).ok()).unwrap_or_default(),
+    );
+    page.add(&aliases.group);
 
     let sig_group = adw::PreferencesGroup::builder()
         .title(tr("Signature"))
@@ -275,7 +280,7 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>, existing
         .child(&view)
         .build();
 
-    // Signature and auto-reply as they are in the form.
+    // Signature, auto-reply and aliases as they are in the form.
     let extras = {
         let (sig_buffer, ar_until, ar_enabled, ar_subject, ar_buffer) = (
             sig_buffer.clone(),
@@ -284,7 +289,9 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>, existing
             ar_subject.clone(),
             ar_buffer.clone(),
         );
-        move || -> Result<(String, AutoReply), String> {
+        let (aliases, email) = (aliases.clone(), email.clone());
+        move || -> Result<(String, AutoReply, Vec<Address>), String> {
+            let aliases = aliases.read(email.text().trim()).map_err(|e| e.to_string())?;
             let signature = sig_buffer
                 .text(&sig_buffer.start_iter(), &sig_buffer.end_iter(), false)
                 .to_string();
@@ -303,7 +310,7 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>, existing
                     .to_string(),
                 until,
             };
-            Ok((signature, autoreply))
+            Ok((signature, autoreply, aliases))
         }
     };
 
@@ -323,7 +330,7 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>, existing
                 "" => email_text.split('@').next().unwrap_or_default().to_string(),
                 n => n.to_string(),
             };
-            let (signature, autoreply) = match extras() {
+            let (signature, autoreply, aliases) = match extras() {
                 Ok(x) => x,
                 Err(e) => {
                     error.set_label(&e);
@@ -354,6 +361,7 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>, existing
                         s.store()
                             .set_signature(account.id, Some(&signature))
                             .map_err(|e| e.to_string())?;
+                        s.store().set_aliases(account.id, &aliases).map_err(|e| e.to_string())?;
                         s.set_autoreply(account.id, &autoreply).await.map_err(|e| e.to_string())
                     })
                     .await
@@ -421,7 +429,7 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>, existing
             smtp: smtp.config(&user),
         };
         let pw = password.text().to_string();
-        let (signature, autoreply) = match extras() {
+        let (signature, autoreply, aliases) = match extras() {
             Ok(x) => x,
             Err(e) => {
                 error.set_label(&e);
@@ -441,6 +449,7 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>, existing
                 }
                 .map_err(|e| e.to_string())?;
                 s.store().set_signature(account.id, Some(&signature)).map_err(|e| e.to_string())?;
+                s.store().set_aliases(account.id, &aliases).map_err(|e| e.to_string())?;
                 s.set_autoreply(account.id, &autoreply).await.map_err(|e| e.to_string())
             })
             .await;

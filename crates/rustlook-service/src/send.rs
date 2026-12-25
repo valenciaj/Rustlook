@@ -2,7 +2,7 @@
 //! Sending mail and keeping a copy in Sent.
 
 use crate::{Result, Service};
-use rustlook_core::{Address, FolderRole, OutgoingMessage};
+use rustlook_core::{FolderRole, OutgoingMessage};
 use rustlook_mail::smtp;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -19,8 +19,7 @@ impl Service {
         // The days a link lasts count from now, not from when it was written.
         let out = &self.refresh_links(out).await?;
         let account = self.store().account(account_id)?;
-        let from =
-            Address { name: Some(account.display_name.clone()), email: account.email.clone() };
+        let from = self.sender(&account, out.from.as_deref())?;
         let mut message = if out.security.is_plain() {
             smtp::build(&from, out)?
         } else {
