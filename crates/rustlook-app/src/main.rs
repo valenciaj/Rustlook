@@ -23,6 +23,7 @@ mod compose;
 mod contacts_view;
 mod crypto_prefs;
 mod dav_sync;
+mod default_mail;
 mod event_dialog;
 mod event_reminders;
 mod feeds_prefs;
@@ -36,7 +37,10 @@ mod keyboard_prefs;
 mod labels;
 #[cfg(target_os = "macos")]
 mod macos_bundle;
+#[cfg(target_os = "macos")]
+mod macos_url;
 mod mail_view;
+mod mailto;
 mod module_rail;
 #[cfg(not(target_os = "linux"))]
 mod native_web;
@@ -103,12 +107,18 @@ fn main() -> gtk::glib::ExitCode {
         .with_writer(std::io::stderr)
         .init();
     let args: Vec<String> = std::env::args().collect();
-    if let Some(code) = cli::run(&args) {
+    let link = mailto::from_args(&args);
+    if link.is_none()
+        && let Some(code) = cli::run(&args)
+    {
         return gtk::glib::ExitCode::from(code as u8);
     }
     let app = adw::Application::builder().application_id(APP_ID).build();
     // Needs GTK already initialised: doing it before `startup` makes the app close.
+    mailto::install(&app);
     app.connect_startup(|_| {
+        #[cfg(target_os = "macos")]
+        macos_url::listen();
         gtk::Window::set_default_icon_name(APP_ID);
         // Theme and font before opening the window, so it does not flicker.
         if let Ok(c) = rustlook_service::config::default_config_path()
@@ -131,6 +141,11 @@ fn main() -> gtk::glib::ExitCode {
         window.present();
         gtk::glib::spawn_future_local(start(window));
     });
+    if let Some(link) = link {
+        mailto::send(&app, link);
+        // Without the link, which GTK would take for a file.
+        return app.run_with_args(&args[..1]);
+    }
     app.run()
 }
 
@@ -261,7 +276,8 @@ pub fn show_main(window: &adw::ApplicationWindow, service: &Arc<Service>) {
         return;
     }
 
-    window.set_content(Some(&modules(window, service, accounts[0].id)));
+    let content = modules(window, service, accounts[0].id);
+    window.set_content(Some(&mailto::ready(window, service, &content)));
 }
 
 /// Mail, Calendar, Contacts, Tasks and News, with the switcher in a rail on the left.

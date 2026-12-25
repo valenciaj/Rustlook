@@ -3865,6 +3865,7 @@ version = "0.3.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
+ "percent-encoding",
  "rustlook-i18n",
  "serde",
  "serde_json",

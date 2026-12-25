@@ -92,8 +92,15 @@ fn present_dyn(
     let editor = Editor::attach(&body, service.settings().compose.format);
     let not_in_text = editor.load(&draft.body_text, draft.body_html.as_deref(), &draft.attachments);
     if let (None, Some(sig)) = (&draft_id, &signature) {
+        let sig = signature_block(sig);
+        let quotes = draft.in_reply_to.is_some() || !draft.references.is_empty();
         buffer.begin_irreversible_action();
-        buffer.insert(&mut buffer.start_iter(), &signature_block(sig));
+        if quotes {
+            buffer.insert(&mut buffer.start_iter(), &sig);
+        } else if !draft.body_text.contains(&sig) {
+            // The text that a mailto: link brings is part of the message, not a quote.
+            buffer.insert(&mut buffer.end_iter(), &sig);
+        }
         buffer.end_irreversible_action();
     }
     // Whatever is typed or inserted (templates) goes above the signature and the quote.

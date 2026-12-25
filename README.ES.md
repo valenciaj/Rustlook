@@ -42,6 +42,8 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas. Última versión:
   - Posponer mensajes: salen de la bandeja y vuelven el día que elijas.
   - Almacenamiento propio compatible con S3 (opcional): copias privadas de los adjuntos y
     enlaces a ficheros en vez de adjuntarlos.
+  - Abre los enlaces de correo (`mailto:`) del navegador: Preferencias > General > *Aplicación
+    de correo por defecto*, o la configuración del sistema.
 - **Calendario**: vistas de agenda, semana y día junto al mes, eventos de día completo y repeticiones.
   - Avisos antes de cada evento, con la antelación que elijas en cada uno.
 - **Invitaciones a reuniones**: respóndelas desde el mensaje e invita a otros a tus eventos.

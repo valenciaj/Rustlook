@@ -41,6 +41,8 @@ Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.3.0.
   - Snooze messages: they leave the inbox and come back on the day you choose.
   - Optional S3-compatible storage of your own: private copies of the attachments, and links
     to files instead of attaching them.
+  - Opens the email links (`mailto:`) of the browser: Preferences > General > *Default mail
+    application*, or the system's settings.
 - **Calendar**: agenda, week and day views next to the month, all-day events and recurrences.
   - Notices before each event, with the time you choose for each one.
 - **Meeting invitations**: answer them from the message, and invite others to your events.

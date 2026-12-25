@@ -5134,3 +5134,31 @@ msgstr "escribe una sola dirección por alias"
 #: rustlook-service/src/aliases.rs
 msgid "{email} is not an address of the account {account}"
 msgstr "{email} no es una dirección de la cuenta {account}"
+
+#: rustlook-app/src/default_mail.rs
+msgid "Default mail application"
+msgstr "Aplicación de correo por defecto"
+
+#: rustlook-app/src/default_mail.rs
+msgid "Make default"
+msgstr "Usar por defecto"
+
+#: rustlook-app/src/default_mail.rs
+msgid "The system did not allow the change"
+msgstr "El sistema no ha permitido el cambio"
+
+#: rustlook-app/src/default_mail.rs
+msgid "Rustlook opens the email links of the browser"
+msgstr "Rustlook abre los enlaces de correo del navegador"
+
+#: rustlook-app/src/default_mail.rs
+msgid "Choose Rustlook in Windows Settings"
+msgstr "Elige Rustlook en la Configuración de Windows"
+
+#: rustlook-app/src/default_mail.rs
+msgid "Another application opens the email links of the browser"
+msgstr "Otra aplicación abre los enlaces de correo del navegador"
+
+#: rustlook-app/src/default_mail.rs
+msgid "Only available when Rustlook is installed"
+msgstr "Solo disponible con Rustlook instalado"

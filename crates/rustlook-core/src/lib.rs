@@ -7,6 +7,7 @@ pub mod config;
 pub mod feeds;
 pub mod invitation;
 pub mod labels;
+pub mod mailto;
 pub mod model;
 pub mod phishing;
 pub mod pim;
