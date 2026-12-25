@@ -25,6 +25,7 @@ pub mod idle;
 pub mod import;
 pub mod labels;
 mod oauth;
+pub mod reply;
 pub mod schedule;
 pub mod send;
 pub mod spam;

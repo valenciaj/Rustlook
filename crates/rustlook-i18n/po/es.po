@@ -593,11 +593,11 @@ msgstr "Carpeta a medias: {f}"
 msgid "Remove"
 msgstr "Quitar"
 
-#: rustlook-app/src/compose.rs
+#: rustlook-core/src/reply.rs
 msgid "%d/%m/%Y at %H:%M"
 msgstr "%d/%m/%Y a las %H:%M"
 
-#: rustlook-app/src/compose.rs
+#: rustlook-core/src/reply.rs
 msgid ""
 "\n"
 "\n"
@@ -4114,3 +4114,51 @@ msgstr "el almacenamiento ha rechazado la clave de acceso o la clave secreta"
 #: rustlook-s3/src/lib.rs
 msgid "the storage responded {0}: {1}"
 msgstr "el almacenamiento ha respondido {0}: {1}"
+
+#: rustlook-app/src/compose.rs
+msgid "Forward"
+msgstr "Reenviar"
+
+#: rustlook-app/src/shortcuts.rs
+msgid "Reply to all"
+msgstr "Responder a todos"
+
+#: rustlook-core/src/reply.rs
+msgid "---------- Forwarded message ----------"
+msgstr "---------- Mensaje reenviado ----------"
+
+#: rustlook-core/src/reply.rs
+msgid "From: {from}"
+msgstr "De: {from}"
+
+#: rustlook-core/src/reply.rs
+msgid "Date: {date}"
+msgstr "Fecha: {date}"
+
+#: rustlook-core/src/reply.rs
+msgid "Subject: {subject}"
+msgstr "Asunto: {subject}"
+
+#: rustlook-core/src/reply.rs
+msgid "To: {to}"
+msgstr "Para: {to}"
+
+#: rustlook-core/src/reply.rs
+msgid "Cc: {cc}"
+msgstr "Cc: {cc}"
+
+#: rustlook-service/src/reply.rs
+msgid "the message has not been downloaded yet"
+msgstr "el mensaje todavía no se ha descargado"
+
+#: rustlook-app/src/mail_view/reply.rs
+msgid "Could not check whether the sender wants replies at another address"
+msgstr "No se ha podido comprobar si el remitente quiere las respuestas en otra dirección"
+
+#: rustlook-app/src/mail_view/reply.rs
+msgid "Could not forward: {e}"
+msgstr "No se ha podido reenviar: {e}"
+
+#: rustlook-app/src/mail_view/reply.rs
+msgid "Could not reply: {e}"
+msgstr "No se ha podido responder: {e}"

@@ -34,6 +34,8 @@ pub enum Command {
     Refresh,
     Search,
     Reply,
+    ReplyAll,
+    Forward,
     Archive,
     Delete,
     ToggleRead,
@@ -112,7 +114,7 @@ const fn info(
 }
 
 /// Every command, in the order shown in Preferences.
-pub static COMMANDS: [Info; 38] = [
+pub static COMMANDS: [Info; 40] = [
     info(
         ViewMail,
         "mail-unread-symbolic",
@@ -196,6 +198,22 @@ pub static COMMANDS: [Info; 38] = [
         Scope::Mail,
         msg!("Reply"),
         "<Control>r",
+    ),
+    info(
+        ReplyAll,
+        "mail-reply-all-symbolic",
+        "mail-reply-all",
+        Scope::Mail,
+        msg!("Reply to all"),
+        "<Shift><Control>r",
+    ),
+    info(
+        Forward,
+        "mail-forward-symbolic",
+        "mail-forward",
+        Scope::Mail,
+        msg!("Forward"),
+        "<Control>l",
     ),
     info(
         Archive,

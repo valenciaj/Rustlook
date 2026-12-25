@@ -2,6 +2,7 @@
 //! Main mail view: folders, message list and reader, in the layout chosen in Preferences
 //! (classic, wide or vertical, as in Thunderbird).
 
+mod reply;
 mod selection;
 
 use crate::run_bg;
@@ -57,7 +58,8 @@ struct MailView {
     idle_tasks: RefCell<Vec<tokio::task::AbortHandle>>,
     sync_button: gtk::Button,
     spinner: gtk::Spinner,
-    reply_button: gtk::Button,
+    /// Reply, reply to all and forward.
+    reply_buttons: [gtk::Button; 3],
     actions: gtk::Box,
     unread_button: gtk::Button,
     star_button: gtk::Button,
@@ -85,9 +87,16 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
 
     let compose_button = gtk::Button::builder().icon_name("document-edit-symbolic").build();
     shortcuts::tooltip(&compose_button, tr("New message"), Command::New);
-    let reply_button =
-        gtk::Button::builder().icon_name("mail-reply-sender-symbolic").sensitive(false).build();
-    shortcuts::tooltip(&reply_button, tr("Reply"), Command::Reply);
+    let reply_buttons = [
+        ("mail-reply-sender-symbolic", tr("Reply"), Command::Reply),
+        ("mail-reply-all-symbolic", tr("Reply to all"), Command::ReplyAll),
+        ("mail-forward-symbolic", tr("Forward"), Command::Forward),
+    ]
+    .map(|(icon, text, command)| {
+        let button = gtk::Button::builder().icon_name(icon).sensitive(false).build();
+        shortcuts::tooltip(&button, text, command);
+        button
+    });
     let actions = gtk::Box::builder().spacing(2).sensitive(false).build();
     let archive_button = gtk::Button::builder().icon_name("folder-download-symbolic").build();
     shortcuts::tooltip(&archive_button, tr("Archive message"), Command::Archive);
@@ -178,7 +187,9 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
     list_view.add_bottom_bar(selection.bar());
     let list_page = adw::NavigationPage::builder().title(tr("Mail")).child(&list_view).build();
     let reader_header = adw::HeaderBar::new();
-    reader_header.pack_start(&reply_button);
+    for b in &reply_buttons {
+        reader_header.pack_start(b);
+    }
     reader_header.pack_start(&actions);
     let reader_page = adw::NavigationPage::builder()
         .title(tr("Message"))
@@ -206,7 +217,7 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         current: Cell::new(None),
         sync_button,
         spinner,
-        reply_button,
+        reply_buttons,
         actions,
         unread_button,
         star_button,
@@ -261,16 +272,7 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         let v = view.clone();
         compose_button.connect_clicked(move |_| v.clone().compose(Default::default()));
     }
-    {
-        let v = view.clone();
-        view.reply_button.connect_clicked(move |_| {
-            let current = v.current_message.borrow().clone();
-            if let Some((m, body)) = current {
-                let account = v.account_of_folder(m.folder_id);
-                v.clone().compose_with_id(crate::compose::reply_to(&m, &body), None, account);
-            }
-        });
-    }
+    view.setup_reply();
 
     {
         let v = view.clone();
@@ -301,7 +303,9 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
                     v.search.grab_focus();
                     return true;
                 }
-                Command::Reply => return shortcuts::press(&v.reply_button),
+                Command::Reply => return shortcuts::press(&v.reply_buttons[0]),
+                Command::ReplyAll => return shortcuts::press(&v.reply_buttons[1]),
+                Command::Forward => return shortcuts::press(&v.reply_buttons[2]),
                 Command::SelectMode => {
                     v.selection.toggle().set_active(!v.selection.toggle().is_active());
                     return true;
@@ -938,7 +942,7 @@ impl MailView {
             None => (tr("(the body has not been downloaded yet)").into(), None),
         };
         *self.current_message.borrow_mut() = Some((m.clone(), text.clone()));
-        self.reply_button.set_sensitive(true);
+        self.set_reply_sensitive(true);
         self.update_reader_actions();
         // Opening it marks it as read (if so configured).
         let mark = reading.mark_read_on_open;
@@ -1316,7 +1320,7 @@ impl MailView {
         }
         self.reader_page.set_title(tr("Message"));
         *self.current_message.borrow_mut() = None;
-        self.reply_button.set_sensitive(false);
+        self.set_reply_sensitive(false);
         self.actions.set_sensitive(false);
         self.update_action_icons(&rustlook_core::Flags { seen: true, ..Default::default() });
     }

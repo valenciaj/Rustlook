@@ -19,6 +19,7 @@ Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.3.0.
   - Incremental sync and instant notifications (IDLE).
   - Local full-text search.
   - HTML mail without remote content, attachments and drafts.
+  - Reply (to the Reply-To address if there is one), reply to all and forward with attachments.
   - Signatures, templates and rules.
   - Auto-reply, applied on the server for Google and Microsoft.
   - Signing and encryption with OpenPGP (PGP/MIME) and S/MIME.
@@ -153,7 +154,7 @@ flag_when_due = true # star in Sent when due without a reply
 notify = true
 keep_done_days = 30
 [keyboard.shortcuts]   # only the ones you change; "" leaves a command without a key
-mail-reply = "<Control><Shift>r"
+mail-reply = "r"
 ```
 
 Everything can be changed from Preferences > General and takes effect right away, except
@@ -232,7 +233,7 @@ Each change can be undone with its arrow, or all of them with "Restore all".
 | Where | Default keys |
 | --- | --- |
 | Whole window | Ctrl+1 to Ctrl+5 views, Ctrl+N new, F5 sync, Ctrl+F search, Ctrl+, preferences |
-| Mail | Ctrl+R reply, A archive, Delete, M read/unread, S star, J spam, Shift+J not spam, 1 to 9 labels, 0 no labels, X select |
+| Mail | Ctrl+R reply, Ctrl+Shift+R reply to all, Ctrl+L forward, A archive, Delete, M read/unread, S star, J spam, Shift+J not spam, 1 to 9 labels, 0 no labels, X select |
 | News | S star, U unread, W web page, Enter browser, Delete |
 | Composing | Ctrl+Enter send, Ctrl+Shift+A attach |
 

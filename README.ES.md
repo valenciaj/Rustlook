@@ -19,6 +19,7 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas. Última versión:
   - Sincronización incremental y avisos al instante (IDLE).
   - Búsqueda local de texto completo.
   - Correo HTML sin contenido remoto, adjuntos y borradores.
+  - Responder (a la dirección Reply-To si la hay), responder a todos y reenviar con adjuntos.
   - Firmas, plantillas y reglas.
   - Respuesta automática, que en Google y Microsoft se aplica en el servidor.
   - Firma y cifrado con OpenPGP (PGP/MIME) y S/MIME.
@@ -156,7 +157,7 @@ flag_when_due = true # estrella en Enviados al vencer sin respuesta
 notify = true
 keep_done_days = 30
 [keyboard.shortcuts]   # solo los que cambies; "" deja la orden sin tecla
-mail-reply = "<Control><Shift>r"
+mail-reply = "r"
 ```
 
 Todo se puede cambiar desde Preferencias > General y se aplica al momento, salvo la API
@@ -239,7 +240,7 @@ Cada cambio se deshace con su flecha, o todos con «Restaurar todo».
 | Dónde | Teclas de serie |
 | --- | --- |
 | Toda la ventana | Ctrl+1 a Ctrl+5 vistas, Ctrl+N nuevo, F5 sincronizar, Ctrl+F buscar, Ctrl+, preferencias |
-| Correo | Ctrl+R responder, A archivar, Supr borrar, M leído/no leído, S destacar, J es spam, Mayús+J no es spam, 1 a 9 etiquetas, 0 sin etiquetas, X seleccionar |
+| Correo | Ctrl+R responder, Ctrl+Mayús+R responder a todos, Ctrl+L reenviar, A archivar, Supr borrar, M leído/no leído, S destacar, J es spam, Mayús+J no es spam, 1 a 9 etiquetas, 0 sin etiquetas, X seleccionar |
 | Noticias | S destacar, U no leída, W página web, Intro navegador, Supr borrar |
 | Redactar | Ctrl+Intro enviar, Ctrl+Mayús+A adjuntar |
 

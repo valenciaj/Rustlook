@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Compose window (new message and reply).
+//! Compose window (new message, reply and forward).
 
 use crate::run_bg;
 use crate::shortcuts::{self, Command};
 use adw::prelude::*;
 use gtk::glib;
 use rustlook_core::AttachmentData;
-use rustlook_core::{Address, MessageSummary, OutgoingMessage, parse_address_list};
+use rustlook_core::reply::join_addresses;
+use rustlook_core::{OutgoingMessage, parse_address_list};
 use rustlook_i18n::{tr, trf};
 use rustlook_service::Service;
 use std::cell::{Cell, RefCell};
@@ -37,46 +38,6 @@ fn refresh_attachments(flow: &gtk::FlowBox, list: &Rc<RefCell<Vec<AttachmentData
     }
 }
 
-/// Fills in a reply to `m` with the quoted text.
-pub fn reply_to(m: &MessageSummary, body: &str) -> OutgoingMessage {
-    let subject = if m.subject.to_lowercase().starts_with("re:") {
-        m.subject.clone()
-    } else {
-        format!("Re: {}", m.subject)
-    };
-    let who = m
-        .from
-        .as_ref()
-        .map(|a| a.name.clone().unwrap_or_else(|| a.email.clone()))
-        .unwrap_or_default();
-    let date = m.date.with_timezone(&chrono::Local).format(tr("%d/%m/%Y at %H:%M"));
-    let quoted = body.lines().map(|l| format!("> {l}")).collect::<Vec<_>>().join("\n");
-    OutgoingMessage {
-        to: m.from.clone().into_iter().collect(),
-        subject,
-        body_text: trf!(
-            "\n\nOn {date}, {who} wrote:\n{quoted}\n",
-            date = date,
-            who = who,
-            quoted = quoted
-        ),
-        in_reply_to: m.message_id.clone(),
-        // RFC 5322: the original's References plus its Message-ID, to keep the thread.
-        references: m.references.iter().cloned().chain(m.message_id.clone()).collect(),
-        ..Default::default()
-    }
-}
-
-fn fmt_list(list: &[Address]) -> String {
-    list.iter()
-        .map(|a| match &a.name {
-            Some(n) => format!("{n} <{}>", a.email),
-            None => a.email.clone(),
-        })
-        .collect::<Vec<_>>()
-        .join(", ")
-}
-
 /// Shows the composer. `on_sent` receives the toast to show after sending or scheduling.
 /// `draft_id` is the Message-ID of the draft being edited, if any.
 pub fn present(
@@ -99,9 +60,9 @@ fn present_dyn(
     on_sent: Rc<dyn Fn(adw::Toast)>,
 ) {
     let parent_widget: gtk::Widget = parent.clone();
-    let to = adw::EntryRow::builder().title(tr("To")).text(fmt_list(&draft.to)).build();
-    let cc = adw::EntryRow::builder().title(tr("Cc")).text(fmt_list(&draft.cc)).build();
-    let bcc = adw::EntryRow::builder().title(tr("Bcc")).text(fmt_list(&draft.bcc)).build();
+    let to = adw::EntryRow::builder().title(tr("To")).text(join_addresses(&draft.to)).build();
+    let cc = adw::EntryRow::builder().title(tr("Cc")).text(join_addresses(&draft.cc)).build();
+    let bcc = adw::EntryRow::builder().title(tr("Bcc")).text(join_addresses(&draft.bcc)).build();
     let subject = adw::EntryRow::builder().title(tr("Subject")).text(&draft.subject).build();
     let fields = gtk::ListBox::builder()
         .css_classes(["boxed-list"])
@@ -163,6 +124,8 @@ fn present_dyn(
     let title = match (&draft.in_reply_to, &draft_id) {
         (Some(_), _) => tr("Reply"),
         (None, Some(_)) => tr("Draft"),
+        // A forward belongs to a conversation without replying to anyone.
+        (None, None) if !draft.references.is_empty() => tr("Forward"),
         _ => tr("New message"),
     };
     let window_title = adw::WindowTitle::new(title, "");

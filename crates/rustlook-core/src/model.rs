@@ -212,6 +212,19 @@ pub struct Address {
     pub email: String,
 }
 
+/// As written in a recipients field: `parse_address_list` reads it back.
+impl std::fmt::Display for Address {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match &self.name {
+            Some(n) if n.contains([',', ';', '<', '>', '"']) => {
+                write!(f, "\"{}\" <{}>", n.replace('"', "'"), self.email)
+            }
+            Some(n) => write!(f, "{n} <{}>", self.email),
+            None => f.write_str(&self.email),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Flags {
     pub seen: bool,
@@ -477,10 +490,29 @@ impl OutgoingMessage {
     }
 }
 
+/// Splits a recipients field at its commas and semicolons, except those inside a quoted name
+/// (`"Pérez, Ana" <ana@example.com>`).
+fn split_addresses(input: &str) -> Vec<&str> {
+    let (mut out, mut start, mut quoted) = (Vec::new(), 0, false);
+    for (i, c) in input.char_indices() {
+        match c {
+            '"' if quoted => quoted = false,
+            '"' => quoted = input[start..i].trim().is_empty(),
+            ',' | ';' if !quoted => {
+                out.push(&input[start..i]);
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    out.push(&input[start..]);
+    out
+}
+
 /// Turns "Name <a@b.c>, other@d.e" into addresses. Ignores empty entries.
 pub fn parse_address_list(input: &str) -> crate::Result<Vec<Address>> {
     let mut out = Vec::new();
-    for part in input.split([',', ';']).map(str::trim).filter(|s| !s.is_empty()) {
+    for part in split_addresses(input).into_iter().map(str::trim).filter(|s| !s.is_empty()) {
         let (name, email) = match (part.rfind('<'), part.ends_with('>')) {
             (Some(i), true) => {
                 let name = part[..i].trim().trim_matches('"').trim();
@@ -559,6 +591,13 @@ mod tests {
         assert_eq!(l[1].email, "bea@example.org");
         assert!(parse_address_list("no es correo").is_err());
         assert!(parse_address_list("").unwrap().is_empty());
+
+        // Names with commas, as many company directories write them.
+        let text = "\"Pérez, Ana\" <ana@example.com>, Bea <bea@example.org>";
+        let l = parse_address_list(text).unwrap();
+        assert_eq!(l.len(), 2);
+        assert_eq!(l[0].name.as_deref(), Some("Pérez, Ana"));
+        assert_eq!(crate::reply::join_addresses(&l), text);
     }
 
     #[test]
