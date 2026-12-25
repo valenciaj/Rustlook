@@ -33,6 +33,7 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas. Última versión:
   - Almacenamiento propio compatible con S3 (opcional): copias privadas de los adjuntos y
     enlaces a ficheros en vez de adjuntarlos.
 - **Calendario**: vista de mes y agenda, eventos de día completo y repeticiones.
+  - Avisos antes de cada evento, con la antelación que elijas en cada uno.
 - **Contactos**: libreta con búsqueda y autocompletado al escribir destinatarios.
 - **Tareas**: lista con fecha límite, prioridad y avisos; las que vencen salen en la
   agenda. Se sincronizan por CalDAV (VTODO).
@@ -142,6 +143,10 @@ only_when_inactive = true
 [calendar]
 sync_minutes = 5
 agenda_days = 7
+reminders = true             # avisar antes de los eventos
+default_reminder = true      # también los que no tienen aviso propio
+reminder_minutes = 15
+all_day_reminder_hour = 9    # el mismo día
 [autoreply]
 repeat_days = 4
 [send_later]

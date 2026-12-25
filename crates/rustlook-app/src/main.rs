@@ -19,6 +19,7 @@ mod contacts_view;
 mod crypto_prefs;
 mod dav_sync;
 mod event_dialog;
+mod event_reminders;
 mod feeds_prefs;
 mod feeds_view;
 mod html_view;
@@ -288,6 +289,7 @@ fn modules(window: &adw::ApplicationWindow, service: &Arc<Service>, account: i64
     );
     dav_sync::start_auto(service);
     tasks_view::start_reminders(service);
+    event_reminders::start(service);
     send_later::start_auto(service);
     storage_ui::start_auto(service);
     let view = gtk::Box::new(gtk::Orientation::Horizontal, 0);

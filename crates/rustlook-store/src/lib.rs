@@ -29,6 +29,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0016_feeds.sql"),
     include_str!("../migrations/0017_rule_label.sql"),
     include_str!("../migrations/0018_storage.sql"),
+    include_str!("../migrations/0025_event_reminders.sql"),
 ];
 
 /// Schema version that creates the address book (`0006_calendar_contacts.sql`).
@@ -980,6 +981,7 @@ mod crypto;
 mod feeds;
 mod labels;
 mod pim;
+mod reminders;
 mod schedule;
 mod spam;
 mod storage;

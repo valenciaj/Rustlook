@@ -256,11 +256,26 @@ pub struct CalendarConfig {
     pub sync_minutes: u32,
     /// Days shown in the agenda, starting from the selected one.
     pub agenda_days: u32,
+    /// Notify before the events.
+    pub reminders: bool,
+    /// Also notify about events that do not say when.
+    pub default_reminder: bool,
+    /// Minutes before those events.
+    pub reminder_minutes: u32,
+    /// Hour (0-23) of the notice for those that last all day, on the day itself.
+    pub all_day_reminder_hour: u32,
 }
 
 impl Default for CalendarConfig {
     fn default() -> Self {
-        Self { sync_minutes: 5, agenda_days: 7 }
+        Self {
+            sync_minutes: 5,
+            agenda_days: 7,
+            reminders: true,
+            default_reminder: true,
+            reminder_minutes: 15,
+            all_day_reminder_hour: 9,
+        }
     }
 }
 
@@ -623,6 +638,9 @@ impl Config {
         self.compose.suggestions = self.compose.suggestions.clamp(1, 20);
         self.calendar.sync_minutes = self.calendar.sync_minutes.min(24 * 60);
         self.calendar.agenda_days = self.calendar.agenda_days.clamp(1, 60);
+        self.calendar.reminder_minutes =
+            self.calendar.reminder_minutes.min(crate::MAX_REMINDER_MINUTES as u32);
+        self.calendar.all_day_reminder_hour = self.calendar.all_day_reminder_hour.min(23);
         self.tasks.default_priority = self.tasks.default_priority.min(9);
         self.tasks.purge_completed_days = self.tasks.purge_completed_days.min(3650);
         self.autoreply.repeat_days = self.autoreply.repeat_days.clamp(1, 60);

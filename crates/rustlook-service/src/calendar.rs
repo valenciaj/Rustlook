@@ -95,6 +95,7 @@ mod tests {
                 end: start + chrono::Duration::hours(hours),
                 all_day: false,
                 rrule: rrule.map(Into::into),
+                reminder: Default::default(),
             },
         }
     }

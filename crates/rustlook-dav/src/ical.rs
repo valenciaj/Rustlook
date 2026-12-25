@@ -3,7 +3,7 @@
 
 use crate::text::{Property, escape, fold, parse_line, unescape, unfold};
 use chrono::{DateTime, Duration, Local, NaiveDate, NaiveDateTime, TimeZone, Utc};
-use rustlook_core::TaskStatus;
+use rustlook_core::{MAX_REMINDER_MINUTES, Reminder, TaskStatus};
 
 /// Data of a VEVENT. Times in UTC; all-day ones at 00:00 UTC.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -16,6 +16,8 @@ pub struct IcalEvent {
     pub end: DateTime<Utc>,
     pub all_day: bool,
     pub rrule: Option<String>,
+    /// From its VALARM; without one, the default.
+    pub reminder: Reminder,
 }
 
 fn parse_naive(v: &str) -> Option<NaiveDateTime> {
@@ -102,7 +104,77 @@ fn component(ics: &str, name: &str) -> Option<Vec<Property>> {
 
 /// Reads the main VEVENT of an iCalendar object (not the exceptions with RECURRENCE-ID).
 pub fn parse_event(ics: &str) -> Option<IcalEvent> {
-    build(&component(ics, "VEVENT")?)
+    let mut e = build(&component(ics, "VEVENT")?)?;
+    e.reminder = parse_reminder(ics, &e);
+    Some(e)
+}
+
+/// Notice of the main VEVENT. With several, the closest to the start. Email alarms do not count:
+/// the server sends them.
+fn parse_reminder(ics: &str, e: &IcalEvent) -> Reminder {
+    let mut minutes: Vec<i64> = Vec::new();
+    let (mut in_event, mut exception) = (false, false);
+    let mut found: Vec<i64> = Vec::new();
+    let mut alarm: Option<Vec<Property>> = None;
+    for line in unfold(ics) {
+        let Some(p) = parse_line(&line) else { continue };
+        let value = p.value.trim().to_ascii_uppercase();
+        match (p.name.as_str(), value.as_str()) {
+            ("BEGIN", "VEVENT") => (in_event, exception) = (true, false),
+            ("END", "VEVENT") => {
+                in_event = false;
+                if !exception {
+                    minutes = std::mem::take(&mut found);
+                    break;
+                }
+                found.clear();
+            }
+            ("BEGIN", "VALARM") if in_event => alarm = Some(Vec::new()),
+            ("END", "VALARM") => {
+                found.extend(alarm.take().and_then(|a| alarm_minutes(&a, e)));
+            }
+            ("RECURRENCE-ID", _) if alarm.is_none() => exception = true,
+            _ => {
+                if let Some(a) = &mut alarm {
+                    a.push(p);
+                }
+            }
+        }
+    }
+    match minutes.into_iter().min_by_key(|m| (m.abs(), *m)) {
+        Some(m) => {
+            let max = i64::from(MAX_REMINDER_MINUTES);
+            Reminder::Minutes(m.clamp(-max, max) as i32)
+        }
+        None => Reminder::Default,
+    }
+}
+
+/// Minutes before the start at which a VALARM goes off.
+fn alarm_minutes(alarm: &[Property], e: &IcalEvent) -> Option<i64> {
+    let get = |n: &str| alarm.iter().find(|p| p.name == n);
+    let action = get("ACTION").map(|p| p.value.trim().to_ascii_uppercase());
+    if matches!(action.as_deref(), Some("EMAIL" | "NONE")) {
+        return None;
+    }
+    let t = get("TRIGGER")?;
+    let before = match parse_duration(t.value.trim()) {
+        Some(d) if t.param("RELATED").is_some_and(|r| r.eq_ignore_ascii_case("END")) => {
+            e.start - e.end - d
+        }
+        Some(d) => -d,
+        // Absolute; an all-day event starts at 00:00 local time.
+        None => {
+            let at = parse_time(t)?.0;
+            let start = if e.all_day {
+                Local.from_local_datetime(&e.start.naive_utc()).earliest()?.to_utc()
+            } else {
+                e.start
+            };
+            start - at
+        }
+    };
+    Some(before.num_minutes())
 }
 
 /// Data of a VTODO. Dates in UTC; `all_day`: DUE is a date without time.
@@ -199,6 +271,7 @@ fn build(props: &[Property]) -> Option<IcalEvent> {
         end: end.max(start),
         all_day,
         rrule: get("RRULE").map(|p| p.value.trim().to_string()).filter(|r| !r.is_empty()),
+        reminder: Reminder::Default,
     })
 }
 
@@ -228,6 +301,13 @@ pub fn to_ics(e: &IcalEvent) -> String {
     }
     if let Some(r) = &e.rrule {
         put(format!("RRULE:{r}"));
+    }
+    if let Reminder::Minutes(m) = e.reminder {
+        put("BEGIN:VALARM".into());
+        put("ACTION:DISPLAY".into());
+        put(format!("DESCRIPTION:{}", escape(&e.summary)));
+        put(format!("TRIGGER:{}PT{}M", if m > 0 { "-" } else { "" }, m.unsigned_abs()));
+        put("END:VALARM".into());
     }
     put("END:VEVENT".into());
     put("END:VCALENDAR".into());
@@ -276,8 +356,44 @@ mod tests {
             end: Utc.with_ymd_and_hms(2026, 12, 18, 10, 0, 0).unwrap(),
             all_day: false,
             rrule: Some("FREQ=DAILY;COUNT=3".into()),
+            reminder: Reminder::Minutes(30),
         };
         assert_eq!(parse_event(&to_ics(&timed)).unwrap(), timed);
+    }
+
+    #[test]
+    fn reminders() {
+        let read = |all_day: bool, alarms: &str| {
+            let when = if all_day {
+                "DTSTART;VALUE=DATE:20261218"
+            } else {
+                "DTSTART:20261218T090000Z\nDTEND:20261218T100000Z"
+            };
+            let ics = format!(
+                "BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:x\nRECURRENCE-ID:20261217T090000Z\n\
+                 DTSTART:20261217T110000Z\nBEGIN:VALARM\nTRIGGER:-PT99M\nEND:VALARM\nEND:VEVENT\n\
+                 BEGIN:VEVENT\nUID:x\n{when}\nSUMMARY:X\n{alarms}END:VEVENT\nEND:VCALENDAR"
+            );
+            parse_event(&ics).unwrap()
+        };
+        let alarm = |action: &str, trigger: &str| {
+            format!("BEGIN:VALARM\nACTION:{action}\nTRIGGER{trigger}\nEND:VALARM\n")
+        };
+        let get = |alarms: &str| read(false, alarms).reminder;
+        assert_eq!(get(""), Reminder::Default);
+        assert_eq!(get(&alarm("DISPLAY", ":-P1D")), Reminder::Minutes(1440));
+        assert_eq!(get(&alarm("AUDIO", ";RELATED=END:-PT70M")), Reminder::Minutes(10));
+        let absolute = ";VALUE=DATE-TIME:20261218T084500Z";
+        assert_eq!(get(&alarm("DISPLAY", absolute)), Reminder::Minutes(15));
+        assert_eq!(get(&alarm("EMAIL", ":-PT5M")), Reminder::Default);
+        let two = alarm("DISPLAY", ":-P1D") + &alarm("DISPLAY", ":-PT10M");
+        assert_eq!(get(&two), Reminder::Minutes(10));
+        // All day, at 9:00: after the start. It is written the same way.
+        let e = read(true, &alarm("DISPLAY", ":PT9H"));
+        assert_eq!(e.reminder, Reminder::Minutes(-540));
+        assert_eq!(parse_event(&to_ics(&e)).unwrap(), e);
+        let e = IcalEvent { reminder: Reminder::Minutes(0), ..e };
+        assert_eq!(parse_event(&to_ics(&e)).unwrap(), e);
     }
 
     #[test]

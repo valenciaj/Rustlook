@@ -53,7 +53,7 @@ fn capitalize(s: &str) -> String {
     c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
 }
 
-fn day_label(d: NaiveDate) -> String {
+pub(crate) fn day_label(d: NaiveDate) -> String {
     const DAYS: [&str; 7] = [
         msg!("Monday"),
         msg!("Tuesday"),

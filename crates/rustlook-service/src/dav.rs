@@ -300,10 +300,12 @@ impl Service {
                 report.deleted += 1;
             }
         }
+        // After updating from a version without notices, everything is read once more.
+        let reread = kind == Kind::Calendar && !self.store().calendar_reminders_read(local)?;
         let changed: Vec<&(String, String, Option<Item>)> = listed
             .iter()
             .filter(|(h, e, _)| {
-                known.get(&same_url(h)).is_none_or(|i| i.etag.as_deref() != Some(e))
+                reread || known.get(&same_url(h)).is_none_or(|i| i.etag.as_deref() != Some(e))
             })
             .collect();
         let mut got: Vec<(String, String, Item)> = changed
@@ -349,6 +351,7 @@ impl Service {
                         end: e.end,
                         all_day: e.all_day,
                         rrule: e.rrule,
+                        reminder: e.reminder,
                     },
                 ),
                 Item::Todo(t) => self.store().upsert_remote_task(
@@ -385,6 +388,9 @@ impl Service {
                 Ok(_) => report.downloaded += 1,
                 Err(e) => tracing::warn!(href, "could not store: {e}"),
             }
+        }
+        if reread {
+            self.store().set_calendar_reminders_read(local)?;
         }
         Ok(())
     }
@@ -454,6 +460,7 @@ impl Service {
                     end: e.end,
                     all_day: e.all_day,
                     rrule: e.rrule,
+                    reminder: e.reminder,
                 })
             }
             DavCollection::AddressBook => {
