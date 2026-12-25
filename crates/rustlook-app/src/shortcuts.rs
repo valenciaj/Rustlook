@@ -25,6 +25,7 @@ pub enum Command {
     Rules,
     Import,
     Scheduled,
+    Quit,
     ViewMail,
     ViewCalendar,
     ViewContacts,
@@ -112,7 +113,7 @@ const fn info(
 }
 
 /// Every command, in the order shown in Preferences.
-pub static COMMANDS: [Info; 38] = [
+pub static COMMANDS: [Info; 39] = [
     info(
         ViewMail,
         "mail-unread-symbolic",
@@ -189,6 +190,7 @@ pub static COMMANDS: [Info; 38] = [
         msg!("Scheduled and follow-up"),
         "",
     ),
+    info(Quit, "application-exit-symbolic", "quit", Scope::Menu, msg!("Quit"), "<Control>q"),
     info(
         Reply,
         "mail-reply-sender-symbolic",

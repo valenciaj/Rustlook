@@ -40,6 +40,8 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas. Última versión:
   - CalDAV/CardDAV (Nextcloud, Radicale, Fastmail, iCloud…);
   - Google Calendar y Contactos;
   - Microsoft 365.
+- **Sigue abierto en segundo plano** al cerrar la ventana, para que lleguen los avisos
+  (Menú > Salir lo termina).
 - **Privacidad**: datos cifrados en el equipo (SQLCipher); contraseñas y tokens en el
   llavero de GNOME. Funciona sin conexión.
 - **API REST** local documentada con OpenAPI 3.2 (correo, calendario, contactos y
@@ -139,6 +141,8 @@ user_agent = true    # cabecera `User-Agent: Rustlook/<versión>` en lo que env�
 [notifications]
 enabled = true
 only_when_inactive = true
+[background]
+keep_running = true  # cerrar la ventana no termina Rustlook, para que lleguen los avisos
 [calendar]
 sync_minutes = 5
 agenda_days = 7
@@ -238,7 +242,7 @@ Cada cambio se deshace con su flecha, o todos con «Restaurar todo».
 
 | Dónde | Teclas de serie |
 | --- | --- |
-| Toda la ventana | Ctrl+1 a Ctrl+5 vistas, Ctrl+N nuevo, F5 sincronizar, Ctrl+F buscar, Ctrl+, preferencias |
+| Toda la ventana | Ctrl+1 a Ctrl+5 vistas, Ctrl+N nuevo, F5 sincronizar, Ctrl+F buscar, Ctrl+, preferencias, Ctrl+Q salir |
 | Correo | Ctrl+R responder, A archivar, Supr borrar, M leído/no leído, S destacar, J es spam, Mayús+J no es spam, 1 a 9 etiquetas, 0 sin etiquetas, X seleccionar |
 | Noticias | S destacar, U no leída, W página web, Intro navegador, Supr borrar |
 | Redactar | Ctrl+Intro enviar, Ctrl+Mayús+A adjuntar |
