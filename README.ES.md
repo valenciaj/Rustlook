@@ -23,6 +23,7 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas. Última versión:
   - Imprimir mensajes o guardarlos como PDF.
   - Firmas, plantillas y reglas.
   - Corrector ortográfico al escribir, con varios idiomas a la vez y tu propio diccionario.
+  - Escribir con formato: negrita, listas, enlaces e imágenes en el texto.
   - Respuesta automática, que en Google y Microsoft se aplica en el servidor.
   - Firma y cifrado con OpenPGP (PGP/MIME) y S/MIME.
   - Conversaciones: lista agrupada por hilos, con vista anidada desplegable.
@@ -148,6 +149,7 @@ phishing_warnings = true
 autosave_seconds = 30
 suggestions = 6
 user_agent = true    # cabecera `User-Agent: Rustlook/<versión>` en lo que envías
+format = "auto"      # auto (HTML solo si hay formato), html o plain (texto plano)
 attachment_reminder = true  # avisar si el mensaje menciona un adjunto y no lleva ninguno
 attachment_words = "attach, attached, …, adjunt*"  # `*`: cualquier final; vacío: las originales
 [spelling]
@@ -271,7 +273,7 @@ Cada cambio se deshace con su flecha, o todos con «Restaurar todo».
 | Toda la ventana | Ctrl+1 a Ctrl+5 vistas, Ctrl+N nuevo, F5 sincronizar, Ctrl+F buscar, Ctrl+, preferencias, Ctrl+Q salir |
 | Correo | Ctrl+R responder, Ctrl+Mayús+R responder a todos, Ctrl+L reenviar, Ctrl+P imprimir, A archivar, B posponer, Supr borrar, M leído/no leído, S destacar, J es spam, Mayús+J no es spam, 1 a 9 etiquetas, 0 sin etiquetas, X seleccionar |
 | Noticias | S destacar, U no leída, W página web, Intro navegador, Supr borrar |
-| Redactar | Ctrl+Intro enviar, Ctrl+Mayús+A adjuntar |
+| Redactar | Ctrl+Intro enviar, Ctrl+Mayús+A adjuntar, Ctrl+B negrita, Ctrl+I cursiva, Ctrl+U subrayado, Ctrl+K enlace |
 
 Las teclas sin Ctrl ni Alt solo funcionan con el foco en la lista de mensajes o de noticias.
 

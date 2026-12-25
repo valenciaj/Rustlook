@@ -61,7 +61,8 @@ impl Reminder {
 /// The word that mentions the attachment, if there are neither files nor links to files.
 fn forgotten(service: &Service, out: &OutgoingMessage) -> Option<String> {
     let c = service.settings().compose;
-    if !c.attachment_reminder || !out.attachments.is_empty() {
+    // Images embedded in the text are not what is missing.
+    if !c.attachment_reminder || out.attachments.iter().any(|a| a.content_id.is_none()) {
         return None;
     }
     let word = mention(&out.subject, &out.body_text, &c.attachment_words)?;

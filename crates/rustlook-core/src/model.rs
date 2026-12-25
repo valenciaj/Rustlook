@@ -370,6 +370,10 @@ pub struct OutgoingMessage {
     /// Signing and encryption on send.
     #[serde(default)]
     pub security: SecurityRequest,
+    /// Version with formatting; `body_text` is still sent for programs that do not show HTML.
+    /// Its embedded images (`cid:`) are the attachments with that `content_id`.
+    #[serde(default)]
+    pub body_html: Option<String>,
 }
 
 /// Encryption and signing system.

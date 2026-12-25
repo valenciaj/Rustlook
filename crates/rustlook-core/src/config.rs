@@ -289,6 +289,33 @@ pub struct ComposeConfig {
     pub attachment_reminder: bool,
     /// Words that mention an attachment (see [`crate::attachment_reminder::mention`]).
     pub attachment_words: String,
+    pub format: ComposeFormat,
+}
+
+/// Format of the messages written.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ComposeFormat {
+    /// HTML only if the message has any formatting.
+    #[default]
+    Auto,
+    /// HTML always.
+    Html,
+    /// Plain text always: the composer has no formatting bar.
+    Plain,
+}
+
+impl ComposeFormat {
+    pub const ALL: [ComposeFormat; 3] =
+        [ComposeFormat::Auto, ComposeFormat::Html, ComposeFormat::Plain];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            ComposeFormat::Auto => tr("HTML if there is any formatting"),
+            ComposeFormat::Html => tr("Always HTML"),
+            ComposeFormat::Plain => tr("Always plain text"),
+        }
+    }
 }
 
 impl Default for ComposeConfig {
@@ -299,6 +326,7 @@ impl Default for ComposeConfig {
             user_agent: true,
             attachment_reminder: true,
             attachment_words: crate::attachment_reminder::DEFAULT_WORDS.into(),
+            format: ComposeFormat::Auto,
         }
     }
 }

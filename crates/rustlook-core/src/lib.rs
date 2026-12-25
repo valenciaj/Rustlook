@@ -10,6 +10,7 @@ pub mod phishing;
 pub mod pim;
 pub mod reminder;
 pub mod reply;
+pub mod rich;
 pub mod schedule;
 pub mod thread;
 

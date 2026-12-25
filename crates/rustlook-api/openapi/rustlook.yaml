@@ -3188,6 +3188,12 @@ components:
           type: array
           items: { $ref: '#/components/schemas/AttachmentData' }
         security: { $ref: '#/components/schemas/SecurityRequest' }
+        body_html:
+          type: [string, 'null']
+          description: |-
+            Version with formatting, sent together with `body_text` (if that is empty, it is made
+            from the HTML). Embedded images are written as `<img src="cid:ID">`, with `ID` the
+            `content_id` of the attachment.
     SyncResult:
       type: object
       required: [folders, new_messages, updated_flags, deleted, archived]

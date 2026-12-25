@@ -57,6 +57,10 @@ pub enum Command {
     FeedBrowser,
     Send,
     Attach,
+    Bold,
+    Italic,
+    Underline,
+    InsertLink,
 }
 
 /// Where a command works.
@@ -118,7 +122,7 @@ const fn info(
 }
 
 /// Every command, in the order shown in Preferences.
-pub static COMMANDS: [Info; 44] = [
+pub static COMMANDS: [Info; 48] = [
     info(
         ViewMail,
         "mail-unread-symbolic",
@@ -316,6 +320,38 @@ pub static COMMANDS: [Info; 44] = [
         Scope::Compose,
         msg!("Attach files"),
         "<Shift><Control>a",
+    ),
+    info(
+        Bold,
+        "format-text-bold-symbolic",
+        "compose-bold",
+        Scope::Compose,
+        msg!("Bold"),
+        "<Control>b",
+    ),
+    info(
+        Italic,
+        "format-text-italic-symbolic",
+        "compose-italic",
+        Scope::Compose,
+        msg!("Italic"),
+        "<Control>i",
+    ),
+    info(
+        Underline,
+        "format-text-underline-symbolic",
+        "compose-underline",
+        Scope::Compose,
+        msg!("Underline"),
+        "<Control>u",
+    ),
+    info(
+        InsertLink,
+        "insert-link-symbolic",
+        "compose-link",
+        Scope::Compose,
+        msg!("Insert link"),
+        "<Control>k",
     ),
 ];
 
