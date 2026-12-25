@@ -138,6 +138,7 @@ impl Service {
                 report.rules_applied += applied;
                 // Whatever a rule has set aside (e.g. to the Trash) is not answered.
                 arrived.retain(|(id, _)| !removed.contains(id));
+                self.record_answers(account_id, &arrived);
                 report.auto_replies += self.auto_reply(account_id, &arrived).await?;
             }
 

@@ -32,6 +32,7 @@ Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.3.0.
   - Optional S3-compatible storage of your own: private copies of the attachments, and links
     to files instead of attaching them.
 - **Calendar**: month view and agenda, all-day events and recurrences.
+- **Meeting invitations**: answer them from the message, and invite others to your events.
 - **Contacts**: address book with search and autocompletion while typing recipients.
 - **Tasks**: list with due date, priority and notifications; tasks falling due appear in
   the agenda. They sync over CalDAV (VTODO).

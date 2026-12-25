@@ -29,18 +29,30 @@ impl Service {
         if self.settings().compose.user_agent {
             smtp::add_user_agent(&mut message);
         }
+        self.deliver(&account, &message, out.in_reply_to.as_deref()).await
+    }
+
+    /// Sends a message that is already built, marks `in_reply_to` as answered and stores a copy
+    /// in Sent.
+    pub(crate) async fn deliver(
+        &self,
+        account: &rustlook_core::Account,
+        message: &smtp::Message,
+        in_reply_to: Option<&str>,
+    ) -> Result<SendReport> {
+        let account_id = account.id;
         let raw = message.formatted();
-        let credential = self.account_credential(&account).await?;
+        let credential = self.account_credential(account).await?;
         let tls = if self.insecure_tls {
             Some(smtp::insecure_tls_for_tests(&account.smtp.host)?)
         } else {
             None
         };
-        smtp::send(&account.smtp, &credential, &message, tls).await?;
+        smtp::send(&account.smtp, &credential, message, tls).await?;
         let message_id = message.headers().get_raw("Message-ID").map(str::to_string);
 
         // Mark the original as answered, if we have it.
-        if let Some(orig) = &out.in_reply_to {
+        if let Some(orig) = in_reply_to {
             let found = self.store().find_by_message_id(account_id, orig)?;
             for (id, flags) in found {
                 let flags = rustlook_core::Flags { answered: true, ..flags };
@@ -57,7 +69,7 @@ impl Service {
             .find(|f| f.role == Some(FolderRole::Sent));
         let saved_to_sent = match sent {
             None => false,
-            Some(folder) => match self.append_raw(&account, &folder.path, &raw).await {
+            Some(folder) => match self.append_raw(account, &folder.path, &raw).await {
                 Ok(()) => true,
                 Err(e) => {
                     tracing::warn!(error = %e, "sent, but could not be saved in Sent");

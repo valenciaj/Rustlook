@@ -24,6 +24,7 @@ mod archive;
 mod crypto;
 mod feeds;
 mod import;
+mod invitations;
 mod labels;
 mod pim;
 mod schedule;
@@ -76,6 +77,7 @@ pub fn router(state: AppState) -> Router {
         .merge(archive::routes())
         .merge(feeds::routes())
         .merge(import::routes())
+        .merge(invitations::routes())
         .merge(schedule::routes())
         .route_layer(middleware::from_fn_with_state(state.clone(), auth));
 

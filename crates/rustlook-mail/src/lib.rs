@@ -3,6 +3,7 @@
 //! (XOAUTH2).
 
 pub mod imap;
+pub mod invite;
 pub mod parse;
 pub mod secure;
 pub mod smtp;

@@ -21,9 +21,11 @@ mod dav_sync;
 mod event_dialog;
 mod feeds_prefs;
 mod feeds_view;
+mod guests;
 mod html_view;
 mod icons;
 mod importer;
+mod invitation_view;
 mod keyboard_prefs;
 mod labels;
 #[cfg(target_os = "macos")]

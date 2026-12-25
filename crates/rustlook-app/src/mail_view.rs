@@ -987,6 +987,7 @@ impl MailView {
             self.reader.append(&strip);
         }
         self.reader.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+        self.reader.append(&crate::invitation_view::slot(&self.service, m.id));
         // What follows is replaced if the message is signed or encrypted.
         let slot = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)

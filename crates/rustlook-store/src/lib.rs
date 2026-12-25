@@ -29,6 +29,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0016_feeds.sql"),
     include_str!("../migrations/0017_rule_label.sql"),
     include_str!("../migrations/0018_storage.sql"),
+    include_str!("../migrations/0024_invitations.sql"),
 ];
 
 /// Schema version that creates the address book (`0006_calendar_contacts.sql`).
@@ -973,9 +974,11 @@ mod archive;
 pub use archive::ArchiveCandidate;
 mod dav;
 mod import;
+mod invitations;
 pub use crypto::NewCryptoKey;
 pub use dav::{DavCollection, SyncItem, Tombstone};
 pub use feeds::{FeedMeta, NewFeedItem};
+pub use invitations::InvitationRecord;
 mod crypto;
 mod feeds;
 mod labels;

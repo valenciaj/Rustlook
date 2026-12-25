@@ -3,6 +3,7 @@
 
 pub mod config;
 pub mod feeds;
+pub mod invitation;
 pub mod labels;
 pub mod model;
 pub mod pim;
@@ -10,6 +11,7 @@ pub mod schedule;
 pub mod thread;
 
 pub use feeds::*;
+pub use invitation::*;
 pub use labels::*;
 pub use model::*;
 pub use pim::*;

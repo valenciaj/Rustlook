@@ -13,7 +13,7 @@ use lettre::transport::smtp::client::{Tls, TlsParameters};
 use lettre::{AsyncSmtpTransport, AsyncTransport, Tokio1Executor};
 use rustlook_core::{Address, OutgoingMessage, Security, ServerConfig};
 
-fn mailbox(a: &Address) -> Result<Mailbox> {
+pub(crate) fn mailbox(a: &Address) -> Result<Mailbox> {
     let email = a.email.parse().map_err(|e| Error::Build(format!("{}: {e}", a.email)))?;
     Ok(Mailbox::new(a.name.clone(), email))
 }

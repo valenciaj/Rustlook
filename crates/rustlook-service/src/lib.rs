@@ -23,6 +23,7 @@ pub mod feeds;
 pub mod graph;
 pub mod idle;
 pub mod import;
+pub mod invitations;
 pub mod labels;
 mod oauth;
 pub mod schedule;
