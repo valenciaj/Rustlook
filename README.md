@@ -42,6 +42,7 @@ Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.3.0.
     to files instead of attaching them.
 - **Calendar**: agenda, week and day views next to the month, all-day events and recurrences.
   - Notices before each event, with the time you choose for each one.
+- **Meeting invitations**: answer them from the message, and invite others to your events.
 - **Contacts**: address book with search and autocompletion while typing recipients.
 - **Tasks**: list with due date, priority and notifications; tasks falling due appear in
   the agenda. They sync over CalDAV (VTODO).

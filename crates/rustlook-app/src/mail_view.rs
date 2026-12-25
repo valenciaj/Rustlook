@@ -1038,6 +1038,7 @@ impl MailView {
         let notice = crate::phishing_view::Notice::new(&self.service, m.id);
         self.reader.append(&notice.area);
         notice.check(None);
+        self.reader.append(&crate::invitation_view::slot(&self.service, m.id));
         // What follows is replaced if the message is signed or encrypted.
         let slot = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)

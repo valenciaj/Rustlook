@@ -20,12 +20,12 @@ pub struct IcalEvent {
     pub reminder: Reminder,
 }
 
-fn parse_naive(v: &str) -> Option<NaiveDateTime> {
+pub(crate) fn parse_naive(v: &str) -> Option<NaiveDateTime> {
     NaiveDateTime::parse_from_str(v, "%Y%m%dT%H%M%S").ok()
 }
 
 /// Date or time of DTSTART/DTEND. Returns (instant, is it a date without time?).
-fn parse_time(p: &Property) -> Option<(DateTime<Utc>, bool)> {
+pub(crate) fn parse_time(p: &Property) -> Option<(DateTime<Utc>, bool)> {
     let v = p.value.trim();
     if p.param("VALUE").is_some_and(|x| x.eq_ignore_ascii_case("DATE")) || v.len() == 8 {
         let d = NaiveDate::parse_from_str(v, "%Y%m%d").ok()?;
@@ -44,7 +44,7 @@ fn parse_time(p: &Property) -> Option<(DateTime<Utc>, bool)> {
 }
 
 /// iCalendar ISO 8601 duration (`PT1H30M`, `P1D`, `-PT15M`...).
-fn parse_duration(v: &str) -> Option<Duration> {
+pub(crate) fn parse_duration(v: &str) -> Option<Duration> {
     let (neg, v) = match v.strip_prefix('-') {
         Some(r) => (true, r),
         None => (false, v.strip_prefix('+').unwrap_or(v)),

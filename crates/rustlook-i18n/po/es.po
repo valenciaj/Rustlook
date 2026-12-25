@@ -4874,3 +4874,231 @@ msgstr "Siempre HTML"
 #: rustlook-core/src/config.rs
 msgid "Always plain text"
 msgstr "Siempre texto plano"
+
+#: rustlook-app/src/invitation_view.rs
+msgid "Accept"
+msgstr "Aceptar"
+
+#: rustlook-app/src/invitation_view.rs
+msgid "Maybe"
+msgstr "Quizá"
+
+#: rustlook-app/src/invitation_view.rs
+msgid "Decline"
+msgstr "Rechazar"
+
+#: rustlook-app/src/invitation_view.rs
+msgid "{} will attend"
+msgstr "{} asistirá"
+
+#: rustlook-app/src/invitation_view.rs
+msgid "{} may attend"
+msgstr "{} quizá asista"
+
+#: rustlook-app/src/invitation_view.rs
+msgid "{} will not attend"
+msgstr "{} no asistirá"
+
+#: rustlook-app/src/invitation_view.rs
+msgid "{} has not decided yet"
+msgstr "{} aún no lo ha decidido"
+
+#: rustlook-app/src/invitation_view.rs
+msgid "One day of this recurring meeting has been cancelled"
+msgstr "Se ha cancelado un día de esta reunión periódica"
+
+#: rustlook-app/src/invitation_view.rs
+msgid "This meeting has been cancelled"
+msgstr "Esta reunión se ha cancelado"
+
+#: rustlook-app/src/invitation_view.rs
+msgid "There is a newer version of this invitation"
+msgstr "Hay una versión más reciente de esta invitación"
+
+#: rustlook-app/src/invitation_view.rs
+msgid "Meeting organized by you"
+msgstr "Reunión organizada por ti"
+
+#: rustlook-app/src/invitation_view.rs
+msgid "The meeting has changed: answer again"
+msgstr "La reunión ha cambiado: vuelve a responder"
+
+#: rustlook-app/src/invitation_view.rs
+msgid "You have accepted this meeting"
+msgstr "Has aceptado esta reunión"
+
+#: rustlook-app/src/invitation_view.rs
+msgid "You have answered that you may attend"
+msgstr "Has respondido que quizá asistas"
+
+#: rustlook-app/src/invitation_view.rs
+msgid "You have declined this meeting"
+msgstr "Has rechazado esta reunión"
+
+#: rustlook-app/src/invitation_view.rs
+msgid "Meeting invitation"
+msgstr "Invitación a una reunión"
+
+#: rustlook-app/src/invitation_view.rs
+msgid "{} (repeats)"
+msgstr "{} (se repite)"
+
+#: rustlook-app/src/invitation_view.rs
+msgid "Organized by {}"
+msgstr "Organiza: {}"
+
+#: rustlook-app/src/invitation_view.rs
+msgid "Guests: {}"
+msgstr "Invitados: {}"
+
+#: rustlook-app/src/invitation_view.rs
+msgid "Remove from the calendar"
+msgstr "Quitar del calendario"
+
+#: rustlook-app/src/invitation_view.rs
+msgid "Calendar where the meeting is added"
+msgstr "Calendario al que se añade la reunión"
+
+#: rustlook-app/src/invitation_view.rs
+msgid "The answer could not be sent: {}"
+msgstr "No se ha podido enviar la respuesta: {}"
+
+#: rustlook-app/src/guests.rs
+msgid "Will attend"
+msgstr "Asistirá"
+
+#: rustlook-app/src/guests.rs
+msgid "May attend"
+msgstr "Quizá asista"
+
+#: rustlook-app/src/guests.rs
+msgid "Will not attend"
+msgstr "No asistirá"
+
+#: rustlook-app/src/guests.rs
+msgid "Has not answered yet"
+msgstr "Aún no ha respondido"
+
+#: rustlook-app/src/guests.rs
+msgid "Guests"
+msgstr "Invitados"
+
+#: rustlook-app/src/guests.rs
+msgid "Addresses, separated by commas"
+msgstr "Direcciones, separadas por comas"
+
+#: rustlook-app/src/guests.rs
+msgid "Invite from"
+msgstr "Invitar desde"
+
+#: rustlook-app/src/guests.rs
+msgid "They get an invitation by email when you save, and a notice if the event changes."
+msgstr "Reciben una invitación por correo al guardar y un aviso si el evento cambia."
+
+#: rustlook-app/src/guests.rs
+msgid "Meeting organized by {}. What you change here is not sent to anyone."
+msgstr "Reunión organizada por {}. Lo que cambies aquí no se envía a nadie."
+
+#: rustlook-app/src/guests.rs
+msgid "Save and send"
+msgstr "Guardar y enviar"
+
+#: rustlook-app/src/guests.rs
+msgid "The event is saved, but the invitations could not be sent: {}"
+msgstr "El evento está guardado, pero no se han podido enviar las invitaciones: {}"
+
+#: rustlook-app/src/guests.rs
+msgid "Delete the meeting?"
+msgstr "¿Eliminar la reunión?"
+
+#: rustlook-app/src/guests.rs
+msgid "The guests can get an email saying that it is cancelled."
+msgstr "Los invitados pueden recibir un correo que avise de que se cancela."
+
+#: rustlook-app/src/guests.rs
+msgid "Delete without telling them"
+msgstr "Eliminar sin avisar"
+
+#: rustlook-app/src/guests.rs
+msgid "Delete and tell them"
+msgstr "Eliminar y avisar"
+
+#: rustlook-app/src/guests.rs
+msgid "The guests could not be told, so it is not deleted: {}"
+msgstr "No se ha podido avisar a los invitados, así que no se elimina: {}"
+
+#: rustlook-service/src/invitations.rs
+msgid "the message has no invitation"
+msgstr "el mensaje no tiene ninguna invitación"
+
+#: rustlook-service/src/invitations.rs
+msgid "this invitation can no longer be answered"
+msgstr "esta invitación ya no se puede responder"
+
+#: rustlook-service/src/invitations.rs
+msgid "the answer must be to accept, maybe or decline"
+msgstr "la respuesta tiene que ser aceptar, quizá o rechazar"
+
+#: rustlook-service/src/invitations.rs
+msgid "the invitation does not say who organizes the meeting"
+msgstr "la invitación no dice quién organiza la reunión"
+
+#: rustlook-service/src/invitations.rs
+msgid "Accepted: {}"
+msgstr "Aceptada: {}"
+
+#: rustlook-service/src/invitations.rs
+msgid "Maybe: {}"
+msgstr "Quizá: {}"
+
+#: rustlook-service/src/invitations.rs
+msgid "Declined: {}"
+msgstr "Rechazada: {}"
+
+#: rustlook-service/src/invitations.rs
+msgid "{name} has accepted the invitation to “{}”."
+msgstr "{name} ha aceptado la invitación a «{}»."
+
+#: rustlook-service/src/invitations.rs
+msgid "{name} may attend “{}”."
+msgstr "{name} quizá asista a «{}»."
+
+#: rustlook-service/src/invitations.rs
+msgid "{name} has declined the invitation to “{}”."
+msgstr "{name} ha rechazado la invitación a «{}»."
+
+#: rustlook-service/src/invitations.rs
+msgid "there is no cancelled event to remove"
+msgstr "no hay ningún evento cancelado que quitar"
+
+#: rustlook-service/src/invitations.rs
+msgid "only the organizer ({0}) can invite others"
+msgstr "solo quien organiza ({0}) puede invitar a otros"
+
+#: rustlook-service/src/invitations.rs
+msgid "Invitation: {}"
+msgstr "Invitación: {}"
+
+#: rustlook-service/src/invitations.rs
+msgid "Updated invitation: {}"
+msgstr "Invitación actualizada: {}"
+
+#: rustlook-service/src/invitations.rs
+msgid "Cancelled: {}"
+msgstr "Cancelada: {}"
+
+#: rustlook-service/src/invitations.rs
+msgid "{} invites you to this meeting:"
+msgstr "{} te invita a esta reunión:"
+
+#: rustlook-service/src/invitations.rs
+msgid "{} has cancelled this meeting:"
+msgstr "{} ha cancelado esta reunión:"
+
+#: rustlook-service/src/invitations.rs
+msgid "When: {}"
+msgstr "Cuándo: {}"
+
+#: rustlook-service/src/invitations.rs
+msgid "Where: {}"
+msgstr "Dónde: {}"

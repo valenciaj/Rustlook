@@ -43,6 +43,7 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas. Última versión:
     enlaces a ficheros en vez de adjuntarlos.
 - **Calendario**: vistas de agenda, semana y día junto al mes, eventos de día completo y repeticiones.
   - Avisos antes de cada evento, con la antelación que elijas en cada uno.
+- **Invitaciones a reuniones**: respóndelas desde el mensaje e invita a otros a tus eventos.
 - **Contactos**: libreta con búsqueda y autocompletado al escribir destinatarios.
 - **Tareas**: lista con fecha límite, prioridad y avisos; las que vencen salen en la
   agenda. Se sincronizan por CalDAV (VTODO).
