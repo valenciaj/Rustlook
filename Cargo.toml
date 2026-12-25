@@ -24,6 +24,7 @@ rustlook-feeds = { path = "crates/rustlook-feeds" }
 rustlook-i18n = { path = "crates/rustlook-i18n" }
 rustlook-import = { path = "crates/rustlook-import" }
 rustlook-s3 = { path = "crates/rustlook-s3" }
+rustlook-spell = { path = "crates/rustlook-spell" }
 anyhow = "1"
 thiserror = "2"
 serde = { version = "1", features = ["derive"] }

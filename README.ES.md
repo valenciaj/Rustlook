@@ -20,6 +20,7 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas. Última versión:
   - Búsqueda local de texto completo.
   - Correo HTML sin contenido remoto, adjuntos y borradores.
   - Firmas, plantillas y reglas.
+  - Corrector ortográfico al escribir, con varios idiomas a la vez y tu propio diccionario.
   - Respuesta automática, que en Google y Microsoft se aplica en el servidor.
   - Firma y cifrado con OpenPGP (PGP/MIME) y S/MIME.
   - Conversaciones: lista agrupada por hilos, con vista anidada desplegable.
@@ -136,6 +137,10 @@ remote_images = false
 autosave_seconds = 30
 suggestions = 6
 user_agent = true    # cabecera `User-Agent: Rustlook/<versión>` en lo que envías
+[spelling]
+enabled = true
+languages = []       # p. ej. ["es_ES", "en_US"]; vacío: el idioma del sistema
+words = []           # tu diccionario
 [notifications]
 enabled = true
 only_when_inactive = true

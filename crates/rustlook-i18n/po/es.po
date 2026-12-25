@@ -4114,3 +4114,63 @@ msgstr "el almacenamiento ha rechazado la clave de acceso o la clave secreta"
 #: rustlook-s3/src/lib.rs
 msgid "the storage responded {0}: {1}"
 msgstr "el almacenamiento ha respondido {0}: {1}"
+
+#: rustlook-app/src/spelling.rs
+msgid "No suggestions"
+msgstr "Sin sugerencias"
+
+#: rustlook-app/src/spelling.rs
+msgid "Add “{word}” to the dictionary"
+msgstr "Añadir «{word}» al diccionario"
+
+#: rustlook-app/src/spelling.rs
+msgid "Ignore this word"
+msgstr "Ignorar esta palabra"
+
+#: rustlook-app/src/spelling.rs
+msgid "Spelling"
+msgstr "Ortografía"
+
+#: rustlook-app/src/spelling.rs
+msgid "Check spelling"
+msgstr "Revisar la ortografía"
+
+#: rustlook-app/src/spelling.rs
+msgid "No dictionaries installed"
+msgstr "No hay diccionarios instalados"
+
+#: rustlook-app/src/spelling_prefs.rs
+msgid "Check spelling while writing"
+msgstr "Revisar la ortografía al escribir"
+
+#: rustlook-app/src/spelling_prefs.rs
+msgid "Right-click an underlined word to correct it"
+msgstr "Clic derecho en una palabra subrayada para corregirla"
+
+#: rustlook-app/src/spelling_prefs.rs
+msgid "Languages"
+msgstr "Idiomas"
+
+#: rustlook-app/src/spelling_prefs.rs
+msgid "No dictionaries installed. Install a package such as hunspell-en-us."
+msgstr "No hay diccionarios instalados. Instala un paquete como hunspell-es."
+
+#: rustlook-app/src/spelling_prefs.rs
+msgid "A word is right if any of the chosen languages has it"
+msgstr "Una palabra es correcta si está en alguno de los idiomas elegidos"
+
+#: rustlook-app/src/spelling_prefs.rs
+msgid "My dictionary"
+msgstr "Mi diccionario"
+
+#: rustlook-app/src/spelling_prefs.rs
+msgid "Add a word"
+msgstr "Añadir una palabra"
+
+#: rustlook-app/src/spelling_prefs.rs
+msgid "Words you add are never marked"
+msgstr "Las palabras que añadas no se marcan nunca"
+
+#: rustlook-app/src/spelling_prefs.rs
+msgid "Words: {n}"
+msgstr "Palabras: {n}"

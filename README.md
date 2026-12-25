@@ -20,6 +20,7 @@ Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.3.0.
   - Local full-text search.
   - HTML mail without remote content, attachments and drafts.
   - Signatures, templates and rules.
+  - Spelling checker while you write, with several languages at once and your own dictionary.
   - Auto-reply, applied on the server for Google and Microsoft.
   - Signing and encryption with OpenPGP (PGP/MIME) and S/MIME.
   - Conversations: list grouped by threads, with an expandable nested view.
@@ -133,6 +134,10 @@ remote_images = false
 autosave_seconds = 30
 suggestions = 6
 user_agent = true    # `User-Agent: Rustlook/<version>` header in sent mail
+[spelling]
+enabled = true
+languages = []       # e.g. ["en_US", "es_ES"]; empty: the system's language
+words = []           # your own dictionary
 [notifications]
 enabled = true
 only_when_inactive = true

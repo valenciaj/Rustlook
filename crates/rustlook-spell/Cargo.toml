@@ -1,0 +1,16 @@
+[package]
+name = "rustlook-spell"
+description = "Rustlook's spelling checker: finds Hunspell dictionaries and checks plain text"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+encoding_rs = "0.8"
+spellbook = "0.4"
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
