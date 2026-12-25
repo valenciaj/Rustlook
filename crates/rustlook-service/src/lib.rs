@@ -15,6 +15,7 @@ pub mod archive;
 mod autoreply;
 pub mod bulk;
 pub mod calendar;
+pub mod checks;
 pub mod cloud;
 pub mod config;
 pub mod crypto;
@@ -105,6 +106,9 @@ pub struct Service {
     storage_sync: tokio::sync::Mutex<()>,
     settings: RwLock<rustlook_core::config::Config>,
     cloud: RwLock<cloud::CloudEndpoints>,
+    /// `config.toml`, if the settings are kept in a file.
+    config_file: Mutex<Option<PathBuf>>,
+    spelling: checks::Spelling,
 }
 
 impl Service {
@@ -148,6 +152,8 @@ impl Service {
             storage_sync: tokio::sync::Mutex::new(()),
             settings: RwLock::default(),
             cloud: RwLock::default(),
+            config_file: Mutex::default(),
+            spelling: checks::Spelling::default(),
         }
     }
 

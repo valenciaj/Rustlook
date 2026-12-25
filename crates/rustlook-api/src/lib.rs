@@ -22,17 +22,22 @@ use std::sync::Arc;
 
 mod aliases;
 mod archive;
+mod compose;
 mod crypto;
 mod feeds;
 mod folders;
 mod import;
 mod invitations;
 mod labels;
+mod oauth;
 mod phishing;
 mod pim;
 mod schedule;
+mod settings;
 mod snooze;
 mod spam;
+#[cfg(test)]
+mod spec;
 mod storage;
 mod tasks;
 mod threads;
@@ -73,6 +78,9 @@ pub fn router(state: AppState) -> Router {
         .route("/attachments/{id}", get(download_attachment))
         .route("/search", get(search))
         .merge(aliases::routes())
+        .merge(compose::routes())
+        .merge(oauth::routes())
+        .merge(settings::routes())
         .merge(pim::routes())
         .merge(tasks::routes())
         .merge(crypto::routes())
@@ -91,14 +99,45 @@ pub fn router(state: AppState) -> Router {
         .merge(snooze::routes())
         .route_layer(middleware::from_fn_with_state(state.clone(), auth));
 
-    Router::new()
-        .route("/health", get(|| async { Json(Health { status: "ok" }) }))
+    let app = Router::new()
+        .route(
+            "/health",
+            get(|| async { Json(Health { status: "ok", version: env!("CARGO_PKG_VERSION") }) }),
+        )
         .route(
             "/openapi.yaml",
             get(|| async { ([(header::CONTENT_TYPE, "application/yaml")], OPENAPI_YAML) }),
         )
         .nest("/v1", v1)
         .with_state(state)
+        .layer(middleware::from_fn(json_errors));
+    #[cfg(test)]
+    let app = app.layer(middleware::from_fn(spec::compare));
+    app
+}
+
+/// Gives the errors that axum answers on its own (unknown path or method, a parameter that
+/// cannot be read, a body that is too big) the same format as the rest.
+async fn json_errors(req: Request, next: Next) -> Response {
+    let res = next.run(req).await;
+    let status = res.status();
+    let json = res
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .is_some_and(|t| t.as_bytes().starts_with(b"application/json"));
+    if json || !(status.is_client_error() || status.is_server_error()) {
+        return res;
+    }
+    let (mut parts, body) = res.into_parts();
+    let text = axum::body::to_bytes(body, 64 * 1024).await.unwrap_or_default();
+    let error = match String::from_utf8_lossy(&text).trim() {
+        "" => status.canonical_reason().unwrap_or("error").to_lowercase(),
+        t => t.to_string(),
+    };
+    // The rest of the headers stay: `Allow` says which methods there are.
+    parts.headers.remove(header::CONTENT_LENGTH);
+    parts.headers.remove(header::CONTENT_TYPE);
+    (parts, Json(ErrorBody { error })).into_response()
 }
 
 /// Starts the server with the given configuration until the future ends.
@@ -133,6 +172,7 @@ async fn auth(State(st): State<AppState>, req: Request, next: Next) -> Response 
 #[derive(Serialize)]
 struct Health {
     status: &'static str,
+    version: &'static str,
 }
 
 #[derive(Serialize)]
@@ -596,5 +636,7 @@ async fn search(
     with_store(&st, |s| s.search(&p.q, p.account_id, limit))
 }
 
+#[cfg(test)]
+mod server_tests;
 #[cfg(test)]
 mod tests;

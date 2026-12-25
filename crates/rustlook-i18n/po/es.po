@@ -5162,3 +5162,7 @@ msgstr "Otra aplicación abre los enlaces de correo del navegador"
 #: rustlook-app/src/default_mail.rs
 msgid "Only available when Rustlook is installed"
 msgstr "Solo disponible con Rustlook instalado"
+
+#: rustlook-service/src/checks.rs
+msgid "the dictionary {code} is not installed"
+msgstr "el diccionario {code} no está instalado"

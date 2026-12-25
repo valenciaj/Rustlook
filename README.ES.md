@@ -58,8 +58,8 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas. Última versión:
   (Menú > Salir lo termina).
 - **Privacidad**: datos cifrados en el equipo (SQLCipher); contraseñas y tokens en el
   llavero de GNOME. Funciona sin conexión.
-- **API REST** local documentada con OpenAPI 3.2 (correo, calendario, contactos y
-  tareas).
+- **API REST** local para casi todo lo que hace la aplicación, documentada con OpenAPI 3.2: mira la
+  [guía](docs/API.ES.md).
 - **Idiomas**: castellano e inglés, según el idioma del sistema.
 
 ## Instalar (Ubuntu 24.04 o posterior)
@@ -409,6 +409,6 @@ volver a autorizarse (Cuentas > editar > Volver a autorizar).
 Al compilar se pueden incluir unos por defecto con `RUSTLOOK_GOOGLE_CLIENT_ID`,
 `RUSTLOOK_GOOGLE_CLIENT_SECRET` y `RUSTLOOK_MICROSOFT_CLIENT_ID`.
 
-La API se documenta en [`crates/rustlook-api/openapi/rustlook.yaml`](crates/rustlook-api/openapi/rustlook.yaml) (OpenAPI 3.2) y se sirve en `/openapi.yaml`.
+Hay una [guía de la API](docs/API.ES.md) con ejemplos. Su referencia es [`crates/rustlook-api/openapi/rustlook.yaml`](crates/rustlook-api/openapi/rustlook.yaml) (OpenAPI 3.2), que también se sirve en `/openapi.yaml`.
 
 Licencia: [GPL-3.0-or-later](LICENSE). Licencia comercial disponible: ver [LICENSING.ES.md](LICENSING.ES.md).

@@ -178,6 +178,10 @@ async fn start(window: adw::ApplicationWindow) {
         }
     };
     service.set_settings(&full);
+    if let Ok(path) = rustlook_service::config::default_config_path() {
+        service.set_config_file(path);
+    }
+    spelling::share_sources(&service);
     shortcuts::apply(&full.keyboard);
     let config = full.api;
     if config.network && service.store().api_tokens().map(|t| t.is_empty()).unwrap_or(true) {
