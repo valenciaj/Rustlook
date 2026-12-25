@@ -29,6 +29,7 @@ mod labels;
 #[cfg(target_os = "macos")]
 mod macos_bundle;
 mod mail_view;
+mod module_rail;
 #[cfg(not(target_os = "linux"))]
 mod native_web;
 mod oauth_login;
@@ -50,7 +51,6 @@ use adw::prelude::*;
 use rustlook_core::config::Config;
 use rustlook_i18n::tr;
 use rustlook_service::Service;
-use shortcuts::Command;
 use std::future::Future;
 use std::sync::{Arc, LazyLock};
 
@@ -245,7 +245,7 @@ pub fn show_main(window: &adw::ApplicationWindow, service: &Arc<Service>) {
     window.set_content(Some(&modules(window, service, accounts[0].id)));
 }
 
-/// Mail, Calendar, Contacts, Tasks and News, with the switcher at the bottom.
+/// Mail, Calendar, Contacts, Tasks and News, with the switcher in a rail on the left.
 fn modules(window: &adw::ApplicationWindow, service: &Arc<Service>, account: i64) -> gtk::Widget {
     let stack = adw::ViewStack::new();
     stack.add_titled_with_icon(
@@ -290,19 +290,13 @@ fn modules(window: &adw::ApplicationWindow, service: &Arc<Service>, account: i64
     tasks_view::start_reminders(service);
     send_later::start_auto(service);
     storage_ui::start_auto(service);
-    let bar = adw::ViewSwitcherBar::builder().stack(&stack).reveal(true).build();
-    let view = adw::ToolbarView::new();
-    view.set_content(Some(&stack));
-    view.add_bottom_bar(&bar);
+    let view = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    view.append(&module_rail::build(&stack));
+    view.append(&gtk::Separator::new(gtk::Orientation::Vertical));
+    view.append(&stack);
     shortcuts::on(&view, move |command| {
-        stack.set_visible_child_name(match command {
-            Command::ViewMail => "mail",
-            Command::ViewCalendar => "calendar",
-            Command::ViewContacts => "contacts",
-            Command::ViewTasks => "tasks",
-            Command::ViewFeeds => "feeds",
-            _ => return false,
-        });
+        let Some(name) = module_rail::page_of(command) else { return false };
+        stack.set_visible_child_name(name);
         true
     });
     view.upcast()
