@@ -4578,3 +4578,115 @@ msgstr "Avisar de phishing y remitentes falsos"
 #: rustlook-app/src/preferences.rs
 msgid "Checked on this computer, without sending anything"
 msgstr "Se comprueba en este ordenador, sin enviar nada"
+
+#: rustlook-core/src/pim.rs
+msgid "the notice can be at most four weeks away from the event"
+msgstr "el aviso puede estar como mucho a cuatro semanas del evento"
+
+#: rustlook-app/src/event_reminders.rs
+msgid "Default notice"
+msgstr "Aviso predeterminado"
+
+#: rustlook-app/src/event_reminders.rs
+msgid "Do not notify"
+msgstr "No avisar"
+
+#: rustlook-app/src/event_reminders.rs
+msgid "At the start"
+msgstr "Al empezar"
+
+#: rustlook-app/src/event_reminders.rs
+msgid "5 minutes before"
+msgstr "5 minutos antes"
+
+#: rustlook-app/src/event_reminders.rs
+msgid "10 minutes before"
+msgstr "10 minutos antes"
+
+#: rustlook-app/src/event_reminders.rs
+msgid "15 minutes before"
+msgstr "15 minutos antes"
+
+#: rustlook-app/src/event_reminders.rs
+msgid "30 minutes before"
+msgstr "30 minutos antes"
+
+#: rustlook-app/src/event_reminders.rs
+msgid "1 hour before"
+msgstr "1 hora antes"
+
+#: rustlook-app/src/event_reminders.rs
+msgid "2 hours before"
+msgstr "2 horas antes"
+
+#: rustlook-app/src/event_reminders.rs
+msgid "1 day before"
+msgstr "1 día antes"
+
+#: rustlook-app/src/event_reminders.rs
+msgid "2 days before"
+msgstr "2 días antes"
+
+#: rustlook-app/src/event_reminders.rs
+msgid "1 week before"
+msgstr "1 semana antes"
+
+#: rustlook-app/src/event_reminders.rs
+msgid "On the day at 9:00"
+msgstr "El mismo día a las 9:00"
+
+#: rustlook-app/src/event_reminders.rs
+msgid "The day before at 9:00"
+msgstr "El día antes a las 9:00"
+
+#: rustlook-app/src/event_reminders.rs
+msgid "2 days before at 9:00"
+msgstr "2 días antes a las 9:00"
+
+#: rustlook-app/src/event_reminders.rs
+msgid "1 week before at 9:00"
+msgstr "1 semana antes a las 9:00"
+
+#: rustlook-app/src/event_reminders.rs
+msgid "{n} minutes before"
+msgstr "{n} minutos antes"
+
+#: rustlook-app/src/event_reminders.rs
+msgid "{n} minutes after the start"
+msgstr "{n} minutos después de empezar"
+
+#: rustlook-app/src/event_reminders.rs
+msgid "Notice"
+msgstr "Aviso"
+
+#: rustlook-app/src/event_reminders.rs
+msgid "Event notices"
+msgstr "Avisos de eventos"
+
+#: rustlook-app/src/event_reminders.rs
+msgid "Notify before events"
+msgstr "Avisar antes de los eventos"
+
+#: rustlook-app/src/event_reminders.rs
+msgid "Desktop notification, while Rustlook is open"
+msgstr "Notificación del escritorio, con Rustlook abierto"
+
+#: rustlook-app/src/event_reminders.rs
+msgid "For events that do not have their own"
+msgstr "Para los eventos que no tienen el suyo"
+
+#: rustlook-app/src/event_reminders.rs
+msgid "Minutes before"
+msgstr "Minutos antes"
+
+#: rustlook-app/src/event_reminders.rs
+msgid "0: at the start"
+msgstr "0: al empezar"
+
+#: rustlook-app/src/event_reminders.rs
+msgid "Hour for all-day events"
+msgstr "Hora para los de todo el día"
+
+#: rustlook-app/src/event_reminders.rs
+msgid "On the day itself"
+msgstr "El mismo día"

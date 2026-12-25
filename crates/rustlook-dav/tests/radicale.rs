@@ -41,6 +41,7 @@ async fn discover_put_get_delete() {
         end: Utc.with_ymd_and_hms(2026, 12, 18, 10, 0, 0).unwrap(),
         all_day: false,
         rrule: Some("FREQ=WEEKLY".into()),
+        reminder: Default::default(),
     };
     let ev_url = format!("{cal_url}{tag}.ics");
     c.put(&ev_url, Kind::Calendar, to_ics(&ev), None).await.unwrap();

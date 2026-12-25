@@ -29,6 +29,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0016_feeds.sql"),
     include_str!("../migrations/0017_rule_label.sql"),
     include_str!("../migrations/0018_storage.sql"),
+    include_str!("../migrations/0020_event_reminders.sql"),
     include_str!("../migrations/0021_snooze.sql"),
 ];
 
@@ -995,6 +996,7 @@ mod feeds;
 mod folders;
 mod labels;
 mod pim;
+mod reminders;
 mod schedule;
 mod snooze;
 mod spam;

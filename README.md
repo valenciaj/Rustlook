@@ -38,6 +38,7 @@ Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.3.0.
   - Optional S3-compatible storage of your own: private copies of the attachments, and links
     to files instead of attaching them.
 - **Calendar**: agenda, week and day views next to the month, all-day events and recurrences.
+  - Notices before each event, with the time you choose for each one.
 - **Contacts**: address book with search and autocompletion while typing recipients.
 - **Tasks**: list with due date, priority and notifications; tasks falling due appear in
   the agenda. They sync over CalDAV (VTODO).
@@ -155,6 +156,10 @@ agenda_days = 7
 view = "agenda"      # agenda, week or day: the last one used
 week_start = "monday" # monday, saturday or sunday
 day_start_hour = 8   # first hour in view in the day and week views
+reminders = true             # notify before the events
+default_reminder = true      # also those without their own notice
+reminder_minutes = 15
+all_day_reminder_hour = 9    # on the day itself
 [autoreply]
 repeat_days = 4
 [send_later]

@@ -313,6 +313,14 @@ pub struct CalendarConfig {
     pub week_start: WeekStart,
     /// Hour (0-23) at the top of the day and week views when they are opened.
     pub day_start_hour: u32,
+    /// Notify before the events.
+    pub reminders: bool,
+    /// Also notify about events that do not say when.
+    pub default_reminder: bool,
+    /// Minutes before those events.
+    pub reminder_minutes: u32,
+    /// Hour (0-23) of the notice for those that last all day, on the day itself.
+    pub all_day_reminder_hour: u32,
 }
 
 impl Default for CalendarConfig {
@@ -323,6 +331,10 @@ impl Default for CalendarConfig {
             view: CalendarMode::default(),
             week_start: WeekStart::default(),
             day_start_hour: 8,
+            reminders: true,
+            default_reminder: true,
+            reminder_minutes: 15,
+            all_day_reminder_hour: 9,
         }
     }
 }
@@ -739,6 +751,9 @@ impl Config {
         self.calendar.sync_minutes = self.calendar.sync_minutes.min(24 * 60);
         self.calendar.agenda_days = self.calendar.agenda_days.clamp(1, 60);
         self.calendar.day_start_hour = self.calendar.day_start_hour.min(23);
+        self.calendar.reminder_minutes =
+            self.calendar.reminder_minutes.min(crate::MAX_REMINDER_MINUTES as u32);
+        self.calendar.all_day_reminder_hour = self.calendar.all_day_reminder_hour.min(23);
         self.tasks.default_priority = self.tasks.default_priority.min(9);
         self.tasks.purge_completed_days = self.tasks.purge_completed_days.min(3650);
         self.autoreply.repeat_days = self.autoreply.repeat_days.clamp(1, 60);

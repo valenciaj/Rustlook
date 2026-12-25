@@ -298,6 +298,7 @@ mod pim {
             end: start + chrono::Duration::hours(hours),
             all_day: false,
             rrule: None,
+            reminder: Default::default(),
         }
     }
 
@@ -442,6 +443,7 @@ fn dav_state() {
         end: start,
         all_day: false,
         rrule: None,
+        reminder: Default::default(),
     };
     let href = "https://dav.example.com/c/u1.ics";
     let id = s.upsert_remote_event(href, Some("\"1\""), &new).unwrap();
@@ -449,6 +451,17 @@ fn dav_state() {
     assert_eq!(s.upsert_remote_event(href, Some("\"2\""), &new).unwrap(), id);
     let items = s.sync_items(DavCollection::Calendar, cal).unwrap();
     assert_eq!((items.len(), items[0].dirty, items[0].etag.as_deref()), (1, false, Some("\"2\"")));
+
+    // "Do not notify" survives a server that says nothing; a notice from the server wins.
+    use rustlook_core::Reminder;
+    let with = |reminder| rustlook_core::NewEvent { reminder, ..new.clone() };
+    s.update_event(id, &with(Reminder::None)).unwrap();
+    s.upsert_remote_event(href, Some("\"2\""), &new).unwrap();
+    assert_eq!(s.event(id).unwrap().event.reminder, Reminder::None);
+    s.upsert_remote_event(href, Some("\"2\""), &with(Reminder::Minutes(30))).unwrap();
+    assert_eq!(s.event(id).unwrap().event.reminder, Reminder::Minutes(30));
+    s.upsert_remote_event(href, Some("\"2\""), &new).unwrap();
+    assert_eq!(s.event(id).unwrap().event.reminder, Reminder::Default);
 
     // Editing marks it; deleting leaves the deletion pending for the server.
     s.update_event(id, &new).unwrap();

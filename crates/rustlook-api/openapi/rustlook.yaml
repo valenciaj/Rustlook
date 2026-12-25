@@ -2652,6 +2652,25 @@ components:
         rrule:
           type: [string, 'null']
           description: RFC 5545 rule without “RRULE:”, e.g. FREQ=WEEKLY;BYDAY=MO
+        reminder: { $ref: '#/components/schemas/Reminder' }
+    Reminder:
+      description: When to notify about the event
+      default: default
+      oneOf:
+        - type: string
+          enum: [default, none]
+          description: "`default`: as set in Preferences; `none`: never"
+        - type: object
+          required: [minutes]
+          additionalProperties: false
+          properties:
+            minutes:
+              type: integer
+              minimum: -40320
+              maximum: 40320
+              description: >-
+                Minutes before the start; negative, after it. All-day events start at 00:00 local
+                time.
     Event:
       allOf:
         - $ref: '#/components/schemas/NewEvent'

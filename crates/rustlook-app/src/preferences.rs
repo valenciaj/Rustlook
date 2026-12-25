@@ -511,6 +511,7 @@ struct General {
     agenda_days: adw::SpinRow,
     week_start: adw::ComboRow,
     day_start: adw::SpinRow,
+    event_notices: crate::event_reminders::Prefs,
     repeat_days: adw::SpinRow,
     threads: crate::thread_prefs::ThreadPrefs,
     spam_enabled: adw::SwitchRow,
@@ -661,6 +662,7 @@ impl General {
                 c.calendar.day_start_hour,
             )
             .with_icon("preferences-system-time-symbolic"),
+            event_notices: crate::event_reminders::Prefs::new(&c.calendar),
             repeat_days: spin(
                 tr("Do not reply again to the same sender for (days)"),
                 tr("Auto-reply on IMAP accounts"),
@@ -763,6 +765,7 @@ impl General {
                 g.day_start.upcast_ref(),
             ],
         );
+        page.add(&g.event_notices.group);
         group(tr("Auto-reply"), &[g.repeat_days.upcast_ref()]);
         {
             let gr = adw::PreferencesGroup::builder()
@@ -860,6 +863,7 @@ impl General {
             c.calendar.week_start = *w;
         }
         c.calendar.day_start_hour = n(&self.day_start);
+        self.event_notices.apply(c);
         c.autoreply.repeat_days = n(&self.repeat_days);
         self.threads.apply(c);
         self.snooze.apply(c);

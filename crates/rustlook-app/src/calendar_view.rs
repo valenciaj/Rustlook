@@ -129,7 +129,7 @@ fn month_name(d: NaiveDate) -> &'static str {
     tr(MONTHS[d.month0() as usize])
 }
 
-fn day_label(d: NaiveDate) -> String {
+pub(crate) fn day_label(d: NaiveDate) -> String {
     let today = Local::now().date_naive();
     let base = trf!("{} {} {}", weekday(d.weekday()), d.day(), month_name(d));
     capitalize(&match (d - today).num_days() {

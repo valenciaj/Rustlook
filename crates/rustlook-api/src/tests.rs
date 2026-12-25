@@ -367,12 +367,13 @@ async fn calendar_and_contacts() {
     let ev = serde_json::json!({
         "calendar_id": cal, "summary": "Yoga",
         "start": "2026-12-01T18:00:00Z", "end": "2026-12-01T19:00:00Z",
-        "rrule": "FREQ=WEEKLY"
+        "rrule": "FREQ=WEEKLY", "reminder": {"minutes": 30}
     });
     let (s, created) = send(app.clone(), "POST", "/v1/events", None, Some(ev)).await;
     assert_eq!(s, StatusCode::CREATED, "{created}");
     let id = created["id"].as_i64().unwrap();
     assert!(created["uid"].as_str().unwrap().ends_with("@rustlook"));
+    assert_eq!(created["reminder"]["minutes"], 30);
 
     // December: 5 Tuesdays (1, 8, 15, 22, 29).
     let (s, ag) =

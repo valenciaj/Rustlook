@@ -158,6 +158,12 @@ pub fn present_at(
         }
     }
 
+    let notice = crate::event_reminders::Picker::new(
+        &all_day,
+        existing.as_ref().map(|e| e.event.reminder).unwrap_or_default(),
+    );
+    when.add(&notice.row);
+
     let error = gtk::Label::builder()
         .wrap(true)
         .css_classes(["error"])
@@ -244,6 +250,7 @@ pub fn present_at(
             end: e,
             all_day: all_day.is_active(),
             rrule,
+            reminder: notice.selected(),
         };
         let res = match existing.as_ref() {
             Some(ev) => svc.store().update_event(ev.id, &new).map(|_| ()),
