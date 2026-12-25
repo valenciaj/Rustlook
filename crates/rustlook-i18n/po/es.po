@@ -4114,3 +4114,39 @@ msgstr "el almacenamiento ha rechazado la clave de acceso o la clave secreta"
 #: rustlook-s3/src/lib.rs
 msgid "the storage responded {0}: {1}"
 msgstr "el almacenamiento ha respondido {0}: {1}"
+
+#: rustlook-app/src/attachment_reminder.rs
+msgid "Did you forget the attachment?"
+msgstr "¿Has olvidado el adjunto?"
+
+#: rustlook-app/src/attachment_reminder.rs
+msgid "You wrote “{word}”, but the message has no files."
+msgstr "Has escrito «{word}», pero el mensaje no lleva ningún archivo."
+
+#: rustlook-app/src/attachment_reminder.rs
+msgid "Go back"
+msgstr "Volver"
+
+#: rustlook-app/src/attachment_reminder.rs
+msgid "Send anyway"
+msgstr "Enviar igualmente"
+
+#: rustlook-app/src/attachment_reminder.rs
+msgid "Warn if the attachment is missing"
+msgstr "Avisar si falta el adjunto"
+
+#: rustlook-app/src/attachment_reminder.rs
+msgid "When sending a message that mentions one and has no files"
+msgstr "Al enviar un mensaje que menciona uno y no lleva archivos"
+
+#: rustlook-app/src/attachment_reminder.rs
+msgid "Words that mention an attachment"
+msgstr "Palabras que mencionan un adjunto"
+
+#: rustlook-app/src/attachment_reminder.rs
+msgid "Forgotten attachments"
+msgstr "Adjuntos olvidados"
+
+#: rustlook-app/src/attachment_reminder.rs
+msgid "Separate the words with commas. An asterisk at the end stands for any ending. Leave them empty to restore the original ones."
+msgstr "Separa las palabras con comas. Un asterisco al final vale por cualquier terminación. Déjalas vacías para recuperar las originales."

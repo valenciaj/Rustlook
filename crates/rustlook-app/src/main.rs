@@ -11,6 +11,7 @@ mod account_dialog;
 mod accounts;
 mod appearance;
 mod archive_prefs;
+mod attachment_reminder;
 mod attachments;
 mod calendar_view;
 mod cli;

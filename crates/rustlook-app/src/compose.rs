@@ -398,6 +398,7 @@ fn present_dyn(
 
     let (svc, d) = (service.clone(), dialog.clone());
     let st = state.clone();
+    let (reminder, attach2) = (crate::attachment_reminder::Reminder::default(), attach.clone());
     send.connect_clicked(move |btn| {
         let out = match collect(true).and_then(|o| o.validate().map(|_| o)) {
             Ok(o) => o,
@@ -412,6 +413,9 @@ fn present_dyn(
         if send_at.is_some_and(|t| t <= chrono::Utc::now()) {
             error.set_label(tr("The sending time has already passed"));
             error.set_visible(true);
+            return;
+        }
+        if !reminder.check(&svc, &out, btn, &attach2) {
             return;
         }
         let label = btn.label().map(|l| l.to_string()).unwrap_or_default();

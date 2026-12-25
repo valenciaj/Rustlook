@@ -29,6 +29,7 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas. Última versión:
   - Filtro de correo no deseado que aprende de lo que marcas.
   - Archivo en subcarpetas por año o mes, y archivado automático de lo antiguo.
   - Importar correo de Thunderbird (perfiles y mbox), Maildir y Outlook (PST).
+  - Aviso si el mensaje menciona un adjunto y no lleva ninguno.
   - Enviar más tarde, deshacer el envío y «recordarme si no contestan».
   - Almacenamiento propio compatible con S3 (opcional): copias privadas de los adjuntos y
     enlaces a ficheros en vez de adjuntarlos.
@@ -136,6 +137,8 @@ remote_images = false
 autosave_seconds = 30
 suggestions = 6
 user_agent = true    # cabecera `User-Agent: Rustlook/<versión>` en lo que envías
+attachment_reminder = true  # avisar si el mensaje menciona un adjunto y no lleva ninguno
+attachment_words = "attach, attached, …, adjunt*"  # `*`: cualquier final; vacío: las originales
 [notifications]
 enabled = true
 only_when_inactive = true

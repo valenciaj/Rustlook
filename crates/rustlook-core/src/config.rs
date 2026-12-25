@@ -225,11 +225,21 @@ pub struct ComposeConfig {
     pub suggestions: u32,
     /// Name the program and its version in sent messages (`User-Agent` header).
     pub user_agent: bool,
+    /// Warn when sending a message that mentions an attachment and has none.
+    pub attachment_reminder: bool,
+    /// Words that mention an attachment (see [`crate::attachment_reminder::mention`]).
+    pub attachment_words: String,
 }
 
 impl Default for ComposeConfig {
     fn default() -> Self {
-        Self { autosave_seconds: 30, suggestions: 6, user_agent: true }
+        Self {
+            autosave_seconds: 30,
+            suggestions: 6,
+            user_agent: true,
+            attachment_reminder: true,
+            attachment_words: crate::attachment_reminder::DEFAULT_WORDS.into(),
+        }
     }
 }
 
@@ -621,6 +631,10 @@ impl Config {
         self.mail.page_size = self.mail.page_size.clamp(50, 5000);
         self.compose.autosave_seconds = self.compose.autosave_seconds.min(600);
         self.compose.suggestions = self.compose.suggestions.clamp(1, 20);
+        self.compose.attachment_words = self.compose.attachment_words.trim().to_string();
+        if self.compose.attachment_words.is_empty() {
+            self.compose.attachment_words = ComposeConfig::default().attachment_words;
+        }
         self.calendar.sync_minutes = self.calendar.sync_minutes.min(24 * 60);
         self.calendar.agenda_days = self.calendar.agenda_days.clamp(1, 60);
         self.tasks.default_priority = self.tasks.default_priority.min(9);

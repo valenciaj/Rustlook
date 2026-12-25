@@ -515,6 +515,7 @@ struct General {
     spam_read: adw::SwitchRow,
     archive: crate::archive_prefs::ArchivePrefs,
     layout: adw::ComboRow,
+    attachment_reminder: crate::attachment_reminder::ReminderPrefs,
 }
 
 fn spin(title: &str, subtitle: &str, min: f64, max: f64, step: f64, value: u32) -> adw::SpinRow {
@@ -683,6 +684,7 @@ impl General {
                 row.set_selected(pos as u32);
                 row
             },
+            attachment_reminder: crate::attachment_reminder::ReminderPrefs::new(&c.compose),
         };
         let group = |title: &str, rows: &[&gtk::Widget]| {
             let gr = adw::PreferencesGroup::builder().title(title).build();
@@ -705,6 +707,7 @@ impl General {
             tr("Composing"),
             &[g.autosave.upcast_ref(), g.suggestions.upcast_ref(), g.user_agent.upcast_ref()],
         );
+        page.add(&g.attachment_reminder.group);
         group(tr("Notifications"), &[g.notify.upcast_ref(), g.notify_inactive.upcast_ref()]);
         group(tr("Calendar and contacts"), &[g.cal_sync.upcast_ref(), g.agenda_days.upcast_ref()]);
         group(tr("Auto-reply"), &[g.repeat_days.upcast_ref()]);
@@ -793,6 +796,7 @@ impl General {
         c.compose.autosave_seconds = n(&self.autosave);
         c.compose.suggestions = n(&self.suggestions);
         c.compose.user_agent = self.user_agent.is_active();
+        self.attachment_reminder.apply(&mut c.compose);
         c.notifications.enabled = self.notify.is_active();
         c.notifications.only_when_inactive = self.notify_inactive.is_active();
         c.calendar.sync_minutes = n(&self.cal_sync);
