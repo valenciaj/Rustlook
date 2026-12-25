@@ -903,3 +903,45 @@ async fn storage_not_set_up() {
     let (s, _) = send(app, "DELETE", "/v1/shared-files/9", None, None).await;
     assert_eq!(s, StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn unsubscribe_endpoints() {
+    let st = state(false);
+    let app = || router(st.clone());
+    let plain = st.service.store().search("Hola", None, 10).unwrap()[0].clone();
+    let uri = |id: i64| format!("/v1/messages/{id}/unsubscribe");
+    let (s, v) = get(app(), &uri(plain.id), None).await;
+    assert_eq!((s, v), (StatusCode::OK, serde_json::Value::Null));
+    let (s, _) = send(app(), "POST", &uri(plain.id), None, None).await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+    let (s, _) = get(app(), &uri(999), None).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+
+    let raw = b"From: x@example.org\r\nSubject: Boletin\r\n\
+        List-Unsubscribe: <https://example.org/baja>\r\n\r\nx";
+    let m = NewMessage {
+        uid: 2,
+        message_id: None,
+        in_reply_to: None,
+        references: vec![],
+        subject: "Boletin".into(),
+        from: None,
+        to: vec![],
+        cc: vec![],
+        date: Utc.with_ymd_and_hms(2026, 12, 2, 0, 0, 0).unwrap(),
+        flags: Flags::default(),
+        size: 0,
+        body_text: None,
+        body_html: None,
+        raw: Some(raw.to_vec()),
+        attachments: vec![],
+        keywords: vec![],
+    };
+    let id = st.service.store().upsert_message(plain.folder_id, &m).unwrap();
+    let (s, v) = get(app(), &uri(id), None).await;
+    let web = serde_json::json!({"method": "web", "url": "https://example.org/baja"});
+    assert_eq!((s, v), (StatusCode::OK, web));
+    let (s, e) = send(app(), "POST", &uri(id), None, None).await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(e["error"].as_str().unwrap().contains("https://example.org/baja"));
+}

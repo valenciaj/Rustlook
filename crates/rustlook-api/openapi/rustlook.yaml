@@ -1350,6 +1350,40 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Unprocessable' }
         '502': { $ref: '#/components/responses/MailServer' }
+  /v1/messages/{id}/unsubscribe:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [messages]
+      operationId: unsubscribeMethod
+      summary: How to unsubscribe from the newsletter of the message
+      responses:
+        '200':
+          description: Way with fewest steps, or null if the message does not say
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - { $ref: '#/components/schemas/Unsubscribe' }
+                  - { type: 'null' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [messages]
+      operationId: unsubscribe
+      summary: Unsubscribes from the newsletter of the message
+      description: >
+        Sends the one-click request (RFC 8058) or the unsubscribe email. If it can only be
+        done on a web page it responds 422: open the `url` that GET returns.
+      responses:
+        '200':
+          description: Request sent, and how
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Unsubscribe' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '502': { $ref: '#/components/responses/MailServer' }
   /v1/import/thunderbird-profiles:
     get:
       tags: [import]
@@ -2370,6 +2404,17 @@ components:
           description: '`delete` moves to the Trash, or deletes permanently what is already there (or if there is no Trash).'
         folder_id: { type: integer, description: 'Destination; required by `move`.' }
         label_id: { type: integer, description: 'Required by `add_label` and `remove_label`.' }
+    Unsubscribe:
+      type: object
+      required: [method]
+      properties:
+        method:
+          type: string
+          enum: [one_click, email, web]
+        url: { type: string, format: uri, description: 'With `one_click` and `web`.' }
+        to: { type: string, description: 'With `email`, like `subject` and `body`.' }
+        subject: { type: string }
+        body: { type: string }
     BatchReport:
       type: object
       required: [done, failed, errors]

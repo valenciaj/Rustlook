@@ -30,6 +30,7 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas. Última versión:
   - Archivo en subcarpetas por año o mes, y archivado automático de lo antiguo.
   - Importar correo de Thunderbird (perfiles y mbox), Maildir y Outlook (PST).
   - Enviar más tarde, deshacer el envío y «recordarme si no contestan».
+  - Darse de baja de boletines con un botón en el mensaje.
   - Almacenamiento propio compatible con S3 (opcional): copias privadas de los adjuntos y
     enlaces a ficheros en vez de adjuntarlos.
 - **Calendario**: vista de mes y agenda, eventos de día completo y repeticiones.

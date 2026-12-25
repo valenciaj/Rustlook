@@ -196,6 +196,12 @@ fn is_crypto_part(content_type: &str) -> bool {
     )
 }
 
+/// Raw value of a header (as is, with its line folding), if the message has it.
+pub fn header(raw: &[u8], name: &str) -> Option<String> {
+    let msg = MessageParser::default().parse_headers(raw)?;
+    msg.header_raw(name).map(|v| v.trim().to_string())
+}
+
 pub fn is_automated(raw: &[u8]) -> bool {
     let Some(msg) = MessageParser::default().parse_headers(raw) else { return true };
     let text = |name: &str| msg.header_raw(name).map(|v| v.trim().to_ascii_lowercase());

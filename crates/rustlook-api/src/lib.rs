@@ -31,6 +31,7 @@ mod spam;
 mod storage;
 mod tasks;
 mod threads;
+mod unsubscribe;
 
 pub const OPENAPI_YAML: &str = include_str!("../openapi/rustlook.yaml");
 
@@ -77,6 +78,7 @@ pub fn router(state: AppState) -> Router {
         .merge(feeds::routes())
         .merge(import::routes())
         .merge(schedule::routes())
+        .merge(unsubscribe::routes())
         .route_layer(middleware::from_fn_with_state(state.clone(), auth));
 
     Router::new()
