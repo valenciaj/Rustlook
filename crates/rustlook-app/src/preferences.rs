@@ -504,6 +504,7 @@ struct General {
     user_agent: adw::SwitchRow,
     notify: adw::SwitchRow,
     notify_inactive: adw::SwitchRow,
+    background: adw::SwitchRow,
     cal_sync: adw::SpinRow,
     agenda_days: adw::SpinRow,
     repeat_days: adw::SpinRow,
@@ -607,6 +608,7 @@ impl General {
                 c.notifications.only_when_inactive,
             )
             .with_icon("focus-windows-symbolic"),
+            background: crate::background::row(c),
             cal_sync: spin(
                 tr("Sync every (minutes)"),
                 tr("CalDAV/CardDAV, Google and Microsoft accounts. 0: only with the button"),
@@ -705,7 +707,10 @@ impl General {
             tr("Composing"),
             &[g.autosave.upcast_ref(), g.suggestions.upcast_ref(), g.user_agent.upcast_ref()],
         );
-        group(tr("Notifications"), &[g.notify.upcast_ref(), g.notify_inactive.upcast_ref()]);
+        group(
+            tr("Notifications"),
+            &[g.notify.upcast_ref(), g.notify_inactive.upcast_ref(), g.background.upcast_ref()],
+        );
         group(tr("Calendar and contacts"), &[g.cal_sync.upcast_ref(), g.agenda_days.upcast_ref()]);
         group(tr("Auto-reply"), &[g.repeat_days.upcast_ref()]);
         {
@@ -795,6 +800,7 @@ impl General {
         c.compose.user_agent = self.user_agent.is_active();
         c.notifications.enabled = self.notify.is_active();
         c.notifications.only_when_inactive = self.notify_inactive.is_active();
+        c.background.keep_running = self.background.is_active();
         c.calendar.sync_minutes = n(&self.cal_sync);
         c.calendar.agenda_days = n(&self.agenda_days);
         c.autoreply.repeat_days = n(&self.repeat_days);

@@ -31,6 +31,23 @@ pub struct Config {
     pub feeds: FeedsConfig,
     pub keyboard: KeyboardConfig,
     pub storage: StorageConfig,
+    pub background: BackgroundConfig,
+}
+
+/// What happens when the window is closed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct BackgroundConfig {
+    /// Keep running without the window, so that notifications arrive.
+    pub keep_running: bool,
+    /// Say so the next time the window is closed (turned off once said).
+    pub explain: bool,
+}
+
+impl Default for BackgroundConfig {
+    fn default() -> Self {
+        Self { keep_running: true, explain: true }
+    }
 }
 
 /// Keyboard shortcuts (Preferences → Keyboard).
@@ -781,6 +798,7 @@ mod tests {
         let c: Config = serde_json::from_value(serde_json::json!({"api": {"port": 9000}})).unwrap();
         assert_eq!(c.api.port, 9000);
         assert_eq!(c.mail, MailConfig::default());
+        assert_eq!(c.background, BackgroundConfig::default());
         let mut c = Config::default();
         c.mail.page_size = 1;
         c.calendar.agenda_days = 999;

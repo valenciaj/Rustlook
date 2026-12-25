@@ -130,6 +130,7 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         ("alarm-symbolic", tr("Scheduled and follow-up"), "app.scheduled"),
         ("preferences-system-symbolic", tr("Preferences"), "app.preferences"),
         ("help-about-symbolic", tr("About Rustlook"), "app.about"),
+        ("application-exit-symbolic", tr("Quit"), "app.quit"),
     ]);
     let menu_button = gtk::MenuButton::builder()
         .icon_name("open-menu-symbolic")

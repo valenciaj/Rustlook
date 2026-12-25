@@ -40,6 +40,8 @@ Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.3.0.
   - CalDAV/CardDAV (Nextcloud, Radicale, Fastmail, iCloud…);
   - Google Calendar and Contacts;
   - Microsoft 365.
+- **Stays open in the background** when the window is closed, so that notifications arrive
+  (Menu > Quit ends it).
 - **Privacy**: data encrypted on the computer (SQLCipher); passwords and tokens in the
   GNOME keyring. Works offline.
 - **Local REST API** documented with OpenAPI 3.2 (mail, calendar, contacts and tasks).
@@ -137,6 +139,8 @@ user_agent = true    # `User-Agent: Rustlook/<version>` header in sent mail
 [notifications]
 enabled = true
 only_when_inactive = true
+[background]
+keep_running = true  # closing the window does not quit, so that notifications arrive
 [calendar]
 sync_minutes = 5
 agenda_days = 7
@@ -232,7 +236,7 @@ Each change can be undone with its arrow, or all of them with "Restore all".
 
 | Where | Default keys |
 | --- | --- |
-| Whole window | Ctrl+1 to Ctrl+5 views, Ctrl+N new, F5 sync, Ctrl+F search, Ctrl+, preferences |
+| Whole window | Ctrl+1 to Ctrl+5 views, Ctrl+N new, F5 sync, Ctrl+F search, Ctrl+, preferences, Ctrl+Q quit |
 | Mail | Ctrl+R reply, A archive, Delete, M read/unread, S star, J spam, Shift+J not spam, 1 to 9 labels, 0 no labels, X select |
 | News | S star, U unread, W web page, Enter browser, Delete |
 | Composing | Ctrl+Enter send, Ctrl+Shift+A attach |

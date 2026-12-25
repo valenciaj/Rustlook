@@ -353,7 +353,10 @@ fn present_dyn(
             let id = st.id.borrow().clone();
             let svc2 = svc.clone();
             let account_id = st.account.get();
+            // Quitting waits for it.
+            let hold = crate::background::hold();
             glib::spawn_future_local(async move {
+                let _hold = hold;
                 let res = run_bg(async move {
                     svc.save_draft(account_id, &out, id.as_deref()).await.map_err(|e| e.to_string())
                 })

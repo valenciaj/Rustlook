@@ -4166,3 +4166,27 @@ msgstr "la baja de este boletín solo se puede pedir en su página web: {url}"
 #: rustlook-service/src/unsubscribe.rs
 msgid "the unsubscribe address points to the local network"
 msgstr "la dirección de baja apunta a la red local"
+
+#: rustlook-app/src/background.rs
+msgid "Closing the window minimises it. To end it: Menu > Quit"
+msgstr "Al cerrar la ventana se minimiza. Para terminar: Menú > Salir"
+
+#: rustlook-app/src/background.rs
+msgid "It will keep notifying you. You can change this in Preferences."
+msgstr "Te seguirá avisando. Puedes cambiarlo en Preferencias."
+
+#: rustlook-app/src/background.rs
+msgid "Keep running when the window is closed"
+msgstr "Seguir abierto al cerrar la ventana"
+
+#: rustlook-app/src/background.rs
+msgid "Open Rustlook again to show the window. To end it: Menu > Quit"
+msgstr "Abre Rustlook otra vez para ver la ventana. Para terminar: Menú > Salir"
+
+#: rustlook-app/src/background.rs
+msgid "Quit"
+msgstr "Salir"
+
+#: rustlook-app/src/background.rs
+msgid "Rustlook is still open"
+msgstr "Rustlook sigue abierto"

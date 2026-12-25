@@ -12,6 +12,7 @@ mod accounts;
 mod appearance;
 mod archive_prefs;
 mod attachments;
+mod background;
 mod calendar_view;
 mod cli;
 mod compose;
@@ -104,6 +105,9 @@ fn main() -> gtk::glib::ExitCode {
         }
     });
     app.connect_activate(|app| {
+        if background::show_open_window(app) {
+            return;
+        }
         let window = adw::ApplicationWindow::builder()
             .application(app)
             .title("Rustlook")
@@ -163,6 +167,7 @@ async fn start(window: adw::ApplicationWindow) {
     }
 
     install_actions(&window, &service);
+    background::install(&window, &service);
     shortcuts::install(&window);
     show_main(&window, &service);
 }
