@@ -5102,3 +5102,35 @@ msgstr "Cuándo: {}"
 #: rustlook-service/src/invitations.rs
 msgid "Where: {}"
 msgstr "Dónde: {}"
+
+#: rustlook-app/src/aliases.rs
+msgid "Add alias"
+msgstr "Añadir alias"
+
+#: rustlook-app/src/aliases.rs
+msgid "Address, or Name <address>"
+msgstr "Dirección, o Nombre <dirección>"
+
+#: rustlook-app/src/aliases.rs
+msgid "Aliases"
+msgstr "Alias"
+
+#: rustlook-app/src/aliases.rs
+msgid "Other addresses you can send from with this account. Your mail server must allow them."
+msgstr "Otras direcciones desde las que puedes enviar con esta cuenta. Tu servidor de correo debe permitirlas."
+
+#: rustlook-app/src/aliases.rs
+msgid "Remove alias"
+msgstr "Quitar alias"
+
+#: rustlook-core/src/aliases.rs
+msgid "the address {email} is repeated"
+msgstr "la dirección {email} está repetida"
+
+#: rustlook-core/src/aliases.rs
+msgid "write a single address for each alias"
+msgstr "escribe una sola dirección por alias"
+
+#: rustlook-service/src/aliases.rs
+msgid "{email} is not an address of the account {account}"
+msgstr "{email} no es una dirección de la cuenta {account}"

@@ -20,6 +20,7 @@ use rustlook_store::Store;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
+mod aliases;
 mod archive;
 mod crypto;
 mod feeds;
@@ -71,6 +72,7 @@ pub fn router(state: AppState) -> Router {
         .route("/messages/{id}/attachments", get(list_attachments))
         .route("/attachments/{id}", get(download_attachment))
         .route("/search", get(search))
+        .merge(aliases::routes())
         .merge(pim::routes())
         .merge(tasks::routes())
         .merge(crypto::routes())

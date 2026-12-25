@@ -38,11 +38,16 @@ async fn unsubscribes_by_email() {
     };
     let acc = svc.add_account(&account, "secreto").await.unwrap();
 
+    // Subscribed with an alias: the request must go out from it.
+    let alias = rustlook_core::Address { name: None, email: "boletines@example.com".into() };
+    svc.store().set_aliases(acc.id, std::slice::from_ref(&alias)).unwrap();
+
     let tag = std::process::id();
     let newsletter = format!(
-        "From: Boletín <boletin@example.org>\r\nTo: {USER}\r\nSubject: Novedades {tag}\r\n\
+        "From: Boletín <boletin@example.org>\r\nTo: {}\r\nSubject: Novedades {tag}\r\n\
          List-Unsubscribe: <https://example.org/baja>,\r\n\
-         \t<mailto:baja+{tag}@example.org?subject=Baja%20{tag}>\r\n\r\nHola\r\n"
+         \t<mailto:baja+{tag}@example.org?subject=Baja%20{tag}>\r\n\r\nHola\r\n",
+        alias.email
     );
     let mut c = svc.imap_connect(&acc).await.unwrap();
     c.append("INBOX", None, newsletter.as_bytes()).await.unwrap();
@@ -60,4 +65,6 @@ async fn unsubscribes_by_email() {
         .find(|raw| raw.contains(&format!("X-Envelope-To: {to}")))
         .expect("the message did not reach the SMTP server");
     assert!(received.contains(&format!("Subject: Baja {tag}")));
+    let from = received.lines().find(|l| l.starts_with("From: ")).unwrap();
+    assert!(from.contains(&alias.email), "{from}");
 }

@@ -52,6 +52,9 @@ async fn save_update_open_and_discard_draft() {
             .collect::<Vec<_>>()
     };
 
+    let ventas = Address { name: None, email: "ventas@example.com".into() };
+    svc.store().set_aliases(acc.id, &[ventas]).unwrap();
+
     // First save, without recipients.
     let mut out = OutgoingMessage {
         subject: format!("{tag} v1"),
@@ -75,6 +78,7 @@ async fn save_update_open_and_discard_draft() {
         data: name.as_bytes().to_vec(),
     };
     out.attachments = vec![file("a.png", Some("i1@example.com")), file("b.png", None)];
+    out.from = Some("ventas@example.com".into());
     let id2 = svc.save_draft(acc.id, &out, Some(&id)).await.unwrap();
     assert_eq!(id, id2);
     svc.sync_account(acc.id).await.unwrap();
@@ -90,6 +94,7 @@ async fn save_update_open_and_discard_draft() {
     assert!(opened.body_text.contains("segunda"));
     assert_eq!(opened.body_html.as_deref().map(str::trim), out.body_html.as_deref());
     assert_eq!(opened.attachments, out.attachments);
+    assert_eq!(opened.from.as_deref(), Some("ventas@example.com"));
 
     // Discard.
     svc.discard_draft(acc.id, &id).await.unwrap();

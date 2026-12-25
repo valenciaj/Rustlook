@@ -192,3 +192,22 @@ async fn answers_from_guests() {
     let s = deliver(&svc, acc, ANA, &own);
     assert_eq!(svc.invitation(s).unwrap().unwrap().state, InvitationState::Own);
 }
+
+#[tokio::test]
+async fn aliases_are_ours() {
+    let (svc, account) = ana().await;
+    svc.store().set_aliases(account, &[addr("ventas@example.com")]).unwrap();
+    let acc = svc.store().account(account).unwrap();
+    assert_eq!(svc.own_addresses().unwrap(), [ANA, "ventas@example.com"]);
+
+    // The answer goes out from the address that was invited.
+    let mut i = invitation(InvitationMethod::Request, 0);
+    i.guests = vec![Guest { address: addr("Ventas@example.com"), status: Attendance::NeedsAction }];
+    assert_eq!(svc.invited_as(&acc, &i).unwrap(), "Ventas@example.com");
+    let sender = svc.sender(&acc, Some("Ventas@example.com")).unwrap();
+    assert_eq!(sender.email, "ventas@example.com");
+
+    // A meeting organized from an alias is our own.
+    i.organizer = Some(addr("ventas@example.com"));
+    assert_eq!(svc.known(&acc, i).unwrap().state, InvitationState::Own);
+}

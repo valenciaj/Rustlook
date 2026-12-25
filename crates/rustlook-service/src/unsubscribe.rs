@@ -2,6 +2,7 @@
 //! Unsubscribing from newsletters with the `List-Unsubscribe` header (RFC 2369) and its
 //! one-click variant (RFC 8058).
 
+use crate::aliases::own;
 use crate::{Error, Result, Service};
 use reqwest::{Url, header, redirect};
 use rustlook_core::{Address, OutgoingMessage};
@@ -137,14 +138,19 @@ impl Service {
         match &method {
             Unsubscribe::OneClick { url } => self.unsubscribe_one_click(url).await?,
             Unsubscribe::Email { to, subject, body } => {
-                let account_id = {
+                let (account_id, m) = {
                     let store = self.store();
-                    store.folder(store.message(message_id)?.folder_id)?.account_id
+                    let m = store.message(message_id)?;
+                    (store.folder(m.folder_id)?.account_id, m)
                 };
+                // From the alias that is subscribed, if it is one.
+                let addresses = self.sender_addresses(account_id)?;
+                let from = m.to.iter().chain(&m.cc).find_map(|a| own(&addresses, &a.email));
                 let out = OutgoingMessage {
                     to: vec![Address { name: None, email: to.clone() }],
                     subject: subject.clone(),
                     body_text: body.clone(),
+                    from: from.map(|a| a.email.clone()),
                     ..Default::default()
                 };
                 self.send_message(account_id, &out).await?;

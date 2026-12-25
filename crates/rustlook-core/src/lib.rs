@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Domain models (mail, calendar, contacts) shared by the UI, the API and the storage.
 
+pub mod aliases;
 pub mod attachment_reminder;
 pub mod config;
 pub mod feeds;
@@ -15,6 +16,7 @@ pub mod rich;
 pub mod schedule;
 pub mod thread;
 
+pub use aliases::*;
 pub use feeds::*;
 pub use invitation::*;
 pub use labels::*;

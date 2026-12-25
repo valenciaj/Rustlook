@@ -32,6 +32,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0019_invitations.sql"),
     include_str!("../migrations/0020_event_reminders.sql"),
     include_str!("../migrations/0021_snooze.sql"),
+    include_str!("../migrations/0022_aliases.sql"),
 ];
 
 /// Schema version that creates the address book (`0006_calendar_contacts.sql`).
@@ -985,6 +986,7 @@ fn sha256_hex(s: &str) -> String {
     Sha256::digest(s.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
 }
 
+mod aliases;
 mod archive;
 pub use archive::ArchiveCandidate;
 mod dav;

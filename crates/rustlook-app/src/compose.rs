@@ -219,6 +219,12 @@ fn present_dyn(
         to.grab_focus();
     }
 
+    // Address it goes out from. A reply uses the one the original was sent to.
+    let sender = Rc::new(RefCell::new(draft.from.clone().or_else(|| {
+        let original = draft.in_reply_to.as_deref()?;
+        service.reply_sender(account_id, original).ok().flatten()
+    })));
+
     // Reads the form. For drafts, a mistyped address does not prevent saving.
     let collect: Rc<dyn Fn(bool) -> rustlook_core::Result<OutgoingMessage>> = {
         let (to, cc, bcc, subject, editor, attached) = (
@@ -231,6 +237,7 @@ fn present_dyn(
         );
         let (in_reply_to, references) = (draft.in_reply_to.clone(), draft.references.clone());
         let (sign, encrypt, method) = (sign.clone(), encrypt.clone(), method.clone());
+        let sender = sender.clone();
         Rc::new(move |strict: bool| {
             let addr = |e: &adw::EntryRow| match parse_address_list(&e.text()) {
                 Ok(l) => Ok(l),
@@ -253,6 +260,7 @@ fn present_dyn(
                     method: method.get(),
                 },
                 body_html: text.html,
+                from: sender.borrow().clone(),
             })
         })
     };
@@ -265,23 +273,40 @@ fn present_dyn(
         saving: Cell::new(false),
         sent: Cell::new(false),
     });
-    // "From": only if there are several accounts.
+    // "From": only if there are several addresses, counting the aliases.
     let accounts = service.store().accounts().unwrap_or_default();
-    if accounts.len() > 1 {
-        let names: Vec<String> =
-            accounts.iter().map(|a| format!("{} <{}>", a.display_name, a.email)).collect();
+    let senders = crate::aliases::senders(service, &accounts);
+    if senders.len() > 1 {
+        let names: Vec<String> = senders.iter().map(|(_, a)| crate::aliases::label(a)).collect();
+        let current = sender.borrow().clone();
+        // Without a chosen address, the account's main one, which is its first.
+        let selected = senders
+            .iter()
+            .position(|(id, a)| {
+                *id == account_id
+                    && current.as_ref().is_some_and(|c| a.email.eq_ignore_ascii_case(c))
+            })
+            .or_else(|| senders.iter().position(|(id, _)| *id == account_id));
         let names: Vec<&str> = names.iter().map(String::as_str).collect();
         let from = adw::ComboRow::builder()
             .title(tr("From"))
+            // The whole address, which does not fit next to the title.
+            .use_subtitle(true)
             .model(&gtk::StringList::new(&names))
-            .selected(accounts.iter().position(|a| a.id == account_id).unwrap_or(0) as u32)
+            .selected(selected.unwrap_or(0) as u32)
             .build();
         fields.prepend(&from);
         let (st, svc) = (state.clone(), service.clone());
         let buffer = buffer.clone();
         let (sign, encrypt, method) = (sign.clone(), encrypt.clone(), method.clone());
         from.connect_selected_notify(move |row| {
-            let Some(a) = accounts.get(row.selected() as usize) else { return };
+            let Some((id, address)) = senders.get(row.selected() as usize) else { return };
+            *sender.borrow_mut() = Some(address.email.clone());
+            st.dirty.set(true);
+            // Another address of the same account: the signature, the keys and the draft stay.
+            let Some(a) = accounts.iter().find(|a| a.id == *id && *id != st.account.get()) else {
+                return;
+            };
             apply_crypto_defaults(&svc, a.id, &sign, &encrypt, &method);
             let old = st.account.replace(a.id);
             swap_signature(&buffer, &accounts, old, a);
@@ -289,7 +314,6 @@ fn present_dyn(
             if let Some(id) = st.id.borrow_mut().take() {
                 discard(&svc, old, id);
             }
-            st.dirty.set(true);
         });
     }
     {

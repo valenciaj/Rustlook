@@ -24,6 +24,7 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas. Última versión:
   - Firmas, plantillas y reglas.
   - Corrector ortográfico al escribir, con varios idiomas a la vez y tu propio diccionario.
   - Escribir con formato: negrita, listas, enlaces e imágenes en el texto.
+  - Alias: varias direcciones de envío por cuenta; las respuestas salen desde la que recibió el correo.
   - Respuesta automática, que en Google y Microsoft se aplica en el servidor.
   - Firma y cifrado con OpenPGP (PGP/MIME) y S/MIME.
   - Conversaciones: lista agrupada por hilos, con vista anidada desplegable.

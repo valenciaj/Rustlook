@@ -438,6 +438,49 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /v1/accounts/{id}/aliases:
+    get:
+      tags: [accounts]
+      operationId: listAliases
+      summary: Extra addresses the account can send from
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Aliases, in the user's order
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Address' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [accounts]
+      operationId: setAliases
+      summary: Replaces the account's aliases
+      description: >
+        The mail server must allow sending from them. An alias without a name uses the
+        account's.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              items: { $ref: '#/components/schemas/Address' }
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Address' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
   /v1/accounts/{id}/autoreply:
     get:
       tags: [accounts]
@@ -3365,6 +3408,11 @@ components:
             Version with formatting, sent together with `body_text` (if that is empty, it is made
             from the HTML). Embedded images are written as `<img src="cid:ID">`, with `ID` the
             `content_id` of the attachment.
+        from:
+          type: [string, 'null']
+          description: >
+            Address of the account to send from: its email or one of its aliases (any other
+            responds 422). null = the account's email
     SyncResult:
       type: object
       required: [folders, new_messages, updated_flags, deleted, archived]

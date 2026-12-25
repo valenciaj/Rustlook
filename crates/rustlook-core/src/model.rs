@@ -374,6 +374,9 @@ pub struct OutgoingMessage {
     /// Its embedded images (`cid:`) are the attachments with that `content_id`.
     #[serde(default)]
     pub body_html: Option<String>,
+    /// Which of the account's addresses it goes out from; `None` = the main one.
+    #[serde(default)]
+    pub from: Option<String>,
 }
 
 /// Encryption and signing system.

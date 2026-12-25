@@ -77,9 +77,14 @@ impl Service {
         Ok(out)
     }
 
-    /// The user's own addresses, left out when replying to all.
-    fn own_addresses(&self) -> Result<Vec<String>> {
-        Ok(self.store().accounts()?.into_iter().map(|a| a.email).collect())
+    /// The user's own addresses, with the aliases, left out when replying to all.
+    pub(crate) fn own_addresses(&self) -> Result<Vec<String>> {
+        let accounts = self.store().accounts()?;
+        let mut own = Vec::new();
+        for a in accounts {
+            own.extend(self.sender_addresses(a.id)?.into_iter().map(|a| a.email));
+        }
+        Ok(own)
     }
 
     /// The raw message: from this computer or, if its copy was removed after uploading the

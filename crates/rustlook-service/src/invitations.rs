@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Meeting invitations by mail: answering the ones received and inviting others to an event.
 
+use crate::aliases::own;
 use crate::{Error, Result, Service};
 use chrono::{DateTime, SubsecRound, Utc};
 use rustlook_core::{
@@ -73,6 +74,7 @@ impl Service {
 
     /// Adds what is known here about the invitation.
     fn known(&self, account: &Account, i: Invitation) -> Result<ReceivedInvitation> {
+        let addresses = self.sender_addresses(account.id)?;
         let store = self.store();
         if i.method == InvitationMethod::Reply {
             let event_id = store.meeting_by_uid(account.id, &i.uid)?.map(|m| m.event_id);
@@ -85,7 +87,7 @@ impl Service {
             });
         }
         let record = store.invitation_record(account.id, &i.uid, i.recurrence_id)?;
-        let own = i.organizer.as_ref().is_some_and(|o| same(&o.email, &account.email));
+        let own = i.organizer.as_ref().is_some_and(|o| own(&addresses, &o.email).is_some());
         let state = match &record {
             _ if own => InvitationState::Own,
             _ if i.method == InvitationMethod::Cancel => InvitationState::Cancelled,
@@ -179,11 +181,9 @@ impl Service {
         }
 
         let i = &received.invitation;
-        let name = if account.display_name.trim().is_empty() {
-            account.email.clone()
-        } else {
-            account.display_name.clone()
-        };
+        let invited_as = self.invited_as(&account, i)?;
+        let me = self.sender(&account, Some(&invited_as))?;
+        let name = me.name.filter(|n| !n.trim().is_empty()).unwrap_or(me.email);
         let (subject, body) = match answer {
             Attendance::Accepted => (
                 trf!("Accepted: {}", i.summary),
@@ -202,7 +202,7 @@ impl Service {
             method: InvitationMethod::Reply,
             stamp: Utc::now().trunc_subsecs(0),
             guests: vec![Guest {
-                address: Address { name: Some(name), email: self.invited_as(&account, i) },
+                address: Address { name: Some(name), email: invited_as.clone() },
                 status: answer,
             }],
             description: String::new(),
@@ -214,6 +214,7 @@ impl Service {
             body_text: body,
             in_reply_to: message.message_id.clone(),
             references: message.message_id.clone().into_iter().collect(),
+            from: Some(invited_as),
             ..Default::default()
         };
         self.send_invitation(&account, &out, &reply).await?;
@@ -258,14 +259,15 @@ impl Service {
         Ok(received)
     }
 
-    /// Address of the account as it was invited: with the same capitals, which some servers
+    /// Address of the account, or alias, as it was invited: with the same capitals, which some servers
     /// compare literally.
-    fn invited_as(&self, account: &Account, i: &Invitation) -> String {
-        i.guests
+    fn invited_as(&self, account: &Account, i: &Invitation) -> Result<String> {
+        let addresses = self.sender_addresses(account.id)?;
+        Ok(i.guests
             .iter()
-            .find(|g| same(&g.address.email, &account.email))
+            .find(|g| own(&addresses, &g.address.email).is_some())
             .map(|g| g.address.email.clone())
-            .unwrap_or_else(|| account.email.clone())
+            .unwrap_or_else(|| account.email.clone()))
     }
 
     /// Takes out of the calendar the event of a cancelled meeting.
@@ -373,6 +375,7 @@ impl Service {
         // The organizer of a meeting cannot change.
         let account_id = old.as_ref().map_or(account_id, |m| m.account_id);
         let account = self.store().account(account_id)?;
+        let addresses = self.sender_addresses(account_id)?;
         let mut wanted: Vec<Address> = Vec::new();
         for g in guests {
             let email = g.email.trim().to_string();
@@ -380,7 +383,7 @@ impl Service {
             {
                 return Err(Error::Action(trf!("invalid email: {e}", e = email)));
             }
-            if !same(&email, &account.email) && !wanted.iter().any(|w| same(&w.email, &email)) {
+            if own(&addresses, &email).is_none() && !wanted.iter().any(|w| same(&w.email, &email)) {
                 wanted.push(Address { name: g.name.clone(), email });
             }
         }
@@ -482,8 +485,7 @@ impl Service {
         out: &OutgoingMessage,
         i: &Invitation,
     ) -> Result<()> {
-        let from =
-            Address { name: Some(account.display_name.clone()), email: account.email.clone() };
+        let from = self.sender(account, out.from.as_deref())?;
         let ics = itip::to_ics(i, &crate::calendar::local_tz());
         let mut message = invite::build(&from, out, i.method, &ics)?;
         if self.settings().compose.user_agent {

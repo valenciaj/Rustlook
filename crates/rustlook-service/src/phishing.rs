@@ -19,7 +19,8 @@ impl Service {
         opened: Option<(Option<&str>, Option<&str>)>,
     ) -> Result<Option<PhishingReport>> {
         // Everything is read first, so as not to hold the database while it is examined.
-        let (m, body, raw, own, contacts, imap_host) = {
+        let own = self.own_addresses()?;
+        let (m, body, raw, contacts, imap_host) = {
             let store = self.store();
             let m = store.message(message_id)?;
             let folder = store.folder(m.folder_id)?;
@@ -32,9 +33,8 @@ impl Service {
                 .find(|a| a.id == folder.account_id)
                 .map(|a| a.imap.host.clone())
                 .unwrap_or_default();
-            let own: Vec<String> = accounts.into_iter().map(|a| a.email).collect();
             let body = store.message_body(message_id)?;
-            (m, body, store.message_raw(message_id)?, own, store.contact_emails()?, imap_host)
+            (m, body, store.message_raw(message_id)?, store.contact_emails()?, imap_host)
         };
         let (text, html) = opened.unwrap_or_else(|| {
             body.as_ref().map(|b| (b.text.as_deref(), b.html.as_deref())).unwrap_or_default()

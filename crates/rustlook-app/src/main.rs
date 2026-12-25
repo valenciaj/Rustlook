@@ -9,6 +9,7 @@
 
 mod account_dialog;
 mod accounts;
+mod aliases;
 mod appearance;
 mod archive_prefs;
 mod attachment_reminder;

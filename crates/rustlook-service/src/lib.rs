@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, RwLock};
 
 pub mod actions;
+mod aliases;
 pub mod archive;
 mod autoreply;
 pub mod bulk;
