@@ -5294,3 +5294,271 @@ msgstr "el fichero está dañado o tiene otra clave"
 #: rustlook-crypto/src/lib.rs
 msgid "could not encrypt: {0}"
 msgstr "no se ha podido cifrar: {0}"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "A single encrypted file with everything: mail, calendars, contacts, settings and passwords. It can be restored here or on another computer."
+msgstr "Un solo fichero cifrado con todo: correo, calendarios, contactos, ajustes y contraseñas. Se puede restaurar aquí o en otro equipo."
+
+#: rustlook-app/src/backup_ui.rs
+msgid "All files"
+msgstr "Todos los ficheros"
+
+#: rustlook-service/src/backup.rs
+msgid "Automatic backups"
+msgstr "Copias automáticas"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "Back up automatically"
+msgstr "Hacer copias automáticamente"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "Back up now"
+msgstr "Hacer copia ahora"
+
+#: rustlook-service/src/backup.rs
+msgid "Backup"
+msgstr "Copia de seguridad"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "Backups"
+msgstr "Copias"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "Backup made"
+msgstr "Copia hecha"
+
+#: rustlook-app/src/backup_ui.rs
+msgid "Backup of {date}, with {n} messages.\nAccounts: {accounts}\n\nIt replaces everything Rustlook has on this computer: mail, calendars, contacts, settings and passwords. Rustlook will restart. You can go back from Preferences > Backups."
+msgstr "Copia del {date}, con {n} mensajes.\nCuentas: {accounts}\n\nSustituye todo lo que Rustlook tiene en este equipo: correo, calendarios, contactos, ajustes y contraseñas. Rustlook se reiniciará. Podrás volver atrás en Preferencias > Copias."
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "Backups to keep"
+msgstr "Copias que se conservan"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "Best on another disk or in a folder that is synced to the cloud: they are encrypted."
+msgstr "Mejor en otro disco o en una carpeta que se sincronice con la nube: van cifradas."
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "Change…"
+msgstr "Cambiar…"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "Choose a folder and a password first"
+msgstr "Antes, elige una carpeta y una contraseña"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "Choose…"
+msgstr "Elegir…"
+
+#: rustlook-app/src/backup_ui.rs
+msgid "Continue"
+msgstr "Continuar"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "Delete it"
+msgstr "Borrarlo"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "Delete what there was before restoring?"
+msgstr "¿Borrar lo que había antes de restaurar?"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "Every (days)"
+msgstr "Cada (días)"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "Folder of the backups"
+msgstr "Carpeta de las copias"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "In a file, wherever you want"
+msgstr "En un fichero, donde quieras"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "It frees space, but the last restore can no longer be undone."
+msgstr "Libera espacio, pero la última restauración ya no se podrá deshacer."
+
+#: rustlook-app/src/backup_ui.rs
+msgid "It will be needed to restore it, here or on another computer. Keep it somewhere safe: without it, nobody can open the backup. At least {n} characters."
+msgstr "Hará falta para restaurarla, aquí o en otro equipo. Guárdala en un sitio seguro: sin ella, nadie puede abrir la copia. Al menos {n} caracteres."
+
+#: rustlook-app/src/backup_ui.rs
+msgid "Latest backup"
+msgstr "Última copia"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "Make a backup"
+msgstr "Hacer una copia"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "Make a backup…"
+msgstr "Hacer copia…"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "Making the backup…"
+msgstr "Haciendo la copia…"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "Making the backup… With a lot of mail it may take a few minutes."
+msgstr "Haciendo la copia… Con mucho correo puede tardar unos minutos."
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "None chosen"
+msgstr "Ninguna elegida"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "Not set"
+msgstr "Sin poner"
+
+#: rustlook-app/src/backup_ui.rs
+msgid "Password for the backup"
+msgstr "Contraseña para la copia"
+
+#: rustlook-app/src/backup_ui.rs
+msgid "Password of the backup"
+msgstr "Contraseña de la copia"
+
+#: rustlook-app/src/backup_ui.rs
+msgid "Repeat the password"
+msgstr "Repite la contraseña"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "Replaces everything there is now"
+msgstr "Sustituye todo lo que hay ahora"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "Restore a backup"
+msgstr "Restaurar una copia"
+
+#: rustlook-app/src/backup_ui.rs
+msgid "Restore a backup…"
+msgstr "Restaurar una copia…"
+
+#: rustlook-app/src/backup_ui.rs
+msgid "Restore this backup?"
+msgstr "¿Restaurar esta copia?"
+
+#: rustlook-app/src/backup_ui.rs
+msgid "Restoring the backup… With a lot of mail it may take a few minutes."
+msgstr "Restaurando la copia… Con mucho correo puede tardar unos minutos."
+
+#: rustlook-app/src/backup_ui.rs
+msgid "Rustlook backups"
+msgstr "Copias de Rustlook"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "Rustlook will restart with what there was before restoring. What has changed since then is kept, and you can come back to it in the same way."
+msgstr "Rustlook se reiniciará con lo que había antes de restaurar. Lo que ha cambiado desde entonces se conserva, y podrás volver a ello del mismo modo."
+
+#: rustlook-service/src/backup.rs
+msgid "Rustlook: password of the backups"
+msgstr "Rustlook: contraseña de las copias de seguridad"
+
+#: rustlook-app/src/backup_ui.rs
+msgid "Save the backup"
+msgstr "Guardar la copia"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "Stored in the keyring. Changing it does not change the backups already made"
+msgstr "Guardada en el llavero. Cambiarla no cambia las copias ya hechas"
+
+#: rustlook-app/src/backup_ui.rs
+msgid "The automatic backup could not be made"
+msgstr "No se ha podido hacer la copia automática"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "The backup could not be made"
+msgstr "No se ha podido hacer la copia"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "The backup could not be made: {e}"
+msgstr "No se ha podido hacer la copia: {e}"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "The backup could not be restored"
+msgstr "No se ha podido restaurar la copia"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "The oldest ones are deleted"
+msgstr "Las más antiguas se borran"
+
+#: rustlook-app/src/backup_ui.rs
+msgid "The one chosen when it was made."
+msgstr "La que se eligió al hacerla."
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "There are none yet"
+msgstr "Todavía no hay ninguna"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "Undo the last restore"
+msgstr "Deshacer la última restauración"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "Undo the last restore?"
+msgstr "¿Deshacer la última restauración?"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "Undo…"
+msgstr "Deshacer…"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "What there was before is still kept ({size})"
+msgstr "Lo que había antes sigue guardado ({size})"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "While Rustlook is open; otherwise, when it opens"
+msgstr "Con Rustlook abierto; si no, al abrirlo"
+
+#: rustlook-store/src/backup.rs
+msgid "a backup was restored; check Sent before retrying"
+msgstr "se restauró una copia de seguridad; mira en Enviados antes de reintentar"
+
+#: rustlook-store/src/backup.rs
+msgid "a password is needed"
+msgstr "hace falta una contraseña"
+
+#: rustlook-service/src/backup.rs
+msgid "choose the folder of the backups first"
+msgstr "elige antes la carpeta de las copias"
+
+#: rustlook-service/src/backup.rs
+msgid "could not read the backup: {e}"
+msgstr "no se ha podido leer la copia: {e}"
+
+#: rustlook-service/src/backup.rs
+msgid "could not write {0}: {1}"
+msgstr "no se ha podido escribir {0}: {1}"
+
+#: rustlook-service/src/backup.rs
+msgid "set the password of the backups first"
+msgstr "pon antes la contraseña de las copias"
+
+#: rustlook-service/src/backup.rs
+msgid "the backup is not in its folder"
+msgstr "la copia no está en su carpeta"
+
+#: rustlook-store/src/backup.rs
+msgid "the backup was made with a newer version of Rustlook; update Rustlook first"
+msgstr "la copia se hizo con una versión más nueva de Rustlook; actualiza antes Rustlook"
+
+#: rustlook-service/src/backup.rs
+msgid "the file is not a Rustlook backup"
+msgstr "el fichero no es una copia de Rustlook"
+
+#: rustlook-service/src/backup.rs
+msgid "the folder {0} is not available"
+msgstr "la carpeta {0} no está disponible"
+
+#: rustlook-service/src/backup.rs
+msgid "the password is wrong or the file is not a Rustlook backup"
+msgstr "la contraseña no es correcta o el fichero no es una copia de Rustlook"
+
+#: rustlook-service/src/backup.rs
+msgid "the password needs at least {n} characters"
+msgstr "la contraseña necesita al menos {n} caracteres"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "the path of the file is not valid"
+msgstr "la ruta del fichero no es válida"

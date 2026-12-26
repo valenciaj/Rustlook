@@ -54,6 +54,8 @@ tags:
     description: OpenPGP keys and S/MIME certificates, signing and encryption
   - name: storage
     description: S3-compatible storage for attachments and files shared with a link
+  - name: backup
+    description: Encrypted backups of everything
   - name: import
     description: Import mail from Thunderbird (mbox, profiles), Maildir and Outlook (PST)
   - name: calendar
@@ -117,9 +119,9 @@ paths:
       summary: Changes some settings, now and in `config.toml`
       description: >-
         JSON Merge Patch (RFC 7396): only what is sent changes, `null` restores the default value
-        and lists are replaced whole. An unknown setting responds 422 and changes nothing. `api` and
-        `import.readpst` can only be changed on the computer running Rustlook. The look, the layout
-        and the keyboard shortcuts of an open window change when Rustlook restarts.
+        and lists are replaced whole. An unknown setting responds 422 and changes nothing. `api`,
+        `import.readpst` and `backup.folder` can only be changed on the computer running Rustlook.
+        The look, the layout and the keyboard shortcuts of an open window change when Rustlook restarts.
       requestBody:
         required: true
         content:
@@ -162,6 +164,38 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /v1/backups:
+    get:
+      tags: [backup]
+      operationId: listBackups
+      summary: Automatic backups of this computer, the newest first
+      description: >-
+        Those in the folder chosen in Preferences > Backups. Empty if none has been chosen.
+      responses:
+        '200':
+          description: Backups
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Backup' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [backup]
+      operationId: createBackup
+      summary: Makes a backup now in the chosen folder
+      description: >-
+        With the folder and the password set in Preferences > Backups (422 if either is missing), and
+        deleting the old ones as `backup.keep` says. It can take a while: the response arrives at the
+        end. Backups can only be restored from the window.
+      responses:
+        '201':
+          description: The backup
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Backup' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
   /v1/oauth/providers:
     get:
       tags: [accounts]
@@ -3972,6 +4006,25 @@ components:
               type: array
               items: { type: string }
               description: 'Words the user has added to the dictionary.'
+        backup:
+          type: object
+          description: 'Automatic backups. The password is not here but in the keyring.'
+          properties:
+            auto: { type: boolean, default: false, description: 'Make backups on its own, while Rustlook is open.' }
+            folder:
+              type: string
+              readOnly: true
+              default: ""
+              description: 'Folder where they are left. Empty: none has been chosen, so none are made. Read-only here.'
+            every_days: { type: integer, minimum: 1, maximum: 365, default: 1, description: 'Days between backups.' }
+            keep: { type: integer, minimum: 1, maximum: 100, default: 7, description: 'How many are kept: the oldest ones are deleted.' }
+    Backup:
+      type: object
+      required: [path, created_at, size]
+      properties:
+        path: { type: string, description: File on the computer running Rustlook }
+        created_at: { type: string, format: date-time }
+        size: { type: integer, description: Bytes }
     StorageMove:
       type: object
       required: [moved, missing]

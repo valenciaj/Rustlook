@@ -13,6 +13,7 @@ pub mod actions;
 mod aliases;
 pub mod archive;
 mod autoreply;
+pub mod backup;
 pub mod bulk;
 pub mod calendar;
 pub mod checks;
@@ -122,6 +123,8 @@ pub struct Service {
     /// `config.toml`, if the settings are kept in a file.
     config_file: Mutex<Option<PathBuf>>,
     spelling: checks::Spelling,
+    /// Taken while a backup is being made.
+    backup: tokio::sync::Mutex<()>,
 }
 
 impl Service {
@@ -168,6 +171,7 @@ impl Service {
             cloud: RwLock::default(),
             config_file: Mutex::default(),
             spelling: checks::Spelling::default(),
+            backup: tokio::sync::Mutex::new(()),
         }
     }
 

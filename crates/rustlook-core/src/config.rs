@@ -34,6 +34,27 @@ pub struct Config {
     pub background: BackgroundConfig,
     pub snooze: SnoozeConfig,
     pub spelling: SpellingConfig,
+    pub backup: BackupConfig,
+}
+
+/// Automatic backups.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct BackupConfig {
+    /// Make backups on its own, while Rustlook is open.
+    pub auto: bool,
+    /// Folder where they are left. Empty: none has been chosen, so none are made.
+    pub folder: String,
+    /// Days between backups.
+    pub every_days: u32,
+    /// How many are kept: the oldest ones are deleted.
+    pub keep: u32,
+}
+
+impl Default for BackupConfig {
+    fn default() -> Self {
+        Self { auto: false, folder: String::new(), every_days: 1, keep: 7 }
+    }
 }
 
 /// What happens when the window is closed.
@@ -870,6 +891,9 @@ impl Config {
         s.link_days = s.link_days.clamp(1, 7);
         s.suggest_link_mb = s.suggest_link_mb.min(5 * 1024);
         s.delete_shared_days = s.delete_shared_days.min(3650);
+        self.backup.folder = self.backup.folder.trim().to_string();
+        self.backup.every_days = self.backup.every_days.clamp(1, 365);
+        self.backup.keep = self.backup.keep.clamp(1, 100);
         self
     }
 }
@@ -1064,6 +1088,15 @@ mod tests {
                 .unwrap();
         assert!(c.spelling.enabled && c.spelling.words.is_empty());
         assert_eq!(c.spelling.languages, ["es_ES"]);
+    }
+
+    #[test]
+    fn backup_clamped() {
+        let mut c = Config::default();
+        assert!(!c.backup.auto);
+        (c.backup.every_days, c.backup.keep) = (0, 0);
+        let b = c.clamped().backup;
+        assert_eq!((b.every_days, b.keep), (1, 1));
     }
 
     #[test]
