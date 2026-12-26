@@ -117,7 +117,7 @@ jobs:
             apt-get update
             DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends $TEST_TOOLS xauth fonts-dejavu-core libegl1 libgl1 libgbm1 libharfbuzz0b libfribidi0 xkb-data
           else
-            dnf install -y python3 xorg-x11-server-Xvfb xdotool ImageMagick gnome-keyring dbus-daemon dbus-x11 dejavu-sans-fonts mesa-libEGL mesa-libGL mesa-libgbm
+            dnf install -y python3 xorg-x11-server-Xvfb xdotool ImageMagick gnome-keyring dbus-daemon dbus-x11 dejavu-sans-fonts libglvnd-gles mesa-libEGL mesa-libGL mesa-libgbm
           fi
           ! ldconfig -p | grep -E 'libwebkitgtk-6|libadwaita'
       - uses: actions/checkout@v4
