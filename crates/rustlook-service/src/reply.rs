@@ -27,7 +27,7 @@ impl Service {
     ) -> Result<ReplyDraft> {
         let m = self.store().message(message_id)?;
         let own = self.own_addresses()?;
-        let (reply_to, reply_to_checked) = match self.original_raw(message_id).await {
+        let (reply_to, reply_to_checked) = match self.message_source(message_id).await {
             Ok(Some(raw)) => (rustlook_mail::parse::reply_to(&raw), true),
             Ok(None) => (Vec::new(), false),
             Err(e) => {
@@ -89,7 +89,7 @@ impl Service {
 
     /// The raw message: from this computer or, if its copy was removed after uploading the
     /// attachments to the storage, from the mail server.
-    async fn original_raw(&self, message_id: i64) -> Result<Option<Vec<u8>>> {
+    pub async fn message_source(&self, message_id: i64) -> Result<Option<Vec<u8>>> {
         let (account, path, uid) = {
             let store = self.store();
             if let Some(raw) = store.message_raw(message_id)? {

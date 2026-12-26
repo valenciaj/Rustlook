@@ -6,7 +6,7 @@ use chrono::{TimeZone, Utc};
 use rustlook_core::*;
 use tower::ServiceExt;
 
-fn state(require_token: bool) -> AppState {
+pub(crate) fn state(require_token: bool) -> AppState {
     let service = Service::in_memory(Arc::new(rustlook_secrets::MemorySecrets::default())).unwrap();
     let mut s = service.store();
     let server = |h: &str| ServerConfig {
@@ -57,11 +57,15 @@ fn state(require_token: bool) -> AppState {
     AppState { service: Arc::new(service), require_token }
 }
 
-async fn get(app: Router, uri: &str, token: Option<&str>) -> (StatusCode, serde_json::Value) {
+pub(crate) async fn get(
+    app: Router,
+    uri: &str,
+    token: Option<&str>,
+) -> (StatusCode, serde_json::Value) {
     send(app, "GET", uri, token, None).await
 }
 
-async fn send(
+pub(crate) async fn send(
     app: Router,
     method: &str,
     uri: &str,
@@ -1048,4 +1052,69 @@ async fn phishing_report_or_null() {
     assert_eq!(v["reasons"][0]["shown"], "info@bank.com");
     let (code, _) = get(app, "/v1/messages/999/phishing", None).await;
     assert_eq!(code, StatusCode::NOT_FOUND);
+}
+
+/// What the other tests do not touch, so that every operation is compared with the document.
+#[tokio::test]
+async fn reads_and_changes_of_each_resource() {
+    let st = state(false);
+    let app = router(st.clone());
+    let call = async |method: &str, uri: &str, body: Option<serde_json::Value>| {
+        let (s, v) = send(app.clone(), method, uri, None, body).await;
+        assert!(s.is_success(), "{method} {uri}: {s} {v}");
+        v
+    };
+    use serde_json::json;
+    assert_eq!(call("GET", "/health", None).await["version"], env!("CARGO_PKG_VERSION"));
+    call("GET", "/openapi.yaml", None).await;
+    assert_eq!(call("GET", "/v1/accounts/1", None).await["email"], "ana@example.com");
+    call("GET", "/v1/accounts/1/crypto", None).await;
+
+    let calendar = json!({"name": "Trabajo", "color": "#3584e4"});
+    let calendar = call("POST", "/v1/calendars", Some(calendar)).await["id"].clone();
+    let mut event = json!({"calendar_id": calendar, "summary": "Yoga", "all_day": true,
+        "start": "2026-12-01T00:00:00Z", "end": "2026-12-02T00:00:00Z"});
+    let url = format!("/v1/events/{}", call("POST", "/v1/events", Some(event.clone())).await["id"]);
+    event["reminder"] = "none".into();
+    call("PUT", &url, Some(event)).await;
+    assert_eq!(call("GET", &url, None).await["reminder"], "none");
+    assert!(call("GET", &format!("{url}/organizer"), None).await["organizer"].is_null());
+    let task = json!({"calendar_id": calendar, "summary": "Pagar"});
+    let task = call("POST", "/v1/tasks", Some(task)).await;
+    assert_eq!(call("GET", &format!("/v1/tasks/{}", task["id"]), None).await, task);
+    call("DELETE", &format!("/v1/calendars/{calendar}"), None).await;
+
+    let book = call("GET", "/v1/address-books", None).await[0]["id"].clone();
+    let mut contact = json!({"address_book_id": book, "full_name": "Eva", "emails": ["e@x.es"]});
+    let created = call("POST", "/v1/contacts", Some(contact.clone())).await;
+    let url = format!("/v1/contacts/{}", created["id"]);
+    contact["phones"] = json!(["600 000 000"]);
+    call("PUT", &url, Some(contact)).await;
+    assert_eq!(call("GET", &url, None).await["phones"][0], "600 000 000");
+    call("DELETE", &url, None).await;
+
+    let label = json!({"name": "Casa", "color": "#e01b24"});
+    let url = format!("/v1/labels/{}", call("POST", "/v1/labels", Some(label)).await["id"]);
+    let label = json!({"name": "Hogar", "color": "#e01b24"});
+    assert_eq!(call("PUT", &url, Some(label)).await["name"], "Hogar");
+    let folder = call("POST", "/v1/virtual-folders", Some(json!({"name": "Todo"}))).await;
+    assert_eq!(call("GET", "/v1/virtual-folders", None).await[0], folder);
+    let url = format!("/v1/virtual-folders/{}", folder["id"]);
+    assert_eq!(call("GET", &url, None).await, folder);
+
+    let later = json!({"send_at": "2030-01-01T00:00:00Z",
+        "message": {"to": [{"email": "a@b.es"}], "subject": "x", "body_text": "y"}});
+    let later = call("POST", "/v1/accounts/1/scheduled", Some(later)).await;
+    assert_eq!(call("GET", &format!("/v1/scheduled/{}", later["id"]), None).await, later);
+
+    let key = json!({"method": "smime", "name": "Ana", "email": "ana@example.com"});
+    let key = call("POST", "/v1/crypto/keys/generate", Some(key)).await;
+    assert_eq!(call("GET", &format!("/v1/crypto/keys/{}", key["id"]), None).await, key);
+
+    assert_eq!(call("GET", "/v1/storage", None).await["has_secret"], false);
+    call("PUT", "/v1/storage/secret", Some(json!({"secret": "s"}))).await;
+    assert_eq!(call("GET", "/v1/storage", None).await["has_secret"], true);
+    let test = json!({"storage": {"endpoint": ""}, "secret": "x"});
+    let (s, _) = send(app.clone(), "POST", "/v1/storage/test", None, Some(test)).await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
 }

@@ -7,11 +7,12 @@ use axum::{
     extract::rejection::JsonRejection,
     extract::{DefaultBodyLimit, Path, State},
     http::StatusCode,
-    routing::{get, post},
+    routing::{get, post, put},
 };
+use rustlook_core::config::StorageConfig;
 use rustlook_core::{AttachmentData, SharedFile};
 use rustlook_service::storage::StorageReport;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// Files sent in the request, in base64.
 const MAX_BODY: usize = 256 * 1024 * 1024;
@@ -20,6 +21,8 @@ pub(crate) fn routes() -> Router<AppState> {
     Router::new()
         .route("/storage", get(status))
         .route("/storage/sync", post(sync))
+        .route("/storage/secret", put(set_secret))
+        .route("/storage/test", post(test))
         .route("/shared-files", get(list).post(share).layer(DefaultBodyLimit::max(MAX_BODY)))
         .route("/shared-files/{id}", get(one).delete(remove))
         .route("/shared-files/{id}/link", post(renew))
@@ -32,17 +35,56 @@ struct Status {
     bucket: String,
     store_attachments: bool,
     keep_local: bool,
+    /// The secret key is in the keyring.
+    has_secret: bool,
 }
 
-async fn status(State(st): State<AppState>) -> Json<Status> {
+async fn status(State(st): State<AppState>) -> Result<Json<Status>, ApiError> {
     let c = st.service.settings().storage;
-    Json(Status {
+    Ok(Json(Status {
         enabled: c.enabled,
         endpoint: c.endpoint,
         bucket: c.bucket,
         store_attachments: c.store_attachments,
         keep_local: c.keep_local,
-    })
+        has_secret: st.service.has_storage_secret().await?,
+    }))
+}
+
+fn body<T>(b: Result<Json<T>, JsonRejection>) -> Result<T, ApiError> {
+    b.map(|Json(v)| v).map_err(|e| ApiError(StatusCode::BAD_REQUEST, e.body_text()))
+}
+
+#[derive(Deserialize)]
+struct Secret {
+    secret: String,
+}
+
+async fn set_secret(
+    State(st): State<AppState>,
+    b: Result<Json<Secret>, JsonRejection>,
+) -> Result<StatusCode, ApiError> {
+    st.service.set_storage_secret(body(b)?.secret.trim()).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+struct Test {
+    /// Settings to try (otherwise, the saved ones).
+    storage: Option<StorageConfig>,
+    /// Secret key to try (otherwise, the one in the keyring).
+    secret: Option<String>,
+}
+
+/// Uploads, reads and deletes a small file.
+async fn test(
+    State(st): State<AppState>,
+    b: Result<Json<Test>, JsonRejection>,
+) -> Result<StatusCode, ApiError> {
+    let t = body(b)?;
+    let c = t.storage.unwrap_or_else(|| st.service.settings().storage);
+    st.service.test_storage(&c, t.secret.as_deref()).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn sync(State(st): State<AppState>) -> Result<Json<StorageReport>, ApiError> {

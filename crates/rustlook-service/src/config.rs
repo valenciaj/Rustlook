@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Reading and writing `config.toml`.
 
-use crate::{Error, Result};
+use crate::{Error, Result, Service};
 use rustlook_core::config::Config;
 use std::path::{Path, PathBuf};
 
@@ -33,9 +33,56 @@ pub fn save(path: &Path, config: &Config) -> Result<()> {
     Ok(())
 }
 
+impl Service {
+    /// File in which [`change_settings`](Self::change_settings) saves the settings.
+    pub fn set_config_file(&self, path: PathBuf) {
+        *self.config_file.lock().unwrap_or_else(|e| e.into_inner()) = Some(path);
+    }
+
+    /// Changes the settings now and in `config.toml`. `change` is applied to each of them, so
+    /// that nothing else changes in the file, which may have been edited by hand.
+    pub fn change_settings(&self, change: impl Fn(&Config) -> Result<Config>) -> Result<Config> {
+        // Held until the end: two changes at once must not undo each other.
+        let file = self.config_file.lock().unwrap_or_else(|e| e.into_inner());
+        let new = change(&self.settings())?.clamped();
+        if let Some(path) = file.as_deref() {
+            save(path, &change(&load(path)?)?.clamped())?;
+        }
+        self.set_settings(&new);
+        Ok(new)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn changes_only_what_is_asked_in_the_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        std::fs::write(&path, "[mail]\npage_size = 300\n").unwrap();
+        let svc =
+            Service::in_memory(std::sync::Arc::new(rustlook_secrets::MemorySecrets::default()))
+                .unwrap();
+        svc.set_config_file(path.clone());
+        let change = |days| {
+            move |c: &Config| {
+                let mut c = c.clone();
+                c.calendar.agenda_days = days;
+                Ok(c)
+            }
+        };
+        assert_eq!(svc.change_settings(change(500)).unwrap().calendar.agenda_days, 60);
+        assert_eq!(svc.settings().calendar.agenda_days, 60);
+        let saved = load(&path).unwrap();
+        assert_eq!((saved.calendar.agenda_days, saved.mail.page_size), (60, 300));
+
+        // With a broken file nothing changes.
+        std::fs::write(&path, "[mail").unwrap();
+        assert!(matches!(svc.change_settings(change(3)), Err(Error::Config(..))));
+        assert_eq!(svc.settings().calendar.agenda_days, 60);
+    }
 
     #[test]
     fn missing_file_gives_defaults_and_roundtrips() {

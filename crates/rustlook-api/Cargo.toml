@@ -23,5 +23,7 @@ tempfile.workspace = true
 rustlook-secrets.workspace = true
 tower.workspace = true
 base64 = "0.22"
+rustlook-oauth.workspace = true
+serde_norway = "0.9"
 chrono.workspace = true
 tempfile.workspace = true
