@@ -35,7 +35,7 @@ jobs:
       - name: Test the installed app
         # gnome-keyring does not start as the container's root.
         run: |
-          sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 # Of the runner, not of Fedora.
+          echo 0 > /proc/sys/kernel/apparmor_restrict_unprivileged_userns # Of the runner, not of Fedora.
           useradd -m tester
           chown tester .
           su tester -c 'dbus-run-session -- xvfb-run -a -s "-screen 0 1280x900x24" scripts/test-linux-package.py rpm.png rustlook'
@@ -72,7 +72,7 @@ jobs:
       - name: Test the installed app
         # gnome-keyring does not start as the container's root.
         run: |
-          sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 # Of the runner, not of Arch.
+          echo 0 > /proc/sys/kernel/apparmor_restrict_unprivileged_userns # Of the runner, not of Arch.
           su builder -c 'dbus-run-session -- xvfb-run -a -s "-screen 0 1280x900x24" scripts/test-linux-package.py arch.png rustlook'
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
@@ -187,12 +187,14 @@ jobs:
         id: snap
       - run: |
           sudo apt-get update
-          sudo apt-get install -y $TEST_TOOLS
+          sudo apt-get install -y xdg-desktop-portal xdg-desktop-portal-gtk $TEST_TOOLS
           sudo snap install --dangerous ${{ steps.snap.outputs.snap }}
           sudo snap connect rustlook:password-manager-service
           snap connections rustlook
           snap run rustlook help
       - name: Test the installed app
+        env:
+          XDG_CURRENT_DESKTOP: GNOME
         run: |
           sudo loginctl enable-linger "$USER"
           export XDG_RUNTIME_DIR=/run/user/$(id -u) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus
