@@ -1,0 +1,57 @@
+name: rustlook
+base: core26
+adopt-info: rustlook
+summary: Mail, calendar and contacts for GNOME
+description: |
+  Free mail, calendar and contacts client written in Rust with GTK4 and libadwaita. It keeps its
+  data encrypted on the computer and the passwords in the keyring. In English and Spanish.
+license: GPL-3.0-or-later
+website: https://github.com/valenciaj/Rustlook
+issues: https://github.com/valenciaj/Rustlook/issues
+grade: stable
+confinement: strict
+compression: lzo
+platforms:
+  amd64:
+
+plugs:
+  # The desktop file keeps its name, which the default mail application and the shell look for.
+  desktop:
+    desktop-file-ids: [io.github.valenciaj.Rustlook]
+
+slots:
+  # Only one Rustlook at a time: a second start, or a mailto: link, goes to the open one.
+  app-id:
+    interface: dbus
+    bus: session
+    name: io.github.valenciaj.Rustlook
+
+apps:
+  rustlook:
+    command: usr/bin/rustlook
+    common-id: io.github.valenciaj.Rustlook
+    desktop: usr/share/applications/io.github.valenciaj.Rustlook.desktop
+    extensions: [gnome]
+    plugs:
+      - network
+      - network-bind
+      - home
+      # The keyring, where the desktop has no secret portal.
+      - password-manager-service
+    slots: [app-id]
+
+parts:
+  rustlook:
+    plugin: nil
+    source: .
+    build-packages: [libssl-dev, pkg-config, build-essential]
+    build-snaps: [rustup]
+    stage-packages: [libssl3t64]
+    override-build: |
+      craftctl set version="$(sed -nE 's/^version = "(.*)"/\1/p' Cargo.toml | head -1)"
+      rustup default stable
+      cargo build --release --locked -p rustlook
+      install -Dm755 -t "$CRAFT_PART_INSTALL/usr/bin" target/release/rustlook
+      scripts/install-data.sh "$CRAFT_PART_INSTALL/usr"
+      sed -i 's|^Icon=.*|Icon=${SNAP}/usr/share/icons/hicolor/scalable/apps/io.github.valenciaj.Rustlook.svg|' \
+        "$CRAFT_PART_INSTALL/usr/share/applications/io.github.valenciaj.Rustlook.desktop"

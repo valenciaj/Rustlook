@@ -1,0 +1,43 @@
+# Build and install: flatpak-builder --user --install --force-clean --install-deps-from=flathub \
+#     target/flatpak data/flatpak/io.github.valenciaj.Rustlook.yml
+id: io.github.valenciaj.Rustlook
+runtime: org.gnome.Platform
+runtime-version: '51'
+sdk: org.gnome.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: rustlook
+finish-args:
+  - --share=network
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  # Import mail from Thunderbird. Any other file comes through the portal.
+  - --filesystem=~/.thunderbird:ro
+  - --filesystem=~/snap/thunderbird/common/.thunderbird:ro
+  - --filesystem=~/.var/app/org.mozilla.Thunderbird/.thunderbird:ro
+  # Passwords use the secret portal, so there is no access to the rest of the keyring.
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin
+cleanup:
+  - /share/man
+modules:
+  - name: rustlook
+    buildsystem: simple
+    build-options:
+      # Cargo downloads the dependencies. Flathub would need them listed one by one.
+      build-args:
+        - --share=network
+      env:
+        CARGO_HOME: /run/build/rustlook/cargo
+    build-commands:
+      - cargo build --release --locked -p rustlook
+      - install -Dm755 -t /app/bin target/release/rustlook
+      - scripts/install-data.sh /app
+    sources:
+      - type: dir
+        path: ../..
+        skip:
+          - target
+          - .flatpak-builder
