@@ -209,15 +209,20 @@ impl Service {
         Ok(report)
     }
 
+    /// Client of an account that signs in with a password.
+    pub(crate) async fn password_client(&self, account: &DavAccount) -> Result<Client> {
+        let password = self
+            .secrets
+            .get(&SecretKind::DavPassword { dav_account_id: account.id })
+            .await?
+            .ok_or(crate::Error::MissingPassword(account.id))?;
+        Ok(Client::new(&account.url, &account.username, &password)?)
+    }
+
     /// Connects to the right server and returns its collections.
     async fn connect_remote(&self, account: &DavAccount) -> Result<(Remote, Vec<Collection>)> {
         let Some(mail) = account.mail_account_id else {
-            let password = self
-                .secrets
-                .get(&SecretKind::DavPassword { dav_account_id: account.id })
-                .await?
-                .ok_or(crate::Error::MissingPassword(account.id))?;
-            let client = Client::new(&account.url, &account.username, &password)?;
+            let client = self.password_client(account).await?;
             let found = client.discover().await?;
             return Ok((Remote::Dav(client, None), found));
         };

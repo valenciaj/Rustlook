@@ -1007,8 +1007,10 @@ mod schedule;
 mod snooze;
 mod spam;
 mod storage;
+mod task_lists;
 mod tasks;
 mod threads;
+pub use task_lists::task_list_name;
 pub use tasks::TaskFilter;
 
 #[cfg(test)]

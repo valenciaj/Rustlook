@@ -800,6 +800,45 @@ async fn tasks_api() {
 }
 
 #[tokio::test]
+async fn task_lists_api() {
+    let app = router(state(false));
+    let call = async |method: &str, uri: &str, body: Option<serde_json::Value>| {
+        send(app.clone(), method, uri, None, body).await
+    };
+    let name = |n: &str| Some(serde_json::json!({ "name": n }));
+    let (s, list) = call("POST", "/v1/task-lists", name("Compra")).await;
+    assert_eq!(
+        (s, &list["events"], &list["open"]),
+        (StatusCode::CREATED, &false.into(), &0.into())
+    );
+    let uri = format!("/v1/task-lists/{}", list["id"]);
+    let task = serde_json::json!({"calendar_id": list["id"], "summary": "Pan"});
+    assert_eq!(call("POST", "/v1/tasks", Some(task)).await.0, StatusCode::CREATED);
+    let (s, renamed) = call("PATCH", &uri, name("Súper")).await;
+    assert_eq!((s, &renamed["name"]), (StatusCode::OK, &"Súper".into()));
+    assert_eq!(renamed["open"], 1);
+    assert_eq!(call("GET", &uri, None).await.1, renamed);
+    let (_, all) = call("GET", "/v1/task-lists", None).await;
+    assert_eq!(all.as_array().unwrap().len(), 2);
+
+    // Without a name, in an account that does not exist, an event in it.
+    assert_eq!(call("POST", "/v1/task-lists", name(" ")).await.0, StatusCode::UNPROCESSABLE_ENTITY);
+    let body = serde_json::json!({"name": "x", "dav_account_id": 99});
+    assert_eq!(call("POST", "/v1/task-lists", Some(body)).await.0, StatusCode::NOT_FOUND);
+    let event = serde_json::json!({"calendar_id": list["id"], "summary": "Yoga",
+        "start": "2026-12-01T10:00:00Z", "end": "2026-12-01T11:00:00Z"});
+    assert_eq!(call("POST", "/v1/events", Some(event)).await.0, StatusCode::UNPROCESSABLE_ENTITY);
+    // "Personal" is also a calendar.
+    let personal = format!("/v1/task-lists/{}", all[0]["id"]);
+    assert_eq!(call("DELETE", &personal, None).await.0, StatusCode::UNPROCESSABLE_ENTITY);
+
+    assert_eq!(call("DELETE", &uri, None).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(call("DELETE", &uri, None).await.0, StatusCode::NOT_FOUND);
+    let (_, tasks) = call("GET", "/v1/tasks", None).await;
+    assert!(tasks.as_array().unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn scheduled_and_follow_up_endpoints() {
     let st = state(false);
     let app = || router(st.clone());

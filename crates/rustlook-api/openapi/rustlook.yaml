@@ -2020,6 +2020,104 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /v1/task-lists:
+    get:
+      tags: [tasks]
+      operationId: listTaskLists
+      summary: Task lists, with how many tasks they have
+      description: |
+        A list is a calendar that accepts tasks: its `id` is the `calendar_id` of its tasks.
+      responses:
+        '200':
+          description: Task lists
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/TaskList' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [tasks]
+      operationId: addTaskList
+      summary: Creates a task list, on this computer or in a CalDAV account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string }
+                dav_account_id:
+                  type: [integer, 'null']
+                  format: int64
+                  description: |
+                    CalDAV account in which it is created. Empty = only on this computer. Google and
+                    Microsoft accounts do not accept lists.
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaskList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '502': { description: The CalDAV server failed; nothing has changed }
+  /v1/task-lists/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [tasks]
+      operationId: getTaskList
+      summary: A task list
+      responses:
+        '200':
+          description: Task list
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaskList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [tasks]
+      operationId: renameTaskList
+      summary: Changes the name of a task list, also on its CalDAV server
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string }
+      responses:
+        '200':
+          description: List with its new name
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaskList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '502': { description: The CalDAV server failed; nothing has changed }
+    delete:
+      tags: [tasks]
+      operationId: deleteTaskList
+      summary: Deletes a task list and its tasks, also on its CalDAV server
+      description: Refused (422) if the list also accepts events (`events` true).
+      responses:
+        '204': { description: Deleted }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '502': { description: The CalDAV server failed; nothing has changed }
   /v1/address-books:
     get:
       tags: [contacts]
@@ -4164,6 +4262,14 @@ components:
             dav_account_id: { type: [integer, 'null'], format: int64, description: CalDAV account it comes from }
             events: { type: boolean, default: true, description: Accepts events }
             tasks: { type: boolean, default: true, description: Accepts tasks (Google and Microsoft do not) }
+    TaskList:
+      allOf:
+        - $ref: '#/components/schemas/Calendar'
+        - type: object
+          required: [open, total]
+          properties:
+            open: { type: integer, description: Tasks neither completed nor cancelled }
+            total: { type: integer }
     NewEvent:
       type: object
       required: [calendar_id, summary, start, end]

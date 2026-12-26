@@ -189,7 +189,18 @@ impl Client {
         Ok(out)
     }
 
-    async fn discover_at(&self, base: &Url) -> Result<Vec<Collection>> {
+    /// Address under which the account's calendars are created (its calendar home).
+    pub async fn calendar_home(&self) -> Result<String> {
+        let (calendars, _, principal) = self.homes(&self.base).await?;
+        let mut home = calendars.into_iter().next().unwrap_or(principal).to_string();
+        if !home.ends_with('/') {
+            home.push('/');
+        }
+        Ok(home)
+    }
+
+    /// Calendar homes, address book homes and principal of the account.
+    async fn homes(&self, base: &Url) -> Result<(Vec<Url>, Vec<Url>, Url)> {
         let mut principal = base.clone();
         for start in [base.clone(), self.abs("/.well-known/caldav")?] {
             let x = match self.propfind(&start, "0", "<d:current-user-principal/>").await {
@@ -207,13 +218,18 @@ impl Client {
             .propfind(&principal, "0", "<c:calendar-home-set/><r:addressbook-home-set/>")
             .await?;
         let doc = roxmltree::Document::parse(&x).map_err(|e| Error::Xml(e.to_string()))?;
+        let urls = |ns, name| -> Result<Vec<Url>> {
+            hrefs_in(doc.root(), ns, name).into_iter().map(|h| self.abs(h)).collect()
+        };
+        let calendars = urls(CALDAV, "calendar-home-set")?;
+        let books = urls(CARDDAV, "addressbook-home-set")?;
+        Ok((calendars, books, principal))
+    }
+
+    async fn discover_at(&self, base: &Url) -> Result<Vec<Collection>> {
+        let (calendars, books, principal) = self.homes(base).await?;
         let mut homes: Vec<Url> = Vec::new();
-        for h in hrefs_in(doc.root(), CALDAV, "calendar-home-set").into_iter().chain(hrefs_in(
-            doc.root(),
-            CARDDAV,
-            "addressbook-home-set",
-        )) {
-            let u = self.abs(h)?;
+        for u in calendars.into_iter().chain(books) {
             if !homes.contains(&u) {
                 homes.push(u);
             }
@@ -388,22 +404,45 @@ impl Client {
 
     /// Creates a calendar (MKCALENDAR) or an address book (extended MKCOL).
     pub async fn create_collection(&self, url: &str, kind: Kind, name: &str) -> Result<()> {
+        if kind == Kind::Calendar {
+            return self.make_calendar(url, name, &["VEVENT", "VTODO"]).await;
+        }
         let name = xml_escape(name);
-        let (m, body) = match kind {
-            Kind::Calendar => (
-                "MKCALENDAR",
-                format!(
-                    r#"<?xml version="1.0" encoding="utf-8"?><c:mkcalendar xmlns:d="DAV:" xmlns:c="{CALDAV}"><d:set><d:prop><d:displayname>{name}</d:displayname><c:supported-calendar-component-set><c:comp name="VEVENT"/><c:comp name="VTODO"/></c:supported-calendar-component-set></d:prop></d:set></c:mkcalendar>"#
-                ),
-            ),
-            Kind::AddressBook => (
-                "MKCOL",
-                format!(
-                    r#"<?xml version="1.0" encoding="utf-8"?><d:mkcol xmlns:d="DAV:" xmlns:r="{CARDDAV}"><d:set><d:prop><d:resourcetype><d:collection/><r:addressbook/></d:resourcetype><d:displayname>{name}</d:displayname></d:prop></d:set></d:mkcol>"#
-                ),
-            ),
-        };
-        self.xml(m, &self.abs(url)?, "0", body).await.map(|_| ())
+        let body = format!(
+            r#"<?xml version="1.0" encoding="utf-8"?><d:mkcol xmlns:d="DAV:" xmlns:r="{CARDDAV}"><d:set><d:prop><d:resourcetype><d:collection/><r:addressbook/></d:resourcetype><d:displayname>{name}</d:displayname></d:prop></d:set></d:mkcol>"#
+        );
+        self.xml("MKCOL", &self.abs(url)?, "0", body).await.map(|_| ())
+    }
+
+    /// Creates a calendar for tasks only.
+    pub async fn create_task_list(&self, url: &str, name: &str) -> Result<()> {
+        self.make_calendar(url, name, &["VTODO"]).await
+    }
+
+    async fn make_calendar(&self, url: &str, name: &str, components: &[&str]) -> Result<()> {
+        let name = xml_escape(name);
+        let comps: String = components.iter().map(|c| format!(r#"<c:comp name="{c}"/>"#)).collect();
+        let body = format!(
+            r#"<?xml version="1.0" encoding="utf-8"?><c:mkcalendar xmlns:d="DAV:" xmlns:c="{CALDAV}"><d:set><d:prop><d:displayname>{name}</d:displayname><c:supported-calendar-component-set>{comps}</c:supported-calendar-component-set></d:prop></d:set></c:mkcalendar>"#
+        );
+        self.xml("MKCALENDAR", &self.abs(url)?, "0", body).await.map(|_| ())
+    }
+
+    /// Changes the name of a calendar or address book (PROPPATCH).
+    pub async fn rename_collection(&self, url: &str, name: &str) -> Result<()> {
+        let name = xml_escape(name);
+        let body = format!(
+            r#"<?xml version="1.0" encoding="utf-8"?><d:propertyupdate xmlns:d="DAV:"><d:set><d:prop><d:displayname>{name}</d:displayname></d:prop></d:set></d:propertyupdate>"#
+        );
+        let x = self.xml("PROPPATCH", &self.abs(url)?, "0", body).await?;
+        // The answer is a 207 even if the change was refused: the status is inside.
+        let doc = roxmltree::Document::parse(&x).map_err(|e| Error::Xml(e.to_string()))?;
+        let refused = doc
+            .descendants()
+            .filter(|n| n.has_tag_name((DAV, "status")))
+            .filter_map(|n| n.text()?.split_whitespace().nth(1)?.parse::<StatusCode>().ok())
+            .find(|s| !s.is_success());
+        refused.map_or(Ok(()), check)
     }
 }
 

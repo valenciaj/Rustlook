@@ -48,7 +48,7 @@ Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.4.0.
   - Notices before each event, with the time you choose for each one.
 - **Meeting invitations**: answer them from the message, and invite others to your events.
 - **Contacts**: address book with search and autocompletion while typing recipients.
-- **Tasks**: list with due date, priority and notifications; tasks falling due appear in
+- **Tasks**: your own lists, with due date, priority and notifications; tasks falling due appear in
   the agenda. They sync over CalDAV (VTODO).
 - **Two-way sync** of calendar and contacts with:
   - CalDAV/CardDAV (Nextcloud, Radicale, Fastmail, iCloud…);
@@ -240,6 +240,13 @@ and it respects what you already marked. The settings are in Preferences > Gener
 In the Tasks tab (Ctrl+4) type at the top and press Enter to add one; the + button opens
 the details (due date, priority, status, notes). The checkbox marks it as done. From the
 calendar, the ✓ button creates a task for the chosen day.
+
+- **Lists**: *New list*, on the left, creates one (Work, Shopping…) on this computer or in a
+  CalDAV account. Choose it to see only its tasks and add new ones to it; *All tasks* shows
+  them together. The ⋮ button, or a right click on the list, renames or deletes it.
+- **Move** a task to another list: open it and change *List*.
+
+A list that is also a calendar, such as *Personal*, cannot be deleted from here.
 
 Tasks live in a calendar, as in CalDAV: those in a Nextcloud, Radicale, Fastmail or iCloud
 calendar sync both ways. Google and Microsoft do not store tasks in the calendar, so those
