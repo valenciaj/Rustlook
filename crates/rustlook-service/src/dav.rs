@@ -300,8 +300,11 @@ impl Service {
                 report.deleted += 1;
             }
         }
-        // After updating from a version without notices, everything is read once more.
-        let reread = kind == Kind::Calendar && !self.store().calendar_reminders_read(local)?;
+        // After updating from a version without notices or categories, everything is read once more.
+        let reread = match kind {
+            Kind::Calendar => !self.store().calendar_reminders_read(local)?,
+            Kind::AddressBook => self.store().categories_to_read(local)?,
+        };
         let changed: Vec<&(String, String, Option<Item>)> = listed
             .iter()
             .filter(|(h, e, _)| {
@@ -370,10 +373,13 @@ impl Service {
                         completed: t.completed,
                     },
                 ),
-                Item::Card(c) => self.store().upsert_remote_contact(
-                    &href,
-                    Some(&etag),
-                    &NewContact {
+                Item::Card(c) => {
+                    let store = self.store();
+                    let here = store.remote_contact(local, &href, &c.uid)?.unwrap_or_default();
+                    // Google does not say anything about categories, and few servers know about
+                    // custom fields: then the ones here stay.
+                    let google = matches!(remote, Remote::Dav(_, Some(_)));
+                    let new = NewContact {
                         address_book_id: local,
                         uid: c.uid,
                         full_name: c.full_name,
@@ -381,15 +387,21 @@ impl Service {
                         phones: c.phones,
                         organization: c.organization,
                         notes: c.notes,
-                    },
-                ),
+                        categories: match c.categories {
+                            None if google => here.categories,
+                            l => l.unwrap_or_default(),
+                        },
+                        custom: c.custom.unwrap_or(here.custom),
+                    };
+                    store.upsert_remote_contact(&href, Some(&etag), &new)
+                }
             };
             match saved {
                 Ok(_) => report.downloaded += 1,
                 Err(e) => tracing::warn!(href, "could not store: {e}"),
             }
         }
-        if reread {
+        if reread && kind == Kind::Calendar {
             self.store().set_calendar_reminders_read(local)?;
         }
         Ok(())
@@ -464,6 +476,7 @@ impl Service {
                 })
             }
             DavCollection::AddressBook => {
+                let known = self.store().contact_categories_known(id)?;
                 let c = self.store().contact(id)?.contact;
                 Item::Card(vcard::Card {
                     uid: c.uid,
@@ -472,6 +485,8 @@ impl Service {
                     phones: c.phones,
                     organization: c.organization,
                     notes: c.notes,
+                    categories: known.then_some(c.categories),
+                    custom: Some(c.custom),
                 })
             }
         })
@@ -537,7 +552,18 @@ impl Remote {
                 let body = match data {
                     Item::Event(e) => ical::to_ics(e),
                     Item::Todo(t) => ical::todo_to_ics(t),
-                    Item::Card(c) => vcard::to_vcf(c),
+                    Item::Card(card) => {
+                        // Over what the server has, so as not to lose what is not shown here.
+                        let now = match &item.href {
+                            Some(h) => {
+                                c.multiget(collection, kind, std::slice::from_ref(h)).await?
+                            }
+                            None => Vec::new(),
+                        };
+                        now.first()
+                            .and_then(|r| vcard::update_vcf(r.data.as_deref()?, card))
+                            .unwrap_or_else(|| vcard::to_vcf(card))
+                    }
                 };
                 match c.put(&href, kind, body, item.etag.as_deref()).await {
                     Ok(etag) => Ok(Some((href, etag))),

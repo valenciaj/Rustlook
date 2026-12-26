@@ -12,9 +12,10 @@ use axum::{
 use chrono::{DateTime, Utc};
 use rustlook_core::DavAccount;
 use rustlook_core::{
-    AddressBook, Calendar, Contact, ContactGroup, Event, NewCalendar, NewContact, NewContactGroup,
-    NewEvent, Occurrence,
+    AddressBook, Calendar, Contact, ContactGroup, DuplicateSet, Event, NewCalendar, NewContact,
+    NewContactGroup, NewEvent, Occurrence,
 };
+use rustlook_service::contacts::MergePreview;
 use rustlook_service::dav::DavSyncReport;
 use serde::{Deserialize, Serialize};
 
@@ -30,6 +31,11 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/events/{id}", get(get_event).put(update_event).delete(delete_event))
         .route("/address-books", get(list_address_books))
         .route("/contacts", get(search_contacts).post(add_contact))
+        .route("/contacts/duplicates", get(duplicate_contacts))
+        .route("/contacts/duplicates/dismiss", axum::routing::post(dismiss_duplicates))
+        .route("/contacts/merge/preview", axum::routing::post(preview_merge))
+        .route("/contacts/merge", axum::routing::post(merge_contacts))
+        .route("/contact-categories", get(contact_categories))
         .route("/contacts/{id}", get(get_contact).put(update_contact).delete(delete_contact))
         .route("/contact-groups", get(list_contact_groups).post(add_contact_group))
         .route(
@@ -168,6 +174,43 @@ async fn delete_contact(
 ) -> Result<StatusCode, ApiError> {
     st.service.store().delete_contact(id)?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+async fn contact_categories(State(st): State<AppState>) -> ApiResult<Vec<String>> {
+    with_store(&st, |s| s.contact_categories())
+}
+
+async fn duplicate_contacts(State(st): State<AppState>) -> ApiResult<Vec<DuplicateSet>> {
+    with_store(&st, |s| s.duplicate_contacts())
+}
+
+#[derive(Deserialize)]
+struct ContactIds {
+    contact_ids: Vec<i64>,
+}
+
+async fn dismiss_duplicates(
+    State(st): State<AppState>,
+    b: Result<Json<ContactIds>, JsonRejection>,
+) -> Result<StatusCode, ApiError> {
+    let ids = body(b)?.contact_ids;
+    st.service.store().mark_contacts_different(&ids)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn preview_merge(
+    State(st): State<AppState>,
+    b: Result<Json<ContactIds>, JsonRejection>,
+) -> ApiResult<MergePreview> {
+    Ok(Json(st.service.preview_merge(&body(b)?.contact_ids)?))
+}
+
+async fn merge_contacts(
+    State(st): State<AppState>,
+    b: Result<Json<ContactIds>, JsonRejection>,
+) -> ApiResult<Contact> {
+    let ids = body(b)?.contact_ids;
+    with_store(&st, |s| s.merge_contacts(&ids))
 }
 
 async fn list_contact_groups(State(st): State<AppState>) -> ApiResult<Vec<ContactGroup>> {

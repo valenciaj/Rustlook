@@ -3,7 +3,7 @@
 //! Skipped without `RUSTLOOK_TEST_DAV`.
 
 use chrono::{TimeZone, Utc};
-use rustlook_core::{NewContact, NewEvent};
+use rustlook_core::{CustomField, NewContact, NewEvent};
 use rustlook_dav::ical::{IcalEvent, parse_event, to_ics};
 use rustlook_dav::vcard::{Card, parse_card, to_vcf};
 use rustlook_dav::{Client, Kind};
@@ -101,6 +101,7 @@ async fn sync_both_ways() {
             phones: vec![],
             organization: String::new(),
             notes: String::new(),
+            ..Default::default()
         })
         .unwrap();
     let r = svc.sync_dav(acc.id).await.unwrap();
@@ -140,6 +141,29 @@ async fn sync_both_ways() {
         .await
         .unwrap();
     assert_eq!(parse_card(got[0].data.as_deref().unwrap()).unwrap().full_name, "Pepe (servidor)");
+
+    // What Rustlook does not show stays on the server, and categories and custom fields go up.
+    let etag =
+        other.list(&book_url).await.unwrap().into_iter().find(|c| c.url == pepe_url).unwrap().etag;
+    let rich =
+        to_vcf(&pepe3).replace("END:VCARD", "BDAY:19800503\r\nCATEGORIES:Amigos\r\nEND:VCARD");
+    other.put(&pepe_url, Kind::AddressBook, rich, Some(&etag)).await.unwrap();
+    svc.sync_dav(acc.id).await.unwrap();
+    let mut c = svc.store().contact(pepe_id).unwrap().contact;
+    assert_eq!(c.categories, ["Amigos"]);
+    c.categories.push("Trabajo".into());
+    c.custom = vec![CustomField { label: "Talla".into(), value: "M".into() }];
+    svc.store().update_contact(pepe_id, &c).unwrap();
+    svc.sync_dav(acc.id).await.unwrap();
+    let got = other
+        .multiget(&book_url, Kind::AddressBook, std::slice::from_ref(&pepe_url))
+        .await
+        .unwrap();
+    let vcf = got[0].data.as_deref().unwrap();
+    assert!(vcf.contains("BDAY:19800503"), "{vcf}");
+    let card = parse_card(vcf).unwrap();
+    assert_eq!(card.categories.as_deref(), Some(c.categories.as_slice()));
+    assert_eq!(card.custom.as_deref(), Some(c.custom.as_slice()));
 
     // Delete here: deleted there.
     svc.store().delete_contact(ana.id).unwrap();

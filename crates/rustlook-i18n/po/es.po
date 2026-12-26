@@ -5374,3 +5374,135 @@ msgstr "Grupo guardado"
 #: rustlook-app/src/contacts_view.rs
 msgid "Group deleted"
 msgstr "Grupo eliminado"
+
+#: rustlook-core/src/pim.rs
+msgid "a custom field needs a name"
+msgstr "un campo personalizado necesita un nombre"
+
+#: rustlook-store/src/duplicates.rs
+msgid "choose at least two contacts"
+msgstr "elige al menos dos contactos"
+
+#: rustlook-app/src/duplicates.rs
+msgid "Duplicate contacts"
+msgstr "Contactos duplicados"
+
+#: rustlook-app/src/duplicates.rs
+msgid "They are different people"
+msgstr "Son personas distintas"
+
+#: rustlook-app/src/duplicates.rs
+msgid "Skip"
+msgstr "Omitir"
+
+#: rustlook-app/src/duplicates.rs
+msgid "Merge"
+msgstr "Fusionar"
+
+#: rustlook-app/src/duplicates.rs
+msgid "{n} of {total}"
+msgstr "{n} de {total}"
+
+#: rustlook-app/src/duplicates.rs
+msgid "same email address"
+msgstr "misma dirección de correo"
+
+#: rustlook-app/src/duplicates.rs
+msgid "same name"
+msgstr "mismo nombre"
+
+#: rustlook-app/src/duplicates.rs
+msgid "same phone"
+msgstr "mismo teléfono"
+
+#: rustlook-app/src/duplicates.rs
+msgid "Are they the same person?"
+msgstr "¿Son la misma persona?"
+
+#: rustlook-app/src/duplicates.rs
+msgid "They have the {}. Untick anyone who is not, and choose which card to keep."
+msgstr "Coinciden en: {}. Desmarca a quien no lo sea y elige qué ficha se conserva."
+
+#: rustlook-app/src/duplicates.rs
+msgid "No name"
+msgstr "Sin nombre"
+
+#: rustlook-app/src/duplicates.rs
+msgid "Merge this one too"
+msgstr "Fusionar también esta"
+
+#: rustlook-app/src/duplicates.rs
+msgid "Keep"
+msgstr "Conservar"
+
+#: rustlook-app/src/duplicates.rs
+msgid "Result"
+msgstr "Resultado"
+
+#: rustlook-app/src/duplicates.rs
+msgid "Emails"
+msgstr "Correos"
+
+#: rustlook-app/src/duplicates.rs
+msgid "Phones"
+msgstr "Teléfonos"
+
+#: rustlook-app/src/duplicates.rs
+msgid "Categories"
+msgstr "Categorías"
+
+#: rustlook-app/src/duplicates.rs
+msgid "Not kept: {}."
+msgstr "No se conserva: {}."
+
+#: rustlook-app/src/duplicates.rs
+msgid "The other cards are also deleted from {}. What Rustlook does not show, such as their photo or postal address, is lost."
+msgstr "Las demás fichas se borran también de {}. Lo que Rustlook no muestra, como la foto o la dirección postal, se pierde."
+
+#: rustlook-app/src/duplicates.rs
+msgid "Microsoft 365 only keeps the first three addresses."
+msgstr "Microsoft 365 solo guarda las tres primeras direcciones."
+
+#: rustlook-app/src/duplicates.rs
+msgid "Merging cannot be undone."
+msgstr "La fusión no se puede deshacer."
+
+#: rustlook-app/src/contacts_view.rs
+msgid "Remove field"
+msgstr "Quitar campo"
+
+#: rustlook-app/src/contacts_view.rs
+msgid "All categories"
+msgstr "Todas las categorías"
+
+#: rustlook-app/src/contacts_view.rs
+msgid "There may be a duplicate contact"
+msgstr "Puede que haya un contacto duplicado"
+
+#: rustlook-app/src/contacts_view.rs
+msgid "There may be {n} duplicate contacts"
+msgstr "Puede que haya {n} contactos duplicados"
+
+#: rustlook-app/src/contacts_view.rs
+msgid "Show one category"
+msgstr "Mostrar una categoría"
+
+#: rustlook-app/src/contacts_view.rs
+msgid "Review"
+msgstr "Revisar"
+
+#: rustlook-app/src/contacts_view.rs
+msgid "Categories (comma-separated)"
+msgstr "Categorías (separadas por comas)"
+
+#: rustlook-app/src/contacts_view.rs
+msgid "Custom fields"
+msgstr "Campos personalizados"
+
+#: rustlook-app/src/contacts_view.rs
+msgid "Name of a new field"
+msgstr "Nombre de un campo nuevo"
+
+#: rustlook-app/src/contacts_view.rs
+msgid "Add field"
+msgstr "Añadir campo"

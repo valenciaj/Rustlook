@@ -33,7 +33,7 @@ From: Luis Perez <luis@banco.com>\r\nSubject: x\r\n\r\nhola";
             emails: vec!["luis@example.org".into()],
             phones: vec![],
             organization: String::new(),
-            notes: String::new(),
+            ..Default::default()
         })
         .unwrap();
         let msg = rustlook_mail::parse::parse_message(1, Flags::default(), 10, None, raw);

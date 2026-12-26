@@ -5,6 +5,7 @@ pub mod aliases;
 pub mod attachment_reminder;
 pub mod config;
 pub mod contact_groups;
+pub mod duplicates;
 pub mod feeds;
 pub mod invitation;
 pub mod labels;
@@ -20,6 +21,7 @@ pub mod thread;
 
 pub use aliases::*;
 pub use contact_groups::*;
+pub use duplicates::*;
 pub use feeds::*;
 pub use invitation::*;
 pub use labels::*;

@@ -18,6 +18,7 @@ pub mod calendar;
 pub mod checks;
 pub mod cloud;
 pub mod config;
+pub mod contacts;
 pub mod crypto;
 pub mod dav;
 pub mod drafts;

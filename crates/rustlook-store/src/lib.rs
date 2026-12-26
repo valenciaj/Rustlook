@@ -35,6 +35,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0022_aliases.sql"),
     include_str!("../migrations/0023_storage_key.sql"),
     include_str!("../migrations/0025_contact_groups.sql"),
+    include_str!("../migrations/0034_contact_details.sql"),
 ];
 
 /// Schema version that creates the address book (`0006_calendar_contacts.sql`).
@@ -993,6 +994,7 @@ mod archive;
 pub use archive::ArchiveCandidate;
 mod contact_groups;
 mod dav;
+mod duplicates;
 mod import;
 mod invitations;
 pub use crypto::NewCryptoKey;

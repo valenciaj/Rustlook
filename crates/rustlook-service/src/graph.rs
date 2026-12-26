@@ -41,8 +41,7 @@ pub struct Graph {
 
 const EVENT_FIELDS: &str = "id,iCalUId,subject,body,location,start,end,isAllDay,recurrence,type,\
     isReminderOn,reminderMinutesBeforeStart";
-const CONTACT_FIELDS: &str =
-    "id,displayName,emailAddresses,businessPhones,homePhones,mobilePhone,companyName,personalNotes";
+const CONTACT_FIELDS: &str = "id,displayName,emailAddresses,businessPhones,homePhones,mobilePhone,companyName,personalNotes,categories";
 
 async fn check(resp: reqwest::Response) -> Result<Value> {
     let status = resp.status();
@@ -446,6 +445,9 @@ pub fn card_from_graph(v: &Value) -> Card {
         phones,
         organization: v["companyName"].as_str().unwrap_or("").to_string(),
         notes: v["personalNotes"].as_str().unwrap_or("").to_string(),
+        categories: Some(strs("categories")),
+        // Graph has no place for them: they stay on this computer.
+        custom: None,
     }
 }
 
@@ -454,7 +456,7 @@ pub fn card_to_graph(c: &Card) -> Value {
         Some((a, b)) => (a.to_string(), b.to_string()),
         None => (c.full_name.trim().to_string(), String::new()),
     };
-    json!({
+    let mut v = json!({
         "displayName": c.full_name,
         "givenName": first,
         "surname": rest,
@@ -465,7 +467,11 @@ pub fn card_to_graph(c: &Card) -> Value {
         "homePhones": c.phones.iter().skip(2).collect::<Vec<_>>(),
         "companyName": c.organization,
         "personalNotes": c.notes,
-    })
+    });
+    if let Some(l) = &c.categories {
+        v["categories"] = json!(l);
+    }
+    v
 }
 
 /// Text of a simple HTML body (Outlook stores the description as HTML).
@@ -565,6 +571,8 @@ mod tests {
             phones: vec!["+34 600".into(), "+34 700".into()],
             organization: "ACME".into(),
             notes: "n".into(),
+            categories: Some(vec!["Amigos".into()]),
+            custom: None,
         };
         let mut g = card_to_graph(&c);
         assert_eq!(g["givenName"], "Ana");

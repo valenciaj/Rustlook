@@ -2,6 +2,7 @@
 //! CalDAV/CardDAV sync state: accounts, collections, `href`/`etag`, changes pending upload
 //! (`dirty`) and pending deletions (`dav_deleted`).
 
+use crate::pim::{categories_to_db, custom_to_db};
 use crate::{Error, Result, Store};
 use chrono::SecondsFormat;
 use rusqlite::{OptionalExtension, params};
@@ -322,6 +323,12 @@ impl Store {
         }
     }
 
+    /// The contact here that corresponds to one on the server.
+    pub fn remote_contact(&self, book: i64, href: &str, uid: &str) -> Result<Option<NewContact>> {
+        let id = self.find_remote(DavCollection::AddressBook, book, href, uid)?;
+        id.map(|id| Ok(self.contact(id)?.contact)).transpose()
+    }
+
     /// Stores a contact downloaded from the server: looks it up by `href`, then by UID.
     pub fn upsert_remote_contact(
         &self,
@@ -344,20 +351,22 @@ impl Store {
             c.notes,
             href,
             etag,
+            categories_to_db(&c.categories),
+            custom_to_db(&c.custom),
         ];
         if id.is_some() {
             self.conn.execute(
                 "UPDATE contacts SET address_book_id = ?2, uid = ?3, full_name = ?4, emails = ?5,
-                 phones = ?6, organization = ?7, notes = ?8, href = ?9, etag = ?10, dirty = 0
-                 WHERE id = ?1",
+                 phones = ?6, organization = ?7, notes = ?8, href = ?9, etag = ?10,
+                 categories = ?11, custom = ?12, dirty = 0 WHERE id = ?1",
                 p,
             )?;
             Ok(id.unwrap_or_default())
         } else {
             self.conn.execute(
                 "INSERT INTO contacts (id, address_book_id, uid, full_name, emails, phones,
-                 organization, notes, href, etag, dirty)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 0)",
+                 organization, notes, href, etag, categories, custom, dirty)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, 0)",
                 p,
             )?;
             Ok(self.conn.last_insert_rowid())
