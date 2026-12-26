@@ -17,7 +17,7 @@ Rust + GTK4/libadwaita, datos offline en SQLite cifrado, API REST local document
 | Clave de la BD | Aleatoria, guardada en el llavero; nunca en disco |
 | API | REST + OpenAPI 3.2 desde la Fase 1. Solo `127.0.0.1` por defecto; en red solo con token |
 | Cuentas | Multicuenta con bandeja unificada e individuales (Fase 2) |
-| Empaquetado | `.deb` primero; Flatpak/Snap después |
+| Empaquetado | `.deb` primero; después Flatpak, RPM, AppImage, Snap y Arch |
 | Licencia | GPL-3.0-or-later + licencia comercial dual del autor, con CLA |
 | Idiomas | Código y documentación en inglés; traducción al castellano de la app y de los Markdown |
 
