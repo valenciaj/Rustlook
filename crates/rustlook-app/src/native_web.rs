@@ -360,13 +360,15 @@ fn children(widget: &impl IsA<gtk::Widget>) -> impl Iterator<Item = gtk::Widget>
     std::iter::successors(widget.first_child(), |c| c.next_sibling())
 }
 
+/// Is there a dialog in front of the area? The one the area is in does not count.
 fn has_dialog(area: &gtk::Widget) -> bool {
     use adw::prelude::{AdwApplicationWindowExt, AdwWindowExt};
     let Some(root) = area.root() else { return false };
     if let Some(w) = root.downcast_ref::<adw::ApplicationWindow>() {
-        return w.visible_dialog().is_some();
+        return w.visible_dialog().is_some_and(|d| !area.is_ancestor(&d));
     }
-    root.downcast_ref::<adw::Window>().is_some_and(|w| w.visible_dialog().is_some())
+    root.downcast_ref::<adw::Window>()
+        .is_some_and(|w| w.visible_dialog().is_some_and(|d| !area.is_ancestor(&d)))
 }
 
 #[cfg(windows)]

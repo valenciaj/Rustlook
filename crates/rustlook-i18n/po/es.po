@@ -5294,3 +5294,23 @@ msgstr "el fichero está dañado o tiene otra clave"
 #: rustlook-crypto/src/lib.rs
 msgid "could not encrypt: {0}"
 msgstr "no se ha podido cifrar: {0}"
+
+#: rustlook-app/src/quote_view.rs
+msgid "Original message"
+msgstr "Mensaje original"
+
+#: rustlook-app/src/quote_view.rs
+msgid "Edit the original (tables, colors and fonts are lost)"
+msgstr "Editar el original (se pierden tablas, colores y tipos de letra)"
+
+#: rustlook-app/src/quote_view.rs
+msgid "Remove the original"
+msgstr "Quitar el original"
+
+#: rustlook-app/src/preferences.rs
+msgid "Keep the original's formatting"
+msgstr "Conservar el formato del original"
+
+#: rustlook-app/src/preferences.rs
+msgid "When replying and forwarding, except in plain text"
+msgstr "Al responder y reenviar, salvo en texto plano"

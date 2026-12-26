@@ -11,6 +11,7 @@ pub mod mailto;
 pub mod model;
 pub mod phishing;
 pub mod pim;
+pub mod quote;
 pub mod reminder;
 pub mod reply;
 pub mod rich;

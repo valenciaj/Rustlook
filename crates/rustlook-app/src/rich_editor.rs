@@ -796,12 +796,30 @@ impl Editor {
         html: Option<&str>,
         attachments: &[AttachmentData],
     ) -> Vec<AttachmentData> {
-        let mut rest = attachments.to_vec();
         let html = html.filter(|_| self.format != ComposeFormat::Plain);
         let rich = html.map_or_else(|| RichText::from_plain(text), RichText::from_html);
         self.quietly(|| {
             self.buffer.begin_irreversible_action();
             self.buffer.set_text("");
+            self.buffer.end_irreversible_action();
+        });
+        self.append_rich(&rich, attachments)
+    }
+
+    /// Adds HTML below what is written, with the formatting that can be edited here. Returns the
+    /// attachments that are not in the text.
+    pub fn append_html(&self, html: &str, attachments: &[AttachmentData]) -> Vec<AttachmentData> {
+        let mut rich = RichText::from_html(html);
+        rich.paragraphs.splice(0..0, [Paragraph::default(), Paragraph::default()]);
+        self.append_rich(&rich, attachments)
+    }
+
+    /// Adds text from the end of the last line.
+    fn append_rich(&self, rich: &RichText, attachments: &[AttachmentData]) -> Vec<AttachmentData> {
+        let mut rest = attachments.to_vec();
+        let first = self.buffer.line_count() - 1;
+        self.quietly(|| {
+            self.buffer.begin_irreversible_action();
             for (line, p) in rich.paragraphs.iter().enumerate() {
                 let mut end = self.buffer.end_iter();
                 if line > 0 {
@@ -826,7 +844,7 @@ impl Editor {
                     }
                 }
                 if let Some(kind) = p.list {
-                    self.insert_marker(line as i32, kind, 1);
+                    self.insert_marker(first + line as i32, kind, 1);
                 }
             }
             self.fix_markers();
@@ -1092,6 +1110,17 @@ mod tests {
         Editor::replace_first(&e.buffer, "\n\n-- \nAna", "\n\n-- \nLuis");
         assert!(e.content().text.ends_with("fin\n\n-- \nLuis"));
         assert_eq!(e.content().images.len(), 1);
+
+        // The original of a reply, below what is already written.
+        let e = editor();
+        type_text(&e, "Hola");
+        let quoted = "<div>Ana:</div><blockquote><p>uno <b>dos</b></p></blockquote>\
+                      <ol><li>a<li>b <img src=\"cid:x\" alt=\"x\"></ol>";
+        let bad = AttachmentData { content_id: Some("x".into()), ..c.images[0].clone() };
+        let bad = AttachmentData { data: b"x".to_vec(), ..bad };
+        assert_eq!(e.append_html(quoted, std::slice::from_ref(&bad)).len(), 1);
+        assert_eq!(e.content().text, "Hola\n\nAna:\n> uno dos\n> \n1. a\n2. b [x]");
+        assert!(html(&e).contains("uno <b>dos</b>"), "{}", html(&e));
 
         // In plain text, the image goes as an attachment.
         let e = Editor::attach(&gtk::TextView::new(), ComposeFormat::Plain);

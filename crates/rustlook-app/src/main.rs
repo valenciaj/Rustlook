@@ -49,6 +49,7 @@ mod open_attachment;
 mod phishing_view;
 mod preferences;
 mod print;
+mod quote_view;
 mod recipients;
 mod rich_editor;
 mod rules;

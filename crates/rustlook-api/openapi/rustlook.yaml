@@ -1272,6 +1272,13 @@ paths:
           in: query
           description: Reply to all
           schema: { type: boolean, default: false }
+        - name: html
+          in: query
+          description: >-
+            Also fill in `body_html`, with the original quoted with its formatting and images. Your
+            text goes in both `body_text` and `body_html`, right after `<body>`. Not available for
+            encrypted messages.
+          schema: { type: boolean, default: false }
       responses:
         '200':
           description: Reply
@@ -1298,13 +1305,22 @@ paths:
       summary: A forward ready to edit and send, with the attachments
       description: >-
         Nothing is sent or saved.
-      parameters: [{ $ref: '#/components/parameters/Id' }]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - name: html
+          in: query
+          description: >-
+            Also fill in `body_html`, which keeps the formatting and images of the original. Your
+            text goes in both `body_text` and `body_html`, right after `<body>`. Not available for
+            encrypted messages.
+          schema: { type: boolean, default: false }
       responses:
         '200':
           description: Message without recipients
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PreparedMessage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -3602,6 +3618,10 @@ components:
               enum: [auto, html, plain]
               default: "auto"
               description: 'Format of the messages written. `auto`: HTML only if the message has any formatting. `html`: HTML always. `plain`: plain text always: the composer has no formatting bar.'
+            keep_original_format:
+              type: boolean
+              default: true
+              description: 'Keep the formatting of the original message when replying and forwarding. Not with `format = "plain"` nor for encrypted messages.'
         notifications:
           type: object
           description: 'New mail notifications.'

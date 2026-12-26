@@ -99,6 +99,9 @@ curl "$API/v1/messages/42/reply" \
   | curl "$API/v1/accounts/1/send" -H 'Content-Type: application/json' -d @-
 ```
 
+Con `reply?html=true` (y `forward?html=true`) viene también un `body_html` que conserva el formato
+del original. Añade tu texto también ahí, justo después de `<body>`.
+
 Archivar varios mensajes a la vez:
 
 ```sh
