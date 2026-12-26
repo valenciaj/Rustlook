@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Contacts view: searchable list on the left and editable card on the right.
 
+use crate::pim_files::{self, Kind};
 use crate::shortcuts::{self, Command};
 use adw::prelude::*;
 use rustlook_core::{Contact, NewContact};
@@ -254,6 +255,11 @@ pub fn build(service: &Arc<Service>, compose: impl Fn(&str) + 'static) -> gtk::W
         crate::dav_sync::button(service, &view.toasts, move || v.refresh_list())
     };
     side_header.pack_start(&sync);
+    let files = {
+        let v = view.clone();
+        pim_files::button(Kind::Contacts, service, &view.toasts, move || v.refresh_list())
+    };
+    side_header.pack_end(&files);
     shortcuts::on(&toasts, move |command| match command {
         Command::New => shortcuts::press(&add),
         Command::Refresh => shortcuts::press(&sync),

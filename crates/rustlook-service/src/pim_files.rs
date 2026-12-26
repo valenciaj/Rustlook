@@ -1,0 +1,263 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Import and export contacts (`.vcf`) and calendars (`.ics`).
+//!
+//! What is imported behaves as if it had been typed in: in a calendar or address book that syncs,
+//! it is uploaded to the server.
+
+use crate::calendar::local_tz;
+use crate::{Result, Service};
+use rustlook_core::{NewContact, NewEvent, NewTask};
+pub use rustlook_dav::ical::CalendarFile;
+pub use rustlook_dav::vcard::CardFile;
+use rustlook_dav::{decode, ical, vcard};
+use rustlook_i18n::tr;
+use rustlook_store::{BulkAdded, TaskFilter};
+use serde::Serialize;
+
+/// Result of importing contacts.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct ContactsImport {
+    pub imported: usize,
+    /// Skipped because the address book already had them.
+    pub duplicates: usize,
+    /// Without a name or email, or groups of contacts.
+    pub failed: usize,
+}
+
+/// Result of importing a calendar.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct CalendarImport {
+    pub events: usize,
+    pub tasks: usize,
+    /// Skipped because the calendar already had them.
+    pub duplicates: usize,
+    /// Unreadable, or rejected by the calendar (tasks where it only takes events).
+    pub failed: usize,
+    /// Days of recurring events that were changed or cancelled on their own; they are left as
+    /// the rest of the series.
+    pub exceptions: usize,
+}
+
+fn invalid(m: &str) -> crate::Error {
+    rustlook_core::Error::Invalid(m.into()).into()
+}
+
+/// Reads a contacts file.
+pub fn read_contacts(data: &[u8]) -> Result<CardFile> {
+    vcard::parse_file(&decode(data)).ok_or_else(|| invalid(tr("there are no contacts in the file")))
+}
+
+/// Reads a calendar file.
+pub fn read_calendar(data: &[u8]) -> Result<CalendarFile> {
+    ical::parse_file(&decode(data))
+        .filter(|f| !f.events.is_empty() || !f.todos.is_empty() || f.unreadable > 0)
+        .ok_or_else(|| invalid(tr("there are no events or tasks in the file")))
+}
+
+/// Trimmed as the database does, so that repeated ones are recognised.
+fn trimmed(list: Vec<String>) -> Vec<String> {
+    list.iter()
+        .flat_map(|s| s.lines())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect()
+}
+
+fn title(s: &str) -> String {
+    let s = s.trim();
+    if s.is_empty() { tr("(untitled)").to_string() } else { s.to_string() }
+}
+
+fn contact(c: vcard::Card) -> NewContact {
+    let organization = c.organization.trim().to_string();
+    let name = c.full_name.trim();
+    NewContact {
+        address_book_id: 0,
+        uid: c.uid,
+        // The card of a company may only have its name there.
+        full_name: if name.is_empty() { organization.clone() } else { name.to_string() },
+        // One wrong address must not leave out the whole contact.
+        emails: trimmed(c.emails).into_iter().filter(|e| e.contains('@')).collect(),
+        phones: trimmed(c.phones),
+        organization,
+        notes: c.notes,
+    }
+}
+
+fn event(e: ical::IcalEvent) -> NewEvent {
+    NewEvent {
+        calendar_id: 0,
+        uid: e.uid,
+        summary: title(&e.summary),
+        description: e.description,
+        location: e.location.trim().to_string(),
+        start: e.start,
+        end: e.end,
+        all_day: e.all_day,
+        rrule: e.rrule,
+        reminder: e.reminder,
+    }
+}
+
+fn task(t: ical::IcalTodo) -> NewTask {
+    NewTask {
+        calendar_id: 0,
+        uid: t.uid,
+        summary: title(&t.summary),
+        description: t.description,
+        due: t.due,
+        all_day: t.all_day,
+        priority: t.priority,
+        status: t.status,
+        percent: t.percent,
+        completed: t.completed,
+    }
+    .normalized(chrono::Utc::now())
+}
+
+impl Service {
+    /// Adds the contacts of a file to an address book.
+    pub fn import_contacts(&self, address_book_id: i64, file: CardFile) -> Result<ContactsImport> {
+        let contacts: Vec<NewContact> = file.cards.into_iter().map(contact).collect();
+        let r = self.store().import_contacts(address_book_id, &contacts)?;
+        Ok(ContactsImport {
+            imported: r.added,
+            duplicates: r.existing,
+            failed: r.failed + file.groups,
+        })
+    }
+
+    /// Adds the events and tasks of a file to a calendar.
+    pub fn import_calendar(&self, calendar_id: i64, file: CalendarFile) -> Result<CalendarImport> {
+        let events: Vec<NewEvent> = file.events.into_iter().map(event).collect();
+        let tasks: Vec<NewTask> = file.todos.into_iter().map(task).collect();
+        let (e, t): (BulkAdded, BulkAdded) =
+            self.store().import_calendar(calendar_id, &events, &tasks)?;
+        Ok(CalendarImport {
+            events: e.added,
+            tasks: t.added,
+            duplicates: e.existing + t.existing,
+            failed: e.failed + t.failed + file.unreadable,
+            exceptions: file.exceptions,
+        })
+    }
+
+    /// Contacts of an address book, or of all of them, as vCard.
+    pub fn export_contacts(&self, address_book_id: Option<i64>) -> Result<String> {
+        let store = self.store();
+        if let Some(id) = address_book_id
+            && !store.address_books()?.iter().any(|b| b.id == id)
+        {
+            return Err(rustlook_store::Error::NotFound.into());
+        }
+        let cards: Vec<vcard::Card> =
+            store.contacts(address_book_id)?.into_iter().map(|c| c.contact.into()).collect();
+        Ok(vcard::write_file(&cards))
+    }
+
+    /// Events and tasks of a calendar, or of all of them, as iCalendar.
+    pub fn export_calendar(&self, calendar_id: Option<i64>) -> Result<String> {
+        let store = self.store();
+        let name = match calendar_id {
+            Some(id) => store.calendar(id)?.calendar.name,
+            None => String::new(),
+        };
+        let events: Vec<ical::IcalEvent> =
+            store.events(calendar_id)?.into_iter().map(|e| e.event.into()).collect();
+        let tasks: Vec<ical::IcalTodo> = store
+            .tasks(TaskFilter { calendar_id, include_closed: true })?
+            .into_iter()
+            .map(|t| t.task.into())
+            .collect();
+        Ok(ical::write_file(&name, &events, &tasks, &local_tz()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rustlook_core::{NewCalendar, TaskStatus};
+
+    fn service() -> Service {
+        Service::in_memory(std::sync::Arc::new(rustlook_secrets::MemorySecrets::default())).unwrap()
+    }
+
+    #[test]
+    fn contacts_there_and_back() {
+        let svc = service();
+        let book = svc.store().address_books().unwrap()[0].id;
+        let vcf = b"BEGIN:VCARD\nFN: Ana \nEMAIL:ana@x.es\nEMAIL:no vale\nTEL: 600 \nEND:VCARD\n\
+            BEGIN:VCARD\nUID:u1\nORG:ACME;Ventas\nEND:VCARD\n\
+            BEGIN:VCARD\nUID:u1\nFN:Repetida\nEND:VCARD\n\
+            BEGIN:VCARD\nNOTE:nadie\nEND:VCARD\n\
+            BEGIN:VCARD\nFN:Grupo\nKIND:group\nEND:VCARD\n";
+        let import = |svc: &Service, book, data: &[u8]| {
+            let r = svc.import_contacts(book, read_contacts(data).unwrap()).unwrap();
+            (r.imported, r.duplicates, r.failed)
+        };
+        assert_eq!(import(&svc, book, vcf), (2, 1, 2));
+        // Again: nothing new, not even the one without a UID.
+        assert_eq!(import(&svc, book, vcf), (0, 3, 2));
+        let all = svc.store().contacts(None).unwrap();
+        let names: Vec<_> = all.iter().map(|c| c.contact.full_name.as_str()).collect();
+        assert_eq!(names, ["ACME", "Ana"]);
+        assert_eq!(all[1].contact.emails, ["ana@x.es"]);
+
+        let vcf = svc.export_contacts(Some(book)).unwrap();
+        assert_eq!(import(&svc, book, vcf.as_bytes()), (0, 2, 0));
+        let other = service();
+        assert_eq!(import(&other, book, vcf.as_bytes()), (2, 0, 0));
+        assert_eq!(other.export_contacts(None).unwrap(), vcf);
+
+        assert!(read_contacts(b"hola").is_err());
+        let file = || read_contacts(vcf.as_bytes()).unwrap();
+        assert!(svc.import_contacts(99, file()).is_err());
+        assert!(svc.export_contacts(Some(99)).is_err());
+    }
+
+    #[test]
+    fn calendar_there_and_back() {
+        let svc = service();
+        let cal = svc.store().calendars().unwrap()[0].id;
+        let ics = b"BEGIN:VCALENDAR\n\
+            BEGIN:VEVENT\nUID:a\nDTSTART:20260706T160000Z\nRRULE:FREQ=WEEKLY\n\
+            EXDATE:20260713T160000Z\nEND:VEVENT\n\
+            BEGIN:VEVENT\nDTSTART;VALUE=DATE:20261224\nSUMMARY:Nochebuena\nEND:VEVENT\n\
+            BEGIN:VEVENT\nUID:mal\nSUMMARY:x\nDTSTART:20260706T160000Z\nRRULE:lunes\nEND:VEVENT\n\
+            BEGIN:VTODO\nUID:t\nSUMMARY:Hecha\nSTATUS:COMPLETED\n\
+            COMPLETED:20260701T100000Z\nEND:VTODO\nEND:VCALENDAR\n";
+        let import = |svc: &Service, cal, data: &[u8]| {
+            svc.import_calendar(cal, read_calendar(data).unwrap()).unwrap()
+        };
+        let r = import(&svc, cal, ics);
+        assert_eq!((r.events, r.tasks, r.duplicates, r.failed, r.exceptions), (2, 1, 0, 1, 1));
+        let r = import(&svc, cal, ics);
+        assert_eq!((r.events, r.tasks, r.duplicates, r.failed), (0, 0, 3, 1));
+        assert_eq!(svc.store().events(None).unwrap()[0].event.summary, "(untitled)");
+
+        // Another calendar does take them, and what is exported gives the same again.
+        let new = NewCalendar { name: "Copia".into(), ..Default::default() };
+        let copy = svc.store().add_calendar(&new).unwrap().id;
+        let exported = svc.export_calendar(Some(cal)).unwrap();
+        let r = import(&svc, copy, exported.as_bytes());
+        assert_eq!((r.events, r.tasks, r.duplicates, r.failed, r.exceptions), (2, 1, 0, 0, 0));
+        let events = |id| -> Vec<_> {
+            let v = svc.store().events(Some(id)).unwrap();
+            v.into_iter().map(|e| NewEvent { calendar_id: 0, ..e.event }).collect()
+        };
+        assert_eq!(events(cal), events(copy));
+        let filter = TaskFilter { calendar_id: Some(copy), include_closed: true };
+        assert_eq!(svc.store().tasks(filter).unwrap()[0].task.status, TaskStatus::Completed);
+        assert_eq!(svc.export_calendar(None).unwrap().matches("BEGIN:VEVENT").count(), 4);
+
+        // A calendar without tasks.
+        let new = NewCalendar { name: "Solo eventos".into(), ..Default::default() };
+        let only = svc.store().add_calendar(&new).unwrap().id;
+        svc.store().set_calendar_components(only, true, false).unwrap();
+        let r = import(&svc, only, ics);
+        assert_eq!((r.events, r.tasks, r.failed), (2, 0, 2));
+
+        assert!(read_calendar(b"BEGIN:VCALENDAR\nEND:VCALENDAR").is_err());
+        assert!(svc.export_calendar(Some(99)).is_err());
+    }
+}

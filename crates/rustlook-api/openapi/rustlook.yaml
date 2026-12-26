@@ -1744,6 +1744,44 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /v1/calendars/{id}/ics:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [calendar]
+      operationId: exportCalendar
+      summary: Export a calendar, with its tasks, as iCalendar (.ics)
+      responses:
+        '200':
+          description: File
+          content:
+            text/calendar:
+              schema: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [calendar]
+      operationId: importCalendar
+      summary: Import events and tasks from an iCalendar file (.ics)
+      description: >
+        What the calendar already has (same UID, or everything equal) is skipped. In a calendar
+        that syncs, what is imported is uploaded to the server in the next sync.
+      requestBody:
+        required: true
+        content:
+          text/calendar:
+            schema: { type: string }
+      responses:
+        '200':
+          description: Result
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CalendarImport' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { description: More than 64 MiB }
+        '422': { $ref: '#/components/responses/Unprocessable' }
   /v1/agenda:
     get:
       tags: [calendar]
@@ -2033,6 +2071,44 @@ paths:
               schema: { type: array, items: { $ref: '#/components/schemas/AddressBook' } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+  /v1/address-books/{id}/vcf:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [contacts]
+      operationId: exportContacts
+      summary: Export the contacts of an address book as vCard 3.0 (.vcf)
+      responses:
+        '200':
+          description: File
+          content:
+            text/vcard:
+              schema: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [contacts]
+      operationId: importContacts
+      summary: Import contacts from a vCard file (.vcf), versions 2.1 to 4.0
+      description: >
+        Those the address book already has (same UID, or everything equal) are skipped. Name,
+        emails, phones, organization and notes are kept; photos, postal addresses and birthdays are not.
+      requestBody:
+        required: true
+        content:
+          text/vcard:
+            schema: { type: string }
+      responses:
+        '200':
+          description: Result
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ContactsImport' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { description: More than 64 MiB }
+        '422': { $ref: '#/components/responses/Unprocessable' }
   /v1/contacts:
     get:
       tags: [contacts]
@@ -4666,6 +4742,24 @@ components:
         new_items: { type: integer }
         not_modified: { type: boolean, description: The server responded 304 }
         error: { type: [string, 'null'] }
+    ContactsImport:
+      type: object
+      required: [imported, duplicates, failed]
+      properties:
+        imported: { type: integer }
+        duplicates: { type: integer, description: Skipped because the address book already had them }
+        failed: { type: integer, description: Without a name or email, or groups of contacts }
+    CalendarImport:
+      type: object
+      required: [events, tasks, duplicates, failed, exceptions]
+      properties:
+        events: { type: integer, description: Events added }
+        tasks: { type: integer, description: Tasks added }
+        duplicates: { type: integer, description: Skipped because the calendar already had them }
+        failed: { type: integer, description: Unreadable, or not accepted by the calendar }
+        exceptions:
+          type: integer
+          description: Days of recurring events changed or cancelled on their own; they are left as the rest of the series
     OpmlImport:
       type: object
       required: [added, skipped, invalid]

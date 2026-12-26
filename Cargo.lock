@@ -3893,6 +3893,7 @@ dependencies = [
  "axum",
  "chrono",
  "chrono-tz",
+ "encoding_rs",
  "reqwest",
  "roxmltree",
  "rustlook-core",

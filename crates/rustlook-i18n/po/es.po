@@ -5294,3 +5294,99 @@ msgstr "el fichero está dañado o tiene otra clave"
 #: rustlook-crypto/src/lib.rs
 msgid "could not encrypt: {0}"
 msgstr "no se ha podido cifrar: {0}"
+
+#: rustlook-app/src/pim_files.rs
+msgid "Export…"
+msgstr "Exportar…"
+
+#: rustlook-app/src/pim_files.rs
+msgid "Export"
+msgstr "Exportar"
+
+#: rustlook-app/src/pim_files.rs
+msgid "Import and export contacts"
+msgstr "Importar y exportar contactos"
+
+#: rustlook-app/src/pim_files.rs
+msgid "Import and export calendars"
+msgstr "Importar y exportar calendarios"
+
+#: rustlook-app/src/pim_files.rs
+msgid "Address book"
+msgstr "Libreta de direcciones"
+
+#: rustlook-app/src/pim_files.rs
+msgid "Import contacts"
+msgstr "Importar contactos"
+
+#: rustlook-app/src/pim_files.rs
+msgid "Contacts (vCard)"
+msgstr "Contactos (vCard)"
+
+#: rustlook-app/src/pim_files.rs
+msgid "Import calendar"
+msgstr "Importar calendario"
+
+#: rustlook-app/src/pim_files.rs
+msgid "Calendars (iCalendar)"
+msgstr "Calendarios (iCalendar)"
+
+#: rustlook-app/src/pim_files.rs
+msgid "Contacts in the file: {}."
+msgstr "Contactos en el fichero: {}."
+
+#: rustlook-app/src/pim_files.rs
+msgid "New calendar: {name}"
+msgstr "Calendario nuevo: {name}"
+
+#: rustlook-app/src/pim_files.rs
+msgid "Events in the file: {}. Tasks: {}."
+msgstr "Eventos en el fichero: {}. Tareas: {}."
+
+#: rustlook-app/src/pim_files.rs
+msgid "Choose what to save in the file."
+msgstr "Elige qué guardar en el fichero."
+
+#: rustlook-app/src/pim_files.rs
+msgid "Export contacts"
+msgstr "Exportar contactos"
+
+#: rustlook-app/src/pim_files.rs
+msgid "Export calendar"
+msgstr "Exportar calendario"
+
+#: rustlook-app/src/pim_files.rs
+msgid "Contacts exported"
+msgstr "Contactos exportados"
+
+#: rustlook-app/src/pim_files.rs
+msgid "Calendar exported"
+msgstr "Calendario exportado"
+
+#: rustlook-app/src/pim_files.rs
+msgid "Contacts imported: {}"
+msgstr "Contactos importados: {}"
+
+#: rustlook-app/src/pim_files.rs
+msgid "Events imported: {}. Tasks: {}"
+msgstr "Eventos importados: {}. Tareas: {}"
+
+#: rustlook-app/src/pim_files.rs
+msgid ". Changes to single days left out: {}"
+msgstr ". Cambios en días sueltos sin importar: {}"
+
+#: rustlook-app/src/pim_files.rs
+msgid ". Already there: {}"
+msgstr ". Ya estaban: {}"
+
+#: rustlook-app/src/pim_files.rs
+msgid ". Could not be imported: {}"
+msgstr ". No se han podido importar: {}"
+
+#: rustlook-service/src/pim_files.rs
+msgid "there are no contacts in the file"
+msgstr "no hay contactos en el fichero"
+
+#: rustlook-service/src/pim_files.rs
+msgid "there are no events or tasks in the file"
+msgstr "no hay eventos ni tareas en el fichero"

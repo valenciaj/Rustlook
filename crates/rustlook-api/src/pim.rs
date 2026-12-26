@@ -4,9 +4,11 @@
 use crate::{ApiError, ApiResult, AppState, with_store};
 use axum::{
     Json, Router,
+    body::Bytes,
     extract::rejection::JsonRejection,
-    extract::{Path, Query, State},
-    http::StatusCode,
+    extract::{DefaultBodyLimit, Path, Query, State},
+    http::{StatusCode, header},
+    response::IntoResponse,
     routing::get,
 };
 use chrono::{DateTime, Utc};
@@ -15,19 +17,31 @@ use rustlook_core::{
     AddressBook, Calendar, Contact, Event, NewCalendar, NewContact, NewEvent, Occurrence,
 };
 use rustlook_service::dav::DavSyncReport;
+use rustlook_service::pim_files::{self, CalendarImport, ContactsImport};
 use serde::{Deserialize, Serialize};
 
 /// At most 366 days per agenda query.
 const MAX_RANGE_DAYS: i64 = 366;
 
+/// Contacts files carry the photos inside.
+const MAX_FILE: usize = 64 * 1024 * 1024;
+
 pub(crate) fn routes() -> Router<AppState> {
     Router::new()
         .route("/calendars", get(list_calendars).post(add_calendar))
         .route("/calendars/{id}", axum::routing::delete(delete_calendar))
+        .route(
+            "/calendars/{id}/ics",
+            get(export_calendar).post(import_calendar).layer(DefaultBodyLimit::max(MAX_FILE)),
+        )
         .route("/agenda", get(agenda))
         .route("/events", axum::routing::post(add_event))
         .route("/events/{id}", get(get_event).put(update_event).delete(delete_event))
         .route("/address-books", get(list_address_books))
+        .route(
+            "/address-books/{id}/vcf",
+            get(export_contacts).post(import_contacts).layer(DefaultBodyLimit::max(MAX_FILE)),
+        )
         .route("/contacts", get(search_contacts).post(add_contact))
         .route("/contacts/{id}", get(get_contact).put(update_contact).delete(delete_contact))
         .route("/dav-accounts", get(list_dav_accounts).post(add_dav_account))
@@ -59,6 +73,22 @@ async fn delete_calendar(
 ) -> Result<StatusCode, ApiError> {
     st.service.store().delete_calendar(id)?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+async fn export_calendar(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+) -> Result<impl IntoResponse, ApiError> {
+    let ics = st.service.export_calendar(Some(id))?;
+    Ok(([(header::CONTENT_TYPE, "text/calendar; charset=utf-8")], ics))
+}
+
+async fn import_calendar(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+    body: Bytes,
+) -> ApiResult<CalendarImport> {
+    Ok(Json(st.service.import_calendar(id, pim_files::read_calendar(&body)?)?))
 }
 
 #[derive(Deserialize)]
@@ -113,6 +143,22 @@ async fn delete_event(
 
 async fn list_address_books(State(st): State<AppState>) -> ApiResult<Vec<AddressBook>> {
     with_store(&st, |s| s.address_books())
+}
+
+async fn export_contacts(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+) -> Result<impl IntoResponse, ApiError> {
+    let vcf = st.service.export_contacts(Some(id))?;
+    Ok(([(header::CONTENT_TYPE, "text/vcard; charset=utf-8")], vcf))
+}
+
+async fn import_contacts(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+    body: Bytes,
+) -> ApiResult<ContactsImport> {
+    Ok(Json(st.service.import_contacts(id, pim_files::read_contacts(&body)?)?))
 }
 
 #[derive(Deserialize)]

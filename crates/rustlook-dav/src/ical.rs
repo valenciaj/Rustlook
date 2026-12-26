@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! iCalendar events (RFC 5545): what Rustlook stores of a VEVENT.
 
+use crate::itip::{time, timezone, tree};
 use crate::text::{Property, escape, fold, parse_line, unescape, unfold};
-use chrono::{DateTime, Duration, Local, NaiveDate, NaiveDateTime, TimeZone, Utc};
-use rustlook_core::{MAX_REMINDER_MINUTES, Reminder, TaskStatus};
+use chrono::{DateTime, Datelike, Duration, Local, NaiveDate, NaiveDateTime, TimeZone, Utc};
+use rustlook_core::{MAX_REMINDER_MINUTES, NewEvent, NewTask, Reminder, TaskStatus};
+use std::collections::HashSet;
 
 /// Data of a VEVENT. Times in UTC; all-day ones at 00:00 UTC.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -23,6 +25,25 @@ pub struct IcalEvent {
 pub(crate) fn parse_naive(v: &str) -> Option<NaiveDateTime> {
     NaiveDateTime::parse_from_str(v, "%Y%m%dT%H%M%S").ok()
 }
+
+impl From<NewEvent> for IcalEvent {
+    fn from(e: NewEvent) -> Self {
+        Self {
+            uid: e.uid,
+            summary: e.summary,
+            description: e.description,
+            location: e.location,
+            start: e.start,
+            end: e.end,
+            all_day: e.all_day,
+            rrule: e.rrule,
+            reminder: e.reminder,
+        }
+    }
+}
+
+/// Instant, and whether it is a date without time.
+type Time = (DateTime<Utc>, bool);
 
 /// Date or time of DTSTART/DTEND. Returns (instant, is it a date without time?).
 pub(crate) fn parse_time(p: &Property) -> Option<(DateTime<Utc>, bool)> {
@@ -104,7 +125,7 @@ fn component(ics: &str, name: &str) -> Option<Vec<Property>> {
 
 /// Reads the main VEVENT of an iCalendar object (not the exceptions with RECURRENCE-ID).
 pub fn parse_event(ics: &str) -> Option<IcalEvent> {
-    let mut e = build(&component(ics, "VEVENT")?)?;
+    let mut e = build(&component(ics, "VEVENT")?, parse_time)?;
     e.reminder = parse_reminder(ics, &e);
     Some(e)
 }
@@ -141,6 +162,11 @@ fn parse_reminder(ics: &str, e: &IcalEvent) -> Reminder {
             }
         }
     }
+    closest(minutes)
+}
+
+/// The notice closest to the start.
+fn closest(minutes: Vec<i64>) -> Reminder {
     match minutes.into_iter().min_by_key(|m| (m.abs(), *m)) {
         Some(m) => {
             let max = i64::from(MAX_REMINDER_MINUTES);
@@ -191,15 +217,34 @@ pub struct IcalTodo {
     pub completed: Option<DateTime<Utc>>,
 }
 
+impl From<NewTask> for IcalTodo {
+    fn from(t: NewTask) -> Self {
+        Self {
+            uid: t.uid,
+            summary: t.summary,
+            description: t.description,
+            due: t.due,
+            all_day: t.all_day,
+            priority: t.priority,
+            status: t.status,
+            percent: t.percent,
+            completed: t.completed,
+        }
+    }
+}
+
 /// Reads the main VTODO of an iCalendar object.
 pub fn parse_todo(ics: &str) -> Option<IcalTodo> {
-    let props = component(ics, "VTODO")?;
+    build_todo(&component(ics, "VTODO")?, parse_time)
+}
+
+fn build_todo(props: &[Property], time: impl Fn(&Property) -> Option<Time>) -> Option<IcalTodo> {
     let get = |n: &str| props.iter().find(|p| p.name == n);
     let text = |n: &str| get(n).map(|p| unescape(&p.value)).unwrap_or_default();
     let num = |n: &str| get(n).and_then(|p| p.value.trim().parse::<u8>().ok());
-    let due = get("DUE").and_then(parse_time);
+    let due = get("DUE").and_then(&time);
     let mut status = get("STATUS").map(|p| TaskStatus::from_ical(&p.value)).unwrap_or_default();
-    let completed = get("COMPLETED").and_then(parse_time).map(|(t, _)| t);
+    let completed = get("COMPLETED").and_then(&time).map(|(t, _)| t);
     // Some clients only set COMPLETED.
     if completed.is_some() && get("STATUS").is_none() {
         status = TaskStatus::Completed;
@@ -219,12 +264,24 @@ pub fn parse_todo(ics: &str) -> Option<IcalTodo> {
 
 /// Full iCalendar object with a VTODO.
 pub fn todo_to_ics(t: &IcalTodo) -> String {
+    object(&[], |put| put_todo(t, put))
+}
+
+/// VCALENDAR with the given properties and what `content` writes.
+fn object(props: &[String], content: impl FnOnce(&mut dyn FnMut(String))) -> String {
     let mut out = String::new();
     let mut put = |l: String| fold(&l, &mut out);
-    let utc = |d: &DateTime<Utc>| d.format("%Y%m%dT%H%M%SZ").to_string();
     put("BEGIN:VCALENDAR".into());
     put("VERSION:2.0".into());
     put("PRODID:-//Rustlook//Rustlook//EN".into());
+    props.iter().cloned().for_each(&mut put);
+    content(&mut put);
+    put("END:VCALENDAR".into());
+    out
+}
+
+fn put_todo(t: &IcalTodo, put: &mut dyn FnMut(String)) {
+    let utc = |d: &DateTime<Utc>| d.format("%Y%m%dT%H%M%SZ").to_string();
     put("BEGIN:VTODO".into());
     put(format!("UID:{}", t.uid));
     put(format!("DTSTAMP:{}", utc(&Utc::now())));
@@ -248,15 +305,13 @@ pub fn todo_to_ics(t: &IcalTodo) -> String {
         put(format!("COMPLETED:{}", utc(&c)));
     }
     put("END:VTODO".into());
-    put("END:VCALENDAR".into());
-    out
 }
 
-fn build(props: &[Property]) -> Option<IcalEvent> {
+fn build(props: &[Property], time: impl Fn(&Property) -> Option<Time>) -> Option<IcalEvent> {
     let get = |n: &str| props.iter().find(|p| p.name == n);
     let text = |n: &str| get(n).map(|p| unescape(&p.value)).unwrap_or_default();
-    let (start, all_day) = parse_time(get("DTSTART")?)?;
-    let end = match (get("DTEND").and_then(parse_time), get("DURATION")) {
+    let (start, all_day) = time(get("DTSTART")?)?;
+    let end = match (get("DTEND").and_then(&time), get("DURATION")) {
         (Some((e, _)), _) => e,
         (None, Some(d)) => start + parse_duration(d.value.trim())?,
         (None, None) if all_day => start + Duration::days(1),
@@ -277,11 +332,12 @@ fn build(props: &[Property]) -> Option<IcalEvent> {
 
 /// Full iCalendar object with a VEVENT.
 pub fn to_ics(e: &IcalEvent) -> String {
-    let mut out = String::new();
-    let mut put = |l: String| fold(&l, &mut out);
-    put("BEGIN:VCALENDAR".into());
-    put("VERSION:2.0".into());
-    put("PRODID:-//Rustlook//Rustlook//EN".into());
+    object(&[], |put| put_event(e, None, put))
+}
+
+/// Recurring events are written in `zone`, if given: in UTC they would move an hour when the
+/// clocks change.
+fn put_event(e: &IcalEvent, zone: Option<chrono_tz::Tz>, put: &mut dyn FnMut(String)) {
     put("BEGIN:VEVENT".into());
     put(format!("UID:{}", e.uid));
     put(format!("DTSTAMP:{}", Utc::now().format("%Y%m%dT%H%M%SZ")));
@@ -289,8 +345,15 @@ pub fn to_ics(e: &IcalEvent) -> String {
         put(format!("DTSTART;VALUE=DATE:{}", e.start.format("%Y%m%d")));
         put(format!("DTEND;VALUE=DATE:{}", e.end.format("%Y%m%d")));
     } else {
-        put(format!("DTSTART:{}", e.start.format("%Y%m%dT%H%M%SZ")));
-        put(format!("DTEND:{}", e.end.format("%Y%m%dT%H%M%SZ")));
+        for (name, at) in [("DTSTART", e.start), ("DTEND", e.end)] {
+            put(match zone.filter(|_| e.rrule.is_some()) {
+                Some(tz) => {
+                    let local = at.with_timezone(&tz).format("%Y%m%dT%H%M%S");
+                    format!("{name};TZID={}:{local}", tz.name())
+                }
+                None => format!("{name}:{}", at.format("%Y%m%dT%H%M%SZ")),
+            });
+        }
     }
     put(format!("SUMMARY:{}", escape(&e.summary)));
     if !e.location.is_empty() {
@@ -310,8 +373,108 @@ pub fn to_ics(e: &IcalEvent) -> String {
         put("END:VALARM".into());
     }
     put("END:VEVENT".into());
-    put("END:VCALENDAR".into());
-    out
+}
+
+/// What a calendar file (`.ics`) holds.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CalendarFile {
+    /// Name of the calendar, if the file says it.
+    pub name: Option<String>,
+    pub events: Vec<IcalEvent>,
+    pub todos: Vec<IcalTodo>,
+    /// Days of recurring events that were changed or cancelled on their own. Rustlook cannot
+    /// store them: those days follow the series.
+    pub exceptions: usize,
+    /// Events and tasks that could not be read.
+    pub unreadable: usize,
+}
+
+/// Reads all the events and tasks of a file. `None` if it is not a calendar.
+pub fn parse_file(ics: &str) -> Option<CalendarFile> {
+    let root = tree(ics);
+    let mut out = CalendarFile::default();
+    // Some programs write one VCALENDAR after another.
+    let mut found = false;
+    for cal in root.children.iter().filter(|c| c.name == "VCALENDAR") {
+        found = true;
+        let name = [cal.text("X-WR-CALNAME"), cal.text("NAME")];
+        let name = name.iter().map(|n| n.trim()).find(|n| !n.is_empty()).map(str::to_string);
+        out.name = out.name.or(name);
+        let read_time = |p: &Property| time(cal, p);
+        let series: HashSet<String> = cal
+            .children
+            .iter()
+            .filter(|c| c.name == "VEVENT" && c.get("RECURRENCE-ID").is_none())
+            .map(|c| c.text("UID"))
+            .collect();
+        for c in &cal.children {
+            match c.name.as_str() {
+                "VEVENT" => {
+                    let day = c.get("RECURRENCE-ID");
+                    if day.is_some() && series.contains(&c.text("UID")) {
+                        out.exceptions += 1;
+                        continue;
+                    }
+                    let Some(mut e) = build(&c.props, read_time) else {
+                        out.unreadable += 1;
+                        continue;
+                    };
+                    e.uid = clean_uid(&e.uid);
+                    // A single day of a series that is not in the file: an event of its own.
+                    if let Some(day) = day
+                        && !e.uid.is_empty()
+                    {
+                        e.uid = format!("{}-{}", e.uid, clean_uid(&day.value));
+                    }
+                    let alarms = c.children.iter().filter(|a| a.name == "VALARM");
+                    e.reminder =
+                        closest(alarms.filter_map(|a| alarm_minutes(&a.props, &e)).collect());
+                    out.exceptions += c
+                        .props
+                        .iter()
+                        .filter(|p| p.name == "EXDATE")
+                        .map(|p| p.value.split(',').count())
+                        .sum::<usize>();
+                    out.events.push(e);
+                }
+                "VTODO" => match build_todo(&c.props, read_time) {
+                    Some(t) => out.todos.push(IcalTodo { uid: clean_uid(&t.uid), ..t }),
+                    None => out.unreadable += 1,
+                },
+                _ => {}
+            }
+        }
+    }
+    found.then_some(out)
+}
+
+/// UIDs are written as they are: a line break in one would add lines to the file.
+fn clean_uid(uid: &str) -> String {
+    uid.trim().chars().filter(|c| !c.is_control()).collect()
+}
+
+/// Calendar file with all the events and tasks. `tz` (IANA): zone of the recurring events.
+pub fn write_file(name: &str, events: &[IcalEvent], todos: &[IcalTodo], tz: &str) -> String {
+    let first = events.iter().filter(|e| e.rrule.is_some() && !e.all_day).map(|e| e.start).min();
+    let zone = tz
+        .parse::<chrono_tz::Tz>()
+        .ok()
+        .filter(|tz| ![chrono_tz::UTC, chrono_tz::Etc::UTC].contains(tz));
+    let zone = zone.and_then(|tz| Some((tz, timezone(tz, first?.year())?)));
+    let mut props = vec!["CALSCALE:GREGORIAN".to_string()];
+    if !name.is_empty() {
+        props.push(format!("X-WR-CALNAME:{}", escape(name)));
+    }
+    let (zone, definition) = zone.unzip();
+    props.extend(definition.into_iter().flatten());
+    object(&props, |put| {
+        for e in events {
+            put_event(e, zone, put);
+        }
+        for t in todos {
+            put_todo(t, put);
+        }
+    })
 }
 
 #[cfg(test)]
@@ -428,5 +591,53 @@ mod tests {
         assert_eq!(parse_duration("-PT15M"), Some(Duration::minutes(-15)));
         assert_eq!(parse_duration("P2W"), Some(Duration::weeks(2)));
         assert_eq!(parse_duration("1H"), None);
+    }
+
+    #[test]
+    fn file_with_many() {
+        // Outlook's zone, defined in the file; a changed day, a cancelled one, one without its
+        // series, a task and an event without a date.
+        let ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nX-WR-CALNAME:Trabajo\\, equipo\r\n\
+            BEGIN:VTIMEZONE\r\nTZID:Pacific Standard Time\r\n\
+            BEGIN:STANDARD\r\nDTSTART:16010101T020000\r\nTZOFFSETFROM:-0700\r\n\
+            TZOFFSETTO:-0800\r\nRRULE:FREQ=YEARLY;BYDAY=1SU;BYMONTH=11\r\nEND:STANDARD\r\n\
+            BEGIN:DAYLIGHT\r\nDTSTART:16010101T020000\r\nTZOFFSETFROM:-0800\r\n\
+            TZOFFSETTO:-0700\r\nRRULE:FREQ=YEARLY;BYDAY=2SU;BYMONTH=3\r\nEND:DAYLIGHT\r\n\
+            END:VTIMEZONE\r\n\
+            BEGIN:VEVENT\r\nUID:a\r\nSUMMARY:Serie\r\n\
+            DTSTART;TZID=Pacific Standard Time:20260706T090000\r\n\
+            DTEND;TZID=Pacific Standard Time:20260706T100000\r\n\
+            RRULE:FREQ=WEEKLY\r\nEXDATE:20260713T160000Z,20260720T160000Z\r\n\
+            BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT20M\r\nEND:VALARM\r\nEND:VEVENT\r\n\
+            BEGIN:VEVENT\r\nUID:a\r\nRECURRENCE-ID:20260727T160000Z\r\nSUMMARY:Movida\r\n\
+            DTSTART:20260727T180000Z\r\nEND:VEVENT\r\n\
+            BEGIN:VEVENT\r\nUID:b\r\nRECURRENCE-ID:20260727T160000Z\r\nSUMMARY:Suelta\r\n\
+            DTSTART:20260727T180000Z\r\nEND:VEVENT\r\n\
+            BEGIN:VEVENT\r\nUID:c\r\nSUMMARY:Sin fecha\r\nEND:VEVENT\r\n\
+            BEGIN:VTODO\r\nUID:t\r\nSUMMARY:Tarea\r\nEND:VTODO\r\nEND:VCALENDAR\r\n";
+        let f = parse_file(ics).unwrap();
+        assert_eq!(f.name.as_deref(), Some("Trabajo, equipo"));
+        assert_eq!((f.events.len(), f.todos.len()), (2, 1));
+        assert_eq!((f.exceptions, f.unreadable), (3, 1));
+        // 9:00 in California in summer = 16:00 UTC.
+        assert_eq!(f.events[0].start, Utc.with_ymd_and_hms(2026, 7, 6, 16, 0, 0).unwrap());
+        assert_eq!(f.events[0].reminder, Reminder::Minutes(20));
+        assert_eq!(f.events[1].uid, "b-20260727T160000Z");
+        assert!(parse_file("BEGIN:VCARD\nEND:VCARD").is_none());
+        assert!(parse_file("hola").is_none());
+
+        let written = write_file("Trabajo, equipo", &f.events, &f.todos, "Europe/Madrid");
+        // The recurring one, at its local time with its zone; the rest, in UTC.
+        assert!(written.contains("DTSTART;TZID=Europe/Madrid:20260706T180000\r\n"), "{written}");
+        assert!(written.contains("DTSTART:20260727T180000Z\r\n"));
+        assert_eq!(written.matches("BEGIN:VTIMEZONE").count(), 1);
+        assert_eq!(written.matches("BEGIN:VCALENDAR").count(), 1);
+        let back = parse_file(&written).unwrap();
+        let single = [f.events[1].clone()];
+        assert!(!write_file("", &f.events, &[], "Etc/UTC").contains("TZID"));
+        assert_eq!((back.name, back.events, back.todos), (f.name, f.events, f.todos));
+
+        // Without recurring events no zone is needed.
+        assert!(!write_file("", &single, &[], "Europe/Madrid").contains("TZID"));
     }
 }

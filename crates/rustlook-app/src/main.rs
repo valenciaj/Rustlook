@@ -47,6 +47,7 @@ mod native_web;
 mod oauth_login;
 mod open_attachment;
 mod phishing_view;
+mod pim_files;
 mod preferences;
 mod print;
 mod recipients;

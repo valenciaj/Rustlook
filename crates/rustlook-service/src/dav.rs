@@ -435,45 +435,9 @@ impl Service {
 
     fn render(&self, sk: DavCollection, id: i64) -> Result<Item> {
         Ok(match sk {
-            DavCollection::Tasks => {
-                let t = self.store().task(id)?.task;
-                Item::Todo(ical::IcalTodo {
-                    uid: t.uid,
-                    summary: t.summary,
-                    description: t.description,
-                    due: t.due,
-                    all_day: t.all_day,
-                    priority: t.priority,
-                    status: t.status,
-                    percent: t.percent,
-                    completed: t.completed,
-                })
-            }
-            DavCollection::Calendar => {
-                let e = self.store().event(id)?.event;
-                Item::Event(ical::IcalEvent {
-                    uid: e.uid,
-                    summary: e.summary,
-                    description: e.description,
-                    location: e.location,
-                    start: e.start,
-                    end: e.end,
-                    all_day: e.all_day,
-                    rrule: e.rrule,
-                    reminder: e.reminder,
-                })
-            }
-            DavCollection::AddressBook => {
-                let c = self.store().contact(id)?.contact;
-                Item::Card(vcard::Card {
-                    uid: c.uid,
-                    full_name: c.full_name,
-                    emails: c.emails,
-                    phones: c.phones,
-                    organization: c.organization,
-                    notes: c.notes,
-                })
-            }
+            DavCollection::Tasks => Item::Todo(self.store().task(id)?.task.into()),
+            DavCollection::Calendar => Item::Event(self.store().event(id)?.event.into()),
+            DavCollection::AddressBook => Item::Card(self.store().contact(id)?.contact.into()),
         })
     }
 }
