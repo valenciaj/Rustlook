@@ -12,6 +12,7 @@ rustlook (0.4.0-1) noble; urgency=medium
   * Open mailto: links and be the default mail application.
   * S3 storage: encrypt attachments before uploading them, bring them back and
     change to another bucket.
+    Earlier versions cannot open the encrypted attachments.
   * REST API: almost everything the application does, with a guide. Web pages
     can no longer use it without a token.
 
