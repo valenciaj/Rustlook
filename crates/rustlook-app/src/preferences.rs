@@ -523,6 +523,7 @@ struct General {
     archive: crate::archive_prefs::ArchivePrefs,
     layout: adw::ComboRow,
     attachment_reminder: crate::attachment_reminder::ReminderPrefs,
+    receipts: crate::receipts::ReceiptPrefs,
     snooze: crate::snooze::Prefs,
     spelling: crate::spelling_prefs::SpellingPrefs,
 }
@@ -736,6 +737,7 @@ impl General {
                 row
             },
             attachment_reminder: crate::attachment_reminder::ReminderPrefs::new(&c.compose),
+            receipts: crate::receipts::ReceiptPrefs::new(c),
             snooze: crate::snooze::Prefs::new(c),
             spelling: crate::spelling_prefs::SpellingPrefs::build(c),
         };
@@ -774,6 +776,7 @@ impl General {
         );
         page.add(&g.spelling.group);
         page.add(&g.attachment_reminder.group);
+        page.add(&g.receipts.group);
         group(
             tr("Notifications"),
             &[g.notify.upcast_ref(), g.notify_inactive.upcast_ref(), g.background.upcast_ref()],
@@ -876,6 +879,7 @@ impl General {
         c.compose.suggestions = n(&self.suggestions);
         c.compose.user_agent = self.user_agent.is_active();
         self.attachment_reminder.apply(&mut c.compose);
+        self.receipts.apply(c);
         let format = ComposeFormat::ALL.get(self.format.selected() as usize);
         c.compose.format = format.copied().unwrap_or_default();
         c.notifications.enabled = self.notify.is_active();

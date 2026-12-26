@@ -45,10 +45,12 @@ pub fn present(
     parent: &impl IsA<gtk::Widget>,
     service: &Arc<Service>,
     account_id: i64,
-    draft: OutgoingMessage,
+    mut draft: OutgoingMessage,
     draft_id: Option<String>,
     on_sent: impl Fn(adw::Toast) + 'static,
 ) {
+    // A draft already says whether it asks for one.
+    draft.request_receipt |= draft_id.is_none() && service.settings().receipts.request;
     present_dyn(parent.as_ref(), service, account_id, draft, draft_id, Rc::new(on_sent));
 }
 
@@ -161,7 +163,7 @@ fn present_dyn(
     header.pack_end(&encrypt);
     header.pack_end(&sign);
     // Send later and "remind me if nobody replies".
-    let later = crate::send_later::ComposeOptions::build(service);
+    let later = crate::send_later::ComposeOptions::build(service, draft.request_receipt);
     header.pack_end(&later.button);
     {
         let (send, later2) = (send.clone(), Rc::downgrade(&later));
@@ -246,7 +248,7 @@ fn present_dyn(
         );
         let (in_reply_to, references) = (draft.in_reply_to.clone(), draft.references.clone());
         let (sign, encrypt, method) = (sign.clone(), encrypt.clone(), method.clone());
-        let sender = sender.clone();
+        let (sender, receipt) = (sender.clone(), later.receipt.clone());
         Rc::new(move |strict: bool| {
             let addr = |e: &adw::EntryRow| match parse_address_list(&e.text()) {
                 Ok(l) => Ok(l),
@@ -270,6 +272,7 @@ fn present_dyn(
                 },
                 body_html: text.html,
                 from: sender.borrow().clone(),
+                request_receipt: receipt.is_active(),
             })
         })
     };
@@ -328,6 +331,8 @@ fn present_dyn(
     {
         let st = state.clone();
         buffer.connect_changed(move |_| st.dirty.set(true));
+        let st = state.clone();
+        later.receipt.connect_active_notify(move |_| st.dirty.set(true));
         for row in [&to, &cc, &bcc, &subject] {
             let st = state.clone();
             row.connect_changed(move |_| st.dirty.set(true));

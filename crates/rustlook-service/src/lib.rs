@@ -30,6 +30,7 @@ pub mod invitations;
 pub mod labels;
 mod oauth;
 pub mod phishing;
+pub mod receipts;
 pub mod reminders;
 pub mod reply;
 pub mod schedule;

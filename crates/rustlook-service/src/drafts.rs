@@ -55,6 +55,7 @@ impl Service {
         let addresses = self.sender_addresses(account_id)?;
         let store = self.store();
         let m = store.message(message_id)?;
+        let raw = store.message_raw(message_id)?;
         let body = store.message_body(message_id)?;
         let (body_text, body_html) = body.map(|b| (b.text, b.html)).unwrap_or_default();
         let from = m.from.and_then(|f| crate::aliases::own(&addresses, &f.email).cloned());
@@ -78,6 +79,7 @@ impl Service {
             body_html,
             attachments,
             from: from.map(|f| f.email),
+            request_receipt: raw.is_some_and(|r| rustlook_mail::receipt::is_requested(&r)),
             ..Default::default()
         };
         Ok((out, m.message_id))

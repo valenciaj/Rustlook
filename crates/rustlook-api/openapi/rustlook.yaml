@@ -2349,6 +2349,54 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Unprocessable' }
         '502': { $ref: '#/components/responses/MailServer' }
+  /v1/messages/{id}/receipts:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [messages]
+      operationId: messageReceipts
+      summary: Read receipts of the message
+      description: >
+        For a received message, whether its sender asks for a read receipt (never in Junk, nor
+        with `receipts.answer` set to `never`). For a sent one, whether it asked for them and
+        which have arrived.
+      responses:
+        '200':
+          description: Receipts
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Receipts' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [messages]
+      operationId: answerReceiptRequest
+      summary: Sends the read receipt that the sender asks for, or declines to
+      description: >
+        Rustlook never sends a receipt by itself: ask the user first. It can only be decided
+        once for each message; if the receipt cannot be sent, it can be tried again. Responds
+        422 if the message does not ask for one or it was already decided.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [send]
+              properties:
+                send: { type: boolean, description: '`false`: do not send it, and do not ask again.' }
+      responses:
+        '200':
+          description: Decision noted and, with `send`, receipt sent
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Receipts' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '502': { $ref: '#/components/responses/MailServer' }
   /v1/import/thunderbird-profiles:
     get:
       tags: [import]
@@ -3972,6 +4020,19 @@ components:
               type: array
               items: { type: string }
               description: 'Words the user has added to the dictionary.'
+        receipts:
+          type: object
+          description: 'Read receipts.'
+          properties:
+            request:
+              type: boolean
+              default: false
+              description: 'New messages of the composer ask for one.'
+            answer:
+              type: string
+              enum: [ask, never]
+              default: "ask"
+              description: 'When a received message asks for one: ask the user each time, or never send them. None is ever sent without asking.'
     StorageMove:
       type: object
       required: [moved, missing]
@@ -4111,6 +4172,43 @@ components:
         to: { type: string, description: 'With `email`, like `subject` and `body`.' }
         subject: { type: string }
         body: { type: string }
+    Receipts:
+      type: object
+      required: [request, requested, received]
+      properties:
+        request:
+          description: 'The sender of this received message asks for a read receipt. null: it does not.'
+          oneOf:
+            - { $ref: '#/components/schemas/ReceiptRequest' }
+            - { type: 'null' }
+        requested: { type: boolean, description: 'This sent message asks for read receipts.' }
+        received:
+          type: array
+          description: Those that have arrived for this sent message, the oldest first
+          items: { $ref: '#/components/schemas/Receipt' }
+    ReceiptRequest:
+      type: object
+      required: [to, elsewhere, answer]
+      properties:
+        to:
+          type: array
+          description: Who would receive it
+          items: { $ref: '#/components/schemas/Address' }
+        elsewhere: { type: boolean, description: "Some of those addresses are not the sender's." }
+        answer:
+          type: [string, 'null']
+          enum: [sent, declined, null]
+          description: What was decided. null = nothing yet
+    Receipt:
+      type: object
+      required: [from, kind, at]
+      properties:
+        from: { $ref: '#/components/schemas/Address' }
+        kind:
+          type: string
+          enum: [displayed, deleted]
+          description: '`deleted`: perhaps without reading it.'
+        at: { type: string, format: date-time }
     BatchReport:
       type: object
       required: [done, failed, errors]
@@ -4784,6 +4882,10 @@ components:
           description: >
             Address of the account to send from: its email or one of its aliases (any other
             responds 422). null = the account's email
+        request_receipt:
+          type: boolean
+          default: false
+          description: 'Ask the recipients for a read receipt. The `receipts.request` setting is not applied here.'
     SyncResult:
       type: object
       required: [folders, new_messages, updated_flags, deleted, archived]

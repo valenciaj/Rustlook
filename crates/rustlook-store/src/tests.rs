@@ -867,6 +867,42 @@ fn follow_ups_resolve_with_replies() {
 }
 
 #[test]
+fn receipts_are_not_replies() {
+    use rustlook_core::{Receipt, ReceiptAnswer, ReceiptKind};
+    let (mut s, inbox) = setup();
+    let acc = s.folder(inbox).unwrap().account_id;
+    let day = |d| Utc.with_ymd_and_hms(2026, 12, d, 9, 0, 0).unwrap();
+    s.add_follow_up(acc, "<a@ana>", "Presupuesto", &[], day(1), day(4)).unwrap();
+    let m = NewMessage { in_reply_to: Some("<a@ana>".into()), ..msg(1, "Leído", "Leído", 2) };
+    let id = s.upsert_message(inbox, &m).unwrap();
+    s.mark_as_receipt(id).unwrap();
+    assert_eq!(s.resolve_replied_follow_ups().unwrap(), 0);
+    s.upsert_message(inbox, &NewMessage { uid: 2, ..m }).unwrap();
+    assert_eq!(s.resolve_replied_follow_ups().unwrap(), 1);
+
+    // One of each person: the first, and "displayed" over "deleted".
+    let add = |email: &str, kind, d| {
+        let from = Address { name: None, email: email.into() };
+        s.add_receipt(acc, "<a@ana>", &Receipt { from, kind, at: day(d) }).unwrap();
+    };
+    add("b@x.es", ReceiptKind::Displayed, 5);
+    add("B@x.es", ReceiptKind::Displayed, 3);
+    add("b@x.es", ReceiptKind::Deleted, 2);
+    add("c@x.es", ReceiptKind::Deleted, 2);
+    add("c@x.es", ReceiptKind::Displayed, 6);
+    let all = s.receipts(acc, "<a@ana>").unwrap();
+    let all: Vec<_> = all.iter().map(|r| (r.kind, r.at)).collect();
+    assert_eq!(all, [(ReceiptKind::Displayed, day(3)), (ReceiptKind::Displayed, day(6))]);
+    assert!(s.receipts(acc, "<b@ana>").unwrap().is_empty());
+
+    assert!(s.add_receipt_answer(acc, "<m@x>", ReceiptAnswer::Declined).unwrap());
+    assert!(!s.add_receipt_answer(acc, "<m@x>", ReceiptAnswer::Sent).unwrap());
+    assert_eq!(s.receipt_answer(acc, "<m@x>").unwrap(), Some(ReceiptAnswer::Declined));
+    s.delete_receipt_answer(acc, "<m@x>").unwrap();
+    assert_eq!(s.receipt_answer(acc, "<m@x>").unwrap(), None);
+}
+
+#[test]
 fn rule_with_label() {
     use rustlook_core::{NewRule, RuleAction, RuleField};
     let s = Store::open_in_memory().unwrap();

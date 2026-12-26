@@ -54,13 +54,16 @@ pub struct ComposeOptions {
     hour: gtk::SpinButton,
     minute: gtk::SpinButton,
     follow: gtk::Switch,
+    /// Ask for a read receipt.
+    pub receipt: gtk::Switch,
     days: gtk::SpinButton,
     /// Notified when something changes (to swap "Send" for "Schedule").
     on_change: RefCell<Option<Box<dyn Fn()>>>,
 }
 
 impl ComposeOptions {
-    pub fn build(service: &Service) -> Rc<Self> {
+    /// `receipt`: whether the message already asks for a read receipt.
+    pub fn build(service: &Service, receipt: bool) -> Rc<Self> {
         let conf = service.settings();
         let later = gtk::Switch::builder().valign(gtk::Align::Center).build();
         let calendar = gtk::Calendar::new();
@@ -76,14 +79,12 @@ impl ComposeOptions {
             });
         }
         let follow = gtk::Switch::builder().valign(gtk::Align::Center).build();
+        let receipt = gtk::Switch::builder().valign(gtk::Align::Center).active(receipt).build();
         let days = gtk::SpinButton::with_range(1.0, 365.0, 1.0);
         days.set_value(f64::from(conf.follow_up.default_days));
         days.set_valign(gtk::Align::Center);
 
-        let button = gtk::MenuButton::builder()
-            .icon_name("alarm-symbolic")
-            .tooltip_text(tr("Send later and follow-up"))
-            .build();
+        let button = gtk::MenuButton::builder().icon_name("alarm-symbolic").build();
         let this = Rc::new(Self {
             button,
             later,
@@ -91,6 +92,7 @@ impl ComposeOptions {
             hour,
             minute,
             follow,
+            receipt,
             days,
             on_change: RefCell::new(None),
         });
@@ -166,6 +168,12 @@ impl ComposeOptions {
         days_row
             .append(&gtk::Label::builder().label(tr("days without a reply")).xalign(0.0).build());
         content.append(&days_row);
+        content.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+        content.append(&title_row(
+            "mail-read-symbolic",
+            tr("Ask for a read receipt"),
+            &this.receipt,
+        ));
         let popover = gtk::Popover::builder().child(&content).build();
         this.button.set_popover(Some(&popover));
 
@@ -194,7 +202,7 @@ impl ComposeOptions {
                 }
             });
         }
-        for sw in [&this.later, &this.follow] {
+        for sw in [&this.later, &this.follow, &this.receipt] {
             let t = Rc::downgrade(&this);
             sw.connect_active_notify(move |_| {
                 if let Some(t) = t.upgrade() {
@@ -213,20 +221,29 @@ impl ComposeOptions {
     }
 
     fn refresh(&self) {
-        let on = self.later.is_active() || self.follow.is_active();
+        let receipt = self.receipt.is_active();
+        let on = self.later.is_active() || self.follow.is_active() || receipt;
         if on {
             self.button.add_css_class("accent");
         } else {
             self.button.remove_css_class("accent");
         }
-        let tip = match (self.send_at(), self.follow_up_days()) {
+        let mut tip = match (self.send_at(), self.follow_up_days()) {
             (Some(at), Some(d)) => {
                 trf!("Will be sent {} · reminder after {d} days", d = d, when(at))
             }
             (Some(at), None) => trf!("Will be sent {}", when(at)),
             (None, Some(d)) => trf!("Reminder if nobody replies in {d} days", d = d),
-            (None, None) => tr("Send later and follow-up").into(),
+            (None, None) if receipt => String::new(),
+            (None, None) => tr("Send later, follow-up and read receipt").into(),
         };
+        if receipt {
+            tip = [tip.as_str(), tr("Asks for a read receipt")]
+                .into_iter()
+                .filter(|t| !t.is_empty())
+                .collect::<Vec<_>>()
+                .join(" · ");
+        }
         self.button.set_tooltip_text(Some(&tip));
         if let Some(f) = &*self.on_change.borrow() {
             f();

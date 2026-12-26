@@ -34,6 +34,7 @@ mod local;
 mod oauth;
 mod phishing;
 mod pim;
+mod receipts;
 mod schedule;
 mod settings;
 mod snooze;
@@ -98,6 +99,7 @@ pub fn router(state: AppState) -> Router {
         .merge(invitations::routes())
         .merge(schedule::routes())
         .merge(unsubscribe::routes())
+        .merge(receipts::routes())
         .merge(snooze::routes())
         .route_layer(middleware::from_fn_with_state(state.clone(), auth));
 

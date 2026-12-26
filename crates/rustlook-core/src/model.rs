@@ -377,6 +377,9 @@ pub struct OutgoingMessage {
     /// Which of the account's addresses it goes out from; `None` = the main one.
     #[serde(default)]
     pub from: Option<String>,
+    /// Ask the recipients for a read receipt.
+    #[serde(default)]
+    pub request_receipt: bool,
 }
 
 /// Encryption and signing system.

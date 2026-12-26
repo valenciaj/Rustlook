@@ -249,16 +249,18 @@ impl Store {
     }
 
     /// Marks as answered the follow-ups whose reply has been downloaded (a message in the same
-    /// account whose In-Reply-To is the sent one). Returns how many.
+    /// account whose In-Reply-To is the sent one). A read receipt is not a reply. Returns how many.
     pub fn resolve_replied_follow_ups(&self) -> Result<usize> {
         Ok(self.conn.execute(
             "UPDATE follow_ups SET replied_at = (
                 SELECT MIN(m.date) FROM messages m JOIN folders f ON f.id = m.folder_id
                 WHERE f.account_id = follow_ups.account_id AND m.in_reply_to = follow_ups.message_id
+                  AND m.is_receipt = 0
                   AND (f.role IS NULL OR f.role NOT IN ('sent','drafts','trash','junk')))
              WHERE replied_at IS NULL AND dismissed = 0 AND EXISTS (
                 SELECT 1 FROM messages m JOIN folders f ON f.id = m.folder_id
                 WHERE f.account_id = follow_ups.account_id AND m.in_reply_to = follow_ups.message_id
+                  AND m.is_receipt = 0
                   AND (f.role IS NULL OR f.role NOT IN ('sent','drafts','trash','junk')))",
             [],
         )?)
