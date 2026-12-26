@@ -43,6 +43,17 @@
     <mediatype>x-scheme-handler/mailto</mediatype>
   </provides>
   <releases>
+    <release version="0.4.0" date="2026-12-26">
+      <description>
+        <p>Reply to all, forwarding, formatted messages with a spelling checker, folder management,
+        snoozing, printing, aliases, phishing warnings, meeting invitations, event notices, week and
+        day views, mailto: links, encrypted attachments in S3 storage and a more complete REST API.</p>
+        <p xml:lang="es">Responder a todos, reenviar, correos con formato y corrector ortográfico, gestión de
+        carpetas, posponer, imprimir, alias, avisos de phishing, invitaciones a reuniones, avisos de
+        eventos, vistas de semana y día, enlaces mailto:, adjuntos cifrados en el almacenamiento S3 y
+        una API REST más completa.</p>
+      </description>
+    </release>
     <release version="0.3.0" date="2026-12-24">
       <description>
         <p>Selection of several messages at once, optional S3 storage for attachments and links to

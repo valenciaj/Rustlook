@@ -1,3 +1,22 @@
+rustlook (0.4.0-1) noble; urgency=medium
+
+  * Reply to all and forward; replies honour Reply-To.
+  * Write with formatting, with a spelling checker, and a warning about
+    forgotten attachments.
+  * Create, rename and delete folders; snooze, print and save messages as PDF.
+  * Several sender addresses per account.
+  * Unsubscribe from newsletters; warnings about phishing and forged senders.
+  * Meeting invitations, notices before events, and week and day views.
+  * Views change from a column of icons on the left.
+  * Keep running in the background when the window is closed.
+  * Open mailto: links and be the default mail application.
+  * S3 storage: encrypt attachments before uploading them, bring them back and
+    change to another bucket.
+  * REST API: almost everything the application does, with a guide. Web pages
+    can no longer use it without a token.
+
+ -- Rustlook Project <valenciaj@users.noreply.github.com>  Sat, 26 Dec 2026 02:00:00 +0100
+
 rustlook (0.3.0-1) noble; urgency=medium
 
   * Select several messages and act on all of them at once.
