@@ -15,6 +15,7 @@ rustlook (0.4.0-1) noble; urgency=medium
     Earlier versions cannot open the encrypted attachments.
   * REST API: almost everything the application does, with a guide. Web pages
     can no longer use it without a token.
+  * New Linux packages: Flatpak, RPM (Fedora), AppImage, Snap and Arch.
 
  -- Rustlook Project <valenciaj@users.noreply.github.com>  Sat, 26 Dec 2026 02:00:00 +0100
 
