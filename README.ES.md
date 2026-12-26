@@ -4,7 +4,7 @@
 
 Cliente de correo, calendario y contactos libre para Linux, Windows y macOS, escrito en Rust con GTK4 + libadwaita.
 
-Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas. Última versión: 0.3.0.
+Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas. Última versión: 0.4.0.
 
 ![Vista de correo: carpetas y etiquetas, lista de mensajes y un mensaje abierto](docs/screenshots/mail-es.png)
 

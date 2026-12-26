@@ -4,7 +4,7 @@
 
 Free mail, calendar and contacts client for Linux, Windows and macOS, written in Rust with GTK4 + libadwaita.
 
-Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.3.0.
+Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.4.0.
 
 ![Mail view: folders and labels, message list and an open message](docs/screenshots/mail-en.png)
 
