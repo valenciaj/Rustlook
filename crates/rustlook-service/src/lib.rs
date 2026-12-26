@@ -97,6 +97,13 @@ pub fn default_data_dir() -> Result<PathBuf> {
         .ok_or(Error::NoDataDir)
 }
 
+/// Default folder for temporary copies: `~/.cache/rustlook`, or `%LOCALAPPDATA%` on Windows.
+pub fn default_cache_dir() -> Result<PathBuf> {
+    directories::ProjectDirs::from("io.github", "valenciaj", "rustlook")
+        .map(|d| d.cache_dir().to_path_buf())
+        .ok_or(Error::NoDataDir)
+}
+
 /// Application context: encrypted database + keyring.
 pub struct Service {
     store: Arc<Mutex<Store>>,
@@ -293,8 +300,9 @@ impl Service {
     }
 }
 
+/// Creates a folder that only the user can read.
 #[cfg(unix)]
-fn create_private_dir(dir: &Path) -> std::io::Result<()> {
+pub fn create_private_dir(dir: &Path) -> std::io::Result<()> {
     use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
     std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
     std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))
@@ -302,7 +310,7 @@ fn create_private_dir(dir: &Path) -> std::io::Result<()> {
 
 /// On Windows the user's profile is already private to the user.
 #[cfg(not(unix))]
-fn create_private_dir(dir: &Path) -> std::io::Result<()> {
+pub fn create_private_dir(dir: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(dir)
 }
 

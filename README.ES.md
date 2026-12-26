@@ -19,6 +19,7 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas. Última versión:
   - Sincronización incremental y avisos al instante (IDLE).
   - Búsqueda local de texto completo.
   - Correo HTML sin contenido remoto, adjuntos y borradores.
+  - Los adjuntos se abren con doble clic en tu programa por defecto, con aviso si son peligrosos.
   - Responder (a la dirección Reply-To si la hay), responder a todos y reenviar con adjuntos.
   - Imprimir mensajes o guardarlos como PDF.
   - Firmas, plantillas y reglas.
@@ -380,6 +381,17 @@ que vuelva, y las búsquedas y etiquetas lo siguen encontrando. Solo se pospone 
 en el servidor el mensaje no se mueve, así que otros programas lo siguen mostrando. Los mensajes
 vuelven mientras Rustlook está abierto; si estaba cerrado, al abrirlo. En la API:
 `PUT /v1/messages/{id}/snooze`.
+
+### Abrir adjuntos
+
+Haz doble clic en un adjunto (o pulsa Intro sobre él) para abrirlo con el programa por defecto de
+tu sistema. El botón de al lado lo guarda.
+
+- **Ficheros peligrosos**: Rustlook pregunta antes si el fichero puede ejecutar código: programas,
+  scripts, instaladores, accesos directos, imágenes de disco y documentos de Office con macros.
+  Mira también el contenido, no solo el nombre.
+- **Se abre una copia de solo lectura**, en `~/.cache/rustlook` en Linux, que se borra al salir de
+  Rustlook. Para editar un fichero y conservar los cambios, guárdalo primero.
 
 ### Almacenamiento S3 para adjuntos y enlaces
 

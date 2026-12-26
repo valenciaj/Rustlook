@@ -45,6 +45,7 @@ mod module_rail;
 #[cfg(not(target_os = "linux"))]
 mod native_web;
 mod oauth_login;
+mod open_attachment;
 mod phishing_view;
 mod preferences;
 mod print;
@@ -120,6 +121,8 @@ fn main() -> gtk::glib::ExitCode {
         #[cfg(target_os = "macos")]
         macos_url::listen();
         gtk::Window::set_default_icon_name(APP_ID);
+        // Whatever a crash left behind.
+        open_attachment::clean();
         // Theme and font before opening the window, so it does not flicker.
         if let Ok(c) = rustlook_service::config::default_config_path()
             .and_then(|p| rustlook_service::config::load(&p))
@@ -127,6 +130,7 @@ fn main() -> gtk::glib::ExitCode {
             appearance::apply(&c.appearance);
         }
     });
+    app.connect_shutdown(|_| open_attachment::clean());
     app.connect_activate(|app| {
         if background::show_open_window(app) {
             return;

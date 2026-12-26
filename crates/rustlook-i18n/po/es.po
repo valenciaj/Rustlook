@@ -3972,8 +3972,28 @@ msgid "S3 storage"
 msgstr "Almacenamiento S3"
 
 #: rustlook-app/src/attachments.rs
-msgid "Save attachment (it is in your S3 storage)"
-msgstr "Guardar adjunto (está en tu almacenamiento S3)"
+msgid "Double-click to open (it is in your S3 storage)"
+msgstr "Doble clic para abrirlo (está en tu almacenamiento S3)"
+
+#: rustlook-app/src/attachments.rs
+msgid "Double-click to open"
+msgstr "Doble clic para abrirlo"
+
+#: rustlook-app/src/attachments.rs
+msgid "Could not open the attachment"
+msgstr "No se ha podido abrir el adjunto"
+
+#: rustlook-app/src/open_attachment.rs
+msgid "Open this file?"
+msgstr "¿Abrir este fichero?"
+
+#: rustlook-app/src/open_attachment.rs
+msgid "Open Anyway"
+msgstr "Abrir de todos modos"
+
+#: rustlook-app/src/open_attachment.rs
+msgid "“{name}” can run programs on this computer and damage it or steal your data. Open it only if you were expecting it and trust who sent it."
+msgstr "«{name}» puede ejecutar programas en este equipo y dañarlo o robar tus datos. Ábrelo solo si lo esperabas y te fías de quien lo envía."
 
 #: rustlook-app/src/storage_prefs.rs
 msgid "Secret key"
