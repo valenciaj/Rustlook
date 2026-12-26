@@ -37,6 +37,7 @@ pub mod send;
 pub mod snooze;
 pub mod spam;
 pub mod storage;
+pub mod storage_move;
 pub mod sync;
 pub mod tasks;
 pub mod unsubscribe;
@@ -104,6 +105,8 @@ pub struct Service {
     /// Taken while the list of folders changes, here or on the server.
     folder_list: tokio::sync::Mutex<()>,
     storage_sync: tokio::sync::Mutex<()>,
+    /// Read while sharing files; written when the bucket is changed for another one.
+    storage_bucket: tokio::sync::RwLock<()>,
     settings: RwLock<rustlook_core::config::Config>,
     cloud: RwLock<cloud::CloudEndpoints>,
     /// `config.toml`, if the settings are kept in a file.
@@ -150,6 +153,7 @@ impl Service {
             dav_sync: tokio::sync::Mutex::new(()),
             folder_list: tokio::sync::Mutex::new(()),
             storage_sync: tokio::sync::Mutex::new(()),
+            storage_bucket: tokio::sync::RwLock::new(()),
             settings: RwLock::default(),
             cloud: RwLock::default(),
             config_file: Mutex::default(),

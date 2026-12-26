@@ -752,6 +752,33 @@ pub struct StorageConfig {
     pub delete_shared_days: u32,
 }
 
+impl StorageConfig {
+    /// Whether both are the same bucket of the same server, however they get in.
+    pub fn same_bucket(&self, other: &Self) -> bool {
+        fn server(c: &StorageConfig) -> String {
+            let e = c.endpoint.trim().to_lowercase();
+            let e = e.split_once("://").map_or(e.as_str(), |(_, rest)| rest);
+            e.trim_end_matches('/').to_string()
+        }
+        server(self) == server(other) && self.bucket.trim() == other.bucket.trim()
+    }
+
+    /// These settings, but with the bucket of `other`: where it is and how to get in.
+    pub fn with_bucket_of(&self, other: &Self) -> Self {
+        let o = other.clone();
+        Self {
+            endpoint: o.endpoint,
+            region: o.region,
+            bucket: o.bucket,
+            access_key: o.access_key,
+            path_style: o.path_style,
+            prefix: o.prefix,
+            public_url: o.public_url,
+            ..self.clone()
+        }
+    }
+}
+
 impl Default for StorageConfig {
     fn default() -> Self {
         Self {

@@ -5166,3 +5166,67 @@ msgstr "Solo disponible con Rustlook instalado"
 #: rustlook-service/src/checks.rs
 msgid "the dictionary {code} is not installed"
 msgstr "el diccionario {code} no está instalado"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "Move what is already uploaded"
+msgstr "Mover lo que ya está subido"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "Nothing is deleted from the bucket."
+msgstr "No se borra nada del bucket."
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "Bring attachments back to this computer"
+msgstr "Traer los adjuntos a este equipo"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "Bring back"
+msgstr "Traer"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "There are none that are only in the bucket"
+msgstr "No hay ninguno que esté solo en el bucket"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "Only in the bucket: {n} ({size})"
+msgstr "Solo en el bucket: {n} ({size})"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "Attachments brought back"
+msgstr "Adjuntos traídos"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "Copy everything to another bucket"
+msgstr "Copiar todo a otro bucket"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "Copy and change"
+msgstr "Copiar y cambiar"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "From “{old}” to “{new}”. If you close without copying, what is in the old one stays there"
+msgstr "De «{old}» a «{new}». Si cierras sin copiar, lo que hay en el antiguo se queda allí"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "Type the details of the new one in Server, and then copy from here"
+msgstr "Escribe los datos del nuevo en Servidor y después copia desde aquí"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "Bucket changed. Files copied"
+msgstr "Bucket cambiado. Ficheros copiados"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "{done} of {total}…"
+msgstr "{done} de {total}…"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "Not found: {n}"
+msgstr "No encontrados: {n}"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "It was not finished: {e}. Try again to go on"
+msgstr "No se ha terminado: {e}. Vuelve a intentarlo para seguir"
+
+#: rustlook-service/src/storage_move.rs
+msgid "it is the bucket already in use"
+msgstr "es el bucket que ya se está usando"

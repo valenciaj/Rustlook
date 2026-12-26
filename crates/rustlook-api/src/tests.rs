@@ -1117,4 +1117,11 @@ async fn reads_and_changes_of_each_resource() {
     let test = json!({"storage": {"endpoint": ""}, "secret": "x"});
     let (s, _) = send(app.clone(), "POST", "/v1/storage/test", None, Some(test)).await;
     assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+    let done = call("POST", "/v1/storage/restore", None).await;
+    assert_eq!(done, json!({"moved": 0, "missing": 0}));
+    let other = json!({"storage": {"endpoint": "s3.example.com", "bucket": "b"}, "secret": "x"});
+    let (s, _) = send(app.clone(), "POST", "/v1/storage/move", None, Some(other)).await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+    let (s, _) = send(app.clone(), "POST", "/v1/storage/move", None, Some(json!({}))).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
 }

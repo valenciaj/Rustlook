@@ -12,6 +12,7 @@ use axum::{
 use rustlook_core::config::StorageConfig;
 use rustlook_core::{AttachmentData, SharedFile};
 use rustlook_service::storage::StorageReport;
+use rustlook_service::storage_move::MoveReport;
 use serde::{Deserialize, Serialize};
 
 /// Files sent in the request, in base64.
@@ -21,6 +22,8 @@ pub(crate) fn routes() -> Router<AppState> {
     Router::new()
         .route("/storage", get(status))
         .route("/storage/sync", post(sync))
+        .route("/storage/restore", post(restore))
+        .route("/storage/move", post(move_to))
         .route("/storage/secret", put(set_secret))
         .route("/storage/test", post(test))
         .route("/shared-files", get(list).post(share).layer(DefaultBodyLimit::max(MAX_BODY)))
@@ -37,11 +40,17 @@ struct Status {
     keep_local: bool,
     /// The secret key is in the keyring.
     has_secret: bool,
+    /// Attachments that are only in the bucket, and their size in bytes.
+    only_in_bucket: i64,
+    only_in_bucket_bytes: i64,
 }
 
 async fn status(State(st): State<AppState>) -> Result<Json<Status>, ApiError> {
     let c = st.service.settings().storage;
+    let (only_in_bucket, only_in_bucket_bytes) = st.service.store().only_remote_totals()?;
     Ok(Json(Status {
+        only_in_bucket,
+        only_in_bucket_bytes,
         enabled: c.enabled,
         endpoint: c.endpoint,
         bucket: c.bucket,
@@ -89,6 +98,38 @@ async fn test(
 
 async fn sync(State(st): State<AppState>) -> Result<Json<StorageReport>, ApiError> {
     Ok(Json(st.service.sync_storage().await?))
+}
+
+/// Runs until the end even if the client leaves: it must not stop halfway through a change.
+async fn to_the_end<F>(work: F) -> Result<Json<MoveReport>, ApiError>
+where
+    F: Future<Output = rustlook_service::Result<MoveReport>> + Send + 'static,
+{
+    let done = tokio::spawn(work).await;
+    Ok(Json(done.map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))??))
+}
+
+async fn restore(State(st): State<AppState>) -> Result<Json<MoveReport>, ApiError> {
+    to_the_end(async move { st.service.restore_attachments(&|_, _| ()).await }).await
+}
+
+#[derive(Deserialize)]
+struct Move {
+    /// Settings with the new bucket.
+    storage: StorageConfig,
+    /// Its secret key (otherwise, the one in the keyring).
+    secret: Option<String>,
+}
+
+async fn move_to(
+    State(st): State<AppState>,
+    b: Result<Json<Move>, JsonRejection>,
+) -> Result<Json<MoveReport>, ApiError> {
+    let m = body(b)?;
+    to_the_end(
+        async move { st.service.move_storage(&m.storage, m.secret.as_deref(), &|_, _| ()).await },
+    )
+    .await
 }
 
 async fn list(State(st): State<AppState>) -> Result<Json<Vec<SharedFile>>, ApiError> {

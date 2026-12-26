@@ -282,6 +282,9 @@ fn types_that_need_a_server() {
     };
     same(json!(FolderDeletion::default()), answer("/v1/folders/{id}/deletion", "get", "200"));
     same(json!(StorageReport::default()), answer("/v1/storage/sync", "post", "200"));
+    let moved = json!(rustlook_service::storage_move::MoveReport::default());
+    same(moved.clone(), answer("/v1/storage/restore", "post", "200"));
+    same(moved, answer("/v1/storage/move", "post", "200"));
     same(json!(ImportReport::default()), answer("/v1/import", "post", "200"));
     let sync = json!(rustlook_service::dav::DavSyncReport::default());
     same(sync.clone(), answer("/v1/dav-accounts/{id}/sync", "post", "200"));
