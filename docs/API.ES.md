@@ -26,6 +26,10 @@ De serie solo se puede usar desde este ordenador y no pide token. Para usarla de
 curl -H "Authorization: Bearer rl_…" http://192.168.1.10:8765/v1/accounts
 ```
 
+Sin token se rechazan las peticiones de páginas web y extensiones del navegador, y las que llegan al
+ordenador por un nombre que no sea `localhost`, `127.0.0.1` o `[::1]`. Si necesitas alguna de ellas,
+por ejemplo detrás de un proxy, envía un token.
+
 Es HTTP sin cifrar: fuera de una red de confianza, ponla detrás de una VPN o de un proxy HTTPS.
 
 ## Convenciones
@@ -37,6 +41,7 @@ Es HTTP sin cifrar: fuera de una red de confianza, ponla detrás de una VPN o de
 |---|---|
 | 400 | JSON mal escrito, faltan campos o un parámetro no se entiende |
 | 401 | Falta el token o no es válido (solo con acceso desde la red) |
+| 403 | Sin token, viene de una página web o usa otro nombre de equipo (solo con acceso local) |
 | 404 | No existe |
 | 409 | Ya existe |
 | 422 | Se entiende, pero no se puede hacer |

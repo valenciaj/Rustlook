@@ -25,6 +25,10 @@ turn on *Preferences > REST API > Network access* and create a token there, or w
 curl -H "Authorization: Bearer rl_…" http://192.168.1.10:8765/v1/accounts
 ```
 
+Without a token, requests made by web pages and browser extensions are rejected, and so are those
+that reach the computer by a name other than `localhost`, `127.0.0.1` or `[::1]`. If you need one of
+them, for example behind a proxy, send a token.
+
 It is plain HTTP: outside a network you trust, put it behind a VPN or an HTTPS proxy.
 
 ## Conventions
@@ -36,6 +40,7 @@ It is plain HTTP: outside a network you trust, put it behind a VPN or an HTTPS p
 |---|---|
 | 400 | Malformed JSON, missing fields or a parameter that cannot be read |
 | 401 | The token is missing or invalid (network access only) |
+| 403 | Without a token, it comes from a web page or uses another host name (local access only) |
 | 404 | It does not exist |
 | 409 | It already exists |
 | 422 | It is understood but cannot be done |

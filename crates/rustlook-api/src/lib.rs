@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Rustlook REST API. Contract in `openapi/rustlook.yaml` (OpenAPI 3.2.0).
 //!
-//! - Local mode (default): listens only on 127.0.0.1, without a token.
+//! - Local mode (default): listens only on 127.0.0.1, without a token. Requests that a browser
+//!   makes for a web page are rejected (see `local`).
 //! - Network mode: listens on the configured IP and requires `Authorization: Bearer <token>`
 //!   on every route except `/health` and `/openapi.yaml`.
 
@@ -29,6 +30,7 @@ mod folders;
 mod import;
 mod invitations;
 mod labels;
+mod local;
 mod oauth;
 mod phishing;
 mod pim;
@@ -150,9 +152,6 @@ pub async fn serve(config: &ApiConfig, service: Arc<Service>) -> std::io::Result
 }
 
 async fn auth(State(st): State<AppState>, req: Request, next: Next) -> Response {
-    if !st.require_token {
-        return next.run(req).await;
-    }
     let token = req
         .headers()
         .get(header::AUTHORIZATION)
@@ -162,8 +161,11 @@ async fn auth(State(st): State<AppState>, req: Request, next: Next) -> Response 
         Some(t) => st.service.store().verify_api_token(t).unwrap_or(false),
         None => false,
     };
-    if ok {
+    if ok || (!st.require_token && local::is_local(req.uri(), req.headers())) {
         next.run(req).await
+    } else if !st.require_token {
+        let error = "without a token, only programs on this computer can use the API";
+        ApiError(StatusCode::FORBIDDEN, error.into()).into_response()
     } else {
         ApiError(StatusCode::UNAUTHORIZED, "invalid or missing token".into()).into_response()
     }

@@ -251,6 +251,7 @@ fn the_document_is_complete() {
             assert!(tags.contains(&&op["tags"][0]), "{what} has no known tag");
             if path.starts_with("/v1/") {
                 assert!(op["responses"]["401"].is_object(), "{what}: 401 is missing");
+                assert!(op["responses"]["403"].is_object(), "{what}: 403 is missing");
             }
             let parameters: Vec<&Value> = [&item["parameters"], &op["parameters"]]
                 .into_iter()
