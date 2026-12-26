@@ -171,7 +171,12 @@ impl Review {
         // By default, the most complete one.
         let filled = |c: &Contact| {
             let k = &c.contact;
-            k.emails.len() + k.phones.len() + k.custom.len() + usize::from(!k.notes.is_empty())
+            let full_name = k.full_name.trim().contains(' ');
+            k.emails.len()
+                + k.phones.len()
+                + k.custom.len()
+                + usize::from(!k.notes.is_empty())
+                + 2 * usize::from(full_name)
         };
         let best = (0..contacts.len()).rev().max_by_key(|&i| filled(&contacts[i])).unwrap_or(0);
         self.keep.set(best);

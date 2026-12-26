@@ -295,6 +295,7 @@ pub fn build(service: &Arc<Service>, compose: impl Fn(Vec<Address>) + 'static) -
     let list = gtk::ListBox::builder().css_classes(["navigation-sidebar"]).build();
     let search = gtk::SearchEntry::builder()
         .placeholder_text(tr("Search contacts"))
+        .margin_top(6)
         .margin_start(6)
         .margin_end(6)
         .margin_bottom(6)
@@ -340,7 +341,7 @@ pub fn build(service: &Arc<Service>, compose: impl Fn(Vec<Address>) + 'static) -
         new_field: adw::EntryRow::builder()
             .title(tr("Name of a new field"))
             .build()
-            .with_icon("list-add-symbolic"),
+            .with_icon("text-x-generic-symbolic"),
         notes: gtk::TextBuffer::new(None),
         delete: gtk::Button::builder()
             .icon_name("user-trash-symbolic")
@@ -470,8 +471,13 @@ pub fn build(service: &Arc<Service>, compose: impl Fn(Vec<Address>) + 'static) -
         duplicates.connect_button_clicked(move |b| {
             let v2 = v.clone();
             crate::duplicates::present(b, &v.service, move || {
-                // The card open may be one that no longer exists.
-                v2.open(None);
+                // The card on screen may have changed or no longer exist.
+                if let Some(id) = v2.current.get()
+                    && v2.split.content().as_ref() == Some(&v2.contact_page)
+                {
+                    let c = v2.service.store().contact(id).ok();
+                    v2.open(c.as_ref());
+                }
                 v2.refresh();
             });
         });
