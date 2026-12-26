@@ -1,0 +1,232 @@
+# The Linux packages other than the .deb (deb.yml). Each job installs its package and tests it.
+name: Linux packages
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  TEST_TOOLS: xvfb xdotool imagemagick gnome-keyring dbus-x11 libglib2.0-bin python3
+jobs:
+  rpm:
+    runs-on: ubuntu-24.04
+    # The oldest Fedora with support: the package works on later ones.
+    container:
+      image: fedora:43
+      options: --privileged # For WebKit's sandbox.
+    steps:
+      - run: dnf install -y git jq cargo clippy gcc gcc-c++ perl-core openssl-devel gtk4-devel libadwaita-devel webkitgtk6.0-devel rpm-build rpmlint xorg-x11-server-Xvfb xdotool ImageMagick gnome-keyring dbus-daemon dbus-x11 dejavu-sans-fonts
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: rpm
+      - run: cargo install cargo-generate-rpm --locked
+      - run: cargo build --release --locked -p rustlook
+      - run: strip target/release/rustlook
+      - run: cargo generate-rpm -p crates/rustlook-app
+      - run: |
+          rpm -qp --requires --recommends target/generate-rpm/*.rpm
+          rpmlint target/generate-rpm/*.rpm || true
+          dnf install -y ./target/generate-rpm/*.rpm
+          rustlook help
+      - name: Test the installed app
+        # gnome-keyring does not start as the container's root.
+        run: |
+          echo 0 > /proc/sys/kernel/apparmor_restrict_unprivileged_userns # Of the runner, not of Fedora.
+          useradd -m tester
+          chown tester .
+          su tester -c 'dbus-run-session -- xvfb-run -a -s "-screen 0 1280x900x24" scripts/test-linux-package.py rpm.png rustlook'
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: screen-rpm
+          path: rpm.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rustlook-rpm
+          path: target/generate-rpm/*.rpm
+
+  arch:
+    runs-on: ubuntu-24.04
+    container:
+      image: archlinux:latest
+      options: --privileged # For WebKit's sandbox.
+    steps:
+      - run: pacman -Syu --noconfirm --needed base-devel git cargo gtk4 libadwaita webkitgtk-6.0 namcap xorg-server-xvfb xdotool imagemagick gnome-keyring dbus python ttf-dejavu
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: arch
+      - name: makepkg (it refuses to run as root)
+        run: |
+          useradd -m builder
+          chown -R builder .
+          cd data/arch
+          su builder -c 'makepkg --noconfirm'
+          namcap ./*.pkg.tar.zst
+          pacman -U --noconfirm ./*.pkg.tar.zst
+          rustlook help
+      - name: Test the installed app
+        # gnome-keyring does not start as the container's root.
+        run: |
+          echo 0 > /proc/sys/kernel/apparmor_restrict_unprivileged_userns # Of the runner, not of Arch.
+          su builder -c 'dbus-run-session -- xvfb-run -a -s "-screen 0 1280x900x24" scripts/test-linux-package.py arch.png rustlook'
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: screen-arch
+          path: arch.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rustlook-arch
+          path: data/arch/*.pkg.tar.zst
+
+  appimage:
+    # Its glibc is the oldest one the AppImage works with.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libadwaita-1-dev libwebkitgtk-6.0-dev libssl-dev pkg-config librsvg2-common patchelf squashfs-tools
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: appimage
+      - run: cargo build --release --locked -p rustlook
+      - run: scripts/appimage.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rustlook-appimage
+          path: target/appimage/*.AppImage
+
+  appimage-test:
+    needs: appimage
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        # None of them has GTK 4 or WebKitGTK installed.
+        image: ['ubuntu:24.04', 'debian:13', 'fedora:latest']
+    container: ${{ matrix.image }}
+    steps:
+      - name: Tools of the test, and the libraries that every desktop has
+        run: |
+          if command -v apt-get; then
+            apt-get update
+            DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends $TEST_TOOLS xauth fonts-dejavu-core libegl1 libgl1 libgbm1 libharfbuzz0b libfribidi0 xkb-data
+          else
+            dnf install -y python3 xorg-x11-server-Xvfb xdotool ImageMagick gnome-keyring dbus-daemon dbus-x11 dejavu-sans-fonts libglvnd-gles mesa-libEGL mesa-libGL mesa-libgbm
+          fi
+          ! ldconfig -p | grep -E 'libwebkitgtk-6|libadwaita'
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: rustlook-appimage
+      - name: Test the AppImage
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: 1 # There is no FUSE in the container.
+        run: |
+          chmod +x *.AppImage
+          ./*.AppImage help
+          # gnome-keyring does not start as the container's root.
+          useradd -m tester
+          chown tester .
+          su tester -c 'dbus-run-session -- xvfb-run -a -s "-screen 0 1280x900x24" scripts/test-linux-package.py appimage.png ./*.AppImage'
+      - run: |
+          echo "NAME=$(echo '${{ matrix.image }}' | tr : -)" >> "$GITHUB_ENV"
+        if: ${{ !cancelled() }}
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: screen-appimage-${{ env.NAME }}
+          path: appimage.png
+
+  flatpak:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder xdg-desktop-portal xdg-desktop-portal-gtk $TEST_TOOLS
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+      - uses: actions/cache@v4
+        with:
+          path: .flatpak-builder
+          key: flatpak-${{ hashFiles('data/flatpak/*.yml', 'Cargo.lock') }}
+      - run: flatpak-builder --user --install-deps-from=flathub --force-clean --repo=target/repo target/flatpak data/flatpak/io.github.valenciaj.Rustlook.yml
+      - run: |
+          v=$(sed -nE 's/^version = "(.*)"/\1/p' Cargo.toml | head -1)
+          flatpak build-bundle target/repo "Rustlook-$v-x86_64.flatpak" io.github.valenciaj.Rustlook --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y ./*.flatpak
+          flatpak run io.github.valenciaj.Rustlook help
+      - name: Test the installed app
+        env:
+          XDG_CURRENT_DESKTOP: GNOME
+        run: |
+          sudo loginctl enable-linger "$USER"
+          export XDG_RUNTIME_DIR=/run/user/$(id -u) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus
+          systemctl --user start dbus.socket
+          xvfb-run -a -s "-screen 0 1280x900x24" scripts/test-linux-package.py flatpak.png flatpak run io.github.valenciaj.Rustlook
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: screen-flatpak
+          path: flatpak.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rustlook-flatpak
+          path: '*.flatpak'
+
+  snap:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: canonical/action-build@v1
+        id: snap
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y xdg-desktop-portal xdg-desktop-portal-gtk $TEST_TOOLS
+          sudo snap install --dangerous ${{ steps.snap.outputs.snap }}
+          sudo snap connect rustlook:password-manager-service
+          snap connections rustlook
+          snap run rustlook help
+      - name: Test the installed app
+        env:
+          XDG_CURRENT_DESKTOP: GNOME
+        run: |
+          sudo loginctl enable-linger "$USER"
+          export XDG_RUNTIME_DIR=/run/user/$(id -u) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus
+          systemctl --user start dbus.socket
+          xvfb-run -a -s "-screen 0 1280x900x24" scripts/test-linux-package.py snap.png snap run rustlook
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: screen-snap
+          path: snap.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rustlook-snap
+          path: ${{ steps.snap.outputs.snap }}
+
+  release:
+    needs: [rpm, arch, appimage-test, flatpak, snap]
+    # A format that fails does not hold back the rest.
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v') }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: rustlook-*
+          path: packages
+          merge-multiple: true
+      - run: rm -f packages/*.AppImage
+        if: needs.appimage-test.result != 'success'
+      - name: Publish to Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/publish-release.sh packages/*

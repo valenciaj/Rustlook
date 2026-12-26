@@ -75,7 +75,10 @@ documented with OpenAPI. Available in English and Spanish."""
 depends = "$auto"
 recommends = "gnome-keyring, hunspell-es, hunspell-en-us"
 suggests = "pst-utils"
+maintainer-scripts = "../../data/debian/"
+conf-files = ["/etc/apparmor.d/rustlook"]
 assets = [
+    ["../../data/apparmor/rustlook", "etc/apparmor.d/", "644"],
     ["target/release/rustlook", "usr/bin/", "755"],
     ["../../data/io.github.valenciaj.Rustlook.desktop", "usr/share/applications/", "644"],
     ["../../data/io.github.valenciaj.Rustlook.metainfo.xml", "usr/share/metainfo/", "644"],
@@ -87,3 +90,32 @@ assets = [
     ["../../LICENSING.md", "usr/share/doc/rustlook/", "644"],
     ["../../LICENSING.ES.md", "usr/share/doc/rustlook/", "644"],
 ]
+
+[package.metadata.generate-rpm]
+name = "rustlook"
+summary = "Mail, calendar and contacts client for GNOME"
+vendor = "Rustlook Project"
+url = "https://github.com/valenciaj/Rustlook"
+# Finds the libraries the program needs, by the name every distribution gives them.
+auto-req = "auto"
+assets = [
+    { source = "target/release/rustlook", dest = "/usr/bin/rustlook", mode = "755" },
+    { source = "../../data/io.github.valenciaj.Rustlook.desktop", dest = "/usr/share/applications/", mode = "644" },
+    { source = "../../data/io.github.valenciaj.Rustlook.metainfo.xml", dest = "/usr/share/metainfo/", mode = "644" },
+    { source = "../../data/icons/io.github.valenciaj.Rustlook.svg", dest = "/usr/share/icons/hicolor/scalable/apps/", mode = "644" },
+    { source = "../../data/rustlook.1", dest = "/usr/share/man/man1/", mode = "644", doc = true },
+    { source = "../../data/rustlook.es.1", dest = "/usr/share/man/es/man1/rustlook.1", mode = "644", doc = true },
+    { source = "../../README.md", dest = "/usr/share/doc/rustlook/", mode = "644", doc = true },
+    { source = "../../README.ES.md", dest = "/usr/share/doc/rustlook/", mode = "644", doc = true },
+    { source = "../../LICENSING.md", dest = "/usr/share/doc/rustlook/", mode = "644", doc = true },
+    { source = "../../LICENSING.ES.md", dest = "/usr/share/doc/rustlook/", mode = "644", doc = true },
+    { source = "../../LICENSE", dest = "/usr/share/licenses/rustlook/", mode = "644" },
+]
+
+[package.metadata.generate-rpm.recommends]
+gnome-keyring = "*"
+hunspell-es = "*"
+hunspell-en-US = "*"
+
+[package.metadata.generate-rpm.suggests]
+libpst = "*"
