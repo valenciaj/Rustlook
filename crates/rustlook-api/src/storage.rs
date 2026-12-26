@@ -38,6 +38,7 @@ struct Status {
     bucket: String,
     store_attachments: bool,
     keep_local: bool,
+    encrypt_attachments: bool,
     /// The secret key is in the keyring.
     has_secret: bool,
     /// Attachments that are only in the bucket, and their size in bytes.
@@ -56,6 +57,7 @@ async fn status(State(st): State<AppState>) -> Result<Json<Status>, ApiError> {
         bucket: c.bucket,
         store_attachments: c.store_attachments,
         keep_local: c.keep_local,
+        encrypt_attachments: c.encrypt_attachments,
         has_secret: st.service.has_storage_secret().await?,
     }))
 }

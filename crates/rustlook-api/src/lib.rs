@@ -224,7 +224,7 @@ impl From<rustlook_service::Error> for ApiError {
             E::Import(e) => ApiError(StatusCode::UNPROCESSABLE_ENTITY, e.to_string()),
             E::Mail(e) => ApiError(StatusCode::BAD_GATEWAY, e.to_string()),
             // The OAuth provider failed or it must be authorised again from the app.
-            e @ (E::OAuth(_) | E::ReauthRequired(_) | E::Dav(_) | E::Storage(_)) => {
+            e @ (E::OAuth(_) | E::ReauthRequired(_) | E::Dav(_) | E::Storage(_) | E::Crypto(_)) => {
                 ApiError(StatusCode::BAD_GATEWAY, e.to_string())
             }
             other => {

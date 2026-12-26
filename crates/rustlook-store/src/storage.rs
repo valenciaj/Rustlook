@@ -102,6 +102,22 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// Secret to encrypt what is uploaded. The first time, `new` is stored.
+    pub fn storage_key(&self, new: &str) -> Result<String> {
+        self.conn
+            .execute("INSERT OR IGNORE INTO storage_key (id, secret) VALUES (1, ?1)", [new])?;
+        Ok(self.conn.query_row("SELECT secret FROM storage_key", [], |r| r.get(0))?)
+    }
+
+    /// The attachments in `old` are now in `new`, and `old` is to be deleted from the bucket.
+    pub fn replace_remote_key(&mut self, old: &str, new: &str) -> Result<()> {
+        let tx = self.conn.transaction()?;
+        tx.execute("UPDATE attachments SET remote_key = ?2 WHERE remote_key = ?1", [old, new])?;
+        tx.execute("INSERT OR IGNORE INTO remote_trash (key) VALUES (?1)", [old])?;
+        tx.commit()?;
+        Ok(())
+    }
+
     /// Whether something was uploaded: attachments or shared files.
     pub fn has_remote_objects(&self) -> Result<bool> {
         Ok(self.conn.query_row(

@@ -29,6 +29,7 @@ pub struct StoragePrefs {
     store: adw::SwitchRow,
     min_size: adw::SpinRow,
     keep_local: adw::SwitchRow,
+    encrypt: adw::SwitchRow,
     link: adw::ComboRow,
     link_days: adw::SpinRow,
     public_url: adw::EntryRow,
@@ -101,6 +102,13 @@ impl StoragePrefs {
                 s.keep_local,
             )
             .with_icon("computer-symbolic"),
+            encrypt: switch(
+                tr("Encrypt before uploading"),
+                tr("Only this Rustlook can open them. Those already uploaded are replaced by \
+                    encrypted copies"),
+                s.encrypt_attachments,
+            )
+            .with_icon("channel-secure-symbolic"),
             link: adw::ComboRow::builder()
                 .title(tr("Type of link"))
                 .subtitle(tr(
@@ -179,7 +187,12 @@ impl StoragePrefs {
         let attachments = group(
             tr("Attachments"),
             "",
-            &[p.store.upcast_ref(), p.min_size.upcast_ref(), p.keep_local.upcast_ref()],
+            &[
+                p.store.upcast_ref(),
+                p.encrypt.upcast_ref(),
+                p.min_size.upcast_ref(),
+                p.keep_local.upcast_ref(),
+            ],
         );
         let upload = p.upload_row(dialog);
         attachments.add(&upload);
@@ -193,7 +206,8 @@ impl StoragePrefs {
         let links = group(
             tr("Links to files"),
             tr("When composing, the link button uploads a file and writes its address in the \
-                message."),
+                message. These files are not encrypted: whoever runs the storage, or has the \
+                link, can read them."),
             &[
                 p.link.upcast_ref(),
                 p.link_days.upcast_ref(),
@@ -221,6 +235,7 @@ impl StoragePrefs {
                 }
                 p.min_size.set_sensitive(p.store.is_active());
                 p.keep_local.set_sensitive(p.store.is_active());
+                p.encrypt.set_sensitive(p.store.is_active());
                 let public = p.link.selected() == 1;
                 p.link_days.set_visible(!public);
                 p.public_url.set_visible(public);
@@ -264,6 +279,7 @@ impl StoragePrefs {
             store_attachments: self.store.is_active(),
             min_attachment_kb: n(&self.min_size),
             keep_local: self.keep_local.is_active(),
+            encrypt_attachments: self.encrypt.is_active(),
             link: if self.link.selected() == 1 { LinkKind::Public } else { LinkKind::Signed },
             link_days: n(&self.link_days),
             public_url: text(&self.public_url),
@@ -460,6 +476,11 @@ impl StoragePrefs {
                 .await;
                 b.set_sensitive(true);
                 let text = match r {
+                    Ok(r) if r.encrypted > 0 => trf!(
+                        "Attachments uploaded: {n}. Encrypted those already there: {old}",
+                        n = r.uploaded,
+                        old = r.encrypted
+                    ),
                     Ok(r) => trf!("Attachments uploaded: {n}", n = r.uploaded),
                     Err(e) => trf!("Could not upload: {e}", e = e),
                 };

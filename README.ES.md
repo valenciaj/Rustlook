@@ -389,9 +389,17 @@ guardarlos. La clave secreta se guarda en el llavero.
 - **Ficheros compartidos**: la lista del final de la página permite copiar un enlace nuevo o
   borrar el fichero, lo que anula sus enlaces.
 
-Rustlook no cifra los ficheros antes de subirlos: quien gestione el almacenamiento podría
-leerlos, aunque el mensaje vaya cifrado con OpenPGP o S/MIME. En la API: `/v1/storage`
-(también `/restore` y `/move`) y `/v1/shared-files`.
+**Qué va cifrado.** Los adjuntos de tu correo se cifran en este equipo antes de subirlos
+(AES-256-GCM), con una clave guardada en la base de datos cifrada de Rustlook. Quien gestione el
+almacenamiento solo ve cuántos hay y su tamaño. Los que subieron versiones anteriores se sustituyen
+por copias cifradas en la siguiente subida; si el bucket guarda versiones antiguas de sus objetos,
+conserva las anteriores. Sin la base de datos no se pueden abrir, pero los originales siguen
+en el servidor de correo si estaban allí. Se puede apagar con «Cifrar antes de subir».
+
+**Los ficheros enviados como enlace no van cifrados**: quien gestione el almacenamiento, o tenga el
+enlace, puede leerlos, aunque el mensaje vaya cifrado con OpenPGP o S/MIME. El redactor lo avisa y,
+si el mensaje va a ir cifrado, propone adjuntar el fichero. En la API: `/v1/storage` (también
+`/restore` y `/move`) y `/v1/shared-files`.
 
 ### Cuentas de Google y Microsoft
 
