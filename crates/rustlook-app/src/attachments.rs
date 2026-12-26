@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Attachments in the interface: reader bar, saving to disk and embedded images.
+//! Attachments in the interface: reader bar, opening, saving to disk and embedded images.
 
 use adw::prelude::*;
 use base64::Engine;
@@ -7,8 +7,11 @@ use gtk::{gio, glib};
 use rustlook_core::{Attachment, AttachmentData};
 use rustlook_i18n::tr;
 use rustlook_service::Service;
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 pub fn human_size(bytes: i64) -> String {
     let b = bytes as f64;
@@ -53,108 +56,171 @@ pub fn inline_images_data(html: &str, list: &[AttachmentData]) -> String {
     out
 }
 
-/// Bar of in-memory attachments (decrypted messages): saved without going through the DB.
+/// Where the content of an attachment comes from.
+#[derive(Clone)]
+enum Source {
+    /// The database or the S3 storage, by id.
+    Stored(Arc<Service>, i64),
+    /// Decrypted messages: they never go through the database.
+    Memory(Arc<Vec<u8>>),
+}
+
+impl Source {
+    /// It may have to be downloaded from the storage.
+    async fn read(self) -> Result<Vec<u8>, String> {
+        match self {
+            Source::Stored(service, id) => {
+                crate::run_bg(async move {
+                    service.attachment_content(id).await.map(|(_, d)| d).map_err(|e| e.to_string())
+                })
+                .await
+            }
+            Source::Memory(data) => Ok(data.to_vec()),
+        }
+    }
+}
+
+struct Item {
+    name: String,
+    size: i64,
+    remote: bool,
+    source: Source,
+}
+
+/// Bar of in-memory attachments (decrypted messages).
 pub fn bar_data(list: &[AttachmentData]) -> Option<gtk::Widget> {
-    let files: Vec<_> = list.iter().filter(|a| a.content_id.is_none()).cloned().collect();
-    if files.is_empty() {
-        return None;
-    }
-    let flow = gtk::FlowBox::builder()
-        .selection_mode(gtk::SelectionMode::None)
-        .max_children_per_line(4)
-        .homogeneous(false)
-        .halign(gtk::Align::Start)
-        .column_spacing(6)
-        .row_spacing(6)
-        .build();
-    for a in files {
-        let name = a.filename.clone().unwrap_or_else(|| "adjunto".into());
-        let content = adw::ButtonContent::builder()
-            .icon_name("mail-attachment-symbolic")
-            .label(format!("{name} ({})", human_size(a.data.len() as i64)))
-            .build();
-        let button = gtk::Button::builder()
-            .child(&content)
-            .tooltip_text(tr("Save attachment"))
-            .css_classes(["pill"])
-            .build();
-        button.connect_clicked(move |b| {
-            let dialog =
-                gtk::FileDialog::builder().title(tr("Save attachment")).initial_name(&name).build();
-            let root = b.root().and_then(|r| r.downcast::<gtk::Window>().ok());
-            let data = a.data.clone();
-            dialog.save(root.as_ref(), gio::Cancellable::NONE, move |res| {
-                let Some(path) = res.ok().and_then(|f| f.path()) else { return };
-                if let Err(e) = std::fs::write(&path, &data) {
-                    tracing::error!(error = %e, path = %path.display(), "could not save the attachment");
-                }
-            });
-        });
-        flow.insert(&button, -1);
-    }
-    Some(flow.upcast())
+    let items = list.iter().filter(|a| a.content_id.is_none()).map(|a| Item {
+        name: a.filename.clone().unwrap_or_else(|| "adjunto".into()),
+        size: a.data.len() as i64,
+        remote: false,
+        source: Source::Memory(Arc::new(a.data.clone())),
+    });
+    items_bar(items.collect())
 }
 
-/// Row of buttons with the "real" attachments (not the embedded images).
+/// Bar with the "real" attachments (not the embedded images).
 pub fn bar(service: &Arc<Service>, list: &[Attachment]) -> Option<gtk::Widget> {
-    let files: Vec<_> = list.iter().filter(|a| a.content_id.is_none()).cloned().collect();
-    if files.is_empty() {
+    let items = list.iter().filter(|a| a.content_id.is_none()).map(|a| Item {
+        name: a.filename.clone().unwrap_or_else(|| "adjunto".into()),
+        size: a.size,
+        remote: a.remote,
+        source: Source::Stored(service.clone(), a.id),
+    });
+    items_bar(items.collect())
+}
+
+fn items_bar(items: Vec<Item>) -> Option<gtk::Widget> {
+    if items.is_empty() {
         return None;
     }
+    // As wide as the reader: aligned to one side it gets fewer columns than its height was
+    // measured for, and the last rows cover the text.
     let flow = gtk::FlowBox::builder()
         .selection_mode(gtk::SelectionMode::None)
         .max_children_per_line(4)
         .homogeneous(false)
-        .halign(gtk::Align::Start)
         .column_spacing(6)
         .row_spacing(6)
         .build();
-    for a in files {
-        let name = a.filename.clone().unwrap_or_else(|| "adjunto".into());
-        let content = adw::ButtonContent::builder()
-            .icon_name(if a.remote { "folder-remote-symbolic" } else { "mail-attachment-symbolic" })
-            .label(format!("{name} ({})", human_size(a.size)))
-            .build();
-        let button = gtk::Button::builder()
-            .child(&content)
-            .tooltip_text(if a.remote {
-                tr("Save attachment (it is in your S3 storage)")
-            } else {
-                tr("Save attachment")
-            })
-            .css_classes(["pill"])
-            .build();
-        let svc = service.clone();
-        button.connect_clicked(move |b| save(b, &svc, a.id, &name));
-        flow.insert(&button, -1);
+    for item in items {
+        flow.insert(&item_buttons(item), -1);
     }
     Some(flow.upcast())
 }
 
-fn save(widget: &gtk::Button, service: &Arc<Service>, id: i64, name: &str) {
-    let dialog = gtk::FileDialog::builder().title(tr("Save attachment")).initial_name(name).build();
-    let root = widget.root().and_then(|r| r.downcast::<gtk::Window>().ok());
-    let (svc, button) = (service.clone(), widget.clone());
-    dialog.save(root.as_ref(), gio::Cancellable::NONE, move |res| {
-        let Some(path) = res.ok().and_then(|f| f.path()) else { return };
-        // It may have to be downloaded from the storage.
-        button.set_sensitive(false);
+/// The attachment, which opens with a double click, and next to it the button to save it.
+fn item_buttons(item: Item) -> gtk::Box {
+    let icon = if item.remote { "folder-remote-symbolic" } else { "mail-attachment-symbolic" };
+    let content = adw::ButtonContent::builder()
+        .icon_name(icon)
+        .label(format!("{} ({})", item.name, human_size(item.size)))
+        .build();
+    let open = gtk::Button::builder()
+        .child(&content)
+        .tooltip_text(if item.remote {
+            tr("Double-click to open (it is in your S3 storage)")
+        } else {
+            tr("Double-click to open")
+        })
+        .build();
+    let save = gtk::Button::builder()
+        .icon_name("document-save-symbolic")
+        .tooltip_text(tr("Save attachment"))
+        .build();
+    let buttons = gtk::Box::builder().css_classes(["linked"]).halign(gtk::Align::Start).build();
+    buttons.append(&open);
+    buttons.append(&save);
+
+    let (area, name, source) = (buttons.clone(), item.name.clone(), item.source.clone());
+    on_open(&open, move |button| {
+        let (button, area) = (button.clone(), area.clone());
+        let (name, source) = (name.clone(), source.clone());
         glib::spawn_future_local(async move {
-            let saved = crate::run_bg(async move {
-                let (_, data) = svc.attachment_content(id).await.map_err(|e| e.to_string())?;
-                std::fs::write(&path, data).map_err(|e| e.to_string())
-            })
-            .await;
-            button.set_sensitive(true);
-            if let Err(e) = saved {
-                tracing::error!(error = %e, "could not save the attachment");
-                let alert =
-                    adw::AlertDialog::new(Some(tr("Could not save the attachment")), Some(&e));
-                alert.add_response("close", tr("Close"));
-                alert.present(Some(&button));
+            area.set_sensitive(false);
+            let data = source.read().await;
+            area.set_sensitive(true);
+            // Lost while it was disabled.
+            button.grab_focus();
+            let opened = match data {
+                Ok(data) => crate::open_attachment::open(&area, &name, data).await,
+                Err(e) => Err(e),
+            };
+            if let Err(e) = opened {
+                failed(&area, tr("Could not open the attachment"), &e);
             }
         });
     });
+    let area = buttons.clone();
+    save.connect_clicked(move |_| {
+        let (area, name, source) = (area.clone(), item.name.clone(), item.source.clone());
+        glib::spawn_future_local(async move { save_as(&area, &name, source).await });
+    });
+    buttons
+}
+
+/// Runs `open` on a double click, or with Enter or the space bar.
+fn on_open(button: &gtk::Button, open: impl Fn(&gtk::Button) + 'static) {
+    let keyboard = Rc::new(Cell::new(false));
+    // Only the keyboard and assistive technologies emit `activate`, always before `clicked`.
+    let by_keyboard = keyboard.clone();
+    button.connect_activate(move |_| by_keyboard.set(true));
+    let last = Cell::new(None::<Instant>);
+    button.connect_clicked(move |b| {
+        let limit = Duration::from_millis(b.settings().gtk_double_click_time().max(0) as u64);
+        let double = last.take().is_some_and(|t| t.elapsed() <= limit);
+        if keyboard.take() || double {
+            open(b);
+        } else {
+            last.set(Some(Instant::now()));
+        }
+    });
+}
+
+async fn save_as(area: &gtk::Box, name: &str, source: Source) {
+    let root = area.root().and_downcast::<gtk::Window>();
+    let dialog = gtk::FileDialog::builder().title(tr("Save attachment")).initial_name(name).build();
+    let Some(path) = dialog.save_future(root.as_ref()).await.ok().and_then(|f| f.path()) else {
+        return;
+    };
+    area.set_sensitive(false);
+    let saved = match source.read().await {
+        Ok(data) => {
+            crate::run_bg(async move { std::fs::write(path, data).map_err(|e| e.to_string()) })
+                .await
+        }
+        Err(e) => Err(e),
+    };
+    area.set_sensitive(true);
+    if let Err(e) = saved {
+        failed(area, tr("Could not save the attachment"), &e);
+    }
+}
+
+fn failed(parent: &impl IsA<gtk::Widget>, title: &str, error: &str) {
+    tracing::error!(error, "{title}");
+    let alert = adw::AlertDialog::new(Some(title), Some(error));
+    alert.add_response("close", tr("Close"));
+    alert.present(Some(parent));
 }
 
 /// Asks the user for files and gives their paths.

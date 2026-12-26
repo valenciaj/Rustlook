@@ -19,6 +19,7 @@ Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.4.0.
   - Incremental sync and instant notifications (IDLE).
   - Local full-text search.
   - HTML mail without remote content, attachments and drafts.
+  - Attachments open with a double click in your default program, with a warning for dangerous files.
   - Reply (to the Reply-To address if there is one), reply to all and forward with attachments.
   - Print messages or save them as PDF.
   - Signatures, templates and rules.
@@ -370,6 +371,17 @@ Meanwhile it is in "Snoozed", in the sidebar, where you can change the date or b
 and searches and labels still find it. Snoozing only happens in this Rustlook: on the server the
 message does not move, so other programs still show it. Messages come back while Rustlook is
 open; if it was closed, when it opens. In the API: `PUT /v1/messages/{id}/snooze`.
+
+### Opening attachments
+
+Double-click an attachment (or press Enter on it) to open it with the default program of your
+system. The button next to it saves it.
+
+- **Dangerous files**: Rustlook asks first if the file can run code: programs, scripts, installers,
+  shortcuts, disk images and Office files with macros. It looks at the content too, not only at
+  the name.
+- **You open a read-only copy**, in `~/.cache/rustlook` on Linux, which is deleted when you quit
+  Rustlook. To edit a file and keep the changes, save it first.
 
 ### S3 storage for attachments and links
 
