@@ -48,11 +48,13 @@
         <p>Reply to all, forwarding, formatted messages with a spelling checker, folder management,
         snoozing, printing, aliases, phishing warnings, meeting invitations, event notices, week and
         day views, mailto: links, encrypted attachments in S3 storage, a more
-        complete REST API, and Flatpak, RPM, AppImage, Snap and Arch packages.</p>
+        complete REST API, and Flatpak, RPM, AppImage, Snap and Arch packages.
+        On Ubuntu 24.04 it no longer closes when showing an HTML message.</p>
         <p xml:lang="es">Responder a todos, reenviar, correos con formato y corrector ortográfico, gestión de
         carpetas, posponer, imprimir, alias, avisos de phishing, invitaciones a reuniones, avisos de
         eventos, vistas de semana y día, enlaces mailto:, adjuntos cifrados en el almacenamiento S3,
-        una API REST más completa y paquetes Flatpak, RPM, AppImage, Snap y Arch.</p>
+        una API REST más completa y paquetes Flatpak, RPM, AppImage, Snap y Arch.
+        En Ubuntu 24.04 ya no se cierra al mostrar un correo HTML.</p>
       </description>
     </release>
     <release version="0.3.0" date="2026-12-24">

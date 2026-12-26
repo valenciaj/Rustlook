@@ -2,8 +2,8 @@
 
 [English version](README.md)
 
-Diccionarios de Hunspell que incluyen las versiones para Windows y macOS. En Linux, Rustlook usa
-los del sistema (paquetes `hunspell-es`, `hunspell-en-us`...). Son copias sin modificar de los
+Diccionarios de Hunspell que incluyen las versiones para Windows, macOS, Flatpak, Snap y
+AppImage. Los demás paquetes de Linux usan los del sistema (`hunspell-es`, `hunspell-en-us`...). Son copias sin modificar de los
 [diccionarios de LibreOffice](https://github.com/LibreOffice/dictionaries), tal como los empaqueta
 Ubuntu 24.04, y conservan sus licencias:
 

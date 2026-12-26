@@ -16,6 +16,7 @@ rustlook (0.4.0-1) noble; urgency=medium
   * REST API: almost everything the application does, with a guide. Web pages
     can no longer use it without a token.
   * New Linux packages: Flatpak, RPM (Fedora), AppImage, Snap and Arch.
+  * Fixed: on Ubuntu 24.04, Rustlook closed when showing an HTML message.
 
  -- Rustlook Project <valenciaj@users.noreply.github.com>  Sat, 26 Dec 2026 02:00:00 +0100
 

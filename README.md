@@ -2,7 +2,7 @@
 
 [Versión en castellano](README.ES.md)
 
-Free mail, calendar and contacts client for Ubuntu, Windows and macOS, written in Rust with GTK4 + libadwaita.
+Free mail, calendar and contacts client for Linux, Windows and macOS, written in Rust with GTK4 + libadwaita.
 
 Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.4.0.
 
@@ -61,15 +61,29 @@ Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.4.0.
   [guide](docs/API.md).
 - **Languages**: English and Spanish, following the system language.
 
-## Install (Ubuntu 24.04 or later)
+## Install on Linux
 
-Download the `.deb` from [Releases](https://github.com/valenciaj/Rustlook/releases) and install it:
+Download the package for your system from
+[Releases](https://github.com/valenciaj/Rustlook/releases) and install it (64-bit PC; versions up to
+0.3.0 only have the `.deb`):
 
-```
-sudo apt install ./rustlook_0.4.0-1_amd64.deb
-```
+| System | Command |
+|---|---|
+| Ubuntu 24.04 or later, Debian 13 | `sudo apt install ./rustlook_<version>-1_amd64.deb` |
+| Fedora 43 or later | `sudo dnf install ./rustlook-<version>-1.x86_64.rpm` |
+| Arch Linux | `sudo pacman -U rustlook-<version>-1-x86_64.pkg.tar.zst` |
+| Any, with Flatpak and [Flathub](https://flathub.org/setup) | `flatpak install Rustlook-<version>-x86_64.flatpak` |
+| Any, with Snap | `sudo snap install --dangerous rustlook_<version>_amd64.snap` |
+| Any with glibc 2.39 or later, without installing it | `chmod +x Rustlook-<version>-x86_64.AppImage && ./Rustlook-<version>-x86_64.AppImage` |
 
-To build it yourself:
+- **Snap**: if it cannot open the keyring, run
+  `sudo snap connect rustlook:password-manager-service`.
+- **Flatpak and Snap** are isolated from the system. They keep their own mail and settings, apart
+  from those of the other packages, and cannot import Outlook files (PST).
+- **AppImage**: it shows HTML mail without WebKit's sandbox, which needs an installed package. The
+  mail still has no JavaScript and no remote content. It cannot be the default mail application.
+
+To build the `.deb` yourself:
 
 ```
 sudo apt install libgtk-4-dev libadwaita-1-dev libwebkitgtk-6.0-dev libssl-dev pkg-config
@@ -77,10 +91,14 @@ cargo install cargo-deb
 cargo deb -p rustlook        # leaves the package in target/debian/
 ```
 
+The other formats: `cargo generate-rpm -p crates/rustlook-app`, `makepkg` in `data/arch`,
+`flatpak-builder` with `data/flatpak`, `snapcraft` and `scripts/appimage.sh`. The exact steps are in
+[linux.yml](.github/workflows/linux.yml).
+
 To publish a version: bump the version in `Cargo.toml`, add the entry to
 `data/debian/changelog` and to the metainfo, and create the tag `vX.Y.Z` (with
 `git push origin vX.Y.Z` or from GitHub > Releases > *Draft a new release*).
-The CI attaches the Ubuntu, Windows and macOS installers to the Release.
+The CI attaches the Linux, Windows and macOS installers to the Release.
 
 ## macOS (experimental)
 

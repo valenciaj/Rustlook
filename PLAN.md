@@ -17,7 +17,7 @@ Rust + GTK4/libadwaita, offline data in encrypted SQLite, local REST API documen
 | DB key | Random, stored in the keyring; never on disk |
 | API | REST + OpenAPI 3.2 from Phase 1. Only `127.0.0.1` by default; on the network only with a token |
 | Accounts | Multiple accounts with unified and individual inboxes (Phase 2) |
-| Packaging | `.deb` first; Flatpak/Snap later |
+| Packaging | `.deb` first; then Flatpak, RPM, AppImage, Snap and Arch |
 | License | GPL-3.0-or-later + the author's dual commercial license, with a CLA |
 | Languages | Code and documentation in English; Spanish translation of the app and the Markdown files |
 

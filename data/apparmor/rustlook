@@ -1,0 +1,10 @@
+# Ubuntu only lets the programs with a profile create the namespaces that WebKit's sandbox is made
+# of. Without this, Rustlook closes when it shows an HTML message. It restricts nothing else.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile rustlook /usr/bin/rustlook flags=(unconfined) {
+  userns,
+
+  include if exists <local/rustlook>
+}
