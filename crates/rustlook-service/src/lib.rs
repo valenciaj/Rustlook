@@ -15,6 +15,7 @@ pub mod archive;
 mod autoreply;
 pub mod bulk;
 pub mod calendar;
+pub mod checks;
 pub mod cloud;
 pub mod config;
 pub mod crypto;
@@ -36,6 +37,7 @@ pub mod send;
 pub mod snooze;
 pub mod spam;
 pub mod storage;
+pub mod storage_move;
 pub mod sync;
 pub mod tasks;
 pub mod unsubscribe;
@@ -69,6 +71,9 @@ pub enum Error {
     Dav(#[from] rustlook_dav::Error),
     #[error(transparent)]
     Storage(#[from] rustlook_s3::Error),
+    /// An attachment of the storage could not be encrypted or decrypted.
+    #[error(transparent)]
+    Crypto(#[from] rustlook_crypto::Error),
     #[error(transparent)]
     Graph(#[from] graph::Error),
     #[error("{}", trf!("could not prepare the data directory: {0}", .0))]
@@ -103,8 +108,13 @@ pub struct Service {
     /// Taken while the list of folders changes, here or on the server.
     folder_list: tokio::sync::Mutex<()>,
     storage_sync: tokio::sync::Mutex<()>,
+    /// Read while sharing files; written when the bucket is changed for another one.
+    storage_bucket: tokio::sync::RwLock<()>,
     settings: RwLock<rustlook_core::config::Config>,
     cloud: RwLock<cloud::CloudEndpoints>,
+    /// `config.toml`, if the settings are kept in a file.
+    config_file: Mutex<Option<PathBuf>>,
+    spelling: checks::Spelling,
 }
 
 impl Service {
@@ -146,8 +156,11 @@ impl Service {
             dav_sync: tokio::sync::Mutex::new(()),
             folder_list: tokio::sync::Mutex::new(()),
             storage_sync: tokio::sync::Mutex::new(()),
+            storage_bucket: tokio::sync::RwLock::new(()),
             settings: RwLock::default(),
             cloud: RwLock::default(),
+            config_file: Mutex::default(),
+            spelling: checks::Spelling::default(),
         }
     }
 

@@ -39,8 +39,8 @@ Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.4.0.
   - Send later, undo send and "remind me if nobody replies".
   - Unsubscribe from newsletters with a button in the message.
   - Snooze messages: they leave the inbox and come back on the day you choose.
-  - Optional S3-compatible storage of your own: private copies of the attachments, and links
-    to files instead of attaching them.
+  - Optional S3-compatible storage of your own: encrypted copies of the attachments, and
+    links to files instead of attaching them.
   - Opens the email links (`mailto:`) of the browser: Preferences > General > *Default mail
     application*, or the system's settings.
 - **Calendar**: agenda, week and day views next to the month, all-day events and recurrences.
@@ -57,7 +57,8 @@ Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.4.0.
   (Menu > Quit ends it).
 - **Privacy**: data encrypted on the computer (SQLCipher); passwords and tokens in the
   GNOME keyring. Works offline.
-- **Local REST API** documented with OpenAPI 3.2 (mail, calendar, contacts and tasks).
+- **Local REST API** for almost everything the application does, documented with OpenAPI 3.2: see the
+  [guide](docs/API.md).
 - **Languages**: English and Spanish, following the system language.
 
 ## Install (Ubuntu 24.04 or later)
@@ -370,12 +371,26 @@ stored in the keyring.
 - **Attachments of your mail** (off by default): they are uploaded in the background. If you turn
   off "Keep a copy on this computer" they take no space, and are downloaded when you save them;
   if the bucket no longer has them, they are taken from the mail server.
+- **Back to this computer**: "Bring back" downloads the attachments that are only in the bucket
+  and turns the local copy on again.
+- **Changing to another bucket**: type its details in Server and press "Copy and change".
+  Attachments and shared files are copied, and the settings only change once everything is there.
+  If it is interrupted, press it again to go on. The old bucket is left as it was: keep it until
+  the links you have already sent expire, since they still point to it.
 - **Shared files**: the list at the end of the page lets you copy a new link or delete the file,
   which cancels its links.
 
-Files are not encrypted by Rustlook before uploading them: whoever runs the storage could read
-them, even if the message is encrypted with OpenPGP or S/MIME. In the API: `/v1/storage` and
-`/v1/shared-files`.
+**What is encrypted.** The attachments of your mail are encrypted on this computer before uploading
+them (AES-256-GCM), with a key kept in Rustlook's encrypted database. Whoever runs the storage only
+sees how many there are and their size. Those uploaded by earlier versions are replaced by encrypted
+copies in the next upload; a bucket that keeps old versions of its objects still has the previous
+ones. Without the database they cannot be opened, but the originals are still on the mail server if they were there. It
+can be turned off with "Encrypt before uploading".
+
+**Files sent as links are not encrypted**: whoever runs the storage, or has the link, can read them,
+even if the message is encrypted with OpenPGP or S/MIME. The composer says so, and if the message
+will be encrypted it suggests attaching the file instead. In the API: `/v1/storage` (also `/restore`
+and `/move`) and `/v1/shared-files`.
 
 ### Google and Microsoft accounts
 
@@ -399,6 +414,6 @@ again (Accounts > edit > Reauthorise).
 Default ones can be built in at compile time with `RUSTLOOK_GOOGLE_CLIENT_ID`,
 `RUSTLOOK_GOOGLE_CLIENT_SECRET` and `RUSTLOOK_MICROSOFT_CLIENT_ID`.
 
-The API is documented in [`crates/rustlook-api/openapi/rustlook.yaml`](crates/rustlook-api/openapi/rustlook.yaml) (OpenAPI 3.2) and served at `/openapi.yaml`.
+There is a [guide to the API](docs/API.md) with examples. Its reference is [`crates/rustlook-api/openapi/rustlook.yaml`](crates/rustlook-api/openapi/rustlook.yaml) (OpenAPI 3.2), also served at `/openapi.yaml`.
 
 License: [GPL-3.0-or-later](LICENSE). Commercial license available: see [LICENSING.md](LICENSING.md).

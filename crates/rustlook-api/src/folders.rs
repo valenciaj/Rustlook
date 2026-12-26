@@ -7,15 +7,17 @@ use axum::{
     extract::rejection::JsonRejection,
     extract::{Path, State},
     http::StatusCode,
-    routing::{patch, post},
+    routing::{get, patch, post},
 };
 use rustlook_core::Folder;
+use rustlook_service::folders::FolderDeletion;
 use serde::{Deserialize, Serialize};
 
 pub(crate) fn routes() -> Router<AppState> {
     Router::new()
         .route("/accounts/{id}/folders", post(create))
         .route("/folders/{id}", patch(rename).delete(delete))
+        .route("/folders/{id}/deletion", get(deletion))
         .route("/folders/{id}/empty", post(empty))
 }
 
@@ -56,6 +58,14 @@ async fn rename(
 async fn delete(State(st): State<AppState>, Path(id): Path<i64>) -> Result<StatusCode, ApiError> {
     st.service.delete_folder(id).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// What deleting the folder would take with it, to ask before doing it.
+async fn deletion(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+) -> Result<Json<FolderDeletion>, ApiError> {
+    Ok(Json(st.service.folder_deletion(id).await?))
 }
 
 #[derive(Serialize)]

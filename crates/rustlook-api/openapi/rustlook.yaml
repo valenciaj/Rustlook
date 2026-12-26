@@ -4,12 +4,21 @@ info:
   version: 0.4.0
   summary: Rustlook's local REST API.
   description: |
-    API to read the mail stored by Rustlook.
+    Almost everything Rustlook does with mail, calendars, contacts, tasks and news, for other
+    programs. There is a guide with examples in `docs/API.md`.
 
-    By default it only listens on `127.0.0.1` and asks for no authentication.
+    By default it only listens on `127.0.0.1` and asks for no authentication. So that web pages
+    cannot use it through the browser, requests without a valid token whose `Host` or `Origin`
+    is not this computer (`localhost`, `127.0.0.1` or `[::1]`), or with
+    `Sec-Fetch-Site: cross-site`, respond 403.
+
     If network mode is enabled, every route under `/v1` requires
-    `Authorization: Bearer <token>`. Error messages follow the system language
-    (English or Spanish).
+    `Authorization: Bearer <token>`. Tokens are created in Preferences or with
+    `rustlook token new <name>`, never with the API.
+
+    Errors are always `{"error": "..."}`, in the system language (English or Spanish). A
+    parameter of the path or the query that cannot be read responds 400 in any operation.
+    Dates are RFC 3339. Unknown fields in a request are ignored, except in the settings.
   license:
     name: GPL-3.0-or-later
     identifier: GPL-3.0-or-later
@@ -18,31 +27,43 @@ servers:
     description: Local mode (default)
 tags:
   - name: system
+    description: Service status and this document
+  - name: settings
+    description: Preferences and access tokens
   - name: accounts
+    description: Mail accounts, their aliases, signature and auto-reply, and sign-in with Google and Microsoft
   - name: folders
+    description: Mail folders and unread counts
   - name: messages
+    description: Reading, searching and organising mail
+  - name: compose
+    description: Replies, forwards, drafts, sending and the checks before it
   - name: templates
+    description: Texts to reuse in new messages
   - name: rules
-  - name: calendar
-  - name: tasks
-    description: To-do tasks (VTODO), synced over CalDAV
-  - name: contacts
-  - name: spam
-    description: Junk mail filter that learns
-  - name: import
-    description: Import mail from Thunderbird (mbox, profiles), Maildir and Outlook (PST)
-  - name: scheduled
-    description: Send later and follow-up reminders
-  - name: news
-    description: RSS/Atom feeds (as in Thunderbird), with OPML import and export
-  - name: encryption
-    description: OpenPGP keys and S/MIME certificates, signing and encryption
+    description: What to do with new mail
   - name: labels
     description: Coloured labels and virtual folders (saved searches)
   - name: archive
     description: Archive in subfolders by date and automatic archiving
+  - name: scheduled
+    description: Send later, snoozed messages and follow-up reminders
+  - name: spam
+    description: Junk mail filter that learns
+  - name: encryption
+    description: OpenPGP keys and S/MIME certificates, signing and encryption
   - name: storage
     description: S3-compatible storage for attachments and files shared with a link
+  - name: import
+    description: Import mail from Thunderbird (mbox, profiles), Maildir and Outlook (PST)
+  - name: calendar
+    description: Calendars, events, meetings and CalDAV/CardDAV accounts
+  - name: tasks
+    description: To-do tasks (VTODO), synced over CalDAV
+  - name: contacts
+    description: Address books and contacts
+  - name: news
+    description: RSS/Atom feeds (as in Thunderbird), with OPML import and export
 security:
   - {}
   - bearerAuth: []
@@ -60,8 +81,10 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [status, version]
                 properties:
                   status: { type: string, const: ok }
+                  version: { type: string, description: Version of Rustlook }
   /openapi.yaml:
     get:
       tags: [system]
@@ -73,6 +96,140 @@ paths:
           description: OpenAPI document
           content:
             application/yaml: {}
+  /v1/settings:
+    get:
+      tags: [settings]
+      operationId: getSettings
+      summary: All the settings
+      description: >-
+        The OAuth client secrets are left out.
+      responses:
+        '200':
+          description: Settings
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Settings' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    patch:
+      tags: [settings]
+      operationId: updateSettings
+      summary: Changes some settings, now and in `config.toml`
+      description: >-
+        JSON Merge Patch (RFC 7396): only what is sent changes, `null` restores the default value
+        and lists are replaced whole. An unknown setting responds 422 and changes nothing. `api` and
+        `import.readpst` can only be changed on the computer running Rustlook. The look, the layout
+        and the keyboard shortcuts of an open window change when Rustlook restarts.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Settings' }
+            example: { mail: { sync_minutes: 10 }, appearance: { theme: dark } }
+      responses:
+        '200':
+          description: Settings after the change
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Settings' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /v1/tokens:
+    get:
+      tags: [settings]
+      operationId: listTokens
+      summary: Access tokens, without the token itself
+      description: >-
+        They are created in Preferences or with `rustlook token new <name>`.
+      responses:
+        '200':
+          description: Tokens
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Token' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /v1/tokens/{id}:
+    delete:
+      tags: [settings]
+      operationId: revokeToken
+      summary: Revokes a token, which stops working right away
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '204': { description: Revoked }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/oauth/providers:
+    get:
+      tags: [accounts]
+      operationId: listOAuthProviders
+      summary: Providers with sign-in in the browser
+      responses:
+        '200':
+          description: Providers
+          content:
+            application/json:
+              schema: 
+                type: array
+                items:
+                  type: object
+                  required: [provider, available]
+                  properties:
+                    provider: { $ref: '#/components/schemas/OAuthProvider' }
+                    available: { type: boolean, description: There is a client ID for it }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /v1/oauth/sign-in:
+    get:
+      tags: [accounts]
+      operationId: getSignIn
+      summary: How the last sign-in is going
+      responses:
+        '200':
+          description: Its state
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignIn' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [accounts]
+      operationId: startSignIn
+      summary: Adds a Google or Microsoft account, or authorises one again
+      description: >-
+        Open the `url` of the answer in a browser on the computer running Rustlook, since the
+        provider sends it back to a local port, and check with GET until it is no longer `pending`.
+        It waits for 5 minutes. There is only one at a time: a new one cancels the previous one.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewSignIn' }
+      responses:
+        '202':
+          description: Waiting for the browser
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignIn' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '502': { $ref: '#/components/responses/MailServer' }
+    delete:
+      tags: [accounts]
+      operationId: cancelSignIn
+      summary: Cancels the sign-in, or forgets the last one
+      responses:
+        '204': { description: Cancelled }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /v1/accounts:
     get:
       tags: [accounts]
@@ -87,6 +244,7 @@ paths:
                 type: array
                 items: { $ref: '#/components/schemas/Account' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
     post:
       tags: [accounts]
       operationId: createAccount
@@ -105,6 +263,7 @@ paths:
               schema: { $ref: '#/components/schemas/Account' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '409':
           description: There is already an account with that email
           content:
@@ -124,10 +283,12 @@ paths:
       responses:
         '204': { description: Account deleted }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
     get:
       tags: [accounts]
       operationId: getAccount
+      summary: An account
       parameters: [{ $ref: '#/components/parameters/Id' }]
       responses:
         '200':
@@ -136,6 +297,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Account' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
     put:
       tags: [accounts]
@@ -155,6 +317,7 @@ paths:
               schema: { $ref: '#/components/schemas/Account' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
           description: There is already another account with that email
@@ -177,6 +340,7 @@ paths:
                 type: array
                 items: { $ref: '#/components/schemas/Folder' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
     post:
       tags: [folders]
@@ -204,6 +368,7 @@ paths:
               schema: { $ref: '#/components/schemas/Folder' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/Unprocessable' }
@@ -221,6 +386,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/SyncResult' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '502':
           description: Error talking to the mail server (connection, TLS, credentials)
@@ -229,7 +395,7 @@ paths:
               schema: { $ref: '#/components/schemas/Error' }
   /v1/accounts/{id}/send:
     post:
-      tags: [messages]
+      tags: [compose]
       operationId: sendMessage
       summary: Sends a message and stores a copy in Sent
       parameters:
@@ -258,6 +424,7 @@ paths:
                     description: false if there is no Sent folder or the copy failed
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422':
           description: No recipients
@@ -269,9 +436,57 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+  /v1/accounts/{id}/senders:
+    get:
+      tags: [compose]
+      operationId: listSenders
+      summary: Addresses the account can send from
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Its own address first, then the aliases
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Address' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/accounts/{id}/check-message:
+    post:
+      tags: [compose]
+      operationId: checkMessage
+      summary: What the application warns about before sending a message
+      description: >-
+        Nothing is sent. The message is not checked for errors.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OutgoingMessage' }
+      responses:
+        '200':
+          description: Warnings
+          content:
+            application/json:
+              schema: 
+                type: object
+                required: [forgotten_attachment, missing_keys]
+                properties:
+                  forgotten_attachment:
+                    type: [string, 'null']
+                    description: Word that mentions an attachment, if there is none (see `compose` in the settings)
+                  missing_keys:
+                    type: array
+                    description: Recipients without a key, if the message is to be encrypted
+                    items: { type: string }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /v1/accounts/{id}/drafts:
     post:
-      tags: [messages]
+      tags: [compose]
       operationId: saveDraft
       summary: Saves or updates a draft in the Drafts folder
       description: >
@@ -298,11 +513,12 @@ paths:
               schema: { $ref: '#/components/schemas/DraftRef' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Unprocessable' }
         '502': { $ref: '#/components/responses/MailServer' }
     delete:
-      tags: [messages]
+      tags: [compose]
       operationId: discardDraft
       summary: Deletes a draft
       parameters:
@@ -315,6 +531,7 @@ paths:
         '204': { description: Deleted }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Unprocessable' }
         '502': { $ref: '#/components/responses/MailServer' }
@@ -322,6 +539,7 @@ paths:
     get:
       tags: [folders]
       operationId: getFolder
+      summary: A folder
       parameters: [{ $ref: '#/components/parameters/Id' }]
       responses:
         '200':
@@ -330,6 +548,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Folder' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
     patch:
       tags: [folders]
@@ -354,6 +573,7 @@ paths:
               schema: { $ref: '#/components/schemas/Folder' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/Unprocessable' }
@@ -370,6 +590,31 @@ paths:
       responses:
         '204': { description: Folder deleted }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '502': { $ref: '#/components/responses/MailServer' }
+  /v1/folders/{id}/deletion:
+    get:
+      tags: [folders]
+      operationId: previewFolderDeletion
+      summary: What deleting the folder would take with it
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: What would be deleted
+          content:
+            application/json:
+              schema: 
+                type: object
+                required: [messages, subfolders, rules, forever]
+                properties:
+                  messages: { type: integer, description: Including those of the subfolders }
+                  subfolders: { type: integer }
+                  rules: { type: integer, description: Rules that move mail to any of these folders }
+                  forever: { type: boolean, description: The messages would not go to the Trash }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Unprocessable' }
         '502': { $ref: '#/components/responses/MailServer' }
@@ -391,6 +636,7 @@ paths:
                 properties:
                   deleted: { type: integer }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Unprocessable' }
         '502': { $ref: '#/components/responses/MailServer' }
@@ -413,7 +659,9 @@ paths:
               schema:
                 type: array
                 items: { $ref: '#/components/schemas/MessageSummary' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
   /v1/accounts/{id}/signature:
     put:
@@ -437,6 +685,7 @@ paths:
               schema: { $ref: '#/components/schemas/Account' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
   /v1/accounts/{id}/aliases:
     get:
@@ -453,6 +702,7 @@ paths:
                 type: array
                 items: { $ref: '#/components/schemas/Address' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
     put:
       tags: [accounts]
@@ -479,6 +729,7 @@ paths:
                 items: { $ref: '#/components/schemas/Address' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Unprocessable' }
   /v1/accounts/{id}/autoreply:
@@ -494,6 +745,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/AutoReply' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
     put:
       tags: [accounts]
@@ -520,6 +772,7 @@ paths:
               schema: { $ref: '#/components/schemas/AutoReply' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Unprocessable' }
         '502':
@@ -531,6 +784,7 @@ paths:
     get:
       tags: [rules]
       operationId: listRules
+      summary: Rules, in the order they are applied
       responses:
         '200':
           description: Rules
@@ -540,6 +794,7 @@ paths:
                 type: array
                 items: { $ref: '#/components/schemas/Rule' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
     post:
       tags: [rules]
       operationId: addRule
@@ -557,12 +812,14 @@ paths:
               schema: { $ref: '#/components/schemas/Rule' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Unprocessable' }
   /v1/rules/{id}:
     patch:
       tags: [rules]
       operationId: setRuleEnabled
+      summary: Turns a rule on or off
       parameters: [{ $ref: '#/components/parameters/Id' }]
       requestBody:
         required: true
@@ -577,19 +834,23 @@ paths:
         '204': { description: Updated }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
     delete:
       tags: [rules]
       operationId: deleteRule
+      summary: Deletes a rule
       parameters: [{ $ref: '#/components/parameters/Id' }]
       responses:
         '204': { description: Deleted }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
   /v1/templates:
     get:
       tags: [templates]
       operationId: listTemplates
+      summary: Saved templates
       responses:
         '200':
           description: Templates by name
@@ -599,6 +860,7 @@ paths:
                 type: array
                 items: { $ref: '#/components/schemas/Template' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
     post:
       tags: [templates]
       operationId: saveTemplate
@@ -622,16 +884,47 @@ paths:
               schema: { $ref: '#/components/schemas/Template' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/Unprocessable' }
   /v1/templates/{id}:
     delete:
       tags: [templates]
       operationId: deleteTemplate
+      summary: Deletes a template
       parameters: [{ $ref: '#/components/parameters/Id' }]
       responses:
         '204': { description: Deleted }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /v1/unread:
+    get:
+      tags: [folders]
+      operationId: unreadCounts
+      summary: Counts that do not belong to a folder
+      description: >-
+        Those of each folder are in the folder itself.
+      responses:
+        '200':
+          description: Counts
+          content:
+            application/json:
+              schema: 
+                type: object
+                required: [inbox, snoozed, virtual_folders]
+                properties:
+                  inbox: { type: integer, description: Unread messages in the inboxes of every account }
+                  snoozed: { type: integer, description: 'Snoozed messages, read or not' }
+                  virtual_folders:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, unread]
+                      properties:
+                        id: { type: integer, format: int64 }
+                        unread: { type: integer }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /v1/unified/{role}/messages:
     get:
       tags: [messages]
@@ -654,12 +947,15 @@ paths:
               schema:
                 type: array
                 items: { $ref: '#/components/schemas/MessageSummary' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
   /v1/messages/{id}:
     get:
       tags: [messages]
       operationId: getMessage
+      summary: A message, without its body
       parameters: [{ $ref: '#/components/parameters/Id' }]
       responses:
         '200':
@@ -668,6 +964,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/MessageSummary' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
     delete:
       tags: [messages]
@@ -677,6 +974,7 @@ paths:
       responses:
         '204': { description: Deleted }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '502': { $ref: '#/components/responses/MailServer' }
   /v1/messages/{id}/flags:
@@ -703,6 +1001,7 @@ paths:
               schema: { $ref: '#/components/schemas/MessageSummary' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '502': { $ref: '#/components/responses/MailServer' }
   /v1/messages/{id}/move:
@@ -724,6 +1023,7 @@ paths:
         '204': { description: Moved; it will appear in the destination after syncing }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Unprocessable' }
         '502': { $ref: '#/components/responses/MailServer' }
@@ -745,6 +1045,7 @@ paths:
         '200': { $ref: '#/components/responses/Archived' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Unprocessable' }
         '502': { $ref: '#/components/responses/MailServer' }
@@ -773,8 +1074,39 @@ paths:
               schema: { $ref: '#/components/schemas/BatchReport' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Unprocessable' }
+  /v1/messages/batch/deletion:
+    post:
+      tags: [messages]
+      operationId: previewBatchDeletion
+      summary: How many messages would be deleted permanently
+      description: >-
+        Nothing is deleted: it is to ask before doing it with `/v1/messages/batch`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: 
+              type: object
+              required: [ids]
+              properties:
+                ids: { type: array, items: { type: integer } }
+      responses:
+        '200':
+          description: Those that would not go to the Trash
+          content:
+            application/json:
+              schema: 
+                type: object
+                required: [forever]
+                properties:
+                  forever: { type: integer }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /v1/archive:
     get:
       tags: [archive]
@@ -795,6 +1127,7 @@ paths:
                     type: integer
                     description: Messages that would be archived now with the current settings
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /v1/archive/run:
     post:
       tags: [archive]
@@ -811,6 +1144,7 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/Archived' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '502': { $ref: '#/components/responses/MailServer' }
   /v1/messages/{id}/archive:
@@ -823,6 +1157,7 @@ paths:
       responses:
         '204': { description: Archived }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Unprocessable' }
         '502': { $ref: '#/components/responses/MailServer' }
@@ -839,6 +1174,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ReceivedInvitation' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
   /v1/messages/{id}/invitation/answer:
     post:
@@ -870,6 +1206,7 @@ paths:
               schema: { $ref: '#/components/schemas/ReceivedInvitation' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Unprocessable' }
         '502': { $ref: '#/components/responses/MailServer' }
@@ -882,12 +1219,14 @@ paths:
       responses:
         '204': { description: Removed }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Unprocessable' }
   /v1/messages/{id}/body:
     get:
       tags: [messages]
       operationId: getMessageBody
+      summary: Text and HTML of a message
       parameters: [{ $ref: '#/components/parameters/Id' }]
       responses:
         '200':
@@ -896,11 +1235,192 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/MessageBody' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404':
           description: The message does not exist or its body has not been downloaded yet
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+  /v1/messages/{id}/source:
+    get:
+      tags: [messages]
+      operationId: getMessageSource
+      summary: The message as it was received (.eml)
+      description: >-
+        If it is not on this computer, it is downloaded from the mail server.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Raw message
+          content:
+            message/rfc822: {}
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '502': { $ref: '#/components/responses/MailServer' }
+  /v1/messages/{id}/reply:
+    get:
+      tags: [compose]
+      operationId: prepareReply
+      summary: A reply ready to edit and send
+      description: >-
+        With the recipients, the subject, the quoted text and the address the original was sent to.
+        Nothing is sent or saved.
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - name: all
+          in: query
+          description: Reply to all
+          schema: { type: boolean, default: false }
+      responses:
+        '200':
+          description: Reply
+          content:
+            application/json:
+              schema: 
+                allOf:
+                  - $ref: '#/components/schemas/PreparedMessage'
+                  - type: object
+                    required: [reply_to_checked]
+                    properties:
+                      reply_to_checked:
+                        type: boolean
+                        description: false if it could not be read whether the sender wants replies elsewhere
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /v1/messages/{id}/forward:
+    get:
+      tags: [compose]
+      operationId: prepareForward
+      summary: A forward ready to edit and send, with the attachments
+      description: >-
+        Nothing is sent or saved.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Message without recipients
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PreparedMessage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '502': { $ref: '#/components/responses/MailServer' }
+  /v1/messages/{id}/draft:
+    get:
+      tags: [compose]
+      operationId: openDraft
+      summary: A saved draft, to go on writing it
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Draft
+          content:
+            application/json:
+              schema: 
+                allOf:
+                  - $ref: '#/components/schemas/PreparedMessage'
+                  - type: object
+                    required: [draft_id]
+                    properties:
+                      draft_id:
+                        type: [string, 'null']
+                        description: To save it again or delete it
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/mailto:
+    post:
+      tags: [compose]
+      operationId: parseMailto
+      summary: The message that a `mailto:` link asks to write
+      description: >-
+        Only recipients, subject, text and the message being replied to are read. Nothing is sent or
+        saved.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [link]
+              properties:
+                link: { type: string, examples: ['mailto:ana@example.com?subject=Hello'] }
+      responses:
+        '200':
+          description: Message ready to edit
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OutgoingMessage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /v1/spelling/dictionaries:
+    get:
+      tags: [compose]
+      operationId: listDictionaries
+      summary: Installed spelling dictionaries
+      responses:
+        '200':
+          description: Dictionaries
+          content:
+            application/json:
+              schema: 
+                type: array
+                items:
+                  type: object
+                  required: [code, name, in_use]
+                  properties:
+                    code: { type: string, examples: [es_ES] }
+                    name: { type: string }
+                    in_use: { type: boolean, description: 'According to `spelling.languages` in the settings, or to the system' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /v1/spelling/check:
+    post:
+      tags: [compose]
+      operationId: checkSpelling
+      summary: Misspelled words of a text, with corrections
+      description: >-
+        Quoted lines, the signature, addresses and links are left out.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: 
+              type: object
+              required: [text]
+              properties:
+                text: { type: string }
+                languages:
+                  type: [array, 'null']
+                  description: Codes of the dictionaries (without it, those in use)
+                  items: { type: string }
+                max_suggestions: { type: [integer, 'null'], minimum: 0, maximum: 20, default: 6 }
+      responses:
+        '200':
+          description: Misspelled words, in order
+          content:
+            application/json:
+              schema: 
+                type: array
+                items:
+                  type: object
+                  required: [start, end, word, suggestions]
+                  properties:
+                    start: { type: integer, description: 'Position, in characters' }
+                    end: { type: integer }
+                    word: { type: string }
+                    suggestions: { type: array, items: { type: string } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
   /v1/messages/{id}/attachments:
     get:
       tags: [messages]
@@ -916,6 +1436,7 @@ paths:
                 type: array
                 items: { $ref: '#/components/schemas/Attachment' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
   /v1/attachments/{id}:
     get:
@@ -930,6 +1451,7 @@ paths:
             '*/*':
               schema: { type: string, contentMediaType: application/octet-stream }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '502': { $ref: '#/components/responses/StorageServer' }
   /v1/storage:
@@ -944,14 +1466,19 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [enabled, endpoint, bucket, store_attachments, keep_local]
+                required: [enabled, endpoint, bucket, store_attachments, keep_local, encrypt_attachments, has_secret, only_in_bucket, only_in_bucket_bytes]
                 properties:
                   enabled: { type: boolean }
                   endpoint: { type: string }
                   bucket: { type: string }
                   store_attachments: { type: boolean, description: Attachments are uploaded to the bucket }
                   keep_local: { type: boolean, description: Uploaded attachments also stay on the computer }
+                  encrypt_attachments: { type: boolean, description: Attachments are encrypted before uploading them }
+                  has_secret: { type: boolean, description: The secret key is in the keyring }
+                  only_in_bucket: { type: integer, description: Attachments that are not on the computer }
+                  only_in_bucket_bytes: { type: integer, description: Size of those attachments }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /v1/storage/sync:
     post:
       tags: [storage]
@@ -964,11 +1491,116 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [uploaded, deleted]
+                required: [uploaded, deleted, encrypted]
                 properties:
                   uploaded: { type: integer }
                   deleted: { type: integer }
+                  encrypted: { type: integer, description: Files that were in the bucket without encryption and now are encrypted }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '502': { $ref: '#/components/responses/StorageServer' }
+  /v1/storage/restore:
+    post:
+      tags: [storage]
+      operationId: restoreAttachments
+      summary: Brings back to the computer the attachments that are only in the bucket
+      description: >-
+        It also turns on `keep_local`. Nothing is deleted from the bucket. It answers when it
+        finishes; if it fails halfway, calling it again goes on.
+      responses:
+        '200':
+          description: What was done
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StorageMove' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '502': { $ref: '#/components/responses/StorageServer' }
+  /v1/storage/move:
+    post:
+      tags: [storage]
+      operationId: moveStorage
+      summary: Copies everything to another bucket and changes to it
+      description: >-
+        Attachments and shared files. The settings only change once everything is copied; if it
+        fails halfway, calling it again goes on. Nothing is deleted from the old bucket, because
+        the links already sent still point to it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [storage]
+              properties:
+                storage:
+                  description: >-
+                    Only `endpoint`, `region`, `bucket`, `access_key`, `path_style`, `prefix` and
+                    `public_url` are used.
+                  allOf: [{ $ref: '#/components/schemas/StorageSettings' }]
+                secret:
+                  type: [string, 'null']
+                  format: password
+                  writeOnly: true
+                  description: Secret key of the new bucket. If not sent, the stored one is used
+      responses:
+        '200':
+          description: What was done
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StorageMove' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '502': { $ref: '#/components/responses/StorageServer' }
+  /v1/storage/secret:
+    put:
+      tags: [storage]
+      operationId: setStorageSecret
+      summary: Stores the secret key in the keyring
+      description: >-
+        It is never returned. The other settings are in `storage`, in `/v1/settings`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: 
+              type: object
+              required: [secret]
+              properties:
+                secret: { type: string, format: password, writeOnly: true }
+      responses:
+        '204': { description: Stored }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /v1/storage/test:
+    post:
+      tags: [storage]
+      operationId: testStorage
+      summary: Uploads, reads and deletes a small file
+      description: >-
+        Whatever is not sent is taken from what is saved. Nothing is saved.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: 
+              type: object
+              properties:
+                storage:
+                  oneOf:
+                    - $ref: '#/components/schemas/StorageSettings'
+                    - type: 'null'
+                secret: { type: [string, 'null'], format: password, writeOnly: true }
+      responses:
+        '204': { description: The storage works }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/Unprocessable' }
         '502': { $ref: '#/components/responses/StorageServer' }
   /v1/shared-files:
@@ -983,10 +1615,12 @@ paths:
             application/json:
               schema: { type: array, items: { $ref: '#/components/schemas/SharedFile' } }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
     post:
       tags: [storage]
       operationId: shareFile
       summary: Uploads a file and creates its link, to put it in a message
+      description: 'The file is not encrypted: whoever runs the storage, or has the link, can read it.'
       requestBody:
         required: true
         content:
@@ -996,6 +1630,7 @@ paths:
         '201': { $ref: '#/components/responses/SharedFile' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '413':
           description: The request takes more than 256 MB
           content:
@@ -1012,6 +1647,7 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/SharedFile' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
     delete:
       tags: [storage]
@@ -1020,6 +1656,7 @@ paths:
       responses:
         '204': { description: Deleted }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Unprocessable' }
         '502': { $ref: '#/components/responses/StorageServer' }
@@ -1031,6 +1668,7 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/SharedFile' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Unprocessable' }
       parameters: [{ $ref: '#/components/parameters/Id' }]
@@ -1060,7 +1698,9 @@ paths:
               schema:
                 type: array
                 items: { $ref: '#/components/schemas/MessageSummary' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /v1/calendars:
     get:
       tags: [calendar]
@@ -1073,6 +1713,7 @@ paths:
             application/json:
               schema: { type: array, items: { $ref: '#/components/schemas/Calendar' } }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
     post:
       tags: [calendar]
       operationId: addCalendar
@@ -1090,6 +1731,7 @@ paths:
               schema: { $ref: '#/components/schemas/Calendar' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/Unprocessable' }
   /v1/calendars/{id}:
     delete:
@@ -1100,6 +1742,7 @@ paths:
       responses:
         '204': { description: Deleted }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
   /v1/agenda:
     get:
@@ -1121,6 +1764,7 @@ paths:
               schema: { type: array, items: { $ref: '#/components/schemas/Occurrence' } }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/Unprocessable' }
   /v1/events:
     post:
@@ -1140,6 +1784,7 @@ paths:
               schema: { $ref: '#/components/schemas/Event' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: There is already an event with that UID in the calendar }
         '422': { $ref: '#/components/responses/Unprocessable' }
@@ -1156,6 +1801,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Event' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
     put:
       tags: [calendar]
@@ -1174,6 +1820,7 @@ paths:
               schema: { $ref: '#/components/schemas/Event' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Unprocessable' }
     delete:
@@ -1183,6 +1830,7 @@ paths:
       responses:
         '204': { description: Deleted }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
   /v1/events/{id}/meeting:
     parameters: [{ $ref: '#/components/parameters/Id' }]
@@ -1197,6 +1845,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Meeting' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
     put:
       tags: [calendar]
@@ -1227,6 +1876,7 @@ paths:
               schema: { $ref: '#/components/schemas/Meeting' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Unprocessable' }
         '502': { $ref: '#/components/responses/MailServer' }
@@ -1237,8 +1887,28 @@ paths:
       responses:
         '204': { description: Cancelled }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '502': { $ref: '#/components/responses/MailServer' }
+  /v1/events/{id}/organizer:
+    get:
+      tags: [calendar]
+      operationId: getOrganizer
+      summary: Who organizes the event
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Organizer
+          content:
+            application/json:
+              schema: 
+                type: object
+                required: [organizer]
+                properties:
+                  organizer: { type: [string, 'null'], description: null if it did not come from an invitation }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /v1/tasks:
     get:
       tags: [tasks]
@@ -1256,7 +1926,9 @@ paths:
           content:
             application/json:
               schema: { type: array, items: { $ref: '#/components/schemas/Task' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
     post:
       tags: [tasks]
       operationId: addTask
@@ -1275,6 +1947,7 @@ paths:
               schema: { $ref: '#/components/schemas/Task' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: There is already a task with that UID in the calendar }
         '422': { $ref: '#/components/responses/Unprocessable' }
@@ -1291,6 +1964,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Task' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
     put:
       tags: [tasks]
@@ -1309,6 +1983,7 @@ paths:
               schema: { $ref: '#/components/schemas/Task' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Unprocessable' }
     delete:
@@ -1318,6 +1993,7 @@ paths:
       responses:
         '204': { description: Deleted }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
   /v1/tasks/{id}/status:
     patch:
@@ -1342,6 +2018,7 @@ paths:
               schema: { $ref: '#/components/schemas/Task' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
   /v1/address-books:
     get:
@@ -1355,6 +2032,7 @@ paths:
             application/json:
               schema: { type: array, items: { $ref: '#/components/schemas/AddressBook' } }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /v1/contacts:
     get:
       tags: [contacts]
@@ -1369,7 +2047,9 @@ paths:
           content:
             application/json:
               schema: { type: array, items: { $ref: '#/components/schemas/Contact' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
     post:
       tags: [contacts]
       operationId: addContact
@@ -1387,6 +2067,7 @@ paths:
               schema: { $ref: '#/components/schemas/Contact' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: There is already a contact with that UID in the address book }
         '422': { $ref: '#/components/responses/Unprocessable' }
@@ -1403,6 +2084,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Contact' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
     put:
       tags: [contacts]
@@ -1421,6 +2103,7 @@ paths:
               schema: { $ref: '#/components/schemas/Contact' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Unprocessable' }
     delete:
@@ -1430,6 +2113,7 @@ paths:
       responses:
         '204': { description: Deleted }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
   /v1/dav-accounts:
     get:
@@ -1443,6 +2127,7 @@ paths:
             application/json:
               schema: { type: array, items: { $ref: '#/components/schemas/DavAccount' } }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
     post:
       tags: [contacts]
       operationId: addDavAccount
@@ -1468,6 +2153,7 @@ paths:
                   sync: { $ref: '#/components/schemas/DavSyncReport' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/Unprocessable' }
         '502': { $ref: '#/components/responses/DavServer' }
   /v1/dav-accounts/cloud:
@@ -1502,6 +2188,7 @@ paths:
                   sync: { $ref: '#/components/schemas/DavSyncReport' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Unprocessable' }
         '502': { $ref: '#/components/responses/DavServer' }
@@ -1514,6 +2201,7 @@ paths:
       responses:
         '204': { description: Deleted }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
   /v1/dav-accounts/{id}/sync:
     parameters: [{ $ref: '#/components/parameters/Id' }]
@@ -1529,6 +2217,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/DavSyncReport' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '502': { $ref: '#/components/responses/DavServer' }
   /v1/spam:
@@ -1550,6 +2239,7 @@ paths:
                     type: boolean
                     description: It has learned enough (spam.min_trained of each kind) to set mail aside
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
     delete:
       tags: [spam]
       operationId: spamReset
@@ -1557,6 +2247,7 @@ paths:
       responses:
         '204': { description: Forgotten }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /v1/messages/{id}/spam:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     get:
@@ -1574,6 +2265,7 @@ paths:
                 properties:
                   score: { type: number, minimum: 0, maximum: 1 }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
     post:
       tags: [spam]
@@ -1596,6 +2288,7 @@ paths:
         '204': { description: Done }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Unprocessable' }
         '502': { $ref: '#/components/responses/MailServer' }
@@ -1618,6 +2311,7 @@ paths:
                   - { $ref: '#/components/schemas/PhishingReport' }
                   - { type: 'null' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
   /v1/messages/{id}/unsubscribe:
     parameters: [{ $ref: '#/components/parameters/Id' }]
@@ -1635,6 +2329,7 @@ paths:
                   - { $ref: '#/components/schemas/Unsubscribe' }
                   - { type: 'null' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
     post:
       tags: [messages]
@@ -1650,6 +2345,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Unsubscribe' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Unprocessable' }
         '502': { $ref: '#/components/responses/MailServer' }
@@ -1673,6 +2369,7 @@ paths:
                     path: { type: string, description: Profile directory }
                     default: { type: boolean }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /v1/import/plan:
     post:
       tags: [import]
@@ -1698,6 +2395,7 @@ paths:
                     target: { type: string, description: Account folder (levels separated by /) }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/Unprocessable' }
   /v1/import:
     post:
@@ -1731,6 +2429,7 @@ paths:
               schema: { $ref: '#/components/schemas/ImportReport' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Unprocessable' }
         '502': { $ref: '#/components/responses/MailServer' }
@@ -1746,6 +2445,7 @@ paths:
             application/json:
               schema: { type: array, items: { $ref: '#/components/schemas/Feed' } }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
     post:
       tags: [news]
       operationId: subscribeFeed
@@ -1771,6 +2471,7 @@ paths:
               schema: { $ref: '#/components/schemas/Feed' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/Unprocessable' }
   /v1/feeds/refresh:
@@ -1785,6 +2486,7 @@ paths:
             application/json:
               schema: { type: array, items: { $ref: '#/components/schemas/FeedRefresh' } }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /v1/feeds/read:
     post:
       tags: [news]
@@ -1793,6 +2495,7 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/FeedsMarked' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /v1/feeds/opml:
     get:
       tags: [news]
@@ -1805,6 +2508,7 @@ paths:
             text/x-opml:
               schema: { type: string }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
     post:
       tags: [news]
       operationId: importOpml
@@ -1822,6 +2526,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/OpmlImport' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/Unprocessable' }
   /v1/feeds/{id}:
     parameters: [{ $ref: '#/components/parameters/Id' }]
@@ -1836,6 +2541,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Feed' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
     patch:
       tags: [news]
@@ -1861,6 +2567,7 @@ paths:
               schema: { $ref: '#/components/schemas/Feed' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/Unprocessable' }
@@ -1871,6 +2578,7 @@ paths:
       responses:
         '204': { description: Deleted }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
   /v1/feeds/{id}/refresh:
     parameters: [{ $ref: '#/components/parameters/Id' }]
@@ -1886,6 +2594,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/FeedRefresh' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
   /v1/feeds/{id}/read:
     parameters: [{ $ref: '#/components/parameters/Id' }]
@@ -1896,6 +2605,7 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/FeedsMarked' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
   /v1/feeds/{id}/items:
     parameters:
@@ -1909,7 +2619,9 @@ paths:
       summary: Items of a feed, newest first
       responses:
         '200': { $ref: '#/components/responses/FeedItems' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
   /v1/feed-items:
     parameters:
@@ -1923,7 +2635,9 @@ paths:
       summary: Items of every feed
       responses:
         '200': { $ref: '#/components/responses/FeedItems' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /v1/feed-items/{id}:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     get:
@@ -1943,6 +2657,7 @@ paths:
                     properties:
                       content: { type: string, description: Sanitised HTML (without scripts or forms) }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
     patch:
       tags: [news]
@@ -1965,6 +2680,7 @@ paths:
               schema: { $ref: '#/components/schemas/FeedItem' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
     delete:
       tags: [news]
@@ -1973,6 +2689,7 @@ paths:
       responses:
         '204': { description: Deleted }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
   /v1/crypto/keys:
     get:
@@ -1988,6 +2705,7 @@ paths:
                 type: array
                 items: { $ref: '#/components/schemas/CryptoKey' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /v1/crypto/keys/generate:
     post:
       tags: [encryption]
@@ -2016,6 +2734,7 @@ paths:
               schema: { $ref: '#/components/schemas/CryptoKey' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/Unprocessable' }
   /v1/crypto/keys/import:
     post:
@@ -2049,6 +2768,7 @@ paths:
               schema: { $ref: '#/components/schemas/CryptoKey' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/Unprocessable' }
   /v1/crypto/keys/{id}:
     parameters: [{ $ref: '#/components/parameters/Id' }]
@@ -2063,6 +2783,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/CryptoKey' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
     delete:
       tags: [encryption]
@@ -2071,6 +2792,7 @@ paths:
       responses:
         '204': { description: Deleted }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
   /v1/accounts/{id}/crypto:
     parameters: [{ $ref: '#/components/parameters/Id' }]
@@ -2085,6 +2807,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/AccountCrypto' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
     put:
       tags: [encryption]
@@ -2104,6 +2827,7 @@ paths:
               schema: { $ref: '#/components/schemas/AccountCrypto' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Unprocessable' }
   /v1/messages/{id}/opened:
@@ -2126,6 +2850,7 @@ paths:
                   - { $ref: '#/components/schemas/OpenedMessage' }
                   - { type: 'null' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
   /v1/labels:
     get:
@@ -2141,6 +2866,7 @@ paths:
                 type: array
                 items: { $ref: '#/components/schemas/Label' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
     post:
       tags: [labels]
       operationId: addLabel
@@ -2161,6 +2887,7 @@ paths:
               schema: { $ref: '#/components/schemas/Label' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/Unprocessable' }
   /v1/labels/{id}:
@@ -2182,6 +2909,7 @@ paths:
               schema: { $ref: '#/components/schemas/Label' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/Unprocessable' }
@@ -2195,6 +2923,7 @@ paths:
       responses:
         '204': { description: Deleted }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
   /v1/labels/{id}/messages:
     parameters: [{ $ref: '#/components/parameters/Id' }]
@@ -2211,7 +2940,9 @@ paths:
               schema:
                 type: array
                 items: { $ref: '#/components/schemas/MessageSummary' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
   /v1/messages/{id}/labels:
     parameters: [{ $ref: '#/components/parameters/Id' }]
@@ -2241,6 +2972,7 @@ paths:
               schema: { $ref: '#/components/schemas/MessageSummary' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '502': { $ref: '#/components/responses/MailServer' }
   /v1/virtual-folders:
@@ -2257,6 +2989,7 @@ paths:
                 type: array
                 items: { $ref: '#/components/schemas/SavedSearch' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
     post:
       tags: [labels]
       operationId: addVirtualFolder
@@ -2274,6 +3007,7 @@ paths:
               schema: { $ref: '#/components/schemas/SavedSearch' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/Unprocessable' }
   /v1/virtual-folders/{id}:
     parameters: [{ $ref: '#/components/parameters/Id' }]
@@ -2288,6 +3022,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/SavedSearch' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
     put:
       tags: [labels]
@@ -2306,6 +3041,7 @@ paths:
               schema: { $ref: '#/components/schemas/SavedSearch' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Unprocessable' }
     delete:
@@ -2315,6 +3051,7 @@ paths:
       responses:
         '204': { description: Deleted }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
   /v1/virtual-folders/{id}/messages:
     parameters: [{ $ref: '#/components/parameters/Id' }]
@@ -2331,7 +3068,9 @@ paths:
               schema:
                 type: array
                 items: { $ref: '#/components/schemas/MessageSummary' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
   /v1/folders/{id}/threads:
     get:
@@ -2363,7 +3102,9 @@ paths:
               schema:
                 type: array
                 items: { $ref: '#/components/schemas/Thread' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
   /v1/messages/{id}/thread:
     parameters: [{ $ref: '#/components/parameters/Id' }]
@@ -2385,7 +3126,9 @@ paths:
               schema:
                 type: array
                 items: { $ref: '#/components/schemas/MessageSummary' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
   /v1/accounts/{id}/scheduled:
     post:
@@ -2410,6 +3153,7 @@ paths:
               schema: { $ref: '#/components/schemas/ScheduledMessage' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Unprocessable' }
   /v1/scheduled:
@@ -2426,11 +3170,13 @@ paths:
                 type: array
                 items: { $ref: '#/components/schemas/ScheduledMessage' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /v1/scheduled/{id}:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     get:
       tags: [scheduled]
       operationId: getScheduled
+      summary: A scheduled message
       responses:
         '200':
           description: Scheduled message
@@ -2438,6 +3184,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ScheduledMessage' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
     patch:
       tags: [scheduled]
@@ -2460,6 +3207,7 @@ paths:
               schema: { $ref: '#/components/schemas/ScheduledMessage' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
           description: It is being sent right now
@@ -2477,6 +3225,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/OutgoingMessage' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
           description: It is being sent right now
@@ -2506,6 +3255,7 @@ paths:
                     type: boolean
                     description: It failed and will not be retried any more
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
           description: It is being sent right now
@@ -2527,6 +3277,7 @@ paths:
                 type: array
                 items: { $ref: '#/components/schemas/MessageSummary' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /v1/messages/{id}/snooze:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     put:
@@ -2553,6 +3304,7 @@ paths:
               schema: { $ref: '#/components/schemas/MessageSummary' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Unprocessable' }
     delete:
@@ -2566,6 +3318,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/MessageSummary' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
   /v1/follow-ups:
     get:
@@ -2586,7 +3339,9 @@ paths:
               schema:
                 type: array
                 items: { $ref: '#/components/schemas/FollowUp' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /v1/follow-ups/{id}:
     delete:
       tags: [scheduled]
@@ -2596,6 +3351,7 @@ paths:
       responses:
         '204': { description: Dismissed }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
   /v1/follow-ups/{id}/snooze:
     post:
@@ -2620,6 +3376,7 @@ paths:
               schema: { $ref: '#/components/schemas/FollowUp' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Unprocessable' }
 components:
@@ -2658,12 +3415,17 @@ components:
             properties:
               archived: { type: integer }
     BadRequest:
-      description: Malformed JSON or missing fields
+      description: Malformed JSON, missing fields or a parameter that cannot be read
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
     Unauthorized:
       description: The token is missing or invalid (network mode only)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: Without a token, the request comes from a web page or uses another host name (local mode only)
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -2717,6 +3479,615 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
   schemas:
+    Settings:
+      type: object
+      description: >
+        Contents of `config.toml`. Values out of range are adjusted to the nearest valid one.
+      properties:
+        api:
+          type: object
+          description: 'REST API exposure. Read-only here.'
+          readOnly: true
+          properties:
+            enabled: { type: boolean, default: true }
+            network:
+              type: boolean
+              default: false
+              description: '`false` (default): 127.0.0.1 only. `true`: listens on `bind`, with a mandatory token.'
+            bind: { type: string, default: "0.0.0.0" }
+            port: { type: integer, minimum: 1, maximum: 65535, default: 8765 }
+        oauth:
+          type: object
+          description: 'OAuth client credentials. Empty: those built into Rustlook, if any.'
+          properties:
+            google:
+              type: object
+              properties:
+                client_id: { type: string, default: "" }
+                client_secret: { type: string, writeOnly: true, default: "" }
+            microsoft:
+              type: object
+              properties:
+                client_id: { type: string, default: "" }
+                client_secret: { type: string, writeOnly: true, default: "" }
+        mail:
+          type: object
+          description: 'Mail synchronisation.'
+          properties:
+            sync_minutes:
+              type: integer
+              minimum: 0
+              maximum: 1440
+              default: 5
+              description: 'Minutes between automatic syncs (0 = manual only).'
+            idle: { type: boolean, default: true, description: 'Instant new mail (IMAP IDLE).' }
+            page_size:
+              type: integer
+              minimum: 50
+              maximum: 5000
+              default: 200
+              description: 'Messages shown per folder or search.'
+        reading:
+          type: object
+          description: 'Reading messages.'
+          properties:
+            mark_read_on_open: { type: boolean, default: true, description: 'Mark as read on open.' }
+            prefer_html:
+              type: boolean
+              default: true
+              description: 'Show the HTML version if there is one (otherwise, the text).'
+            remote_images:
+              type: boolean
+              default: false
+              description: 'Load remote images (lets the sender know the message was opened).'
+            phishing_warnings:
+              type: boolean
+              default: true
+              description: 'Warn when a message looks like phishing or its sender seems forged.'
+        threads:
+          type: object
+          description: 'Conversation threads.'
+          properties:
+            enabled: { type: boolean, default: true, description: 'Group the message list by conversation.' }
+            by_subject:
+              type: boolean
+              default: false
+              description: 'Also join messages with the same subject even if they carry no threading headers.'
+            other_folders:
+              type: boolean
+              default: true
+              description: 'Show messages from other folders (e.g. Sent) in the conversation.'
+            newest_first:
+              type: boolean
+              default: false
+              description: 'Conversation order in the reader: newest on top.'
+            nested:
+              type: boolean
+              default: true
+              description: 'Nested view: each thread expands in the list as a reply tree.'
+            expanded:
+              type: boolean
+              default: false
+              description: 'Threads expanded when the folder is opened.'
+        compose:
+          type: object
+          description: 'Composing.'
+          properties:
+            autosave_seconds:
+              type: integer
+              minimum: 0
+              maximum: 600
+              default: 30
+              description: 'Seconds between automatic draft saves (0 = no autosave).'
+            suggestions:
+              type: integer
+              minimum: 1
+              maximum: 20
+              default: 6
+              description: 'Contacts suggested while typing recipients.'
+            user_agent:
+              type: boolean
+              default: true
+              description: 'Name the program and its version in sent messages (`User-Agent` header).'
+            attachment_reminder:
+              type: boolean
+              default: true
+              description: 'Warn when sending a message that mentions an attachment and has none.'
+            attachment_words:
+              type: string
+              default: "attach, attached, attaching, attachment, attachments, enclosed, adjunt*, anexo, anexos, anexamos"
+              description: 'Words that mention an attachment, separated by commas. A final `*` stands for any ending.'
+            format:
+              type: string
+              enum: [auto, html, plain]
+              default: "auto"
+              description: 'Format of the messages written. `auto`: HTML only if the message has any formatting. `html`: HTML always. `plain`: plain text always: the composer has no formatting bar.'
+        notifications:
+          type: object
+          description: 'New mail notifications.'
+          properties:
+            enabled: { type: boolean, default: true }
+            only_when_inactive:
+              type: boolean
+              default: true
+              description: 'Only if the window is not active.'
+        calendar:
+          type: object
+          description: 'Calendar and contacts.'
+          properties:
+            sync_minutes:
+              type: integer
+              minimum: 0
+              maximum: 1440
+              default: 5
+              description: 'Minutes between CalDAV/CardDAV/Graph syncs (0 = manual only).'
+            agenda_days:
+              type: integer
+              minimum: 1
+              maximum: 60
+              default: 7
+              description: 'Days shown in the agenda, starting from the selected one.'
+            view:
+              type: string
+              enum: [agenda, week, day]
+              default: "agenda"
+              description: 'View used last. `agenda`: list by days. `week`: hour grid with seven days. `day`: hour grid with one day.'
+            week_start:
+              type: string
+              enum: [monday, saturday, sunday]
+              default: "monday"
+              description: 'First day in the week view.'
+            day_start_hour:
+              type: integer
+              minimum: 0
+              maximum: 23
+              default: 8
+              description: 'Hour (0-23) at the top of the day and week views when they are opened.'
+            reminders: { type: boolean, default: true, description: 'Notify before the events.' }
+            default_reminder:
+              type: boolean
+              default: true
+              description: 'Also notify about events that do not say when.'
+            reminder_minutes:
+              type: integer
+              minimum: 0
+              maximum: 40320
+              default: 15
+              description: 'Minutes before those events.'
+            all_day_reminder_hour:
+              type: integer
+              minimum: 0
+              maximum: 23
+              default: 9
+              description: 'Hour (0-23) of the notice for those that last all day, on the day itself.'
+        tasks:
+          type: object
+          description: 'Tasks.'
+          properties:
+            show_completed:
+              type: boolean
+              default: false
+              description: 'Also show completed or cancelled tasks.'
+            show_in_calendar:
+              type: boolean
+              default: true
+              description: 'Show tasks with a due date in the agenda.'
+            sort:
+              type: string
+              enum: [due, priority, title]
+              default: "due"
+              description: 'Task list order. `due`: earliest due first; those without a date go last. `priority`: high priority first. `title`: by title.'
+            default_priority:
+              type: integer
+              minimum: 0
+              maximum: 9
+              default: 0
+              description: 'Priority of new tasks (0 none, 1 high, 5 medium, 9 low).'
+            notify_due: { type: boolean, default: true, description: 'Notify when a task is due.' }
+            purge_completed_days:
+              type: integer
+              minimum: 0
+              maximum: 3650
+              default: 0
+              description: 'Delete tasks completed more than this many days ago (0 = never delete them).'
+        autoreply:
+          type: object
+          description: 'Local auto-reply (IMAP accounts).'
+          properties:
+            repeat_days:
+              type: integer
+              minimum: 1
+              maximum: 60
+              default: 4
+              description: 'Days before replying to the same sender again.'
+        labels:
+          type: object
+          description: 'Labels and virtual folders.'
+          properties:
+            sync_to_server:
+              type: boolean
+              default: true
+              description: 'Store labels on the server as IMAP keywords (visible in Thunderbird and other programs). Otherwise they stay on this computer only.'
+            show_in_list:
+              type: boolean
+              default: true
+              description: 'Show each message''s labels in the list.'
+            show_virtual_folders:
+              type: boolean
+              default: true
+              description: 'Show virtual folders in the sidebar.'
+            virtual_unread_counts:
+              type: boolean
+              default: true
+              description: 'Count the unread messages of each virtual folder.'
+        spam:
+          type: object
+          description: 'Junk mail filter.'
+          properties:
+            enabled: { type: boolean, default: true, description: 'Check new mail in the inbox.' }
+            threshold:
+              type: integer
+              minimum: 50
+              maximum: 99
+              default: 90
+              description: 'Score (0-100) from which a message is spam.'
+            min_trained:
+              type: integer
+              minimum: 1
+              maximum: 1000
+              default: 10
+              description: 'Messages of each class that must be marked before the filter decides.'
+            trust_server:
+              type: boolean
+              default: true
+              description: 'Trust the server''s mark (`X-Spam-Flag: YES`).'
+            mark_read:
+              type: boolean
+              default: false
+              description: 'Mark as read whatever is moved to Junk.'
+        archive:
+          type: object
+          description: 'Message archiving: the Archive button and automatic archiving by date.'
+          properties:
+            granularity:
+              type: string
+              enum: [single, yearly, monthly]
+              default: "yearly"
+              description: 'Subfolders by message date (also applies to the Archive button). `single`: everything in the archive folder. `yearly`: one subfolder per year (`Archive/2025`). `monthly`: by year and month (`Archive/2025/2025-03`).'
+            auto:
+              type: boolean
+              default: false
+              description: 'Automatically archive old messages on every sync.'
+            older_than_days:
+              type: integer
+              minimum: 1
+              maximum: 3650
+              default: 180
+              description: 'Age in days from which messages are archived.'
+            inbox:
+              type: boolean
+              default: true
+              description: 'Folders to check: inbox, sent and your own (without a role).'
+            sent: { type: boolean, default: false }
+            other_folders: { type: boolean, default: false }
+            keep_unread: { type: boolean, default: true, description: 'Do not archive unread messages.' }
+            keep_flagged: { type: boolean, default: true, description: 'Do not archive starred messages.' }
+        import:
+          type: object
+          description: 'Import mail from Thunderbird (mbox) and Outlook (PST).'
+          properties:
+            root_folder:
+              type: string
+              default: "Imported"
+              description: 'Account folder under which imported mail is created (empty: at the root).'
+            skip_duplicates:
+              type: boolean
+              default: true
+              description: 'Do not upload again messages whose Message-ID is already in the account.'
+            keep_flags:
+              type: boolean
+              default: true
+              description: 'Keep read, answered, starred and Thunderbird''s labels.'
+            skip_deleted:
+              type: boolean
+              default: true
+              description: 'Skip deleted messages the source program had not compacted yet.'
+            readpst:
+              type: string
+              readOnly: true
+              default: "readpst"
+              description: 'Program that converts PST to mbox (pst-utils package). Read-only here.'
+        send_later:
+          type: object
+          description: 'Send later (and undo send).'
+          properties:
+            undo_seconds:
+              type: integer
+              minimum: 0
+              maximum: 60
+              default: 0
+              description: 'Seconds during which a send can be undone (0 = sent immediately).'
+            morning_hour:
+              type: integer
+              minimum: 0
+              maximum: 23
+              default: 8
+              description: 'Hour (0-23) for the "tomorrow morning" and "Monday" shortcuts.'
+            afternoon_hour:
+              type: integer
+              minimum: 0
+              maximum: 23
+              default: 16
+              description: 'Hour (0-23) for the "this afternoon" shortcut.'
+            max_attempts:
+              type: integer
+              minimum: 1
+              maximum: 50
+              default: 5
+              description: 'Attempts for a failing scheduled message before giving up on it.'
+            notify:
+              type: boolean
+              default: true
+              description: 'Show a notification when a scheduled message is sent (or fails).'
+        follow_up:
+          type: object
+          description: 'Follow-up reminders ("remind me if nobody replies").'
+          properties:
+            default_days:
+              type: integer
+              minimum: 1
+              maximum: 365
+              default: 3
+              description: 'Days suggested by the composer.'
+            flag_when_due:
+              type: boolean
+              default: true
+              description: 'Star the sent message when it falls due without a reply.'
+            notify: { type: boolean, default: true, description: 'Desktop notification when it falls due.' }
+            keep_done_days:
+              type: integer
+              minimum: 0
+              maximum: 3650
+              default: 30
+              description: 'Days that answered or dismissed follow-ups are kept.'
+        appearance:
+          type: object
+          description: 'Look: theme, density and font.'
+          properties:
+            theme:
+              type: string
+              enum: [system, light, dark]
+              default: "system"
+              description: 'Colour theme. `system`: whatever the desktop says (GNOME: light or dark style).'
+            density:
+              type: string
+              enum: [compact, normal, touch]
+              default: "normal"
+              description: 'Space between rows and controls (like Thunderbird''s density).'
+            font_family:
+              type: string
+              default: ""
+              description: 'Interface font family. Empty: the system one.'
+            font_scale:
+              type: integer
+              minimum: 75
+              maximum: 200
+              default: 100
+              description: 'Font size, as a % of the system size.'
+            monospace_plain:
+              type: boolean
+              default: false
+              description: 'Show plain-text messages in a fixed-width font.'
+            dark_messages:
+              type: boolean
+              default: true
+              description: 'Darken HTML messages when the theme is dark.'
+        view:
+          type: object
+          description: 'Look of the main window.'
+          properties:
+            layout:
+              type: string
+              enum: [classic, wide, vertical]
+              default: "vertical"
+              description: 'Layout of the mail panes (as in Thunderbird). `classic`: folders on the left; list on top and message below. `wide`: folders and list on top; message below, full width. `vertical`: three columns: folders, list and message.'
+        feeds:
+          type: object
+          description: 'News (RSS/Atom).'
+          properties:
+            update_minutes:
+              type: integer
+              minimum: 0
+              maximum: 10080
+              default: 100
+              description: 'Minutes between checks (0 = manual only). Each feed can have its own. From 5, if not 0.'
+            check_on_start: { type: boolean, default: true, description: 'Check feeds at startup.' }
+            keep_days:
+              type: integer
+              minimum: 0
+              maximum: 3650
+              default: 0
+              description: 'Days that news items are kept (0 = forever). Starred ones never expire.'
+            keep_unread:
+              type: boolean
+              default: true
+              description: 'Do not expire items that have not been read.'
+            max_items:
+              type: integer
+              minimum: 0
+              maximum: 100000
+              default: 500
+              description: 'Maximum items per feed (0 = no limit). Starred ones do not count.'
+            open_as:
+              type: string
+              enum: [summary, web_page]
+              default: "summary"
+              description: 'How a news item is opened. `summary`: the summary or content carried by the feed (without JavaScript). `web_page`: the item''s web page.'
+            remote_images: { type: boolean, default: true, description: 'Load images in news items.' }
+            mark_read_on_open: { type: boolean, default: true, description: 'Mark as read on open.' }
+            notify: { type: boolean, default: false, description: 'Desktop notification when news arrives.' }
+        keyboard:
+          type: object
+          description: 'Keyboard shortcuts.'
+          properties:
+            shortcuts:
+              type: object
+              additionalProperties: { type: string }
+              description: 'Changed shortcuts, by command: `mail-reply = "<Control>r"`. Empty: no key. Commands that are not here use their default key.'
+        storage: { $ref: '#/components/schemas/StorageSettings' }
+        background:
+          type: object
+          description: 'What happens when the window is closed.'
+          properties:
+            keep_running:
+              type: boolean
+              default: true
+              description: 'Keep running without the window, so that notifications arrive.'
+            explain:
+              type: boolean
+              default: true
+              description: 'Say so the next time the window is closed (turned off once said).'
+        snooze:
+          type: object
+          description: 'Snoozed messages. The hours of "tomorrow morning" and the like are those of `send_later`.'
+          properties:
+            mark_unread:
+              type: boolean
+              default: true
+              description: 'Mark them as unread when they come back.'
+            notify: { type: boolean, default: true, description: 'Desktop notification when they come back.' }
+        spelling:
+          type: object
+          description: 'Spelling checker of the composer.'
+          properties:
+            enabled:
+              type: boolean
+              default: true
+              description: 'Underline misspelled words while writing.'
+            languages:
+              type: array
+              items: { type: string }
+              description: 'Dictionaries to use at once (`es_ES`, `en_US`...). Empty: the system''s language.'
+            words:
+              type: array
+              items: { type: string }
+              description: 'Words the user has added to the dictionary.'
+    StorageMove:
+      type: object
+      required: [moved, missing]
+      properties:
+        moved: { type: integer, description: Files that are now in their new place }
+        missing: { type: integer, description: Files that were neither in the bucket nor on the mail server }
+    StorageSettings:
+      type: object
+      description: 'S3-compatible storage for attachments. The secret key is not here but in the keyring.'
+      properties:
+        enabled: { type: boolean, default: false }
+        endpoint: { type: string, default: "", description: 'Server address, without the bucket.' }
+        region:
+          type: string
+          default: ""
+          description: 'Empty: `us-east-1`.'
+        bucket: { type: string, default: "" }
+        access_key: { type: string, default: "" }
+        path_style:
+          type: boolean
+          default: true
+          description: '`server/bucket/file` instead of `bucket.server/file`.'
+        prefix:
+          type: string
+          default: "rustlook"
+          description: 'Folder of the bucket that Rustlook uses. Empty: the root.'
+        store_attachments:
+          type: boolean
+          default: false
+          description: 'Upload the attachments of synced mail to the bucket.'
+        min_attachment_kb:
+          type: integer
+          minimum: 0
+          maximum: 1048576
+          default: 100
+          description: 'Attachments smaller than this stay on the computer only.'
+        keep_local:
+          type: boolean
+          default: true
+          description: 'Also keep uploaded attachments on this computer (needed to open them offline).'
+        link:
+          type: string
+          enum: [signed, public]
+          default: "signed"
+          description: 'How links to shared files are made. `signed`: signed link: the bucket stays private and the link expires (7 days at most). `public`: `public_url` plus the file''s path: it does not expire, but the bucket (or its shared folder) must be readable by anyone who has the address.'
+        link_days:
+          type: integer
+          minimum: 1
+          maximum: 7
+          default: 7
+          description: 'Days that a signed link works, counted from sending.'
+        public_url: { type: string, default: "", description: 'Base address of public links.' }
+        suggest_link_mb:
+          type: integer
+          minimum: 0
+          maximum: 5120
+          default: 10
+          description: 'Offer a link when attaching files from this size (0 = never).'
+        delete_shared_days:
+          type: integer
+          minimum: 0
+          maximum: 3650
+          default: 0
+          description: 'Delete shared files this many days after uploading them (0 = never).'
+        encrypt_attachments:
+          type: boolean
+          default: true
+          description: 'Encrypt attachments before uploading them, and replace those already uploaded without encryption. Shared files are never encrypted.'
+    Token:
+      type: object
+      required: [id, name, created_at, last_used_at]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        created_at: { type: string, format: date-time }
+        last_used_at: { type: [string, 'null'], format: date-time }
+    OAuthProvider:
+      type: string
+      enum: [google, microsoft]
+    NewSignIn:
+      oneOf:
+        - type: object
+          title: Add an account
+          required: [provider, email]
+          properties:
+            provider: { $ref: '#/components/schemas/OAuthProvider' }
+            email: { type: string, format: email }
+            display_name: { type: [string, 'null'], description: 'Without it, the start of the email' }
+        - type: object
+          title: Authorise an account again
+          required: [account_id]
+          properties:
+            account_id: { type: integer, format: int64 }
+    SignIn:
+      oneOf:
+        - type: object
+          required: [status, url]
+          properties:
+            status: { const: pending }
+            url: { type: string, format: uri, description: Page to open in the browser }
+        - type: object
+          required: [status, account]
+          properties:
+            status: { const: done }
+            account: { $ref: '#/components/schemas/Account' }
+        - type: object
+          required: [status, error]
+          properties:
+            status: { const: failed }
+            error: { type: string }
+    PreparedMessage:
+      type: object
+      required: [account_id, message]
+      properties:
+        account_id: { type: integer, format: int64, description: Account of the original }
+        message: { $ref: '#/components/schemas/OutgoingMessage' }
     Batch:
       type: object
       required: [ids, action]
@@ -2991,8 +4362,8 @@ components:
           $ref: '#/components/schemas/AuthMethod'
     AuthMethod:
       description: |
-        Account authentication. OAuth accounts (Google, Microsoft) can only be added from
-        the application, because they require signing in with the browser.
+        Account authentication. OAuth accounts (Google, Microsoft) are added with
+        `/v1/oauth/sign-in`, because they require signing in with the browser.
         This field is ignored when editing an account.
       oneOf:
         - type: object
@@ -3003,7 +4374,7 @@ components:
           required: [type, provider]
           properties:
             type: { const: oauth }
-            provider: { type: string, enum: [google, microsoft] }
+            provider: { $ref: '#/components/schemas/OAuthProvider' }
     NewAccount:
       type: object
       required: [display_name, email, imap, smtp, password]
@@ -3089,9 +4460,9 @@ components:
         total_count: { type: integer }
     Address:
       type: object
-      required: [name, email]
+      required: [email]
       properties:
-        name: { type: [string, 'null'] }
+        name: { type: [string, 'null'], description: Always present in answers }
         email: { type: string }
     Flags:
       type: object

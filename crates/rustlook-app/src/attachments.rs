@@ -184,21 +184,24 @@ pub fn mime_type(path: &Path, data: Option<&[u8]>) -> String {
 
 /// Asks the user for files and returns them as attachments ready to send.
 pub fn pick_files(parent: &impl IsA<gtk::Widget>, done: impl Fn(Vec<AttachmentData>) + 'static) {
-    pick_paths(parent, tr("Attach files"), move |paths| {
-        let mut out = Vec::new();
-        for path in paths {
-            match std::fs::read(&path) {
-                Ok(data) => out.push(AttachmentData {
-                    filename: path.file_name().map(|n| n.to_string_lossy().into_owned()),
-                    content_type: mime_type(&path, Some(&data)),
-                    content_id: None,
-                    data,
-                }),
-                Err(e) => tracing::error!(error = %e, path = %path.display(), "could not read"),
-            }
+    pick_paths(parent, tr("Attach files"), move |paths| done(read_files(paths)));
+}
+
+/// Reads files as attachments. Those that cannot be read are left out.
+pub fn read_files(paths: Vec<PathBuf>) -> Vec<AttachmentData> {
+    let mut out = Vec::new();
+    for path in paths {
+        match std::fs::read(&path) {
+            Ok(data) => out.push(AttachmentData {
+                filename: path.file_name().map(|n| n.to_string_lossy().into_owned()),
+                content_type: mime_type(&path, Some(&data)),
+                content_id: None,
+                data,
+            }),
+            Err(e) => tracing::error!(error = %e, path = %path.display(), "could not read"),
         }
-        done(out);
-    });
+    }
+    out
 }
 
 #[cfg(test)]

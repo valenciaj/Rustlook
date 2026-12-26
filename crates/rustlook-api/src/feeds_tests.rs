@@ -27,6 +27,30 @@ async fn call(st: &AppState, method: &str, uri: &str, body: Option<Value>) -> (S
 }
 
 #[tokio::test]
+async fn subscribe_and_refresh() {
+    let rss = r#"<rss version="2.0"><channel><title>Blog</title>
+        <item><title>Uno</title><guid>1</guid></item></channel></rss>"#;
+    let get = move || async move { ([("content-type", "application/rss+xml")], rss) };
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/rss", l.local_addr().unwrap());
+    let app = axum::Router::new().route("/rss", axum::routing::get(get));
+    tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+    let service = Service::in_memory(Arc::new(rustlook_secrets::MemorySecrets::default())).unwrap();
+    let st = AppState { service: Arc::new(service), require_token: false };
+
+    let (s, feed) = call(&st, "POST", "/v1/feeds", Some(json!({"url": url}))).await;
+    assert_eq!((s, feed["unread"].as_i64()), (StatusCode::CREATED, Some(1)), "{feed}");
+    let path = format!("/v1/feeds/{}", feed["id"]);
+    assert_eq!(call(&st, "GET", &path, None).await, (StatusCode::OK, feed));
+    let (s, v) = call(&st, "POST", &format!("{path}/refresh"), None).await;
+    assert_eq!((s, v["new_items"].as_i64()), (StatusCode::OK, Some(0)));
+    let (s, v) = call(&st, "POST", "/v1/feeds/refresh", None).await;
+    assert_eq!((s, v.as_array().unwrap().len()), (StatusCode::OK, 1));
+    let (s, v) = call(&st, "POST", &format!("{path}/read"), None).await;
+    assert_eq!((s, v["marked"].as_i64()), (StatusCode::OK, Some(1)));
+}
+
+#[tokio::test]
 async fn feeds_endpoints() {
     let service = Service::in_memory(Arc::new(rustlook_secrets::MemorySecrets::default())).unwrap();
     let st = AppState { service: Arc::new(service), require_token: false };

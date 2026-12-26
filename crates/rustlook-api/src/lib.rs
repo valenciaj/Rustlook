@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Rustlook REST API. Contract in `openapi/rustlook.yaml` (OpenAPI 3.2.0).
 //!
-//! - Local mode (default): listens only on 127.0.0.1, without a token.
+//! - Local mode (default): listens only on 127.0.0.1, without a token. Requests that a browser
+//!   makes for a web page are rejected (see `local`).
 //! - Network mode: listens on the configured IP and requires `Authorization: Bearer <token>`
 //!   on every route except `/health` and `/openapi.yaml`.
 
@@ -22,17 +23,23 @@ use std::sync::Arc;
 
 mod aliases;
 mod archive;
+mod compose;
 mod crypto;
 mod feeds;
 mod folders;
 mod import;
 mod invitations;
 mod labels;
+mod local;
+mod oauth;
 mod phishing;
 mod pim;
 mod schedule;
+mod settings;
 mod snooze;
 mod spam;
+#[cfg(test)]
+mod spec;
 mod storage;
 mod tasks;
 mod threads;
@@ -73,6 +80,9 @@ pub fn router(state: AppState) -> Router {
         .route("/attachments/{id}", get(download_attachment))
         .route("/search", get(search))
         .merge(aliases::routes())
+        .merge(compose::routes())
+        .merge(oauth::routes())
+        .merge(settings::routes())
         .merge(pim::routes())
         .merge(tasks::routes())
         .merge(crypto::routes())
@@ -91,14 +101,45 @@ pub fn router(state: AppState) -> Router {
         .merge(snooze::routes())
         .route_layer(middleware::from_fn_with_state(state.clone(), auth));
 
-    Router::new()
-        .route("/health", get(|| async { Json(Health { status: "ok" }) }))
+    let app = Router::new()
+        .route(
+            "/health",
+            get(|| async { Json(Health { status: "ok", version: env!("CARGO_PKG_VERSION") }) }),
+        )
         .route(
             "/openapi.yaml",
             get(|| async { ([(header::CONTENT_TYPE, "application/yaml")], OPENAPI_YAML) }),
         )
         .nest("/v1", v1)
         .with_state(state)
+        .layer(middleware::from_fn(json_errors));
+    #[cfg(test)]
+    let app = app.layer(middleware::from_fn(spec::compare));
+    app
+}
+
+/// Gives the errors that axum answers on its own (unknown path or method, a parameter that
+/// cannot be read, a body that is too big) the same format as the rest.
+async fn json_errors(req: Request, next: Next) -> Response {
+    let res = next.run(req).await;
+    let status = res.status();
+    let json = res
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .is_some_and(|t| t.as_bytes().starts_with(b"application/json"));
+    if json || !(status.is_client_error() || status.is_server_error()) {
+        return res;
+    }
+    let (mut parts, body) = res.into_parts();
+    let text = axum::body::to_bytes(body, 64 * 1024).await.unwrap_or_default();
+    let error = match String::from_utf8_lossy(&text).trim() {
+        "" => status.canonical_reason().unwrap_or("error").to_lowercase(),
+        t => t.to_string(),
+    };
+    // The rest of the headers stay: `Allow` says which methods there are.
+    parts.headers.remove(header::CONTENT_LENGTH);
+    parts.headers.remove(header::CONTENT_TYPE);
+    (parts, Json(ErrorBody { error })).into_response()
 }
 
 /// Starts the server with the given configuration until the future ends.
@@ -111,9 +152,6 @@ pub async fn serve(config: &ApiConfig, service: Arc<Service>) -> std::io::Result
 }
 
 async fn auth(State(st): State<AppState>, req: Request, next: Next) -> Response {
-    if !st.require_token {
-        return next.run(req).await;
-    }
     let token = req
         .headers()
         .get(header::AUTHORIZATION)
@@ -123,8 +161,11 @@ async fn auth(State(st): State<AppState>, req: Request, next: Next) -> Response 
         Some(t) => st.service.store().verify_api_token(t).unwrap_or(false),
         None => false,
     };
-    if ok {
+    if ok || (!st.require_token && local::is_local(req.uri(), req.headers())) {
         next.run(req).await
+    } else if !st.require_token {
+        let error = "without a token, only programs on this computer can use the API";
+        ApiError(StatusCode::FORBIDDEN, error.into()).into_response()
     } else {
         ApiError(StatusCode::UNAUTHORIZED, "invalid or missing token".into()).into_response()
     }
@@ -133,6 +174,7 @@ async fn auth(State(st): State<AppState>, req: Request, next: Next) -> Response 
 #[derive(Serialize)]
 struct Health {
     status: &'static str,
+    version: &'static str,
 }
 
 #[derive(Serialize)]
@@ -182,7 +224,7 @@ impl From<rustlook_service::Error> for ApiError {
             E::Import(e) => ApiError(StatusCode::UNPROCESSABLE_ENTITY, e.to_string()),
             E::Mail(e) => ApiError(StatusCode::BAD_GATEWAY, e.to_string()),
             // The OAuth provider failed or it must be authorised again from the app.
-            e @ (E::OAuth(_) | E::ReauthRequired(_) | E::Dav(_) | E::Storage(_)) => {
+            e @ (E::OAuth(_) | E::ReauthRequired(_) | E::Dav(_) | E::Storage(_) | E::Crypto(_)) => {
                 ApiError(StatusCode::BAD_GATEWAY, e.to_string())
             }
             other => {
@@ -596,5 +638,7 @@ async fn search(
     with_store(&st, |s| s.search(&p.q, p.account_id, limit))
 }
 
+#[cfg(test)]
+mod server_tests;
 #[cfg(test)]
 mod tests;
