@@ -750,6 +750,9 @@ pub struct StorageConfig {
     pub suggest_link_mb: u32,
     /// Delete shared files this many days after uploading them (0 = never).
     pub delete_shared_days: u32,
+    /// Encrypt attachments before uploading them. Shared files never are: whoever gets the link
+    /// has to be able to open them.
+    pub encrypt_attachments: bool,
 }
 
 impl StorageConfig {
@@ -797,6 +800,7 @@ impl Default for StorageConfig {
             public_url: String::new(),
             suggest_link_mb: 10,
             delete_shared_days: 0,
+            encrypt_attachments: true,
         }
     }
 }
@@ -1043,6 +1047,7 @@ mod tests {
     fn storage_clamped() {
         let mut c = Config::default();
         assert!(!c.storage.enabled && !c.storage.store_attachments && c.storage.keep_local);
+        assert!(c.storage.encrypt_attachments);
         c.storage.link_days = 30;
         c.storage.bucket = " correo ".into();
         c.storage.prefix = "/a/b/".into();

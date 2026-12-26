@@ -146,7 +146,7 @@ fn present_dyn(
     header.pack_start(&attach);
     let link = gtk::Button::builder()
         .icon_name("folder-remote-symbolic")
-        .tooltip_text(tr("Insert a link to a file (S3 storage)"))
+        .tooltip_text(tr("Insert a link to a file (S3 storage, not encrypted)"))
         .visible(service.settings().storage.enabled)
         .build();
     header.pack_start(&link);
@@ -189,14 +189,16 @@ fn present_dyn(
                 refresh_attachments(&att_box, &attached);
             })
         };
-        let uploads = crate::storage_ui::Uploads::new(service, &buffer, &send, add.clone());
+        let uploads =
+            crate::storage_ui::Uploads::new(service, &buffer, &send, &encrypt, add.clone());
         content.insert_child_after(&uploads.status, Some(&att_box));
+        content.insert_child_after(&uploads.notice, Some(&uploads.status));
         {
             let uploads = uploads.clone();
             link.connect_clicked(move |b| {
-                let uploads = uploads.clone();
+                let (uploads, button) = (uploads.clone(), b.clone());
                 crate::attachments::pick_paths(b, tr("Send as a link"), move |paths| {
-                    uploads.clone().share_paths(paths)
+                    uploads.clone().share_paths(&button, paths)
                 });
             });
         }

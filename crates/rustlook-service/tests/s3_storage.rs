@@ -167,6 +167,76 @@ async fn attachments_live_in_the_bucket() {
     assert_eq!(svc.sync_storage().await.unwrap().deleted, 1);
 }
 
+/// What is in the bucket under a key, as whoever runs the storage sees it.
+async fn stored(svc: &Service, key: &str) -> Option<Vec<u8>> {
+    let c = svc.settings().storage;
+    let client = rustlook_s3::Client::new(rustlook_s3::Options {
+        endpoint: c.endpoint,
+        bucket: c.bucket,
+        path_style: true,
+        access_key: c.access_key,
+        secret_key: SECRET.into(),
+        ..Default::default()
+    })
+    .unwrap();
+    client.get(key, 0).await.ok()
+}
+
+#[tokio::test]
+async fn attachments_are_encrypted_in_the_bucket() {
+    let Ok(url) = std::env::var("RUSTLOOK_TEST_S3") else {
+        eprintln!("RUSTLOOK_TEST_S3 not set: test skipped");
+        return;
+    };
+    let svc = service(&url, "enc").await;
+    // As uploaded by a version that did not encrypt.
+    change(&svc, |c| c.encrypt_attachments = false);
+    let (ids, files) = with_uploaded(&svc).await;
+    let key = |id: i64| svc.store().attachment_remote_key(id).unwrap().unwrap();
+    let old = [key(ids[0]), key(ids[1])];
+    assert_eq!(stored(&svc, &old[0]).await.as_ref(), Some(&files[0]));
+
+    // One of them is not what was uploaded: it is neither replaced nor deleted.
+    let bucket = svc.settings().storage;
+    let client = rustlook_s3::Client::new(rustlook_s3::Options {
+        endpoint: bucket.endpoint,
+        bucket: bucket.bucket,
+        path_style: true,
+        access_key: bucket.access_key,
+        secret_key: SECRET.into(),
+        ..Default::default()
+    })
+    .unwrap();
+    let meta = rustlook_s3::Meta { content_type: "", download_as: None };
+    client.put(&old[1], b"otro".to_vec(), &meta).await.unwrap();
+
+    change(&svc, |c| c.encrypt_attachments = true);
+    let r = svc.sync_storage().await.unwrap();
+    assert_eq!((r.uploaded, r.encrypted, r.deleted), (0, 1, 1));
+    assert_eq!(key(ids[1]), old[1]);
+    assert_eq!(stored(&svc, &old[1]).await.unwrap(), b"otro");
+    assert_eq!(stored(&svc, &old[0]).await, None);
+    let new = key(ids[0]);
+    let hash = old[0].rsplit('/').next().unwrap();
+    assert!(new.ends_with(".enc") && !new.contains(hash), "{new}");
+    let sealed = stored(&svc, &new).await.unwrap();
+    assert_eq!(sealed.len(), files[0].len() + 32);
+    assert!(!sealed.windows(16).any(|w| w == &files[0][..16]));
+    assert_eq!(svc.attachment_content(ids[0]).await.unwrap().1, files[0]);
+
+    // Put back and changed without encryption: what is encrypted still opens.
+    client.put(&old[1], files[1].clone(), &meta).await.unwrap();
+    assert_eq!(svc.sync_storage().await.unwrap().encrypted, 1);
+    assert_eq!(svc.sync_storage().await.unwrap(), Default::default());
+    change(&svc, |c| c.encrypt_attachments = false);
+    assert_eq!(svc.attachment_content(ids[1]).await.unwrap().1, files[1]);
+
+    // An object altered in the bucket is not taken for good.
+    client.put(&new, sealed[..sealed.len() - 1].to_vec(), &meta).await.unwrap();
+    assert!(svc.attachment_content(ids[0]).await.is_err());
+    assert_eq!(svc.restore_attachments(&|_, _| ()).await.unwrap(), report(1, 1));
+}
+
 /// Two messages with one attachment each, uploaded and without a local copy.
 async fn with_uploaded(svc: &Service) -> (Vec<i64>, Vec<Vec<u8>>) {
     let acc = svc.add_account(&account(None), "x").await.unwrap();

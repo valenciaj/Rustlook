@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Moving what is in the S3 storage: back to this computer, or to another bucket.
 
-use crate::storage::make_link;
+use crate::storage::{is_encrypted, make_link};
 use crate::{Error, Result, Service};
 use rustlook_core::config::{Config, StorageConfig};
 use rustlook_i18n::tr;
-use rustlook_s3::{Client, Meta};
+use rustlook_s3::Client;
 use rustlook_secrets::SecretKind;
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
@@ -51,7 +51,7 @@ impl Service {
                 Ok((_, data)) => data,
                 // The message was deleted in the meantime.
                 Err(Error::Store(rustlook_store::Error::NotFound)) => continue,
-                Err(Error::Storage(rustlook_s3::Error::NotFound)) => {
+                Err(Error::Storage(rustlook_s3::Error::NotFound) | Error::Crypto(_)) => {
                     report.missing += 1;
                     continue;
                 }
@@ -181,11 +181,12 @@ impl Service {
             Err(rustlook_store::Error::NotFound) => return copy(from, key, 0, to, new_key).await,
             Err(e) => return Err(e.into()),
         };
+        let encrypted = is_encrypted(key);
         let data = match local {
             Some(data) => data,
             None if copy(from, key, a.size, to, new_key).await? => return Ok(true),
             None => match self.attachment_from_server(&a).await {
-                Ok(Some(data)) if key.ends_with(&sha256(&data)) => data,
+                Ok(Some(data)) if key.ends_with(&self.object_name(&data, encrypted)?) => data,
                 Ok(_) => return Ok(false),
                 Err(e) => {
                     tracing::warn!(error = %e, "attachment not on the mail server either");
@@ -193,8 +194,7 @@ impl Service {
                 }
             },
         };
-        let meta = Meta { content_type: &a.content_type, download_as: None };
-        to.put(new_key, data, &meta).await?;
+        self.put_attachment(to, new_key, data, &a.content_type).await?;
         Ok(true)
     }
 }

@@ -1466,13 +1466,14 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [enabled, endpoint, bucket, store_attachments, keep_local, has_secret, only_in_bucket, only_in_bucket_bytes]
+                required: [enabled, endpoint, bucket, store_attachments, keep_local, encrypt_attachments, has_secret, only_in_bucket, only_in_bucket_bytes]
                 properties:
                   enabled: { type: boolean }
                   endpoint: { type: string }
                   bucket: { type: string }
                   store_attachments: { type: boolean, description: Attachments are uploaded to the bucket }
                   keep_local: { type: boolean, description: Uploaded attachments also stay on the computer }
+                  encrypt_attachments: { type: boolean, description: Attachments are encrypted before uploading them }
                   has_secret: { type: boolean, description: The secret key is in the keyring }
                   only_in_bucket: { type: integer, description: Attachments that are not on the computer }
                   only_in_bucket_bytes: { type: integer, description: Size of those attachments }
@@ -1490,10 +1491,11 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [uploaded, deleted]
+                required: [uploaded, deleted, encrypted]
                 properties:
                   uploaded: { type: integer }
                   deleted: { type: integer }
+                  encrypted: { type: integer, description: Files that were in the bucket without encryption and now are encrypted }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/Unprocessable' }
@@ -1618,6 +1620,7 @@ paths:
       tags: [storage]
       operationId: shareFile
       summary: Uploads a file and creates its link, to put it in a message
+      description: 'The file is not encrypted: whoever runs the storage, or has the link, can read it.'
       requestBody:
         required: true
         content:
@@ -4033,6 +4036,10 @@ components:
           maximum: 3650
           default: 0
           description: 'Delete shared files this many days after uploading them (0 = never).'
+        encrypt_attachments:
+          type: boolean
+          default: true
+          description: 'Encrypt attachments before uploading them, and replace those already uploaded without encryption. Shared files are never encrypted.'
     Token:
       type: object
       required: [id, name, created_at, last_used_at]

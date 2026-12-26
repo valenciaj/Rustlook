@@ -39,8 +39,8 @@ Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.3.0.
   - Send later, undo send and "remind me if nobody replies".
   - Unsubscribe from newsletters with a button in the message.
   - Snooze messages: they leave the inbox and come back on the day you choose.
-  - Optional S3-compatible storage of your own: private copies of the attachments, and links
-    to files instead of attaching them.
+  - Optional S3-compatible storage of your own: encrypted copies of the attachments, and
+    links to files instead of attaching them.
   - Opens the email links (`mailto:`) of the browser: Preferences > General > *Default mail
     application*, or the system's settings.
 - **Calendar**: agenda, week and day views next to the month, all-day events and recurrences.
@@ -380,9 +380,17 @@ stored in the keyring.
 - **Shared files**: the list at the end of the page lets you copy a new link or delete the file,
   which cancels its links.
 
-Files are not encrypted by Rustlook before uploading them: whoever runs the storage could read
-them, even if the message is encrypted with OpenPGP or S/MIME. In the API: `/v1/storage`
-(also `/restore` and `/move`) and `/v1/shared-files`.
+**What is encrypted.** The attachments of your mail are encrypted on this computer before uploading
+them (AES-256-GCM), with a key kept in Rustlook's encrypted database. Whoever runs the storage only
+sees how many there are and their size. Those uploaded by earlier versions are replaced by encrypted
+copies in the next upload; a bucket that keeps old versions of its objects still has the previous
+ones. Without the database they cannot be opened, but the originals are still on the mail server if they were there. It
+can be turned off with "Encrypt before uploading".
+
+**Files sent as links are not encrypted**: whoever runs the storage, or has the link, can read them,
+even if the message is encrypted with OpenPGP or S/MIME. The composer says so, and if the message
+will be encrypted it suggests attaching the file instead. In the API: `/v1/storage` (also `/restore`
+and `/move`) and `/v1/shared-files`.
 
 ### Google and Microsoft accounts
 

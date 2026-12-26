@@ -71,6 +71,9 @@ pub enum Error {
     Dav(#[from] rustlook_dav::Error),
     #[error(transparent)]
     Storage(#[from] rustlook_s3::Error),
+    /// An attachment of the storage could not be encrypted or decrypted.
+    #[error(transparent)]
+    Crypto(#[from] rustlook_crypto::Error),
     #[error(transparent)]
     Graph(#[from] graph::Error),
     #[error("{}", trf!("could not prepare the data directory: {0}", .0))]
