@@ -49,6 +49,8 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas. Última versión:
   - Avisos antes de cada evento, con la antelación que elijas en cada uno.
 - **Invitaciones a reuniones**: respóndelas desde el mensaje e invita a otros a tus eventos.
 - **Contactos**: libreta con búsqueda y autocompletado al escribir destinatarios.
+  - Grupos: escribe el nombre de un grupo como destinatario y el mensaje va a todos sus
+    miembros. Se guardan solo en este equipo; no se sincronizan.
 - **Tareas**: lista con fecha límite, prioridad y avisos; las que vencen salen en la
   agenda. Se sincronizan por CalDAV (VTODO).
 - **Sincronización** de calendario y contactos en los dos sentidos con:

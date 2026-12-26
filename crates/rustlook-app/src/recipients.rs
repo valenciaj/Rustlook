@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Autocomplete recipients from the contacts while typing in To/Cc/Bcc.
+//! Autocomplete recipients from the contacts and their groups while typing in To/Cc/Bcc.
 
 use adw::prelude::*;
 use rustlook_core::Address;
@@ -54,18 +54,30 @@ pub fn attach(row: &adw::EntryRow, service: &Arc<Service>) {
             p.popdown();
             return;
         }
-        let contacts = svc
-            .store()
-            .search_contacts(token, svc.settings().compose.suggestions as usize)
-            .unwrap_or_default();
+        let limit = svc.settings().compose.suggestions as usize;
         let mut n = 0;
+        let typed = token.to_lowercase();
+        let groups = svc.store().contact_groups().unwrap_or_default();
+        for g in groups.iter().filter(|g| g.group.name.to_lowercase().contains(&typed)).take(limit)
+        {
+            let content = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+            content.append(&gtk::Image::from_icon_name("system-users-symbolic"));
+            content.append(&gtk::Label::new(Some(&g.group.name)));
+            let count = crate::contact_groups::count(g);
+            content.append(&gtk::Label::builder().label(count).css_classes(["dim-label"]).build());
+            let item = gtk::ListBoxRow::builder().child(&content).build();
+            item.set_widget_name(&g.group.name);
+            l.append(&item);
+            n += 1;
+        }
+        let contacts = svc.store().search_contacts(token, limit).unwrap_or_default();
         for c in contacts {
             for email in &c.contact.emails {
                 let name = Some(c.contact.full_name.clone()).filter(|n| !n.is_empty());
                 let full = Address { name, email: email.clone() }.to_string();
                 let label = gtk::Label::builder().label(&full).xalign(0.0).build();
                 let item = gtk::ListBoxRow::builder().child(&label).build();
-                // The full address goes in the widget's name.
+                // The full address (or the name of the group) goes in the widget's name.
                 item.set_widget_name(&full);
                 l.append(&item);
                 n += 1;

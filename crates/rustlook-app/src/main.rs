@@ -20,6 +20,7 @@ mod calendar_layout;
 mod calendar_view;
 mod cli;
 mod compose;
+mod contact_groups;
 mod contacts_view;
 mod crypto_prefs;
 mod dav_sync;
@@ -304,11 +305,8 @@ fn modules(window: &adw::ApplicationWindow, service: &Arc<Service>, account: i64
         "x-office-calendar-symbolic",
     );
     let (w, s) = (window.clone(), service.clone());
-    let contacts = contacts_view::build(service, move |email| {
-        let draft = rustlook_core::OutgoingMessage {
-            to: vec![rustlook_core::Address { name: None, email: email.into() }],
-            ..Default::default()
-        };
+    let contacts = contacts_view::build(service, move |to| {
+        let draft = rustlook_core::OutgoingMessage { to, ..Default::default() };
         compose::present(&w, &s, account, draft, None, |_| {});
     });
     stack.add_titled_with_icon(

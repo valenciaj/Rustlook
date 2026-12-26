@@ -8,7 +8,7 @@ use adw::prelude::*;
 use gtk::glib;
 use rustlook_core::AttachmentData;
 use rustlook_core::reply::join_addresses;
-use rustlook_core::{OutgoingMessage, parse_address_list};
+use rustlook_core::{OutgoingMessage, parse_recipients};
 use rustlook_i18n::{tr, trf};
 use rustlook_service::Service;
 use std::cell::{Cell, RefCell};
@@ -246,9 +246,10 @@ fn present_dyn(
         );
         let (in_reply_to, references) = (draft.in_reply_to.clone(), draft.references.clone());
         let (sign, encrypt, method) = (sign.clone(), encrypt.clone(), method.clone());
-        let sender = sender.clone();
+        let (sender, service) = (sender.clone(), service.clone());
         Rc::new(move |strict: bool| {
-            let addr = |e: &adw::EntryRow| match parse_address_list(&e.text()) {
+            let groups = service.store().contact_groups().unwrap_or_default();
+            let addr = |e: &adw::EntryRow| match parse_recipients(&e.text(), &groups) {
                 Ok(l) => Ok(l),
                 Err(_) if !strict => Ok(Vec::new()),
                 Err(err) => Err(err),
