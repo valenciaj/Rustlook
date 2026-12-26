@@ -46,6 +46,7 @@ pub fn row_summary(t: &Thread) -> MessageSummary {
     if t.len() > 1 && !t.subject.is_empty() {
         m.subject = t.subject.clone();
     }
+    m.returned_at = t.messages.iter().filter_map(|m| m.returned_at).max();
     m.has_attachments = t.messages.iter().any(|m| m.has_attachments);
     m
 }

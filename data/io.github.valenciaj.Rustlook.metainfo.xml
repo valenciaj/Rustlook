@@ -40,6 +40,7 @@
   <content_rating type="oars-1.1"/>
   <provides>
     <binary>rustlook</binary>
+    <mediatype>x-scheme-handler/mailto</mediatype>
   </provides>
   <releases>
     <release version="0.3.0" date="2026-12-24">

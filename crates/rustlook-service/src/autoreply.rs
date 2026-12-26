@@ -3,7 +3,7 @@
 //! automatic messages or "noreply" addresses, only replies if the account is in To/Cc, and at
 //! most once every 4 days per sender.
 
-use crate::{Result, Service};
+use crate::{Result, Service, aliases};
 use rustlook_core::{Address, NewMessage, OutgoingMessage};
 use rustlook_mail::{parse, smtp};
 
@@ -26,13 +26,12 @@ impl Service {
         if !cfg.enabled || cfg.until.is_some_and(|u| chrono::Local::now().date_naive() > u) {
             return Ok(0);
         }
-        let own = account.email.to_lowercase();
+        let own = self.sender_addresses(account_id)?;
         let repeat_after = chrono::Duration::days(self.settings().autoreply.repeat_days.into());
         let mut sent = 0;
         for (_, m) in arrived {
-            let Some(to) = m.from.as_ref().filter(|a| should_answer(a, m, &own)) else {
-                continue;
-            };
+            let Some(to) = &m.from else { continue };
+            let Some(written_to) = should_answer(to, m, &own) else { continue };
             let email = to.email.to_lowercase();
             let last = self.store().autoreply_last_sent(account_id, &email)?;
             let recent = last
@@ -51,6 +50,8 @@ impl Service {
                 body_text: cfg.body.clone(),
                 in_reply_to: m.message_id.clone(),
                 references: m.message_id.clone().into_iter().collect(),
+                // From the address they wrote to.
+                from: Some(written_to.email.clone()),
                 ..Default::default()
             };
             match self.send_auto_reply(&account, &out).await {
@@ -76,8 +77,7 @@ impl Service {
         account: &rustlook_core::Account,
         out: &OutgoingMessage,
     ) -> Result<()> {
-        let from =
-            Address { name: Some(account.display_name.clone()), email: account.email.clone() };
+        let from = self.sender(account, out.from.as_deref())?;
         let message = smtp::build_auto_reply(&from, out)?;
         let credential = self.account_credential(account).await?;
         let tls = if self.insecure_tls {
@@ -90,19 +90,18 @@ impl Service {
     }
 }
 
-/// Can this sender be answered without risking loops or bothering lists?
-fn should_answer(from: &Address, m: &NewMessage, own: &str) -> bool {
+/// Can this sender be answered without risking loops or bothering lists? If so, returns which of
+/// our addresses they wrote to.
+fn should_answer<'a>(from: &Address, m: &NewMessage, own: &'a [Address]) -> Option<&'a Address> {
     let email = from.email.to_lowercase();
     let local = email.split('@').next().unwrap_or_default();
     let robot =
         ["noreply", "no-reply", "donotreply", "do-not-reply", "mailer-daemon", "postmaster"];
-    if email == own || robot.iter().any(|r| local.contains(r)) {
-        return false;
+    if aliases::own(own, &email).is_some() || robot.iter().any(|r| local.contains(r)) {
+        return None;
     }
     // Only if they wrote to us directly (not via Bcc or a list).
-    if !m.to.iter().chain(&m.cc).any(|a| a.email.to_lowercase() == own) {
-        return false;
-    }
+    let written_to = m.to.iter().chain(&m.cc).find_map(|a| aliases::own(own, &a.email))?;
     // Without the raw message the headers cannot be checked: better not to answer.
-    m.raw.as_deref().is_some_and(|raw| !parse::is_automated(raw))
+    m.raw.as_deref().is_some_and(|raw| !parse::is_automated(raw)).then_some(written_to)
 }

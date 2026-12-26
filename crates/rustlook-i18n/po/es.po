@@ -593,11 +593,11 @@ msgstr "Carpeta a medias: {f}"
 msgid "Remove"
 msgstr "Quitar"
 
-#: rustlook-app/src/compose.rs
+#: rustlook-core/src/reply.rs
 msgid "%d/%m/%Y at %H:%M"
 msgstr "%d/%m/%Y a las %H:%M"
 
-#: rustlook-app/src/compose.rs
+#: rustlook-core/src/reply.rs
 msgid ""
 "\n"
 "\n"
@@ -4114,3 +4114,1051 @@ msgstr "el almacenamiento ha rechazado la clave de acceso o la clave secreta"
 #: rustlook-s3/src/lib.rs
 msgid "the storage responded {0}: {1}"
 msgstr "el almacenamiento ha respondido {0}: {1}"
+
+#: rustlook-app/src/unsubscribe_bar.rs
+msgid "This message is from a newsletter or mailing list."
+msgstr "Este mensaje es de un boletín o una lista de correo."
+
+#: rustlook-app/src/unsubscribe_bar.rs
+msgid "{target} will be asked to remove you from the list."
+msgstr "Se pedirá a {target} que te quite de la lista."
+
+#: rustlook-app/src/unsubscribe_bar.rs
+msgid "An email asking to be removed will be sent to {target}."
+msgstr "Se enviará a {target} un correo pidiendo la baja."
+
+#: rustlook-app/src/unsubscribe_bar.rs
+msgid "This sender only allows it on its web page, at {target}. It will open in your browser."
+msgstr "Este remitente solo lo permite en su página web, en {target}. Se abrirá en tu navegador."
+
+#: rustlook-app/src/unsubscribe_bar.rs
+msgid "Open page"
+msgstr "Abrir página"
+
+#: rustlook-app/src/unsubscribe_bar.rs
+msgid "Unsubscribe from this newsletter?"
+msgstr "¿Darse de baja de este boletín?"
+
+#: rustlook-app/src/unsubscribe_bar.rs
+msgid "Request sent"
+msgstr "Petición enviada"
+
+#: rustlook-app/src/unsubscribe_bar.rs
+msgid "Unsubscribe request sent by email"
+msgstr "Petición de baja enviada por correo"
+
+#: rustlook-app/src/unsubscribe_bar.rs
+msgid "You have unsubscribed from the newsletter"
+msgstr "Te has dado de baja del boletín"
+
+#: rustlook-app/src/unsubscribe_bar.rs
+msgid "Could not unsubscribe: {e}"
+msgstr "No se ha podido tramitar la baja: {e}"
+
+#: rustlook-service/src/unsubscribe.rs
+msgid "the message does not say how to unsubscribe"
+msgstr "el mensaje no indica cómo darse de baja"
+
+#: rustlook-service/src/unsubscribe.rs
+msgid "this newsletter can only be cancelled on its web page: {url}"
+msgstr "la baja de este boletín solo se puede pedir en su página web: {url}"
+
+#: rustlook-service/src/unsubscribe.rs
+msgid "the unsubscribe address points to the local network"
+msgstr "la dirección de baja apunta a la red local"
+
+#: rustlook-app/src/background.rs
+msgid "Closing the window minimises it. To end it: Menu > Quit"
+msgstr "Al cerrar la ventana se minimiza. Para terminar: Menú > Salir"
+
+#: rustlook-app/src/background.rs
+msgid "It will keep notifying you. You can change this in Preferences."
+msgstr "Te seguirá avisando. Puedes cambiarlo en Preferencias."
+
+#: rustlook-app/src/background.rs
+msgid "Keep running when the window is closed"
+msgstr "Seguir abierto al cerrar la ventana"
+
+#: rustlook-app/src/background.rs
+msgid "Open Rustlook again to show the window. To end it: Menu > Quit"
+msgstr "Abre Rustlook otra vez para ver la ventana. Para terminar: Menú > Salir"
+
+#: rustlook-app/src/background.rs
+msgid "Quit"
+msgstr "Salir"
+
+#: rustlook-app/src/background.rs
+msgid "Rustlook is still open"
+msgstr "Rustlook sigue abierto"
+
+#: rustlook-app/src/attachment_reminder.rs
+msgid "Did you forget the attachment?"
+msgstr "¿Has olvidado el adjunto?"
+
+#: rustlook-app/src/attachment_reminder.rs
+msgid "You wrote “{word}”, but the message has no files."
+msgstr "Has escrito «{word}», pero el mensaje no lleva ningún archivo."
+
+#: rustlook-app/src/attachment_reminder.rs
+msgid "Go back"
+msgstr "Volver"
+
+#: rustlook-app/src/attachment_reminder.rs
+msgid "Send anyway"
+msgstr "Enviar igualmente"
+
+#: rustlook-app/src/attachment_reminder.rs
+msgid "Warn if the attachment is missing"
+msgstr "Avisar si falta el adjunto"
+
+#: rustlook-app/src/attachment_reminder.rs
+msgid "When sending a message that mentions one and has no files"
+msgstr "Al enviar un mensaje que menciona uno y no lleva archivos"
+
+#: rustlook-app/src/attachment_reminder.rs
+msgid "Words that mention an attachment"
+msgstr "Palabras que mencionan un adjunto"
+
+#: rustlook-app/src/attachment_reminder.rs
+msgid "Forgotten attachments"
+msgstr "Adjuntos olvidados"
+
+#: rustlook-app/src/attachment_reminder.rs
+msgid "Separate the words with commas. An asterisk at the end stands for any ending. Leave them empty to restore the original ones."
+msgstr "Separa las palabras con comas. Un asterisco al final vale por cualquier terminación. Déjalas vacías para recuperar las originales."
+
+#: rustlook-app/src/snooze.rs
+msgid "Snooze"
+msgstr "Posponer"
+
+#: rustlook-app/src/snooze.rs
+msgid "Snoozed: back {}"
+msgstr "Pospuesto: vuelve {}"
+
+#: rustlook-app/src/snooze.rs
+msgid "Bring back now"
+msgstr "Que vuelva ahora"
+
+#: rustlook-app/src/snooze.rs
+msgid "Snooze until this day"
+msgstr "Posponer hasta ese día"
+
+#: rustlook-app/src/snooze.rs
+msgid "It was snoozed and has come back"
+msgstr "Estaba pospuesto y ha vuelto"
+
+#: rustlook-app/src/snooze.rs
+msgid "A snoozed message is back"
+msgstr "Ha vuelto un mensaje pospuesto"
+
+#: rustlook-app/src/snooze.rs
+msgid "{n} snoozed messages are back"
+msgstr "Han vuelto {n} mensajes pospuestos"
+
+#: rustlook-app/src/snooze.rs
+msgid "Snoozed messages"
+msgstr "Mensajes pospuestos"
+
+#: rustlook-app/src/snooze.rs
+msgid "They come back while Rustlook is open. The “morning” and “afternoon” hours are those in Sending."
+msgstr "Vuelven mientras Rustlook está abierto. Las horas de «mañana» y «tarde» son las de Envío."
+
+#: rustlook-app/src/snooze.rs
+msgid "Mark as unread when they come back"
+msgstr "Marcar como no leídos al volver"
+
+#: rustlook-app/src/snooze.rs
+msgid "Notify when they come back"
+msgstr "Avisar cuando vuelvan"
+
+#: rustlook-app/src/mail_view.rs
+msgid "Snoozed"
+msgstr "Pospuestos"
+
+#: rustlook-app/src/mail_view/snooze.rs
+msgid "{n} messages snoozed: back {}"
+msgstr "{n} mensajes pospuestos: vuelven {}"
+
+#: rustlook-app/src/mail_view/snooze.rs
+msgid "The message is back"
+msgstr "El mensaje ha vuelto"
+
+#: rustlook-app/src/mail_view/snooze.rs
+msgid "{n} messages are back"
+msgstr "Han vuelto {n} mensajes"
+
+#: rustlook-service/src/snooze.rs
+msgid "choose a time in the future"
+msgstr "elige un momento futuro"
+
+#: rustlook-service/src/snooze.rs
+msgid "a message can be snoozed for 10 years at most"
+msgstr "un mensaje se puede posponer 10 años como mucho"
+
+#: rustlook-service/src/snooze.rs
+msgid "messages in Drafts, Trash and Junk cannot be snoozed"
+msgstr "los mensajes de Borradores, Papelera y Correo no deseado no se pueden posponer"
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "New subfolder…"
+msgstr "Nueva subcarpeta…"
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "Rename…"
+msgstr "Cambiar nombre…"
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "Delete folder…"
+msgstr "Eliminar carpeta…"
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "Empty Trash…"
+msgstr "Vaciar la papelera…"
+
+#: rustlook-app/src/mail_view.rs
+msgid "New folder…"
+msgstr "Nueva carpeta…"
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "Top level"
+msgstr "Primer nivel"
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "Inside"
+msgstr "Dentro de"
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "New folder"
+msgstr "Nueva carpeta"
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "Folder “{}” created"
+msgstr "Carpeta «{}» creada"
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "Rename folder"
+msgstr "Cambiar el nombre de la carpeta"
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "Rename"
+msgstr "Cambiar nombre"
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "The folder is now called “{}”"
+msgstr "La carpeta ahora se llama «{}»"
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "Delete the folder “{}”?"
+msgstr "¿Eliminar la carpeta «{}»?"
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "Folder deleted"
+msgstr "Carpeta eliminada"
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "Everything in it, including its subfolders, will be deleted permanently."
+msgstr "Todo lo que contiene, incluidas sus subcarpetas, se eliminará definitivamente."
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "Empty the Trash?"
+msgstr "¿Vaciar la papelera?"
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "Empty Trash"
+msgstr "Vaciar la papelera"
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "The Trash is empty"
+msgstr "La papelera está vacía"
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "It has no messages."
+msgstr "No tiene mensajes."
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "Its message will go to the Trash."
+msgstr "Su mensaje irá a la papelera."
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "Its {n} messages will go to the Trash."
+msgstr "Sus {n} mensajes irán a la papelera."
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "Its message will be deleted permanently."
+msgstr "Su mensaje se eliminará definitivamente."
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "Its {n} messages will be deleted permanently."
+msgstr "Sus {n} mensajes se eliminarán definitivamente."
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "Its subfolder will be deleted too."
+msgstr "También se eliminará su subcarpeta."
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "Its {n} subfolders will be deleted too."
+msgstr "También se eliminarán sus {n} subcarpetas."
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "The rule that moves mail to it will be deleted too."
+msgstr "También se eliminará la regla que mueve correo a ella."
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "The {n} rules that move mail to it will be deleted too."
+msgstr "También se eliminarán las {n} reglas que mueven correo a ella."
+
+#: rustlook-service/src/folders.rs
+msgid "the folder needs a name"
+msgstr "la carpeta necesita un nombre"
+
+#: rustlook-service/src/folders.rs
+msgid "the folder name has characters that are not allowed"
+msgstr "el nombre de la carpeta tiene caracteres no permitidos"
+
+#: rustlook-service/src/folders.rs
+msgid "the account's special folders cannot be renamed or deleted"
+msgstr "las carpetas especiales de la cuenta no se pueden renombrar ni eliminar"
+
+#: rustlook-service/src/folders.rs
+msgid "the folder is no longer on the server"
+msgstr "la carpeta ya no está en el servidor"
+
+#: rustlook-service/src/folders.rs
+msgid "the folder still has messages, so it has not been deleted"
+msgstr "la carpeta todavía tiene mensajes, así que no se ha eliminado"
+
+#: rustlook-service/src/folders.rs
+msgid "only the Trash can be emptied"
+msgstr "solo se puede vaciar la papelera"
+
+#: rustlook-app/src/compose.rs
+msgid "Forward"
+msgstr "Reenviar"
+
+#: rustlook-app/src/shortcuts.rs
+msgid "Reply to all"
+msgstr "Responder a todos"
+
+#: rustlook-core/src/reply.rs
+msgid "---------- Forwarded message ----------"
+msgstr "---------- Mensaje reenviado ----------"
+
+#: rustlook-core/src/reply.rs
+msgid "From: {from}"
+msgstr "De: {from}"
+
+#: rustlook-core/src/reply.rs
+msgid "Date: {date}"
+msgstr "Fecha: {date}"
+
+#: rustlook-core/src/reply.rs
+msgid "Subject: {subject}"
+msgstr "Asunto: {subject}"
+
+#: rustlook-core/src/reply.rs
+msgid "To: {to}"
+msgstr "Para: {to}"
+
+#: rustlook-core/src/reply.rs
+msgid "Cc: {cc}"
+msgstr "Cc: {cc}"
+
+#: rustlook-service/src/reply.rs
+msgid "the message has not been downloaded yet"
+msgstr "el mensaje todavía no se ha descargado"
+
+#: rustlook-app/src/mail_view/reply.rs
+msgid "Could not check whether the sender wants replies at another address"
+msgstr "No se ha podido comprobar si el remitente quiere las respuestas en otra dirección"
+
+#: rustlook-app/src/mail_view/reply.rs
+msgid "Could not forward: {e}"
+msgstr "No se ha podido reenviar: {e}"
+
+#: rustlook-app/src/mail_view/reply.rs
+msgid "Could not reply: {e}"
+msgstr "No se ha podido responder: {e}"
+
+#: rustlook-app/src/calendar_view.rs
+msgid "Previous days"
+msgstr "Días anteriores"
+
+#: rustlook-app/src/calendar_view.rs
+msgid "Next days"
+msgstr "Días siguientes"
+
+#: rustlook-app/src/calendar_view.rs
+msgid "{} – {} {month} {year}"
+msgstr "{} – {} de {month} de {year}"
+
+#: rustlook-app/src/calendar_view.rs
+msgid "{} {ma} – {} {mb} {year}"
+msgstr "{} de {ma} – {} de {mb} de {year}"
+
+#: rustlook-app/src/preferences.rs
+msgid "The week starts on"
+msgstr "La semana empieza en"
+
+#: rustlook-app/src/preferences.rs
+msgid "In the week view of the calendar"
+msgstr "En la vista de semana del calendario"
+
+#: rustlook-app/src/preferences.rs
+msgid "First hour in view"
+msgstr "Primera hora a la vista"
+
+#: rustlook-app/src/preferences.rs
+msgid "In the day and week views. Earlier hours are above, by scrolling"
+msgstr "En las vistas de día y semana. Las horas anteriores quedan encima, desplazando"
+
+#: rustlook-core/src/config.rs
+msgid "Week"
+msgstr "Semana"
+
+#: rustlook-core/src/config.rs
+msgid "Day"
+msgstr "Día"
+
+#: rustlook-app/src/phishing_view.rs
+msgid "Your mail server could not confirm that it comes from {domain}."
+msgstr "Tu servidor de correo no ha podido confirmar que venga de {domain}."
+
+#: rustlook-app/src/phishing_view.rs
+msgid "The sender's name says {shown}, but the real address is {actual}."
+msgstr "El nombre del remitente dice {shown}, pero la dirección real es {actual}."
+
+#: rustlook-app/src/phishing_view.rs
+msgid "It uses the name of your contact {name}, but {actual} is not one of their addresses."
+msgstr "Usa el nombre de tu contacto {name}, pero {actual} no es una de sus direcciones."
+
+#: rustlook-app/src/phishing_view.rs
+msgid "The sender's domain, {domain}, imitates {imitates}."
+msgstr "El dominio del remitente, {domain}, imita a {imitates}."
+
+#: rustlook-app/src/phishing_view.rs
+msgid "A link goes to {domain}, which imitates {imitates}."
+msgstr "Un enlace va a {domain}, que imita a {imitates}."
+
+#: rustlook-app/src/phishing_view.rs
+msgid "A link shows {shown}, but opens {actual}."
+msgstr "Un enlace muestra {shown}, pero abre {actual}."
+
+#: rustlook-app/src/phishing_view.rs
+msgid "A link goes to a numeric address ({host}) instead of a site."
+msgstr "Un enlace va a una dirección numérica ({host}) en vez de a un sitio web."
+
+#: rustlook-app/src/phishing_view.rs
+msgid "It asks for a password inside the message."
+msgstr "Pide una contraseña dentro del propio mensaje."
+
+#: rustlook-app/src/phishing_view.rs
+msgid "Replies would go to {address}."
+msgstr "Las respuestas irían a {address}."
+
+#: rustlook-app/src/phishing_view.rs
+msgid "This message may be a scam"
+msgstr "Este mensaje puede ser una estafa"
+
+#: rustlook-app/src/phishing_view.rs
+msgid "Do not open its links, reply or give any details."
+msgstr "No abras sus enlaces, no respondas ni des ningún dato."
+
+#: rustlook-app/src/phishing_view.rs
+msgid "Be careful with this message"
+msgstr "Ten cuidado con este mensaje"
+
+#: rustlook-app/src/phishing_view.rs
+msgid "Check who sends it before opening links or giving details."
+msgstr "Comprueba quién lo envía antes de abrir enlaces o dar datos."
+
+#: rustlook-app/src/preferences.rs
+msgid "Warn about phishing and forged senders"
+msgstr "Avisar de phishing y remitentes falsos"
+
+#: rustlook-app/src/preferences.rs
+msgid "Checked on this computer, without sending anything"
+msgstr "Se comprueba en este ordenador, sin enviar nada"
+
+#: rustlook-core/src/pim.rs
+msgid "the notice can be at most four weeks away from the event"
+msgstr "el aviso puede estar como mucho a cuatro semanas del evento"
+
+#: rustlook-app/src/event_reminders.rs
+msgid "Default notice"
+msgstr "Aviso predeterminado"
+
+#: rustlook-app/src/event_reminders.rs
+msgid "Do not notify"
+msgstr "No avisar"
+
+#: rustlook-app/src/event_reminders.rs
+msgid "At the start"
+msgstr "Al empezar"
+
+#: rustlook-app/src/event_reminders.rs
+msgid "5 minutes before"
+msgstr "5 minutos antes"
+
+#: rustlook-app/src/event_reminders.rs
+msgid "10 minutes before"
+msgstr "10 minutos antes"
+
+#: rustlook-app/src/event_reminders.rs
+msgid "15 minutes before"
+msgstr "15 minutos antes"
+
+#: rustlook-app/src/event_reminders.rs
+msgid "30 minutes before"
+msgstr "30 minutos antes"
+
+#: rustlook-app/src/event_reminders.rs
+msgid "1 hour before"
+msgstr "1 hora antes"
+
+#: rustlook-app/src/event_reminders.rs
+msgid "2 hours before"
+msgstr "2 horas antes"
+
+#: rustlook-app/src/event_reminders.rs
+msgid "1 day before"
+msgstr "1 día antes"
+
+#: rustlook-app/src/event_reminders.rs
+msgid "2 days before"
+msgstr "2 días antes"
+
+#: rustlook-app/src/event_reminders.rs
+msgid "1 week before"
+msgstr "1 semana antes"
+
+#: rustlook-app/src/event_reminders.rs
+msgid "On the day at 9:00"
+msgstr "El mismo día a las 9:00"
+
+#: rustlook-app/src/event_reminders.rs
+msgid "The day before at 9:00"
+msgstr "El día antes a las 9:00"
+
+#: rustlook-app/src/event_reminders.rs
+msgid "2 days before at 9:00"
+msgstr "2 días antes a las 9:00"
+
+#: rustlook-app/src/event_reminders.rs
+msgid "1 week before at 9:00"
+msgstr "1 semana antes a las 9:00"
+
+#: rustlook-app/src/event_reminders.rs
+msgid "{n} minutes before"
+msgstr "{n} minutos antes"
+
+#: rustlook-app/src/event_reminders.rs
+msgid "{n} minutes after the start"
+msgstr "{n} minutos después de empezar"
+
+#: rustlook-app/src/event_reminders.rs
+msgid "Notice"
+msgstr "Aviso"
+
+#: rustlook-app/src/event_reminders.rs
+msgid "Event notices"
+msgstr "Avisos de eventos"
+
+#: rustlook-app/src/event_reminders.rs
+msgid "Notify before events"
+msgstr "Avisar antes de los eventos"
+
+#: rustlook-app/src/event_reminders.rs
+msgid "Desktop notification, while Rustlook is open"
+msgstr "Notificación del escritorio, con Rustlook abierto"
+
+#: rustlook-app/src/event_reminders.rs
+msgid "For events that do not have their own"
+msgstr "Para los eventos que no tienen el suyo"
+
+#: rustlook-app/src/event_reminders.rs
+msgid "Minutes before"
+msgstr "Minutos antes"
+
+#: rustlook-app/src/event_reminders.rs
+msgid "0: at the start"
+msgstr "0: al empezar"
+
+#: rustlook-app/src/event_reminders.rs
+msgid "Hour for all-day events"
+msgstr "Hora para los de todo el día"
+
+#: rustlook-app/src/event_reminders.rs
+msgid "On the day itself"
+msgstr "El mismo día"
+
+#: rustlook-app/src/print.rs
+msgid "Print…"
+msgstr "Imprimir…"
+
+#: rustlook-app/src/print.rs
+msgid "Save as PDF…"
+msgstr "Guardar como PDF…"
+
+#: rustlook-app/src/print.rs
+msgid "Print or save as PDF"
+msgstr "Imprimir o guardar como PDF"
+
+#: rustlook-app/src/print.rs
+msgid "Print"
+msgstr "Imprimir"
+
+#: rustlook-app/src/print.rs
+msgid "Save as PDF"
+msgstr "Guardar como PDF"
+
+#: rustlook-app/src/print.rs
+msgid "Saved as PDF"
+msgstr "Guardado como PDF"
+
+#: rustlook-app/src/print.rs
+msgid "Open"
+msgstr "Abrir"
+
+#: rustlook-app/src/print.rs
+msgid "Date"
+msgstr "Fecha"
+
+#: rustlook-app/src/print.rs
+msgid "Could not print the message: {e}"
+msgstr "No se pudo imprimir el mensaje: {e}"
+
+#: rustlook-app/src/print.rs
+msgid "The system has no web view to print with"
+msgstr "El sistema no tiene un visor web con el que imprimir"
+
+#: rustlook-app/src/spelling.rs
+msgid "No suggestions"
+msgstr "Sin sugerencias"
+
+#: rustlook-app/src/spelling.rs
+msgid "Add “{word}” to the dictionary"
+msgstr "Añadir «{word}» al diccionario"
+
+#: rustlook-app/src/spelling.rs
+msgid "Ignore this word"
+msgstr "Ignorar esta palabra"
+
+#: rustlook-app/src/spelling.rs
+msgid "Spelling"
+msgstr "Ortografía"
+
+#: rustlook-app/src/spelling.rs
+msgid "Check spelling"
+msgstr "Revisar la ortografía"
+
+#: rustlook-app/src/spelling.rs
+msgid "No dictionaries installed"
+msgstr "No hay diccionarios instalados"
+
+#: rustlook-app/src/spelling_prefs.rs
+msgid "Check spelling while writing"
+msgstr "Revisar la ortografía al escribir"
+
+#: rustlook-app/src/spelling_prefs.rs
+msgid "Right-click an underlined word to correct it"
+msgstr "Clic derecho en una palabra subrayada para corregirla"
+
+#: rustlook-app/src/spelling_prefs.rs
+msgid "Languages"
+msgstr "Idiomas"
+
+#: rustlook-app/src/spelling_prefs.rs
+msgid "No dictionaries installed. Install a package such as hunspell-en-us."
+msgstr "No hay diccionarios instalados. Instala un paquete como hunspell-es."
+
+#: rustlook-app/src/spelling_prefs.rs
+msgid "A word is right if any of the chosen languages has it"
+msgstr "Una palabra es correcta si está en alguno de los idiomas elegidos"
+
+#: rustlook-app/src/spelling_prefs.rs
+msgid "My dictionary"
+msgstr "Mi diccionario"
+
+#: rustlook-app/src/spelling_prefs.rs
+msgid "Add a word"
+msgstr "Añadir una palabra"
+
+#: rustlook-app/src/spelling_prefs.rs
+msgid "Words you add are never marked"
+msgstr "Las palabras que añadas no se marcan nunca"
+
+#: rustlook-app/src/spelling_prefs.rs
+msgid "Words: {n}"
+msgstr "Palabras: {n}"
+
+#: rustlook-app/src/rich_editor.rs
+msgid "Bold"
+msgstr "Negrita"
+
+#: rustlook-app/src/rich_editor.rs
+msgid "Italic"
+msgstr "Cursiva"
+
+#: rustlook-app/src/rich_editor.rs
+msgid "Underline"
+msgstr "Subrayado"
+
+#: rustlook-app/src/rich_editor.rs
+msgid "Strikethrough"
+msgstr "Tachado"
+
+#: rustlook-app/src/rich_editor.rs
+msgid "Bulleted list"
+msgstr "Lista con viñetas"
+
+#: rustlook-app/src/rich_editor.rs
+msgid "Numbered list"
+msgstr "Lista numerada"
+
+#: rustlook-app/src/rich_editor.rs
+msgid "Insert link"
+msgstr "Insertar enlace"
+
+#: rustlook-app/src/rich_editor.rs
+msgid "Insert image"
+msgstr "Insertar imagen"
+
+#: rustlook-app/src/rich_editor.rs
+msgid "Clear formatting"
+msgstr "Quitar formato"
+
+#: rustlook-app/src/rich_editor.rs
+msgid "image"
+msgstr "imagen"
+
+#: rustlook-app/src/rich_editor.rs
+msgid "Address (https://…)"
+msgstr "Dirección (https://…)"
+
+#: rustlook-app/src/rich_editor.rs
+msgid "Text to show"
+msgstr "Texto que se ve"
+
+#: rustlook-app/src/rich_editor.rs
+msgid "Remove link"
+msgstr "Quitar enlace"
+
+#: rustlook-app/src/rich_editor.rs
+msgid "Insert"
+msgstr "Insertar"
+
+#: rustlook-app/src/rich_editor.rs
+msgid "Change"
+msgstr "Cambiar"
+
+#: rustlook-app/src/rich_editor.rs
+msgid "{name}: only PNG, JPEG, GIF and WebP images"
+msgstr "{name}: solo imágenes PNG, JPEG, GIF y WebP"
+
+#: rustlook-app/src/preferences.rs
+msgid "Format of messages"
+msgstr "Formato de los mensajes"
+
+#: rustlook-app/src/preferences.rs
+msgid "Plain text hides the formatting bar"
+msgstr "Con texto plano no sale la barra de formato"
+
+#: rustlook-core/src/config.rs
+msgid "HTML if there is any formatting"
+msgstr "HTML si hay formato"
+
+#: rustlook-core/src/config.rs
+msgid "Always HTML"
+msgstr "Siempre HTML"
+
+#: rustlook-core/src/config.rs
+msgid "Always plain text"
+msgstr "Siempre texto plano"
+
+#: rustlook-app/src/invitation_view.rs
+msgid "Accept"
+msgstr "Aceptar"
+
+#: rustlook-app/src/invitation_view.rs
+msgid "Maybe"
+msgstr "Quizá"
+
+#: rustlook-app/src/invitation_view.rs
+msgid "Decline"
+msgstr "Rechazar"
+
+#: rustlook-app/src/invitation_view.rs
+msgid "{} will attend"
+msgstr "{} asistirá"
+
+#: rustlook-app/src/invitation_view.rs
+msgid "{} may attend"
+msgstr "{} quizá asista"
+
+#: rustlook-app/src/invitation_view.rs
+msgid "{} will not attend"
+msgstr "{} no asistirá"
+
+#: rustlook-app/src/invitation_view.rs
+msgid "{} has not decided yet"
+msgstr "{} aún no lo ha decidido"
+
+#: rustlook-app/src/invitation_view.rs
+msgid "One day of this recurring meeting has been cancelled"
+msgstr "Se ha cancelado un día de esta reunión periódica"
+
+#: rustlook-app/src/invitation_view.rs
+msgid "This meeting has been cancelled"
+msgstr "Esta reunión se ha cancelado"
+
+#: rustlook-app/src/invitation_view.rs
+msgid "There is a newer version of this invitation"
+msgstr "Hay una versión más reciente de esta invitación"
+
+#: rustlook-app/src/invitation_view.rs
+msgid "Meeting organized by you"
+msgstr "Reunión organizada por ti"
+
+#: rustlook-app/src/invitation_view.rs
+msgid "The meeting has changed: answer again"
+msgstr "La reunión ha cambiado: vuelve a responder"
+
+#: rustlook-app/src/invitation_view.rs
+msgid "You have accepted this meeting"
+msgstr "Has aceptado esta reunión"
+
+#: rustlook-app/src/invitation_view.rs
+msgid "You have answered that you may attend"
+msgstr "Has respondido que quizá asistas"
+
+#: rustlook-app/src/invitation_view.rs
+msgid "You have declined this meeting"
+msgstr "Has rechazado esta reunión"
+
+#: rustlook-app/src/invitation_view.rs
+msgid "Meeting invitation"
+msgstr "Invitación a una reunión"
+
+#: rustlook-app/src/invitation_view.rs
+msgid "{} (repeats)"
+msgstr "{} (se repite)"
+
+#: rustlook-app/src/invitation_view.rs
+msgid "Organized by {}"
+msgstr "Organiza: {}"
+
+#: rustlook-app/src/invitation_view.rs
+msgid "Guests: {}"
+msgstr "Invitados: {}"
+
+#: rustlook-app/src/invitation_view.rs
+msgid "Remove from the calendar"
+msgstr "Quitar del calendario"
+
+#: rustlook-app/src/invitation_view.rs
+msgid "Calendar where the meeting is added"
+msgstr "Calendario al que se añade la reunión"
+
+#: rustlook-app/src/invitation_view.rs
+msgid "The answer could not be sent: {}"
+msgstr "No se ha podido enviar la respuesta: {}"
+
+#: rustlook-app/src/guests.rs
+msgid "Will attend"
+msgstr "Asistirá"
+
+#: rustlook-app/src/guests.rs
+msgid "May attend"
+msgstr "Quizá asista"
+
+#: rustlook-app/src/guests.rs
+msgid "Will not attend"
+msgstr "No asistirá"
+
+#: rustlook-app/src/guests.rs
+msgid "Has not answered yet"
+msgstr "Aún no ha respondido"
+
+#: rustlook-app/src/guests.rs
+msgid "Guests"
+msgstr "Invitados"
+
+#: rustlook-app/src/guests.rs
+msgid "Addresses, separated by commas"
+msgstr "Direcciones, separadas por comas"
+
+#: rustlook-app/src/guests.rs
+msgid "Invite from"
+msgstr "Invitar desde"
+
+#: rustlook-app/src/guests.rs
+msgid "They get an invitation by email when you save, and a notice if the event changes."
+msgstr "Reciben una invitación por correo al guardar y un aviso si el evento cambia."
+
+#: rustlook-app/src/guests.rs
+msgid "Meeting organized by {}. What you change here is not sent to anyone."
+msgstr "Reunión organizada por {}. Lo que cambies aquí no se envía a nadie."
+
+#: rustlook-app/src/guests.rs
+msgid "Save and send"
+msgstr "Guardar y enviar"
+
+#: rustlook-app/src/guests.rs
+msgid "The event is saved, but the invitations could not be sent: {}"
+msgstr "El evento está guardado, pero no se han podido enviar las invitaciones: {}"
+
+#: rustlook-app/src/guests.rs
+msgid "Delete the meeting?"
+msgstr "¿Eliminar la reunión?"
+
+#: rustlook-app/src/guests.rs
+msgid "The guests can get an email saying that it is cancelled."
+msgstr "Los invitados pueden recibir un correo que avise de que se cancela."
+
+#: rustlook-app/src/guests.rs
+msgid "Delete without telling them"
+msgstr "Eliminar sin avisar"
+
+#: rustlook-app/src/guests.rs
+msgid "Delete and tell them"
+msgstr "Eliminar y avisar"
+
+#: rustlook-app/src/guests.rs
+msgid "The guests could not be told, so it is not deleted: {}"
+msgstr "No se ha podido avisar a los invitados, así que no se elimina: {}"
+
+#: rustlook-service/src/invitations.rs
+msgid "the message has no invitation"
+msgstr "el mensaje no tiene ninguna invitación"
+
+#: rustlook-service/src/invitations.rs
+msgid "this invitation can no longer be answered"
+msgstr "esta invitación ya no se puede responder"
+
+#: rustlook-service/src/invitations.rs
+msgid "the answer must be to accept, maybe or decline"
+msgstr "la respuesta tiene que ser aceptar, quizá o rechazar"
+
+#: rustlook-service/src/invitations.rs
+msgid "the invitation does not say who organizes the meeting"
+msgstr "la invitación no dice quién organiza la reunión"
+
+#: rustlook-service/src/invitations.rs
+msgid "Accepted: {}"
+msgstr "Aceptada: {}"
+
+#: rustlook-service/src/invitations.rs
+msgid "Maybe: {}"
+msgstr "Quizá: {}"
+
+#: rustlook-service/src/invitations.rs
+msgid "Declined: {}"
+msgstr "Rechazada: {}"
+
+#: rustlook-service/src/invitations.rs
+msgid "{name} has accepted the invitation to “{}”."
+msgstr "{name} ha aceptado la invitación a «{}»."
+
+#: rustlook-service/src/invitations.rs
+msgid "{name} may attend “{}”."
+msgstr "{name} quizá asista a «{}»."
+
+#: rustlook-service/src/invitations.rs
+msgid "{name} has declined the invitation to “{}”."
+msgstr "{name} ha rechazado la invitación a «{}»."
+
+#: rustlook-service/src/invitations.rs
+msgid "there is no cancelled event to remove"
+msgstr "no hay ningún evento cancelado que quitar"
+
+#: rustlook-service/src/invitations.rs
+msgid "only the organizer ({0}) can invite others"
+msgstr "solo quien organiza ({0}) puede invitar a otros"
+
+#: rustlook-service/src/invitations.rs
+msgid "Invitation: {}"
+msgstr "Invitación: {}"
+
+#: rustlook-service/src/invitations.rs
+msgid "Updated invitation: {}"
+msgstr "Invitación actualizada: {}"
+
+#: rustlook-service/src/invitations.rs
+msgid "Cancelled: {}"
+msgstr "Cancelada: {}"
+
+#: rustlook-service/src/invitations.rs
+msgid "{} invites you to this meeting:"
+msgstr "{} te invita a esta reunión:"
+
+#: rustlook-service/src/invitations.rs
+msgid "{} has cancelled this meeting:"
+msgstr "{} ha cancelado esta reunión:"
+
+#: rustlook-service/src/invitations.rs
+msgid "When: {}"
+msgstr "Cuándo: {}"
+
+#: rustlook-service/src/invitations.rs
+msgid "Where: {}"
+msgstr "Dónde: {}"
+
+#: rustlook-app/src/aliases.rs
+msgid "Add alias"
+msgstr "Añadir alias"
+
+#: rustlook-app/src/aliases.rs
+msgid "Address, or Name <address>"
+msgstr "Dirección, o Nombre <dirección>"
+
+#: rustlook-app/src/aliases.rs
+msgid "Aliases"
+msgstr "Alias"
+
+#: rustlook-app/src/aliases.rs
+msgid "Other addresses you can send from with this account. Your mail server must allow them."
+msgstr "Otras direcciones desde las que puedes enviar con esta cuenta. Tu servidor de correo debe permitirlas."
+
+#: rustlook-app/src/aliases.rs
+msgid "Remove alias"
+msgstr "Quitar alias"
+
+#: rustlook-core/src/aliases.rs
+msgid "the address {email} is repeated"
+msgstr "la dirección {email} está repetida"
+
+#: rustlook-core/src/aliases.rs
+msgid "write a single address for each alias"
+msgstr "escribe una sola dirección por alias"
+
+#: rustlook-service/src/aliases.rs
+msgid "{email} is not an address of the account {account}"
+msgstr "{email} no es una dirección de la cuenta {account}"
+
+#: rustlook-app/src/default_mail.rs
+msgid "Default mail application"
+msgstr "Aplicación de correo por defecto"
+
+#: rustlook-app/src/default_mail.rs
+msgid "Make default"
+msgstr "Usar por defecto"
+
+#: rustlook-app/src/default_mail.rs
+msgid "The system did not allow the change"
+msgstr "El sistema no ha permitido el cambio"
+
+#: rustlook-app/src/default_mail.rs
+msgid "Rustlook opens the email links of the browser"
+msgstr "Rustlook abre los enlaces de correo del navegador"
+
+#: rustlook-app/src/default_mail.rs
+msgid "Choose Rustlook in Windows Settings"
+msgstr "Elige Rustlook en la Configuración de Windows"
+
+#: rustlook-app/src/default_mail.rs
+msgid "Another application opens the email links of the browser"
+msgstr "Otra aplicación abre los enlaces de correo del navegador"
+
+#: rustlook-app/src/default_mail.rs
+msgid "Only available when Rustlook is installed"
+msgstr "Solo disponible con Rustlook instalado"

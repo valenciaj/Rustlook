@@ -34,6 +34,7 @@ async fn sync_both_ways() {
         end: Utc.with_ymd_and_hms(2026, 12, 18, 10, 0, 0).unwrap(),
         all_day: false,
         rrule: None,
+        reminder: Default::default(),
     };
     let ev_url = format!("{cal_url}e{tag}.ics");
     other.put(&ev_url, Kind::Calendar, to_ics(&ev), None).await.unwrap();
@@ -283,6 +284,7 @@ async fn google_account_uses_its_token() {
             end: start + Duration::hours(1),
             all_day: false,
             rrule: None,
+            reminder: Default::default(),
         })
         .unwrap();
     assert_eq!(svc.sync_dav(dav.id).await.unwrap().uploaded, 1);

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Starts a test Dovecot on 127.0.0.1 (IMAPS 1993, IMAP+STARTTLS 1143)
-# with users ana@example.com and luis@example.com (password: secreto), and XOAUTH2 with the token
+# with users ana@, luis@ and marta@example.com (password: secreto), and XOAUTH2 with the token
 # "token-valido" (fake introspection on 127.0.0.1:1980, scripts/test-oauth-introspect.py).
 # Requires: sudo apt install dovecot-imapd ssl-cert
 # Usage:
@@ -74,8 +74,9 @@ username_attribute = email
 active_attribute = active
 active_value = true
 CONF
-# luis: separate mailbox for tests that must not mix with ana's (spam).
-printf '%s\n' 'ana@example.com:{PLAIN}secreto' 'luis@example.com:{PLAIN}secreto' > "$DIR/users"
+# luis: separate mailbox for tests that must not mix with ana's (spam); marta: folders.
+printf '%s\n' 'ana@example.com:{PLAIN}secreto' 'luis@example.com:{PLAIN}secreto' \
+  'marta@example.com:{PLAIN}secreto' > "$DIR/users"
 nohup python3 "$(dirname "$0")/test-oauth-introspect.py" >/dev/null 2>&1 &
 chmod 755 "$DIR"
 sudo chown -R dovenull:dovenull "$DIR/mail"

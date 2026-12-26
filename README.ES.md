@@ -19,20 +19,34 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas. Última versión:
   - Sincronización incremental y avisos al instante (IDLE).
   - Búsqueda local de texto completo.
   - Correo HTML sin contenido remoto, adjuntos y borradores.
+  - Responder (a la dirección Reply-To si la hay), responder a todos y reenviar con adjuntos.
+  - Imprimir mensajes o guardarlos como PDF.
   - Firmas, plantillas y reglas.
+  - Corrector ortográfico al escribir, con varios idiomas a la vez y tu propio diccionario.
+  - Escribir con formato: negrita, listas, enlaces e imágenes en el texto.
+  - Alias: varias direcciones de envío por cuenta; las respuestas salen desde la que recibió el correo.
   - Respuesta automática, que en Google y Microsoft se aplica en el servidor.
   - Firma y cifrado con OpenPGP (PGP/MIME) y S/MIME.
   - Conversaciones: lista agrupada por hilos, con vista anidada desplegable.
   - Etiquetas de colores (compatibles con Thunderbird) y carpetas virtuales.
+  - Crear, renombrar y borrar carpetas, y vaciar la papelera (clic derecho en una carpeta).
   - Seleccionar varios mensajes y archivarlos, borrarlos, moverlos, etiquetarlos o
     marcarlos a la vez.
   - Filtro de correo no deseado que aprende de lo que marcas.
+  - Avisos de phishing y de remitentes falsos al leer un mensaje.
   - Archivo en subcarpetas por año o mes, y archivado automático de lo antiguo.
   - Importar correo de Thunderbird (perfiles y mbox), Maildir y Outlook (PST).
+  - Aviso si el mensaje menciona un adjunto y no lleva ninguno.
   - Enviar más tarde, deshacer el envío y «recordarme si no contestan».
+  - Darse de baja de boletines con un botón en el mensaje.
+  - Posponer mensajes: salen de la bandeja y vuelven el día que elijas.
   - Almacenamiento propio compatible con S3 (opcional): copias privadas de los adjuntos y
     enlaces a ficheros en vez de adjuntarlos.
-- **Calendario**: vista de mes y agenda, eventos de día completo y repeticiones.
+  - Abre los enlaces de correo (`mailto:`) del navegador: Preferencias > General > *Aplicación
+    de correo por defecto*, o la configuración del sistema.
+- **Calendario**: vistas de agenda, semana y día junto al mes, eventos de día completo y repeticiones.
+  - Avisos antes de cada evento, con la antelación que elijas en cada uno.
+- **Invitaciones a reuniones**: respóndelas desde el mensaje e invita a otros a tus eventos.
 - **Contactos**: libreta con búsqueda y autocompletado al escribir destinatarios.
 - **Tareas**: lista con fecha límite, prioridad y avisos; las que vencen salen en la
   agenda. Se sincronizan por CalDAV (VTODO).
@@ -40,6 +54,8 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas. Última versión:
   - CalDAV/CardDAV (Nextcloud, Radicale, Fastmail, iCloud…);
   - Google Calendar y Contactos;
   - Microsoft 365.
+- **Sigue abierto en segundo plano** al cerrar la ventana, para que lleguen los avisos
+  (Menú > Salir lo termina).
 - **Privacidad**: datos cifrados en el equipo (SQLCipher); contraseñas y tokens en el
   llavero de GNOME. Funciona sin conexión.
 - **API REST** local documentada con OpenAPI 3.2 (correo, calendario, contactos y
@@ -132,16 +148,33 @@ layout = "vertical" # classic (lista arriba, mensaje debajo), wide o vertical (3
 mark_read_on_open = true
 prefer_html = true
 remote_images = false
+phishing_warnings = true
 [compose]
 autosave_seconds = 30
 suggestions = 6
 user_agent = true    # cabecera `User-Agent: Rustlook/<versión>` en lo que envías
+format = "auto"      # auto (HTML solo si hay formato), html o plain (texto plano)
+attachment_reminder = true  # avisar si el mensaje menciona un adjunto y no lleva ninguno
+attachment_words = "attach, attached, …, adjunt*"  # `*`: cualquier final; vacío: las originales
+[spelling]
+enabled = true
+languages = []       # p. ej. ["es_ES", "en_US"]; vacío: el idioma del sistema
+words = []           # tu diccionario
 [notifications]
 enabled = true
 only_when_inactive = true
+[background]
+keep_running = true  # cerrar la ventana no termina Rustlook, para que lleguen los avisos
 [calendar]
 sync_minutes = 5
 agenda_days = 7
+view = "agenda"      # agenda, week (semana) o day (día): la última usada
+week_start = "monday" # monday (lunes), saturday (sábado) o sunday (domingo)
+day_start_hour = 8   # primera hora a la vista en las vistas de día y semana
+reminders = true             # avisar antes de los eventos
+default_reminder = true      # también los que no tienen aviso propio
+reminder_minutes = 15
+all_day_reminder_hour = 9    # el mismo día
 [autoreply]
 repeat_days = 4
 [send_later]
@@ -155,8 +188,11 @@ default_days = 3
 flag_when_due = true # estrella en Enviados al vencer sin respuesta
 notify = true
 keep_done_days = 30
+[snooze]
+mark_unread = true   # al volver
+notify = true
 [keyboard.shortcuts]   # solo los que cambies; "" deja la orden sin tecla
-mail-reply = "<Control><Shift>r"
+mail-reply = "r"
 ```
 
 Todo se puede cambiar desde Preferencias > General y se aplica al momento, salvo la API
@@ -238,10 +274,10 @@ Cada cambio se deshace con su flecha, o todos con «Restaurar todo».
 
 | Dónde | Teclas de serie |
 | --- | --- |
-| Toda la ventana | Ctrl+1 a Ctrl+5 vistas, Ctrl+N nuevo, F5 sincronizar, Ctrl+F buscar, Ctrl+, preferencias |
-| Correo | Ctrl+R responder, A archivar, Supr borrar, M leído/no leído, S destacar, J es spam, Mayús+J no es spam, 1 a 9 etiquetas, 0 sin etiquetas, X seleccionar |
+| Toda la ventana | Ctrl+1 a Ctrl+5 vistas, Ctrl+N nuevo, F5 sincronizar, Ctrl+F buscar, Ctrl+, preferencias, Ctrl+Q salir |
+| Correo | Ctrl+R responder, Ctrl+Mayús+R responder a todos, Ctrl+L reenviar, Ctrl+P imprimir, A archivar, B posponer, Supr borrar, M leído/no leído, S destacar, J es spam, Mayús+J no es spam, 1 a 9 etiquetas, 0 sin etiquetas, X seleccionar |
 | Noticias | S destacar, U no leída, W página web, Intro navegador, Supr borrar |
-| Redactar | Ctrl+Intro enviar, Ctrl+Mayús+A adjuntar |
+| Redactar | Ctrl+Intro enviar, Ctrl+Mayús+A adjuntar, Ctrl+B negrita, Ctrl+I cursiva, Ctrl+U subrayado, Ctrl+K enlace |
 
 Las teclas sin Ctrl ni Alt solo funcionan con el foco en la lista de mensajes o de noticias.
 
@@ -313,6 +349,18 @@ rustlook import pst ~/Documentos/Outlook.pst ana@ejemplo.es
   posponer o quitar recordatorios.
 - Los programados salen **con Rustlook abierto**; si estaba cerrado a esa hora, salen al
   abrirlo. Si falla, se reintenta a los 1, 2, 4… minutos y después avisa.
+
+### Posponer mensajes
+
+El botón del reloj de un mensaje abierto, o la tecla B, lo esconde hasta el día y la hora que
+elijas; también sirve con varios seleccionados. Entonces vuelve arriba en su carpeta, sin leer y
+con un aviso (las dos cosas se pueden quitar en Preferencias > General > Mensajes pospuestos).
+
+Mientras tanto está en «Pospuestos», en la barra lateral, donde puedes cambiar la fecha o hacer
+que vuelva, y las búsquedas y etiquetas lo siguen encontrando. Solo se pospone en este Rustlook:
+en el servidor el mensaje no se mueve, así que otros programas lo siguen mostrando. Los mensajes
+vuelven mientras Rustlook está abierto; si estaba cerrado, al abrirlo. En la API:
+`PUT /v1/messages/{id}/snooze`.
 
 ### Almacenamiento S3 para adjuntos y enlaces
 

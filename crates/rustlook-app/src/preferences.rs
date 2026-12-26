@@ -7,7 +7,7 @@
 
 use crate::icons::RowIcon;
 use adw::prelude::*;
-use rustlook_core::config::{Config, Layout};
+use rustlook_core::config::{ComposeFormat, Config, Layout, WeekStart};
 use rustlook_core::{AuthMethod, OAuthProvider};
 use rustlook_i18n::{tr, trf};
 use rustlook_service::{Service, config};
@@ -229,6 +229,7 @@ pub fn present_at(window: &adw::ApplicationWindow, service: &Arc<Service>, open:
             // List and sidebar (labels, virtual folders) with the new settings.
             crate::labels::refresh_mail();
             crate::mail_view::refresh_layout();
+            crate::calendar_view::refresh_open();
             if let Err(e) = config::save(&path, &c) {
                 error_dialog(&w, &trf!("Could not save the configuration: {e}", e = e));
             }
@@ -499,13 +500,19 @@ struct General {
     mark_read: adw::SwitchRow,
     prefer_html: adw::SwitchRow,
     remote_images: adw::SwitchRow,
+    phishing: adw::SwitchRow,
     autosave: adw::SpinRow,
     suggestions: adw::SpinRow,
     user_agent: adw::SwitchRow,
+    format: adw::ComboRow,
     notify: adw::SwitchRow,
     notify_inactive: adw::SwitchRow,
+    background: adw::SwitchRow,
     cal_sync: adw::SpinRow,
     agenda_days: adw::SpinRow,
+    week_start: adw::ComboRow,
+    day_start: adw::SpinRow,
+    event_notices: crate::event_reminders::Prefs,
     repeat_days: adw::SpinRow,
     threads: crate::thread_prefs::ThreadPrefs,
     spam_enabled: adw::SwitchRow,
@@ -515,6 +522,9 @@ struct General {
     spam_read: adw::SwitchRow,
     archive: crate::archive_prefs::ArchivePrefs,
     layout: adw::ComboRow,
+    attachment_reminder: crate::attachment_reminder::ReminderPrefs,
+    snooze: crate::snooze::Prefs,
+    spelling: crate::spelling_prefs::SpellingPrefs,
 }
 
 fn spin(title: &str, subtitle: &str, min: f64, max: f64, step: f64, value: u32) -> adw::SpinRow {
@@ -522,6 +532,17 @@ fn spin(title: &str, subtitle: &str, min: f64, max: f64, step: f64, value: u32) 
     row.set_title(title);
     row.set_subtitle(subtitle);
     row.set_value(f64::from(value));
+    row
+}
+
+fn format_row(current: ComposeFormat) -> adw::ComboRow {
+    let row = adw::ComboRow::builder()
+        .title(tr("Format of messages"))
+        .subtitle(tr("Plain text hides the formatting bar"))
+        .model(&gtk::StringList::new(&ComposeFormat::ALL.map(ComposeFormat::label)))
+        .build();
+    let selected = ComposeFormat::ALL.iter().position(|f| *f == current);
+    row.set_selected(selected.unwrap_or(0) as u32);
     row
 }
 
@@ -575,6 +596,12 @@ impl General {
                 c.reading.remote_images,
             )
             .with_icon("image-x-generic-symbolic"),
+            phishing: switch(
+                tr("Warn about phishing and forged senders"),
+                tr("Checked on this computer, without sending anything"),
+                c.reading.phishing_warnings,
+            )
+            .with_icon("dialog-warning-symbolic"),
             autosave: spin(
                 tr("Save draft every (seconds)"),
                 tr("0: only on close"),
@@ -599,6 +626,7 @@ impl General {
                 c.compose.user_agent,
             )
             .with_icon("help-about-symbolic"),
+            format: format_row(c.compose.format).with_icon("format-text-rich-symbolic"),
             notify: switch(tr("Notify about new mail"), "", c.notifications.enabled)
                 .with_icon("preferences-system-notifications-symbolic"),
             notify_inactive: switch(
@@ -607,6 +635,7 @@ impl General {
                 c.notifications.only_when_inactive,
             )
             .with_icon("focus-windows-symbolic"),
+            background: crate::background::row(c),
             cal_sync: spin(
                 tr("Sync every (minutes)"),
                 tr("CalDAV/CardDAV, Google and Microsoft accounts. 0: only with the button"),
@@ -625,6 +654,29 @@ impl General {
                 c.calendar.agenda_days,
             )
             .with_icon("x-office-calendar-symbolic"),
+            week_start: {
+                let names = WeekStart::ALL.map(|w| crate::calendar_view::weekday_name(w.weekday()));
+                let names: Vec<&str> = names.iter().map(String::as_str).collect();
+                let row = adw::ComboRow::builder()
+                    .title(tr("The week starts on"))
+                    .subtitle(tr("In the week view of the calendar"))
+                    .model(&gtk::StringList::new(&names))
+                    .build()
+                    .with_icon("view-grid-symbolic");
+                let pos = WeekStart::ALL.iter().position(|w| *w == c.calendar.week_start);
+                row.set_selected(pos.unwrap_or(0) as u32);
+                row
+            },
+            day_start: spin(
+                tr("First hour in view"),
+                tr("In the day and week views. Earlier hours are above, by scrolling"),
+                0.0,
+                23.0,
+                1.0,
+                c.calendar.day_start_hour,
+            )
+            .with_icon("preferences-system-time-symbolic"),
+            event_notices: crate::event_reminders::Prefs::new(&c.calendar),
             repeat_days: spin(
                 tr("Do not reply again to the same sender for (days)"),
                 tr("Auto-reply on IMAP accounts"),
@@ -683,6 +735,9 @@ impl General {
                 row.set_selected(pos as u32);
                 row
             },
+            attachment_reminder: crate::attachment_reminder::ReminderPrefs::new(&c.compose),
+            snooze: crate::snooze::Prefs::new(c),
+            spelling: crate::spelling_prefs::SpellingPrefs::build(c),
         };
         let group = |title: &str, rows: &[&gtk::Widget]| {
             let gr = adw::PreferencesGroup::builder().title(title).build();
@@ -692,21 +747,47 @@ impl General {
             page.add(&gr);
         };
         group(tr("Layout"), &[g.layout.upcast_ref()]);
+        group(tr("System"), &[crate::default_mail::row().upcast_ref()]);
         group(
             tr("Mail"),
             &[g.mail_sync.upcast_ref(), g.idle.upcast_ref(), g.page_size.upcast_ref()],
         );
         group(
             tr("Reading"),
-            &[g.mark_read.upcast_ref(), g.prefer_html.upcast_ref(), g.remote_images.upcast_ref()],
+            &[
+                g.mark_read.upcast_ref(),
+                g.prefer_html.upcast_ref(),
+                g.remote_images.upcast_ref(),
+                g.phishing.upcast_ref(),
+            ],
         );
         page.add(&g.threads.group);
+        page.add(&g.snooze.group);
         group(
             tr("Composing"),
-            &[g.autosave.upcast_ref(), g.suggestions.upcast_ref(), g.user_agent.upcast_ref()],
+            &[
+                g.format.upcast_ref(),
+                g.autosave.upcast_ref(),
+                g.suggestions.upcast_ref(),
+                g.user_agent.upcast_ref(),
+            ],
         );
-        group(tr("Notifications"), &[g.notify.upcast_ref(), g.notify_inactive.upcast_ref()]);
-        group(tr("Calendar and contacts"), &[g.cal_sync.upcast_ref(), g.agenda_days.upcast_ref()]);
+        page.add(&g.spelling.group);
+        page.add(&g.attachment_reminder.group);
+        group(
+            tr("Notifications"),
+            &[g.notify.upcast_ref(), g.notify_inactive.upcast_ref(), g.background.upcast_ref()],
+        );
+        group(
+            tr("Calendar and contacts"),
+            &[
+                g.cal_sync.upcast_ref(),
+                g.agenda_days.upcast_ref(),
+                g.week_start.upcast_ref(),
+                g.day_start.upcast_ref(),
+            ],
+        );
+        page.add(&g.event_notices.group);
         group(tr("Auto-reply"), &[g.repeat_days.upcast_ref()]);
         {
             let gr = adw::PreferencesGroup::builder()
@@ -790,15 +871,26 @@ impl General {
         c.reading.mark_read_on_open = self.mark_read.is_active();
         c.reading.prefer_html = self.prefer_html.is_active();
         c.reading.remote_images = self.remote_images.is_active();
+        c.reading.phishing_warnings = self.phishing.is_active();
         c.compose.autosave_seconds = n(&self.autosave);
         c.compose.suggestions = n(&self.suggestions);
         c.compose.user_agent = self.user_agent.is_active();
+        self.attachment_reminder.apply(&mut c.compose);
+        let format = ComposeFormat::ALL.get(self.format.selected() as usize);
+        c.compose.format = format.copied().unwrap_or_default();
         c.notifications.enabled = self.notify.is_active();
         c.notifications.only_when_inactive = self.notify_inactive.is_active();
+        c.background.keep_running = self.background.is_active();
         c.calendar.sync_minutes = n(&self.cal_sync);
         c.calendar.agenda_days = n(&self.agenda_days);
+        if let Some(w) = WeekStart::ALL.get(self.week_start.selected() as usize) {
+            c.calendar.week_start = *w;
+        }
+        c.calendar.day_start_hour = n(&self.day_start);
+        self.event_notices.apply(c);
         c.autoreply.repeat_days = n(&self.repeat_days);
         self.threads.apply(c);
+        self.snooze.apply(c);
         c.spam.enabled = self.spam_enabled.is_active();
         c.spam.threshold = n(&self.spam_threshold);
         c.spam.min_trained = n(&self.spam_min);
@@ -808,6 +900,7 @@ impl General {
         if let Some(l) = Layout::ALL.get(self.layout.selected() as usize) {
             c.view.layout = *l;
         }
+        self.spelling.apply(c);
     }
 }
 

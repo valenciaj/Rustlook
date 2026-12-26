@@ -3,6 +3,7 @@
 //! first on the server and then locally.
 
 use crate::{Error, Result, Service};
+use chrono::{DateTime, Utc};
 use rustlook_core::{Flags, Folder, FolderRole, Label};
 use rustlook_i18n::{tr, trf};
 use rustlook_mail::imap::{ImapClient, SystemFlag};
@@ -36,6 +37,11 @@ pub enum BulkAction {
         label_id: i64,
     },
     ClearLabels,
+    /// Hides them until then (see `snooze.rs`).
+    Snooze {
+        until: DateTime<Utc>,
+    },
+    Unsnooze,
 }
 
 /// How it went. A failure in one account or folder does not stop the rest.
@@ -48,7 +54,7 @@ pub struct BulkReport {
 }
 
 impl BulkReport {
-    fn fail(&mut self, n: usize, reason: String) {
+    pub(crate) fn fail(&mut self, n: usize, reason: String) {
         self.failed += n;
         if n > 0 && !self.errors.contains(&reason) {
             self.errors.push(reason);
@@ -123,6 +129,11 @@ impl Service {
     /// error, without touching anything, if the request makes no sense (unknown folder or label,
     /// or a folder of another account).
     pub async fn bulk(&self, ids: &[i64], action: BulkAction) -> Result<BulkReport> {
+        match action {
+            BulkAction::Snooze { until } => return self.snooze_messages(ids, Some(until)),
+            BulkAction::Unsnooze => return self.snooze_messages(ids, None),
+            _ => {}
+        }
         let mut report = BulkReport::default();
         let mut accounts: BTreeMap<i64, Vec<Item>> = BTreeMap::new();
         {
@@ -349,8 +360,8 @@ fn step(item: &Item, action: BulkAction, folders: &[Folder]) -> Result<Step> {
         if current == on { Step::Nothing } else { Step::Flag(flag, on) }
     };
     Ok(match action {
-        // `bulk` handles archiving separately.
-        BulkAction::Archive => Step::Nothing,
+        // `bulk` handles these separately.
+        BulkAction::Archive | BulkAction::Snooze { .. } | BulkAction::Unsnooze => Step::Nothing,
         BulkAction::Delete => match with_role(folders, FolderRole::Trash) {
             Some(t) if t.id != item.folder.id => Step::MoveTo(t.path.clone()),
             _ => Step::Expunge,

@@ -3,6 +3,7 @@
 
 pub mod client;
 pub mod ical;
+pub mod itip;
 mod text;
 pub mod vcard;
 

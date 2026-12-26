@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Compose window (new message and reply).
+//! Compose window (new message, reply and forward).
 
+use crate::rich_editor::Editor;
 use crate::run_bg;
 use crate::shortcuts::{self, Command};
 use adw::prelude::*;
 use gtk::glib;
 use rustlook_core::AttachmentData;
-use rustlook_core::{Address, MessageSummary, OutgoingMessage, parse_address_list};
+use rustlook_core::reply::join_addresses;
+use rustlook_core::{OutgoingMessage, parse_address_list};
 use rustlook_i18n::{tr, trf};
 use rustlook_service::Service;
 use std::cell::{Cell, RefCell};
@@ -37,46 +39,6 @@ fn refresh_attachments(flow: &gtk::FlowBox, list: &Rc<RefCell<Vec<AttachmentData
     }
 }
 
-/// Fills in a reply to `m` with the quoted text.
-pub fn reply_to(m: &MessageSummary, body: &str) -> OutgoingMessage {
-    let subject = if m.subject.to_lowercase().starts_with("re:") {
-        m.subject.clone()
-    } else {
-        format!("Re: {}", m.subject)
-    };
-    let who = m
-        .from
-        .as_ref()
-        .map(|a| a.name.clone().unwrap_or_else(|| a.email.clone()))
-        .unwrap_or_default();
-    let date = m.date.with_timezone(&chrono::Local).format(tr("%d/%m/%Y at %H:%M"));
-    let quoted = body.lines().map(|l| format!("> {l}")).collect::<Vec<_>>().join("\n");
-    OutgoingMessage {
-        to: m.from.clone().into_iter().collect(),
-        subject,
-        body_text: trf!(
-            "\n\nOn {date}, {who} wrote:\n{quoted}\n",
-            date = date,
-            who = who,
-            quoted = quoted
-        ),
-        in_reply_to: m.message_id.clone(),
-        // RFC 5322: the original's References plus its Message-ID, to keep the thread.
-        references: m.references.iter().cloned().chain(m.message_id.clone()).collect(),
-        ..Default::default()
-    }
-}
-
-fn fmt_list(list: &[Address]) -> String {
-    list.iter()
-        .map(|a| match &a.name {
-            Some(n) => format!("{n} <{}>", a.email),
-            None => a.email.clone(),
-        })
-        .collect::<Vec<_>>()
-        .join(", ")
-}
-
 /// Shows the composer. `on_sent` receives the toast to show after sending or scheduling.
 /// `draft_id` is the Message-ID of the draft being edited, if any.
 pub fn present(
@@ -99,9 +61,9 @@ fn present_dyn(
     on_sent: Rc<dyn Fn(adw::Toast)>,
 ) {
     let parent_widget: gtk::Widget = parent.clone();
-    let to = adw::EntryRow::builder().title(tr("To")).text(fmt_list(&draft.to)).build();
-    let cc = adw::EntryRow::builder().title(tr("Cc")).text(fmt_list(&draft.cc)).build();
-    let bcc = adw::EntryRow::builder().title(tr("Bcc")).text(fmt_list(&draft.bcc)).build();
+    let to = adw::EntryRow::builder().title(tr("To")).text(join_addresses(&draft.to)).build();
+    let cc = adw::EntryRow::builder().title(tr("Cc")).text(join_addresses(&draft.cc)).build();
+    let bcc = adw::EntryRow::builder().title(tr("Bcc")).text(join_addresses(&draft.bcc)).build();
     let subject = adw::EntryRow::builder().title(tr("Subject")).text(&draft.subject).build();
     let fields = gtk::ListBox::builder()
         .css_classes(["boxed-list"])
@@ -117,14 +79,6 @@ fn present_dyn(
     let buffer = gtk::TextBuffer::new(None);
     // Account signature: on new messages and replies, not when reopening a draft.
     let signature = service.store().account(account_id).ok().and_then(|a| a.signature);
-    match (&draft_id, &signature) {
-        (None, Some(sig)) => {
-            buffer.set_text(&format!("{}{}", signature_block(sig), draft.body_text))
-        }
-        _ => buffer.set_text(&draft.body_text),
-    }
-    // Whatever is typed or inserted (templates) goes above the signature and the quote.
-    buffer.place_cursor(&buffer.start_iter());
     let body = gtk::TextView::builder()
         .buffer(&buffer)
         .wrap_mode(gtk::WrapMode::WordChar)
@@ -135,6 +89,23 @@ fn present_dyn(
         .vexpand(true)
         .build();
     body.add_css_class("card");
+    let editor = Editor::attach(&body, service.settings().compose.format);
+    let not_in_text = editor.load(&draft.body_text, draft.body_html.as_deref(), &draft.attachments);
+    if let (None, Some(sig)) = (&draft_id, &signature) {
+        let sig = signature_block(sig);
+        let quotes = draft.in_reply_to.is_some() || !draft.references.is_empty();
+        buffer.begin_irreversible_action();
+        if quotes {
+            buffer.insert(&mut buffer.start_iter(), &sig);
+        } else if !draft.body_text.contains(&sig) {
+            // The text that a mailto: link brings is part of the message, not a quote.
+            buffer.insert(&mut buffer.end_iter(), &sig);
+        }
+        buffer.end_irreversible_action();
+    }
+    // Whatever is typed or inserted (templates) goes above the signature and the quote.
+    buffer.place_cursor(&buffer.start_iter());
+    crate::spelling::attach(&body, service);
 
     let error =
         gtk::Label::builder().wrap(true).xalign(0.0).css_classes(["error"]).visible(false).build();
@@ -147,9 +118,9 @@ fn present_dyn(
         .margin_end(12)
         .build();
     content.append(&fields);
+    content.append(&editor.bar);
     content.append(&gtk::ScrolledWindow::builder().child(&body).vexpand(true).build());
-    let attached: Rc<RefCell<Vec<AttachmentData>>> =
-        Rc::new(RefCell::new(draft.attachments.clone()));
+    let attached: Rc<RefCell<Vec<AttachmentData>>> = Rc::new(RefCell::new(not_in_text));
     let att_box = gtk::FlowBox::builder()
         .selection_mode(gtk::SelectionMode::None)
         .column_spacing(6)
@@ -163,6 +134,8 @@ fn present_dyn(
     let title = match (&draft.in_reply_to, &draft_id) {
         (Some(_), _) => tr("Reply"),
         (None, Some(_)) => tr("Draft"),
+        // A forward belongs to a conversation without replying to anyone.
+        (None, None) if !draft.references.is_empty() => tr("Forward"),
         _ => tr("New message"),
     };
     let window_title = adw::WindowTitle::new(title, "");
@@ -248,43 +221,53 @@ fn present_dyn(
     // Cursor at the start on replies (above the quote), in "To" if it is new.
     if draft.in_reply_to.is_some() {
         buffer.place_cursor(&buffer.start_iter());
-        body.grab_focus();
+        dialog.set_focus(Some(&body));
     } else {
-        to.grab_focus();
+        dialog.set_focus(Some(&to));
     }
+
+    // Address it goes out from. A reply uses the one the original was sent to.
+    let sender = Rc::new(RefCell::new(draft.from.clone().or_else(|| {
+        let original = draft.in_reply_to.as_deref()?;
+        service.reply_sender(account_id, original).ok().flatten()
+    })));
 
     // Reads the form. For drafts, a mistyped address does not prevent saving.
     let collect: Rc<dyn Fn(bool) -> rustlook_core::Result<OutgoingMessage>> = {
-        let (to, cc, bcc, subject, buffer, attached) = (
+        let (to, cc, bcc, subject, editor, attached) = (
             to.clone(),
             cc.clone(),
             bcc.clone(),
             subject.clone(),
-            buffer.clone(),
+            editor.clone(),
             attached.clone(),
         );
         let (in_reply_to, references) = (draft.in_reply_to.clone(), draft.references.clone());
         let (sign, encrypt, method) = (sign.clone(), encrypt.clone(), method.clone());
+        let sender = sender.clone();
         Rc::new(move |strict: bool| {
             let addr = |e: &adw::EntryRow| match parse_address_list(&e.text()) {
                 Ok(l) => Ok(l),
                 Err(_) if !strict => Ok(Vec::new()),
                 Err(err) => Err(err),
             };
+            let text = editor.content();
             Ok(OutgoingMessage {
                 to: addr(&to)?,
                 cc: addr(&cc)?,
                 bcc: addr(&bcc)?,
                 subject: subject.text().to_string(),
-                body_text: buffer.text(&buffer.start_iter(), &buffer.end_iter(), false).to_string(),
+                body_text: text.text,
                 in_reply_to: in_reply_to.clone(),
                 references: references.clone(),
-                attachments: attached.borrow().clone(),
+                attachments: attached.borrow().iter().cloned().chain(text.images).collect(),
                 security: rustlook_core::SecurityRequest {
                     sign: sign.is_active(),
                     encrypt: encrypt.is_active(),
                     method: method.get(),
                 },
+                body_html: text.html,
+                from: sender.borrow().clone(),
             })
         })
     };
@@ -297,23 +280,40 @@ fn present_dyn(
         saving: Cell::new(false),
         sent: Cell::new(false),
     });
-    // "From": only if there are several accounts.
+    // "From": only if there are several addresses, counting the aliases.
     let accounts = service.store().accounts().unwrap_or_default();
-    if accounts.len() > 1 {
-        let names: Vec<String> =
-            accounts.iter().map(|a| format!("{} <{}>", a.display_name, a.email)).collect();
+    let senders = crate::aliases::senders(service, &accounts);
+    if senders.len() > 1 {
+        let names: Vec<String> = senders.iter().map(|(_, a)| crate::aliases::label(a)).collect();
+        let current = sender.borrow().clone();
+        // Without a chosen address, the account's main one, which is its first.
+        let selected = senders
+            .iter()
+            .position(|(id, a)| {
+                *id == account_id
+                    && current.as_ref().is_some_and(|c| a.email.eq_ignore_ascii_case(c))
+            })
+            .or_else(|| senders.iter().position(|(id, _)| *id == account_id));
         let names: Vec<&str> = names.iter().map(String::as_str).collect();
         let from = adw::ComboRow::builder()
             .title(tr("From"))
+            // The whole address, which does not fit next to the title.
+            .use_subtitle(true)
             .model(&gtk::StringList::new(&names))
-            .selected(accounts.iter().position(|a| a.id == account_id).unwrap_or(0) as u32)
+            .selected(selected.unwrap_or(0) as u32)
             .build();
         fields.prepend(&from);
         let (st, svc) = (state.clone(), service.clone());
         let buffer = buffer.clone();
         let (sign, encrypt, method) = (sign.clone(), encrypt.clone(), method.clone());
         from.connect_selected_notify(move |row| {
-            let Some(a) = accounts.get(row.selected() as usize) else { return };
+            let Some((id, address)) = senders.get(row.selected() as usize) else { return };
+            *sender.borrow_mut() = Some(address.email.clone());
+            st.dirty.set(true);
+            // Another address of the same account: the signature, the keys and the draft stay.
+            let Some(a) = accounts.iter().find(|a| a.id == *id && *id != st.account.get()) else {
+                return;
+            };
             apply_crypto_defaults(&svc, a.id, &sign, &encrypt, &method);
             let old = st.account.replace(a.id);
             swap_signature(&buffer, &accounts, old, a);
@@ -321,7 +321,6 @@ fn present_dyn(
             if let Some(id) = st.id.borrow_mut().take() {
                 discard(&svc, old, id);
             }
-            st.dirty.set(true);
         });
     }
     {
@@ -353,7 +352,10 @@ fn present_dyn(
             let id = st.id.borrow().clone();
             let svc2 = svc.clone();
             let account_id = st.account.get();
+            // Quitting waits for it.
+            let hold = crate::background::hold();
             glib::spawn_future_local(async move {
+                let _hold = hold;
                 let res = run_bg(async move {
                     svc.save_draft(account_id, &out, id.as_deref()).await.map_err(|e| e.to_string())
                 })
@@ -398,6 +400,7 @@ fn present_dyn(
 
     let (svc, d) = (service.clone(), dialog.clone());
     let st = state.clone();
+    let (reminder, attach2) = (crate::attachment_reminder::Reminder::default(), attach.clone());
     send.connect_clicked(move |btn| {
         let out = match collect(true).and_then(|o| o.validate().map(|_| o)) {
             Ok(o) => o,
@@ -412,6 +415,9 @@ fn present_dyn(
         if send_at.is_some_and(|t| t <= chrono::Utc::now()) {
             error.set_label(tr("The sending time has already passed"));
             error.set_visible(true);
+            return;
+        }
+        if !reminder.check(&svc, &out, btn, &attach2) {
             return;
         }
         let label = btn.label().map(|l| l.to_string()).unwrap_or_default();
@@ -499,7 +505,7 @@ fn present_dyn(
             let button = match command {
                 Command::Send => send.upgrade(),
                 Command::Attach => attach.upgrade(),
-                _ => None,
+                _ => return editor.run(command),
             };
             button.is_some_and(|b| shortcuts::press(&b))
         });
@@ -542,12 +548,8 @@ fn swap_signature(
 ) {
     let old_sig = accounts.iter().find(|a| a.id == old).and_then(|a| a.signature.as_deref());
     let Some(old_sig) = old_sig else { return };
-    let text = buffer.text(&buffer.start_iter(), &buffer.end_iter(), false).to_string();
     let new_block = new.signature.as_deref().map(signature_block).unwrap_or_default();
-    let replaced = text.replacen(&signature_block(old_sig), &new_block, 1);
-    if replaced != text {
-        buffer.set_text(&replaced);
-    }
+    Editor::replace_first(buffer, &signature_block(old_sig), &new_block);
 }
 
 /// List of templates: clicking one inserts it; also save the current one.

@@ -313,6 +313,30 @@ async fn signature_and_templates_api() {
 }
 
 #[tokio::test]
+async fn aliases_api() {
+    let app = router(state(false));
+    let url = "/v1/accounts/1/aliases";
+    let (s, v) = get(app.clone(), url, None).await;
+    assert_eq!((s, v), (StatusCode::OK, serde_json::json!([])));
+    let list = serde_json::json!([
+        {"name": "Ventas", "email": "ventas@example.com"},
+        {"name": null, "email": "ana.g@example.com"}
+    ]);
+    let (s, v) = send(app.clone(), "PUT", url, None, Some(list.clone())).await;
+    assert_eq!((s, &v), (StatusCode::OK, &list));
+    let (_, v) = get(app.clone(), url, None).await;
+    assert_eq!(v, list);
+    // Not an address: nothing changes.
+    let bad = serde_json::json!([{"name": null, "email": "ventas"}]);
+    let (s, _) = send(app.clone(), "PUT", url, None, Some(bad)).await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+    let (_, v) = get(app.clone(), url, None).await;
+    assert_eq!(v.as_array().unwrap().len(), 2);
+    let (s, _) = get(app, "/v1/accounts/99/aliases", None).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
 async fn rules_api() {
     let app = router(state(false));
     let body = serde_json::json!({
@@ -367,12 +391,13 @@ async fn calendar_and_contacts() {
     let ev = serde_json::json!({
         "calendar_id": cal, "summary": "Yoga",
         "start": "2026-12-01T18:00:00Z", "end": "2026-12-01T19:00:00Z",
-        "rrule": "FREQ=WEEKLY"
+        "rrule": "FREQ=WEEKLY", "reminder": {"minutes": 30}
     });
     let (s, created) = send(app.clone(), "POST", "/v1/events", None, Some(ev)).await;
     assert_eq!(s, StatusCode::CREATED, "{created}");
     let id = created["id"].as_i64().unwrap();
     assert!(created["uid"].as_str().unwrap().ends_with("@rustlook"));
+    assert_eq!(created["reminder"]["minutes"], 30);
 
     // December: 5 Tuesdays (1, 8, 15, 22, 29).
     let (s, ag) =
@@ -902,4 +927,125 @@ async fn storage_not_set_up() {
     assert_eq!(get(app.clone(), "/v1/shared-files/9", None).await.0, StatusCode::NOT_FOUND);
     let (s, _) = send(app, "DELETE", "/v1/shared-files/9", None, None).await;
     assert_eq!(s, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn unsubscribe_endpoints() {
+    let st = state(false);
+    let app = || router(st.clone());
+    let plain = st.service.store().search("Hola", None, 10).unwrap()[0].clone();
+    let uri = |id: i64| format!("/v1/messages/{id}/unsubscribe");
+    let (s, v) = get(app(), &uri(plain.id), None).await;
+    assert_eq!((s, v), (StatusCode::OK, serde_json::Value::Null));
+    let (s, _) = send(app(), "POST", &uri(plain.id), None, None).await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+    let (s, _) = get(app(), &uri(999), None).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+
+    let raw = b"From: x@example.org\r\nSubject: Boletin\r\n\
+        List-Unsubscribe: <https://example.org/baja>\r\n\r\nx";
+    let m = NewMessage {
+        uid: 2,
+        message_id: None,
+        in_reply_to: None,
+        references: vec![],
+        subject: "Boletin".into(),
+        from: None,
+        to: vec![],
+        cc: vec![],
+        date: Utc.with_ymd_and_hms(2026, 12, 2, 0, 0, 0).unwrap(),
+        flags: Flags::default(),
+        size: 0,
+        body_text: None,
+        body_html: None,
+        raw: Some(raw.to_vec()),
+        attachments: vec![],
+        keywords: vec![],
+    };
+    let id = st.service.store().upsert_message(plain.folder_id, &m).unwrap();
+    let (s, v) = get(app(), &uri(id), None).await;
+    let web = serde_json::json!({"method": "web", "url": "https://example.org/baja"});
+    assert_eq!((s, v), (StatusCode::OK, web));
+    let (s, e) = send(app(), "POST", &uri(id), None, None).await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(e["error"].as_str().unwrap().contains("https://example.org/baja"));
+}
+
+#[tokio::test]
+async fn snooze_messages() {
+    use serde_json::json;
+    let st = state(false);
+    let app = router(st.clone());
+    let put = async |id: i64, body| {
+        send(app.clone(), "PUT", &format!("/v1/messages/{id}/snooze"), None, Some(body)).await
+    };
+    let count = async |uri: &str| get(app.clone(), uri, None).await.1.as_array().unwrap().len();
+    let tomorrow = Utc::now() + chrono::Duration::days(1);
+    let until = json!({"until": tomorrow});
+
+    let (s, v) = put(1, until.clone()).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    assert!(v["snoozed_until"].is_string());
+    assert_eq!(count("/v1/folders/1/messages").await, 0);
+    assert_eq!(count("/v1/snoozed").await, 1);
+    let (s, v) = send(app.clone(), "DELETE", "/v1/messages/1/snooze", None, None).await;
+    assert_eq!((s, &v["snoozed_until"]), (StatusCode::OK, &json!(null)));
+    assert_eq!(count("/v1/folders/1/messages").await, 1);
+
+    let batch = |body| send(app.clone(), "POST", "/v1/messages/batch", None, Some(body));
+    let (s, v) = batch(json!({"ids": [1, 999], "action": "snooze", "until": tomorrow})).await;
+    assert_eq!((s, &v["done"], &v["failed"]), (StatusCode::OK, &json!(1), &json!(1)));
+    let (_, v) = batch(json!({"ids": [1], "action": "unsnooze"})).await;
+    assert_eq!(v["done"], 1);
+
+    assert_eq!(
+        put(1, json!({"until": "2020-01-01T00:00:00Z"})).await.0,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    assert_eq!(
+        put(1, json!({"until": "2099-01-01T00:00:00Z"})).await.0,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    assert_eq!(put(1, json!({})).await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(put(999, until.clone()).await.0, StatusCode::NOT_FOUND);
+    // The same folder, now as the Trash.
+    st.service.store().upsert_folder(1, "INBOX", "Papelera", Some(FolderRole::Trash)).unwrap();
+    assert_eq!(put(1, until).await.0, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[tokio::test]
+async fn phishing_report_or_null() {
+    let st = state(false);
+    let folder = st.service.store().message(1).unwrap().folder_id;
+    let msg = NewMessage {
+        uid: 99,
+        message_id: None,
+        in_reply_to: None,
+        references: vec![],
+        subject: "x".into(),
+        from: Some(Address {
+            name: Some("info@bank.com".into()),
+            email: "x@evil.example.net".into(),
+        }),
+        to: vec![],
+        cc: vec![],
+        date: Utc.with_ymd_and_hms(2026, 12, 1, 0, 0, 0).unwrap(),
+        flags: Flags::default(),
+        size: 10,
+        body_text: Some("hola".into()),
+        body_html: None,
+        raw: None,
+        attachments: vec![],
+        keywords: vec![],
+    };
+    let id = st.service.store().upsert_message(folder, &msg).unwrap();
+    let app = router(st);
+    let (code, v) = get(app.clone(), "/v1/messages/1/phishing", None).await;
+    assert_eq!((code, v), (StatusCode::OK, serde_json::Value::Null));
+    let (_, v) = get(app.clone(), &format!("/v1/messages/{id}/phishing"), None).await;
+    assert_eq!(v["level"], "danger");
+    assert_eq!(v["reasons"][0]["kind"], "name_shows_other_address");
+    assert_eq!(v["reasons"][0]["shown"], "info@bank.com");
+    let (code, _) = get(app, "/v1/messages/999/phishing", None).await;
+    assert_eq!(code, StatusCode::NOT_FOUND);
 }

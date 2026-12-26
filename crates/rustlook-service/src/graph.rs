@@ -5,6 +5,7 @@
 //! `@odata.etag`. Contacts go to the main folder ("Contacts").
 
 use chrono::{DateTime, Datelike, Duration, NaiveDate, NaiveDateTime, Utc};
+use rustlook_core::{MAX_REMINDER_MINUTES, Reminder};
 use rustlook_dav::ical::{IcalEvent, IcalTodo};
 use rustlook_dav::vcard::Card;
 use rustlook_dav::{Collection, Kind};
@@ -38,7 +39,8 @@ pub struct Graph {
     token: String,
 }
 
-const EVENT_FIELDS: &str = "id,iCalUId,subject,body,location,start,end,isAllDay,recurrence,type";
+const EVENT_FIELDS: &str = "id,iCalUId,subject,body,location,start,end,isAllDay,recurrence,type,\
+    isReminderOn,reminderMinutesBeforeStart";
 const CONTACT_FIELDS: &str =
     "id,displayName,emailAddresses,businessPhones,homePhones,mobilePhone,companyName,personalNotes";
 
@@ -357,6 +359,18 @@ pub fn rrule_to_graph(rrule: &str, start: NaiveDate) -> Option<Value> {
     Some(json!({"pattern": pattern, "range": range}))
 }
 
+/// Without the fields, the default notice.
+fn reminder_from_graph(v: &Value) -> Reminder {
+    match (v["isReminderOn"].as_bool(), v["reminderMinutesBeforeStart"].as_i64()) {
+        (Some(false), _) => Reminder::None,
+        (Some(true), Some(m)) => {
+            let max = i64::from(MAX_REMINDER_MINUTES);
+            Reminder::Minutes(m.clamp(-max, max) as i32)
+        }
+        _ => Reminder::Default,
+    }
+}
+
 /// Graph event → common. Single occurrences of a series are skipped.
 pub fn event_from_graph(v: &Value) -> Option<IcalEvent> {
     if matches!(v["type"].as_str(), Some("occurrence" | "exception")) {
@@ -382,6 +396,7 @@ pub fn event_from_graph(v: &Value) -> Option<IcalEvent> {
         end,
         all_day,
         rrule: v.get("recurrence").filter(|r| !r.is_null()).and_then(rrule_from_graph),
+        reminder: reminder_from_graph(v),
     })
 }
 
@@ -398,6 +413,15 @@ pub fn event_to_graph(e: &IcalEvent) -> Value {
     });
     if let Some(r) = e.rrule.as_deref().and_then(|r| rrule_to_graph(r, e.start.date_naive())) {
         v["recurrence"] = r;
+    }
+    match e.reminder {
+        // Left as the server has it (or its own default, if the event is new).
+        Reminder::Default => {}
+        Reminder::None => v["isReminderOn"] = json!(false),
+        Reminder::Minutes(m) => {
+            v["isReminderOn"] = json!(true);
+            v["reminderMinutesBeforeStart"] = json!(m);
+        }
     }
     v
 }
@@ -513,6 +537,15 @@ mod tests {
         let e = event_from_graph(&v).unwrap();
         assert_eq!((e.uid.as_str(), e.description.as_str()), ("uid-1", "Hola equipo\n\nFin"));
         assert_eq!(e.start, Utc.with_ymd_and_hms(2026, 12, 18, 9, 0, 0).unwrap());
+        assert_eq!(e.reminder, Reminder::Default);
+        for (on, reminder) in [(true, Reminder::Minutes(30)), (false, Reminder::None)] {
+            let mut r = v.clone();
+            r["isReminderOn"] = json!(on);
+            r["reminderMinutesBeforeStart"] = json!(30);
+            let e = event_from_graph(&r).unwrap();
+            assert_eq!(e.reminder, reminder);
+            assert_eq!(event_to_graph(&e)["isReminderOn"], json!(on));
+        }
         // All-day in Madrid (23:00 UTC the day before) → that day at 00:00 UTC.
         let mut d = v.clone();
         d["isAllDay"] = json!(true);

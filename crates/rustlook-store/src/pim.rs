@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Calendars, events, address books and contacts.
 
-use crate::{Error, Result, Store};
+use crate::{Error, Result, Store, reminders};
 use chrono::{DateTime, SecondsFormat, Utc};
 use rusqlite::{OptionalExtension, Row, params};
 use rustlook_core::{AddressBook, Calendar, Contact, Event, NewCalendar, NewContact, NewEvent};
@@ -34,7 +34,7 @@ pub(crate) const UID_SQL: &str =
     "CASE WHEN ?1 = '' THEN lower(hex(randomblob(16))) || '@rustlook' ELSE ?1 END";
 
 const EVENT_SELECT: &str = "SELECT id, calendar_id, uid, summary, description, location,
-    start_at, end_at, all_day, rrule FROM events";
+    start_at, end_at, all_day, rrule, reminder FROM events";
 
 fn row_to_event(r: &Row) -> rusqlite::Result<Result<Event>> {
     let (start, end): (String, String) = (r.get(6)?, r.get(7)?);
@@ -54,6 +54,7 @@ fn row_to_event(r: &Row) -> rusqlite::Result<Result<Event>> {
             end,
             all_day: r.get(8)?,
             rrule: r.get(9)?,
+            reminder: reminders::from_db(r.get(10)?),
         },
     }))
 }
@@ -159,8 +160,8 @@ impl Store {
             .execute(
                 &format!(
                     "INSERT INTO events (uid, calendar_id, summary, description, location,
-                     start_at, end_at, all_day, rrule, dirty)
-                     VALUES ({UID_SQL}, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 1)"
+                     start_at, end_at, all_day, rrule, reminder, dirty)
+                     VALUES ({UID_SQL}, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 1)"
                 ),
                 params![
                     e.uid.trim(),
@@ -172,6 +173,7 @@ impl Store {
                     ts(e.end),
                     e.all_day,
                     e.rrule.as_deref().map(str::trim).filter(|r| !r.is_empty()),
+                    reminders::to_db(e.reminder),
                 ],
             )
             .map_err(|err| conflict(err, &trf!("event {}", e.uid)))?;
@@ -192,7 +194,8 @@ impl Store {
         self.conn
             .execute(
                 "UPDATE events SET calendar_id = ?2, uid = ?3, summary = ?4, description = ?5,
-                 location = ?6, start_at = ?7, end_at = ?8, all_day = ?9, rrule = ?10, dirty = 1
+                 location = ?6, start_at = ?7, end_at = ?8, all_day = ?9, rrule = ?10, reminder = ?11,
+                 dirty = 1
                  WHERE id = ?1",
                 params![
                     id,
@@ -205,6 +208,7 @@ impl Store {
                     ts(e.end),
                     e.all_day,
                     e.rrule.as_deref().map(str::trim).filter(|r| !r.is_empty()),
+                    reminders::to_db(e.reminder),
                 ],
             )
             .map_err(|err| conflict(err, &trf!("event {uid}", uid = uid)))?;
@@ -358,6 +362,15 @@ impl Store {
             |r| r.get(0),
         )?;
         Ok(n > 0)
+    }
+
+    /// Name and addresses of every contact that has any.
+    pub fn contact_emails(&self) -> Result<Vec<(String, Vec<String>)>> {
+        let mut st = self
+            .conn
+            .prepare_cached("SELECT full_name, emails FROM contacts WHERE emails <> ''")?;
+        let rows = st.query_map([], |r| Ok((r.get(0)?, split(r.get(1)?))))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
     /// Contacts whose name, email or organisation contain `query` (case-insensitive). Empty: all.

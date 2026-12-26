@@ -67,6 +67,9 @@ pub struct NewEvent {
     /// RFC 5545 recurrence rule without the `RRULE:` prefix (e.g. `FREQ=WEEKLY`).
     #[serde(default)]
     pub rrule: Option<String>,
+    /// When to notify.
+    #[serde(default)]
+    pub reminder: crate::Reminder,
 }
 
 impl NewEvent {
@@ -83,6 +86,9 @@ impl NewEvent {
             && !r.to_ascii_uppercase().contains(";FREQ=")
         {
             return invalid(tr("the recurrence must include FREQ="));
+        }
+        if !self.reminder.is_valid() {
+            return invalid(tr("the notice can be at most four weeks away from the event"));
         }
         Ok(())
     }
@@ -289,6 +295,7 @@ mod tests {
             end: Utc.with_ymd_and_hms(2026, 12, 18, 10, 0, 0).unwrap(),
             all_day: false,
             rrule: None,
+            reminder: Default::default(),
         }
     }
 

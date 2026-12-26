@@ -5,7 +5,7 @@
 //! version and deletes the previous one, so content is never lost.
 
 use crate::{Error, Result, Service};
-use rustlook_core::{Account, Address, Folder, FolderRole, OutgoingMessage};
+use rustlook_core::{Account, Folder, FolderRole, OutgoingMessage};
 use rustlook_i18n::tr;
 use rustlook_mail::smtp;
 
@@ -18,8 +18,8 @@ impl Service {
         draft_id: Option<&str>,
     ) -> Result<String> {
         let (account, drafts) = self.drafts_folder(account_id)?;
-        let from =
-            Address { name: Some(account.display_name.clone()), email: account.email.clone() };
+        // A draft is saved even if its alias no longer exists.
+        let from = self.sender(&account, out.from.as_deref()).unwrap_or_else(|_| account.address());
         let id = draft_id.map(str::to_string).unwrap_or_else(|| smtp::new_message_id(&from));
         let raw = smtp::build_draft(&from, out, &id)?.formatted();
 
@@ -48,18 +48,25 @@ impl Service {
     /// Rebuilds a saved draft to keep editing it. Returns the message and its `draft_id` (if it
     /// has a Message-ID).
     pub fn open_draft(&self, message_id: i64) -> Result<(OutgoingMessage, Option<String>)> {
+        let account_id = {
+            let store = self.store();
+            store.folder(store.message(message_id)?.folder_id)?.account_id
+        };
+        let addresses = self.sender_addresses(account_id)?;
         let store = self.store();
         let m = store.message(message_id)?;
-        let body = store.message_body(message_id)?.and_then(|b| b.text).unwrap_or_default();
+        let body = store.message_body(message_id)?;
+        let (body_text, body_html) = body.map(|b| (b.text, b.html)).unwrap_or_default();
+        let from = m.from.and_then(|f| crate::aliases::own(&addresses, &f.email).cloned());
         let mut attachments = Vec::new();
-        for a in store.attachments(message_id)?.into_iter().filter(|a| a.content_id.is_none()) {
+        for a in store.attachments(message_id)? {
             let (meta, data) = store.attachment_data(a.id)?;
             // Drafts are never uploaded, so their content is always here.
             let data = data.ok_or(rustlook_store::Error::NotFound)?;
             attachments.push(rustlook_core::AttachmentData {
                 filename: meta.filename,
                 content_type: meta.content_type,
-                content_id: None,
+                content_id: a.content_id,
                 data,
             });
         }
@@ -67,8 +74,10 @@ impl Service {
             to: m.to,
             cc: m.cc,
             subject: m.subject,
-            body_text: body,
+            body_text: body_text.unwrap_or_default(),
+            body_html,
             attachments,
+            from: from.map(|f| f.email),
             ..Default::default()
         };
         Ok((out, m.message_id))

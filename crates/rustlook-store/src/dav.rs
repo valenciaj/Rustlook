@@ -281,7 +281,8 @@ impl Store {
         Ok(())
     }
 
-    /// Stores an event downloaded from the server: looks it up by `href`, then by UID.
+    /// Stores an event downloaded from the server: looks it up by `href`, then by UID. CalDAV
+    /// cannot tell "do not notify" from "nothing said", so the former is kept if chosen here.
     pub fn upsert_remote_event(&self, href: &str, etag: Option<&str>, e: &NewEvent) -> Result<i64> {
         let id = self.find_remote(DavCollection::Calendar, e.calendar_id, href, &e.uid)?;
         let rrule = e.rrule.as_deref().map(str::trim).filter(|r| !r.is_empty());
@@ -298,20 +299,23 @@ impl Store {
             rrule,
             href,
             etag,
+            crate::reminders::to_db(e.reminder),
         ];
         if id.is_some() {
             self.conn.execute(
                 "UPDATE events SET calendar_id = ?2, uid = ?3, summary = ?4, description = ?5,
                  location = ?6, start_at = ?7, end_at = ?8, all_day = ?9, rrule = ?10,
-                 href = ?11, etag = ?12, dirty = 0 WHERE id = ?1",
+                 href = ?11, etag = ?12, dirty = 0,
+                 reminder = CASE WHEN ?13 IS NULL AND reminder = 'none' THEN 'none' ELSE ?13 END
+                 WHERE id = ?1",
                 p,
             )?;
             Ok(id.unwrap_or_default())
         } else {
             self.conn.execute(
                 "INSERT INTO events (id, calendar_id, uid, summary, description, location,
-                 start_at, end_at, all_day, rrule, href, etag, dirty)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, 0)",
+                 start_at, end_at, all_day, rrule, href, etag, reminder, dirty)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, 0)",
                 p,
             )?;
             Ok(self.conn.last_insert_rowid())

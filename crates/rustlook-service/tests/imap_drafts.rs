@@ -52,6 +52,9 @@ async fn save_update_open_and_discard_draft() {
             .collect::<Vec<_>>()
     };
 
+    let ventas = Address { name: None, email: "ventas@example.com".into() };
+    svc.store().set_aliases(acc.id, &[ventas]).unwrap();
+
     // First save, without recipients.
     let mut out = OutgoingMessage {
         subject: format!("{tag} v1"),
@@ -66,6 +69,16 @@ async fn save_update_open_and_discard_draft() {
     out.subject = format!("{tag} v2");
     out.to = vec![Address { name: None, email: "pepe@example.org".into() }];
     out.body_text = "segunda".into();
+    // With formatting, an embedded image and a file.
+    out.body_html = Some("<p><b>segunda</b> <img src=\"cid:i1@example.com\"></p>".into());
+    let file = |name: &str, content_id: Option<&str>| rustlook_core::AttachmentData {
+        filename: Some(name.into()),
+        content_type: "image/png".into(),
+        content_id: content_id.map(str::to_string),
+        data: name.as_bytes().to_vec(),
+    };
+    out.attachments = vec![file("a.png", Some("i1@example.com")), file("b.png", None)];
+    out.from = Some("ventas@example.com".into());
     let id2 = svc.save_draft(acc.id, &out, Some(&id)).await.unwrap();
     assert_eq!(id, id2);
     svc.sync_account(acc.id).await.unwrap();
@@ -79,6 +92,9 @@ async fn save_update_open_and_discard_draft() {
     assert_eq!(opened_id.as_deref(), Some(id.as_str()));
     assert_eq!(opened.to[0].email, "pepe@example.org");
     assert!(opened.body_text.contains("segunda"));
+    assert_eq!(opened.body_html.as_deref().map(str::trim), out.body_html.as_deref());
+    assert_eq!(opened.attachments, out.attachments);
+    assert_eq!(opened.from.as_deref(), Some("ventas@example.com"));
 
     // Discard.
     svc.discard_draft(acc.id, &id).await.unwrap();

@@ -21,6 +21,11 @@ impl Thread {
         self.messages.last().expect("a thread is never empty")
     }
 
+    /// Date that gives its place in the list.
+    pub fn listed_at(&self) -> chrono::DateTime<chrono::Utc> {
+        self.messages.iter().map(MessageSummary::listed_at).max().unwrap_or_default()
+    }
+
     pub fn len(&self) -> usize {
         self.messages.len()
     }
@@ -152,9 +157,8 @@ pub fn group(messages: Vec<MessageSummary>, by_subject: bool) -> Vec<Thread> {
             }
         })
         .collect();
-    threads.sort_by(|a, b| {
-        b.latest().date.cmp(&a.latest().date).then(b.latest().id.cmp(&a.latest().id))
-    });
+    threads
+        .sort_by(|a, b| b.listed_at().cmp(&a.listed_at()).then(b.latest().id.cmp(&a.latest().id)));
     threads
 }
 
@@ -217,6 +221,8 @@ mod tests {
             snippet: String::new(),
             has_attachments: false,
             labels: vec![],
+            snoozed_until: None,
+            returned_at: None,
         }
     }
 

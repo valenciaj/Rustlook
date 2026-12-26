@@ -19,19 +19,33 @@ Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.3.0.
   - Incremental sync and instant notifications (IDLE).
   - Local full-text search.
   - HTML mail without remote content, attachments and drafts.
+  - Reply (to the Reply-To address if there is one), reply to all and forward with attachments.
+  - Print messages or save them as PDF.
   - Signatures, templates and rules.
+  - Spelling checker while you write, with several languages at once and your own dictionary.
+  - Write with formatting: bold, lists, links and embedded images.
+  - Aliases: several sender addresses per account; replies go out from the one that was written to.
   - Auto-reply, applied on the server for Google and Microsoft.
   - Signing and encryption with OpenPGP (PGP/MIME) and S/MIME.
   - Conversations: list grouped by threads, with an expandable nested view.
   - Coloured labels (compatible with Thunderbird) and virtual folders.
+  - Create, rename and delete folders, and empty the Trash (right click on a folder).
   - Select several messages and archive, delete, move, label or mark them at once.
   - Junk mail filter that learns from what you mark.
+  - Warnings about phishing and forged senders when reading a message.
   - Archive in subfolders by year or month, and automatic archiving of old mail.
   - Import mail from Thunderbird (profiles and mbox), Maildir and Outlook (PST).
+  - Warning when a message mentions an attachment and has none.
   - Send later, undo send and "remind me if nobody replies".
+  - Unsubscribe from newsletters with a button in the message.
+  - Snooze messages: they leave the inbox and come back on the day you choose.
   - Optional S3-compatible storage of your own: private copies of the attachments, and links
     to files instead of attaching them.
-- **Calendar**: month view and agenda, all-day events and recurrences.
+  - Opens the email links (`mailto:`) of the browser: Preferences > General > *Default mail
+    application*, or the system's settings.
+- **Calendar**: agenda, week and day views next to the month, all-day events and recurrences.
+  - Notices before each event, with the time you choose for each one.
+- **Meeting invitations**: answer them from the message, and invite others to your events.
 - **Contacts**: address book with search and autocompletion while typing recipients.
 - **Tasks**: list with due date, priority and notifications; tasks falling due appear in
   the agenda. They sync over CalDAV (VTODO).
@@ -39,6 +53,8 @@ Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.3.0.
   - CalDAV/CardDAV (Nextcloud, Radicale, Fastmail, iCloud…);
   - Google Calendar and Contacts;
   - Microsoft 365.
+- **Stays open in the background** when the window is closed, so that notifications arrive
+  (Menu > Quit ends it).
 - **Privacy**: data encrypted on the computer (SQLCipher); passwords and tokens in the
   GNOME keyring. Works offline.
 - **Local REST API** documented with OpenAPI 3.2 (mail, calendar, contacts and tasks).
@@ -129,16 +145,33 @@ layout = "vertical" # classic (list on top, message below), wide or vertical (3 
 mark_read_on_open = true
 prefer_html = true
 remote_images = false
+phishing_warnings = true
 [compose]
 autosave_seconds = 30
 suggestions = 6
 user_agent = true    # `User-Agent: Rustlook/<version>` header in sent mail
+format = "auto"      # auto (HTML only if there is any formatting), html or plain
+attachment_reminder = true  # warn if a message mentions an attachment and has none
+attachment_words = "attach, attached, …, adjunt*"  # `*`: any ending; empty: the original ones
+[spelling]
+enabled = true
+languages = []       # e.g. ["en_US", "es_ES"]; empty: the system's language
+words = []           # your own dictionary
 [notifications]
 enabled = true
 only_when_inactive = true
+[background]
+keep_running = true  # closing the window does not quit, so that notifications arrive
 [calendar]
 sync_minutes = 5
 agenda_days = 7
+view = "agenda"      # agenda, week or day: the last one used
+week_start = "monday" # monday, saturday or sunday
+day_start_hour = 8   # first hour in view in the day and week views
+reminders = true             # notify before the events
+default_reminder = true      # also those without their own notice
+reminder_minutes = 15
+all_day_reminder_hour = 9    # on the day itself
 [autoreply]
 repeat_days = 4
 [send_later]
@@ -152,8 +185,11 @@ default_days = 3
 flag_when_due = true # star in Sent when due without a reply
 notify = true
 keep_done_days = 30
+[snooze]
+mark_unread = true   # when they come back
+notify = true
 [keyboard.shortcuts]   # only the ones you change; "" leaves a command without a key
-mail-reply = "<Control><Shift>r"
+mail-reply = "r"
 ```
 
 Everything can be changed from Preferences > General and takes effect right away, except
@@ -231,10 +267,10 @@ Each change can be undone with its arrow, or all of them with "Restore all".
 
 | Where | Default keys |
 | --- | --- |
-| Whole window | Ctrl+1 to Ctrl+5 views, Ctrl+N new, F5 sync, Ctrl+F search, Ctrl+, preferences |
-| Mail | Ctrl+R reply, A archive, Delete, M read/unread, S star, J spam, Shift+J not spam, 1 to 9 labels, 0 no labels, X select |
+| Whole window | Ctrl+1 to Ctrl+5 views, Ctrl+N new, F5 sync, Ctrl+F search, Ctrl+, preferences, Ctrl+Q quit |
+| Mail | Ctrl+R reply, Ctrl+Shift+R reply to all, Ctrl+L forward, Ctrl+P print, A archive, B snooze, Delete, M read/unread, S star, J spam, Shift+J not spam, 1 to 9 labels, 0 no labels, X select |
 | News | S star, U unread, W web page, Enter browser, Delete |
-| Composing | Ctrl+Enter send, Ctrl+Shift+A attach |
+| Composing | Ctrl+Enter send, Ctrl+Shift+A attach, Ctrl+B bold, Ctrl+I italic, Ctrl+U underline, Ctrl+K link |
 
 Keys without Ctrl or Alt only work with the focus on the message or news list.
 
@@ -304,6 +340,17 @@ rustlook import pst ~/Documents/Outlook.pst ana@example.com
   snooze or dismiss reminders.
 - Scheduled messages go out **while Rustlook is open**; if it was closed at that time, they
   go out when it opens. On failure, it retries after 1, 2, 4… minutes and then notifies you.
+
+### Snoozing messages
+
+The clock button on an open message, or the B key, hides it until the day and time you choose;
+it also works with several selected. Then it returns to the top of its folder, unread and with
+a notification (both can be turned off in Preferences > General > Snoozed messages).
+
+Meanwhile it is in "Snoozed", in the sidebar, where you can change the date or bring it back,
+and searches and labels still find it. Snoozing only happens in this Rustlook: on the server the
+message does not move, so other programs still show it. Messages come back while Rustlook is
+open; if it was closed, when it opens. In the API: `PUT /v1/messages/{id}/snooze`.
 
 ### S3 storage for attachments and links
 

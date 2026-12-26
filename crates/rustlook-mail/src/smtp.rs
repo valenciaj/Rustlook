@@ -11,9 +11,10 @@ use lettre::message::{
 use lettre::transport::smtp::authentication::{Credentials, Mechanism};
 use lettre::transport::smtp::client::{Tls, TlsParameters};
 use lettre::{AsyncSmtpTransport, AsyncTransport, Tokio1Executor};
-use rustlook_core::{Address, OutgoingMessage, Security, ServerConfig};
+use rustlook_core::rich::RichText;
+use rustlook_core::{Address, AttachmentData, OutgoingMessage, Security, ServerConfig};
 
-fn mailbox(a: &Address) -> Result<Mailbox> {
+pub(crate) fn mailbox(a: &Address) -> Result<Mailbox> {
     let email = a.email.parse().map_err(|e| Error::Build(format!("{}: {e}", a.email)))?;
     Ok(Mailbox::new(a.name.clone(), email))
 }
@@ -120,30 +121,54 @@ fn build_with(
     }
     b = b.message_id(Some(message_id.unwrap_or_else(|| new_message_id(from))));
     let secure = keys.filter(|_| !m.security.is_plain());
-    let text = if secure.is_some() {
-        // Text in quoted-printable: no server touches it and the signature stays valid.
-        SinglePart::builder()
-            .header(ContentType::TEXT_PLAIN)
-            .header(ContentTransferEncoding::QuotedPrintable)
-            .body(m.body_text.clone())
-    } else {
-        SinglePart::plain(m.body_text.clone())
-    };
-    let inner = if m.attachments.is_empty() {
-        if secure.is_none() {
-            return b
-                .header(ContentType::TEXT_PLAIN)
-                .body(m.body_text.clone())
-                .map_err(|e| Error::Build(e.to_string()));
+    // In quoted-printable when protected: no server touches it and the signature stays valid.
+    let text_part = |ct: ContentType, body: String| {
+        let b = SinglePart::builder().header(ct);
+        if secure.is_some() {
+            b.header(ContentTransferEncoding::QuotedPrintable).body(body)
+        } else {
+            b.body(body)
         }
-        Part::Single(text)
+    };
+    let html = m.body_html.as_deref().filter(|h| !h.trim().is_empty());
+    let (images, files): (Vec<_>, Vec<_>) =
+        m.attachments.iter().partition(|a| embedded_id(a, html).is_some());
+    let plain = match html {
+        Some(h) if m.body_text.trim().is_empty() => RichText::from_html(h).to_plain(),
+        _ => m.body_text.clone(),
+    };
+    let body = match html {
+        None => Part::Single(text_part(ContentType::TEXT_PLAIN, plain)),
+        Some(h) => {
+            let both =
+                MultiPart::alternative().singlepart(text_part(ContentType::TEXT_PLAIN, plain));
+            let h = text_part(ContentType::TEXT_HTML, h.to_string());
+            Part::Multi(if images.is_empty() {
+                both.singlepart(h)
+            } else {
+                let mut related = MultiPart::related().singlepart(h);
+                for a in images {
+                    let id = a.content_id.clone().unwrap_or_default();
+                    let image = match &a.filename {
+                        Some(name) => Attachment::new_inline_with_name(id, name.clone()),
+                        None => Attachment::new_inline(id),
+                    };
+                    related = related.singlepart(image.body(a.data.clone(), content_type(a)));
+                }
+                both.multipart(related)
+            })
+        }
+    };
+    let inner = if files.is_empty() {
+        body
     } else {
-        let mut mixed = MultiPart::mixed().singlepart(text);
-        for a in &m.attachments {
-            let ct = ContentType::parse(&a.content_type)
-                .unwrap_or_else(|_| ContentType::parse("application/octet-stream").unwrap());
+        let mut mixed = match body {
+            Part::Single(p) => MultiPart::mixed().singlepart(p),
+            Part::Multi(p) => MultiPart::mixed().multipart(p),
+        };
+        for a in files {
             let name = a.filename.clone().unwrap_or_else(|| "adjunto".into());
-            mixed = mixed.singlepart(Attachment::new(name).body(a.data.clone(), ct));
+            mixed = mixed.singlepart(Attachment::new(name).body(a.data.clone(), content_type(a)));
         }
         Part::Multi(mixed)
     };
@@ -156,6 +181,17 @@ fn build_with(
         Part::Multi(p) => b.multipart(p),
     }
     .map_err(|e| Error::Build(e.to_string()))
+}
+
+/// Content-ID of an attachment that the HTML shows as an embedded image.
+fn embedded_id<'a>(a: &'a AttachmentData, html: Option<&str>) -> Option<&'a str> {
+    let id = a.content_id.as_deref().filter(|id| !id.is_empty())?;
+    html?.contains(&format!("cid:{id}")).then_some(id)
+}
+
+fn content_type(a: &AttachmentData) -> ContentType {
+    ContentType::parse(&a.content_type)
+        .unwrap_or_else(|_| ContentType::parse("application/octet-stream").unwrap())
 }
 
 /// Sends the message. `tls` allows changing the verification (tests only).
@@ -270,6 +306,50 @@ mod tests {
         assert_eq!(p.attachments[0].filename.as_deref(), Some("factura ñ.pdf"));
         assert_eq!(p.attachments[0].content_type, "application/pdf");
         assert_eq!(p.attachments[0].data, b"%PDF-1.4 datos");
+    }
+
+    #[test]
+    fn html_with_embedded_image_and_file() {
+        let from = Address { name: None, email: "ana@example.com".into() };
+        let file = |name: &str, ct: &str, id: Option<&str>| AttachmentData {
+            filename: Some(name.into()),
+            content_type: ct.into(),
+            content_id: id.map(str::to_string),
+            data: name.as_bytes().to_vec(),
+        };
+        let mut m = OutgoingMessage {
+            subject: "Foto".into(),
+            body_text: "Mira [playa.png]".into(),
+            body_html: Some("<b>Mira</b> <img src=\"cid:i1@example.com\">".into()),
+            attachments: vec![
+                file("playa.png", "image/png", Some("i1@example.com")),
+                file("suelto.png", "image/png", Some("otro@example.com")),
+                file("notas.pdf", "application/pdf", None),
+            ],
+            ..Default::default()
+        };
+        let raw = build_draft(&from, &m, "<d@example.com>").unwrap().formatted();
+        let p = crate::parse::parse_message(1, Default::default(), 0, None, &raw);
+        assert_eq!(p.body_text.as_deref().map(str::trim), Some("Mira [playa.png]"));
+        assert_eq!(p.body_html.as_deref().map(str::trim), m.body_html.as_deref());
+        let found: Vec<_> = p
+            .attachments
+            .iter()
+            .map(|a| (a.filename.as_deref().unwrap(), a.content_id.as_deref()))
+            .collect();
+        let expected =
+            [("playa.png", Some("i1@example.com")), ("suelto.png", None), ("notas.pdf", None)];
+        assert_eq!(found, expected);
+        assert_eq!(p.attachments[0].data, b"playa.png");
+
+        // Without a text version, it is made from the HTML.
+        m.body_text.clear();
+        m.attachments.clear();
+        let raw = build_draft(&from, &m, "<d@example.com>").unwrap().formatted();
+        let raw = String::from_utf8(raw).unwrap();
+        assert!(raw.contains("multipart/alternative") && !raw.contains("multipart/mixed"), "{raw}");
+        let p = crate::parse::parse_message(1, Default::default(), 0, None, raw.as_bytes());
+        assert_eq!(p.body_text.as_deref().map(str::trim), Some("Mira [image]"));
     }
 
     #[test]

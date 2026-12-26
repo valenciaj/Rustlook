@@ -40,6 +40,18 @@ pub fn present(
     day: NaiveDate,
     on_saved: impl Fn() + 'static,
 ) {
+    present_at(parent, service, existing, day, None, on_saved)
+}
+
+/// Same, but a new event starts at `time` (otherwise, on the next full hour).
+pub fn present_at(
+    parent: &impl IsA<gtk::Widget>,
+    service: &Arc<Service>,
+    existing: Option<Event>,
+    day: NaiveDate,
+    time: Option<NaiveTime>,
+    on_saved: impl Fn() + 'static,
+) {
     // Only calendars with events (not task lists), except the event's own.
     let calendars: Vec<_> = service
         .store()
@@ -83,6 +95,8 @@ pub fn present(
         when.add(w);
     }
     page.add(&when);
+    let guests = crate::guests::Guests::new(service, existing.as_ref());
+    page.add(&guests.group);
     all_day.bind_property("active", &start, "visible").invert_boolean().sync_create().build();
     all_day.bind_property("active", &end, "visible").invert_boolean().sync_create().build();
 
@@ -139,8 +153,18 @@ pub fn present(
             start.set_text(&next);
             let h: u32 = next[..2].parse().unwrap_or(9);
             end.set_text(&format!("{:02}:00", (h + 1).min(23)));
+            if let Some(t) = time {
+                start.set_text(&t.format("%H:%M").to_string());
+                end.set_text(&(t + Duration::hours(1)).format("%H:%M").to_string());
+            }
         }
     }
+
+    let notice = crate::event_reminders::Picker::new(
+        &all_day,
+        existing.as_ref().map(|e| e.event.reminder).unwrap_or_default(),
+    );
+    when.add(&notice.row);
 
     let error = gtk::Label::builder()
         .wrap(true)
@@ -152,6 +176,7 @@ pub fn present(
         .label(if existing.is_some() { tr("Save") } else { tr("Create") })
         .css_classes(["suggested-action"])
         .build();
+    guests.label_button(&save);
     let header = adw::HeaderBar::new();
     header.pack_end(&save);
     let delete = gtk::Button::builder()
@@ -179,17 +204,28 @@ pub fn present(
     {
         let (svc, d, id, on_saved) =
             (service.clone(), dialog.clone(), existing.as_ref().map(|e| e.id), on_saved.clone());
-        delete.connect_clicked(move |_| {
-            if let Some(id) = id {
-                let _ = svc.store().delete_event(id);
-            }
-            d.close();
-            on_saved();
+        let (guests, error) = (guests.clone(), error.clone());
+        delete.connect_clicked(move |b| {
+            let (svc, d, on_saved, error) =
+                (svc.clone(), d.clone(), on_saved.clone(), error.clone());
+            let delete = move || {
+                if let Some(id) = id {
+                    let _ = svc.store().delete_event(id);
+                }
+                d.close();
+                on_saved();
+            };
+            guests.before_delete(b, delete, move |e| {
+                error.set_label(e);
+                error.set_visible(true);
+            });
         });
     }
     let (svc, d) = (service.clone(), dialog.clone());
     let uid = existing.as_ref().map(|e| e.event.uid.clone()).unwrap_or_default();
-    save.connect_clicked(move |_| {
+    // Once saved: if the invitations fail, trying again must not create another event.
+    let saved = std::rc::Rc::new(std::cell::Cell::new(existing.as_ref().map(|e| e.id)));
+    save.connect_clicked(move |save| {
         let fail = |m: &str| {
             error.set_label(m);
             error.set_visible(true);
@@ -216,6 +252,10 @@ pub fn present(
         let Some(cal) = calendars.get(calendar.selected() as usize) else {
             return fail(tr("There is no calendar."));
         };
+        let invited = match guests.check() {
+            Ok(g) => g,
+            Err(e) => return fail(&e),
+        };
         let rrule =
             custom_rrule.clone().or_else(|| REPEATS[repeat.selected() as usize].1.map(Into::into));
         let new = NewEvent {
@@ -228,15 +268,28 @@ pub fn present(
             end: e,
             all_day: all_day.is_active(),
             rrule,
+            reminder: notice.selected(),
         };
-        let res = match existing.as_ref() {
-            Some(ev) => svc.store().update_event(ev.id, &new).map(|_| ()),
-            None => svc.store().add_event(&new).map(|_| ()),
+        let res = match saved.get() {
+            Some(id) => svc.store().update_event(id, &new),
+            None => svc.store().add_event(&new),
         };
         match res {
-            Ok(()) => {
-                d.close();
-                on_saved();
+            Ok(ev) => {
+                saved.set(Some(ev.id));
+                let (d, on_saved, error) = (d.clone(), on_saved.clone(), error.clone());
+                guests.send(ev.id, invited, save, move |r| {
+                    on_saved();
+                    match r {
+                        Ok(()) => {
+                            d.close();
+                        }
+                        Err(e) => {
+                            error.set_label(&e);
+                            error.set_visible(true);
+                        }
+                    }
+                });
             }
             Err(e) => fail(&e.to_string()),
         }

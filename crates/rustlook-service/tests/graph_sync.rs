@@ -290,6 +290,7 @@ async fn microsoft_calendar_and_contacts() {
             end: start + Duration::hours(1),
             all_day: false,
             rrule: Some("FREQ=MONTHLY;BYMONTHDAY=21".into()),
+            reminder: Default::default(),
         })
         .unwrap();
     let mut c = svc.store().contact(luis).unwrap().contact;

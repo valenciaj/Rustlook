@@ -43,6 +43,7 @@ pub(super) struct Selection {
     spam: gtk::Button,
     move_menu: gtk::MenuButton,
     label_menu: gtk::MenuButton,
+    snooze_menu: gtk::MenuButton,
 }
 
 /// Selected messages, to select them again after the list is rebuilt.
@@ -102,11 +103,19 @@ impl Selection {
                 .direction(gtk::ArrowType::Up)
                 .tooltip_text(tr("Labels"))
                 .build(),
+            snooze_menu: gtk::MenuButton::builder()
+                .icon_name(crate::snooze::ICON)
+                .direction(gtk::ArrowType::Up)
+                .build(),
         }
     }
 
     pub(super) fn toggle(&self) -> &gtk::ToggleButton {
         &self.toggle
+    }
+
+    pub(super) fn snooze_menu(&self) -> &gtk::MenuButton {
+        &self.snooze_menu
     }
 
     pub(super) fn bar(&self) -> &gtk::Revealer {
@@ -153,8 +162,10 @@ impl MailView {
         shortcuts::tooltip(&archive, tr("Archive"), Command::Archive);
         let delete = gtk::Button::builder().icon_name("user-trash-symbolic").build();
         shortcuts::tooltip(&delete, tr("Delete"), Command::Delete);
+        shortcuts::tooltip(&s.snooze_menu, tr("Snooze"), Command::Snooze);
         for w in [
             archive.upcast_ref::<gtk::Widget>(),
+            s.snooze_menu.upcast_ref(),
             delete.upcast_ref(),
             s.spam.upcast_ref(),
             s.move_menu.upcast_ref(),
@@ -391,7 +402,7 @@ impl MailView {
     }
 
     /// Messages of the selected rows, without repetitions and as the list shows them.
-    fn selected_messages(&self) -> Vec<MessageSummary> {
+    pub(super) fn selected_messages(&self) -> Vec<MessageSummary> {
         let (messages, threads) = (self.message_rows.borrow(), self.thread_rows.borrow());
         let mut seen = HashSet::new();
         let mut out = Vec::new();

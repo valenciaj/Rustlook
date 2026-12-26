@@ -30,9 +30,12 @@ pub fn wrap_html(html: &str, remote_images: bool, extra_css: &str) -> String {
     )
 }
 
-/// Opens a link of the message outside. Other kinds of address are ignored.
+/// Opens a link of the message: `mailto:` in the composer and web pages outside. Other kinds of
+/// address are ignored.
 fn open_link(uri: &str, window: Option<&gtk::Window>) {
-    if ["http://", "https://", "mailto:"].iter().any(|s| uri.starts_with(s)) {
+    if rustlook_core::mailto::is_mailto(uri) {
+        crate::mailto::receive(uri.into());
+    } else if ["http://", "https://"].iter().any(|s| uri.starts_with(s)) {
         gtk::UriLauncher::new(uri).launch(window, gtk::gio::Cancellable::NONE, |_| {});
     }
 }
@@ -59,15 +62,17 @@ fn as_text(html: &str) -> gtk::Widget {
 }
 
 #[cfg(not(target_os = "linux"))]
+pub const HOOKS: crate::native_web::Hooks = crate::native_web::Hooks {
+    open: open_link,
+    key: crate::shortcuts::run_key,
+    data_dir: || rustlook_service::default_data_dir().ok().map(|d| d.join("webview")),
+};
+
+#[cfg(not(target_os = "linux"))]
 pub fn new(html: &str, remote_images: bool) -> gtk::Widget {
     let area = adw::Bin::builder().vexpand(true).hexpand(true).build();
-    let hooks = crate::native_web::Hooks {
-        open: open_link,
-        key: crate::shortcuts::run_key,
-        data_dir: || rustlook_service::default_data_dir().ok().map(|d| d.join("webview")),
-    };
     let (weak, source) = (area.downgrade(), html.to_string());
-    crate::native_web::show(&area, page(html, remote_images), hooks, move || {
+    crate::native_web::show(&area, page(html, remote_images), HOOKS, move || {
         if let Some(area) = weak.upgrade() {
             area.set_child(Some(&as_text(&source)));
         }
@@ -77,6 +82,12 @@ pub fn new(html: &str, remote_images: bool) -> gtk::Widget {
 
 #[cfg(target_os = "linux")]
 pub fn new(html: &str, remote_images: bool) -> gtk::Widget {
+    web_view(&page(html, remote_images)).upcast()
+}
+
+/// View with a page from [`wrap_html`].
+#[cfg(target_os = "linux")]
+pub fn web_view(page: &str) -> webkit::WebView {
     let settings = webkit::Settings::builder()
         .enable_javascript(false)
         .enable_javascript_markup(false)
@@ -112,8 +123,8 @@ pub fn new(html: &str, remote_images: bool) -> gtk::Widget {
         true
     });
 
-    view.load_html(&page(html, remote_images), None);
-    view.upcast()
+    view.load_html(page, None);
+    view
 }
 
 #[cfg(test)]

@@ -25,6 +25,7 @@ pub enum Command {
     Rules,
     Import,
     Scheduled,
+    Quit,
     ViewMail,
     ViewCalendar,
     ViewContacts,
@@ -34,7 +35,12 @@ pub enum Command {
     Refresh,
     Search,
     Reply,
+    ReplyAll,
+    Forward,
+    Print,
+    SavePdf,
     Archive,
+    Snooze,
     Delete,
     ToggleRead,
     ToggleStar,
@@ -51,6 +57,10 @@ pub enum Command {
     FeedBrowser,
     Send,
     Attach,
+    Bold,
+    Italic,
+    Underline,
+    InsertLink,
 }
 
 /// Where a command works.
@@ -112,7 +122,7 @@ const fn info(
 }
 
 /// Every command, in the order shown in Preferences.
-pub static COMMANDS: [Info; 38] = [
+pub static COMMANDS: [Info; 48] = [
     info(
         ViewMail,
         "mail-unread-symbolic",
@@ -189,6 +199,7 @@ pub static COMMANDS: [Info; 38] = [
         msg!("Scheduled and follow-up"),
         "",
     ),
+    info(Quit, "application-exit-symbolic", "quit", Scope::Menu, msg!("Quit"), "<Control>q"),
     info(
         Reply,
         "mail-reply-sender-symbolic",
@@ -198,6 +209,24 @@ pub static COMMANDS: [Info; 38] = [
         "<Control>r",
     ),
     info(
+        ReplyAll,
+        "mail-reply-all-symbolic",
+        "mail-reply-all",
+        Scope::Mail,
+        msg!("Reply to all"),
+        "<Shift><Control>r",
+    ),
+    info(
+        Forward,
+        "mail-forward-symbolic",
+        "mail-forward",
+        Scope::Mail,
+        msg!("Forward"),
+        "<Control>l",
+    ),
+    info(Print, "document-print-symbolic", "mail-print", Scope::Mail, msg!("Print"), "<Control>p"),
+    info(SavePdf, "document-save-symbolic", "mail-pdf", Scope::Mail, msg!("Save as PDF"), ""),
+    info(
         Archive,
         "folder-download-symbolic",
         "mail-archive",
@@ -205,6 +234,7 @@ pub static COMMANDS: [Info; 38] = [
         msg!("Archive message"),
         "a",
     ),
+    info(Snooze, crate::snooze::ICON, "mail-snooze", Scope::Mail, msg!("Snooze"), "b"),
     info(Delete, "user-trash-symbolic", "mail-delete", Scope::Mail, msg!("Delete"), "Delete"),
     info(
         ToggleRead,
@@ -290,6 +320,38 @@ pub static COMMANDS: [Info; 38] = [
         Scope::Compose,
         msg!("Attach files"),
         "<Shift><Control>a",
+    ),
+    info(
+        Bold,
+        "format-text-bold-symbolic",
+        "compose-bold",
+        Scope::Compose,
+        msg!("Bold"),
+        "<Control>b",
+    ),
+    info(
+        Italic,
+        "format-text-italic-symbolic",
+        "compose-italic",
+        Scope::Compose,
+        msg!("Italic"),
+        "<Control>i",
+    ),
+    info(
+        Underline,
+        "format-text-underline-symbolic",
+        "compose-underline",
+        Scope::Compose,
+        msg!("Underline"),
+        "<Control>u",
+    ),
+    info(
+        InsertLink,
+        "insert-link-symbolic",
+        "compose-link",
+        Scope::Compose,
+        msg!("Insert link"),
+        "<Control>k",
     ),
 ];
 

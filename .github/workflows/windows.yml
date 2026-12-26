@@ -101,6 +101,20 @@ jobs:
           Get-ItemProperty $key | Select-Object DisplayName, DisplayVersion, EstimatedSize, UninstallString
           $info = (Get-Item "$dir\bin\rustlook.exe").VersionInfo
           Check "program version $($info.ProductVersion)" ($info.ProductName -eq "Rustlook")
+          $progid = (Get-ItemProperty "HKCU:\Software\Clients\Mail\Rustlook\Capabilities\URLAssociations").mailto
+          Check "offers itself for mailto" ($progid -eq "Rustlook.Url.mailto" -and
+            (Get-ItemProperty "HKCU:\Software\RegisteredApplications").Rustlook -eq "Software\Clients\Mail\Rustlook\Capabilities")
+          $open = (Get-ItemProperty "HKCU:\Software\Classes\$progid\shell\open\command")."(default)"
+          Check "command for mailto: $open" ($open -eq "`"$dir\bin\rustlook.exe`" `"%1`"")
+          $env:RUST_LOG = "info"
+          Start-Process "$dir\bin\rustlook.exe" -RedirectStandardError mailto.log
+          Start-Sleep 15
+          Start-Process "$dir\bin\rustlook.exe" '"mailto:ana@example.com?subject=a%20b"'
+          Start-Sleep 10
+          Get-Content mailto.log
+          Check "the open window receives the link" ((Get-Content -Raw mailto.log) -match "mailto link received")
+          Check "only one Rustlook is running" (@(Get-Process rustlook).Count -eq 1)
+          Get-Process rustlook | Stop-Process -PassThru | Wait-Process
           Start-Process $link
           Start-Sleep 15
           $r = Invoke-WebRequest http://127.0.0.1:8765/v1/accounts -SkipHttpErrorCheck
@@ -116,6 +130,9 @@ jobs:
           for ($i = 0; $i -lt 30 -and (Test-Path $dir); $i++) { Start-Sleep 1 }
           Check "uninstalls" (-not ((Test-Path $dir) -or (Test-Path $link) -or (Test-Path $key)))
           Check "keeps the user's mail" (Test-Path $data)
+          Check "no longer offers itself for mailto" (-not ((Test-Path "HKCU:\Software\Classes\$progid") -or
+            (Test-Path "HKCU:\Software\Clients\Mail\Rustlook") -or
+            (Get-ItemProperty "HKCU:\Software\RegisteredApplications").Rustlook))
       - uses: actions/upload-artifact@v4
         if: always()
         with:

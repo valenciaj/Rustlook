@@ -31,6 +31,59 @@ pub struct Config {
     pub feeds: FeedsConfig,
     pub keyboard: KeyboardConfig,
     pub storage: StorageConfig,
+    pub background: BackgroundConfig,
+    pub snooze: SnoozeConfig,
+    pub spelling: SpellingConfig,
+}
+
+/// What happens when the window is closed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct BackgroundConfig {
+    /// Keep running without the window, so that notifications arrive.
+    pub keep_running: bool,
+    /// Say so the next time the window is closed (turned off once said).
+    pub explain: bool,
+}
+
+impl Default for BackgroundConfig {
+    fn default() -> Self {
+        Self { keep_running: true, explain: true }
+    }
+}
+
+/// Snoozed messages. The hours of "tomorrow morning" and the like are those of `send_later`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SnoozeConfig {
+    /// Mark them as unread when they come back.
+    pub mark_unread: bool,
+    /// Desktop notification when they come back.
+    pub notify: bool,
+}
+
+impl Default for SnoozeConfig {
+    fn default() -> Self {
+        Self { mark_unread: true, notify: true }
+    }
+}
+
+/// Spelling checker of the composer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SpellingConfig {
+    /// Underline misspelled words while writing.
+    pub enabled: bool,
+    /// Dictionaries to use at once (`es_ES`, `en_US`...). Empty: the system's language.
+    pub languages: Vec<String>,
+    /// Words the user has added to the dictionary.
+    pub words: Vec<String>,
+}
+
+impl Default for SpellingConfig {
+    fn default() -> Self {
+        Self { enabled: true, languages: Vec::new(), words: Vec::new() }
+    }
 }
 
 /// Keyboard shortcuts (Preferences → Keyboard).
@@ -176,11 +229,18 @@ pub struct ReadingConfig {
     pub prefer_html: bool,
     /// Load remote images (lets the sender know the message was opened).
     pub remote_images: bool,
+    /// Warn when a message looks like phishing or its sender seems forged.
+    pub phishing_warnings: bool,
 }
 
 impl Default for ReadingConfig {
     fn default() -> Self {
-        Self { mark_read_on_open: true, prefer_html: true, remote_images: false }
+        Self {
+            mark_read_on_open: true,
+            prefer_html: true,
+            remote_images: false,
+            phishing_warnings: true,
+        }
     }
 }
 
@@ -225,11 +285,49 @@ pub struct ComposeConfig {
     pub suggestions: u32,
     /// Name the program and its version in sent messages (`User-Agent` header).
     pub user_agent: bool,
+    /// Warn when sending a message that mentions an attachment and has none.
+    pub attachment_reminder: bool,
+    /// Words that mention an attachment (see [`crate::attachment_reminder::mention`]).
+    pub attachment_words: String,
+    pub format: ComposeFormat,
+}
+
+/// Format of the messages written.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ComposeFormat {
+    /// HTML only if the message has any formatting.
+    #[default]
+    Auto,
+    /// HTML always.
+    Html,
+    /// Plain text always: the composer has no formatting bar.
+    Plain,
+}
+
+impl ComposeFormat {
+    pub const ALL: [ComposeFormat; 3] =
+        [ComposeFormat::Auto, ComposeFormat::Html, ComposeFormat::Plain];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            ComposeFormat::Auto => tr("HTML if there is any formatting"),
+            ComposeFormat::Html => tr("Always HTML"),
+            ComposeFormat::Plain => tr("Always plain text"),
+        }
+    }
 }
 
 impl Default for ComposeConfig {
     fn default() -> Self {
-        Self { autosave_seconds: 30, suggestions: 6, user_agent: true }
+        Self {
+            autosave_seconds: 30,
+            suggestions: 6,
+            user_agent: true,
+            attachment_reminder: true,
+            attachment_words: crate::attachment_reminder::DEFAULT_WORDS.into(),
+            format: ComposeFormat::Auto,
+        }
     }
 }
 
@@ -256,11 +354,83 @@ pub struct CalendarConfig {
     pub sync_minutes: u32,
     /// Days shown in the agenda, starting from the selected one.
     pub agenda_days: u32,
+    /// View used last.
+    pub view: CalendarMode,
+    /// First day in the week view.
+    pub week_start: WeekStart,
+    /// Hour (0-23) at the top of the day and week views when they are opened.
+    pub day_start_hour: u32,
+    /// Notify before the events.
+    pub reminders: bool,
+    /// Also notify about events that do not say when.
+    pub default_reminder: bool,
+    /// Minutes before those events.
+    pub reminder_minutes: u32,
+    /// Hour (0-23) of the notice for those that last all day, on the day itself.
+    pub all_day_reminder_hour: u32,
 }
 
 impl Default for CalendarConfig {
     fn default() -> Self {
-        Self { sync_minutes: 5, agenda_days: 7 }
+        Self {
+            sync_minutes: 5,
+            agenda_days: 7,
+            view: CalendarMode::default(),
+            week_start: WeekStart::default(),
+            day_start_hour: 8,
+            reminders: true,
+            default_reminder: true,
+            reminder_minutes: 15,
+            all_day_reminder_hour: 9,
+        }
+    }
+}
+
+/// How the calendar shows the events.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CalendarMode {
+    /// List by days.
+    #[default]
+    Agenda,
+    /// Hour grid with seven days.
+    Week,
+    /// Hour grid with one day.
+    Day,
+}
+
+impl CalendarMode {
+    pub const ALL: [CalendarMode; 3] =
+        [CalendarMode::Agenda, CalendarMode::Week, CalendarMode::Day];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            CalendarMode::Agenda => tr("Agenda"),
+            CalendarMode::Week => tr("Week"),
+            CalendarMode::Day => tr("Day"),
+        }
+    }
+}
+
+/// First day of the week.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WeekStart {
+    #[default]
+    Monday,
+    Saturday,
+    Sunday,
+}
+
+impl WeekStart {
+    pub const ALL: [WeekStart; 3] = [WeekStart::Monday, WeekStart::Saturday, WeekStart::Sunday];
+
+    pub fn weekday(self) -> chrono::Weekday {
+        match self {
+            WeekStart::Monday => chrono::Weekday::Mon,
+            WeekStart::Saturday => chrono::Weekday::Sat,
+            WeekStart::Sunday => chrono::Weekday::Sun,
+        }
     }
 }
 
@@ -621,8 +791,16 @@ impl Config {
         self.mail.page_size = self.mail.page_size.clamp(50, 5000);
         self.compose.autosave_seconds = self.compose.autosave_seconds.min(600);
         self.compose.suggestions = self.compose.suggestions.clamp(1, 20);
+        self.compose.attachment_words = self.compose.attachment_words.trim().to_string();
+        if self.compose.attachment_words.is_empty() {
+            self.compose.attachment_words = ComposeConfig::default().attachment_words;
+        }
         self.calendar.sync_minutes = self.calendar.sync_minutes.min(24 * 60);
         self.calendar.agenda_days = self.calendar.agenda_days.clamp(1, 60);
+        self.calendar.day_start_hour = self.calendar.day_start_hour.min(23);
+        self.calendar.reminder_minutes =
+            self.calendar.reminder_minutes.min(crate::MAX_REMINDER_MINUTES as u32);
+        self.calendar.all_day_reminder_hour = self.calendar.all_day_reminder_hour.min(23);
         self.tasks.default_priority = self.tasks.default_priority.min(9);
         self.tasks.purge_completed_days = self.tasks.purge_completed_days.min(3650);
         self.autoreply.repeat_days = self.autoreply.repeat_days.clamp(1, 60);
@@ -781,11 +959,17 @@ mod tests {
         let c: Config = serde_json::from_value(serde_json::json!({"api": {"port": 9000}})).unwrap();
         assert_eq!(c.api.port, 9000);
         assert_eq!(c.mail, MailConfig::default());
+        assert_eq!(c.background, BackgroundConfig::default());
         let mut c = Config::default();
         c.mail.page_size = 1;
         c.calendar.agenda_days = 999;
         let c = c.clamped();
         assert_eq!((c.mail.page_size, c.calendar.agenda_days), (50, 60));
+        let old: CalendarConfig =
+            serde_json::from_value(serde_json::json!({"agenda_days": 3, "week_start": "sunday"}))
+                .unwrap();
+        assert_eq!((old.view, old.day_start_hour), (CalendarMode::Agenda, 8));
+        assert_eq!(old.week_start.weekday(), chrono::Weekday::Sun);
         assert_eq!(c.spam, SpamConfig::default());
         assert_eq!(c.import, ImportConfig::default());
         let mut c = Config::default();
@@ -839,6 +1023,15 @@ mod tests {
         assert_eq!((s.link_days, s.bucket.as_str()), (7, "correo"));
         assert_eq!(s.key_prefix(), "a/b/");
         assert_eq!(StorageConfig { prefix: "/".into(), ..s }.key_prefix(), "");
+    }
+
+    #[test]
+    fn spelling_in_toml() {
+        let c: Config =
+            serde_json::from_value(serde_json::json!({"spelling": {"languages": ["es_ES"]}}))
+                .unwrap();
+        assert!(c.spelling.enabled && c.spelling.words.is_empty());
+        assert_eq!(c.spelling.languages, ["es_ES"]);
     }
 
     #[test]

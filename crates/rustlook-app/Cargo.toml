@@ -16,6 +16,7 @@ rustlook-i18n.workspace = true
 rustlook-core.workspace = true
 rustlook-secrets.workspace = true
 rustlook-service.workspace = true
+rustlook-spell.workspace = true
 rustlook-store.workspace = true
 rustlook-api.workspace = true
 rustlook-oauth.workspace = true
@@ -41,9 +42,13 @@ wry = { version = "0.58", default-features = false }
 gdk-win32 = { package = "gdk4-win32", version = "0.11" }
 # The same version wry uses.
 webview2-com = "0.39"
+# The one of webview2-com, for its interfaces.
+windows-core = "0.62"
 windows-sys = { version = "0.61", features = [
     "Win32_System_Console",
+    "Win32_System_Registry",
     "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
 
@@ -68,7 +73,7 @@ IMAP/SMTP mail encrypted locally with SQLCipher, passwords in the GNOME
 keyring, full-text search, drafts, attachments and a local REST API
 documented with OpenAPI. Available in English and Spanish."""
 depends = "$auto"
-recommends = "gnome-keyring"
+recommends = "gnome-keyring, hunspell-es, hunspell-en-us"
 suggests = "pst-utils"
 assets = [
     ["target/release/rustlook", "usr/bin/", "755"],

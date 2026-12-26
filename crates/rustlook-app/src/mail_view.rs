@@ -2,7 +2,10 @@
 //! Main mail view: folders, message list and reader, in the layout chosen in Preferences
 //! (classic, wide or vertical, as in Thunderbird).
 
+mod folders;
+mod reply;
 mod selection;
+mod snooze;
 
 use crate::run_bg;
 use crate::shortcuts::{self, Command, Scope};
@@ -22,6 +25,8 @@ enum Entry {
     Label(i64),
     /// Virtual folder (saved search).
     Virtual(i64),
+    /// Snoozed messages, in every account.
+    Snoozed,
 }
 use rustlook_service::Service;
 use std::cell::{Cell, RefCell};
@@ -57,13 +62,17 @@ struct MailView {
     idle_tasks: RefCell<Vec<tokio::task::AbortHandle>>,
     sync_button: gtk::Button,
     spinner: gtk::Spinner,
-    reply_button: gtk::Button,
+    /// Reply, reply to all and forward.
+    reply_buttons: [gtk::Button; 3],
     actions: gtk::Box,
     unread_button: gtk::Button,
     star_button: gtk::Button,
     spam_button: gtk::Button,
     move_menu: gtk::MenuButton,
     label_menu: gtk::MenuButton,
+    snooze_menu: gtk::MenuButton,
+    /// Last notice with "Undo", to replace it with the next one.
+    snooze_toast: RefCell<Option<adw::Toast>>,
     /// Labels of the open message, under the header.
     reader_labels: gtk::Box,
     /// Known labels (to draw the list without a query per row).
@@ -85,9 +94,16 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
 
     let compose_button = gtk::Button::builder().icon_name("document-edit-symbolic").build();
     shortcuts::tooltip(&compose_button, tr("New message"), Command::New);
-    let reply_button =
-        gtk::Button::builder().icon_name("mail-reply-sender-symbolic").sensitive(false).build();
-    shortcuts::tooltip(&reply_button, tr("Reply"), Command::Reply);
+    let reply_buttons = [
+        ("mail-reply-sender-symbolic", tr("Reply"), Command::Reply),
+        ("mail-reply-all-symbolic", tr("Reply to all"), Command::ReplyAll),
+        ("mail-forward-symbolic", tr("Forward"), Command::Forward),
+    ]
+    .map(|(icon, text, command)| {
+        let button = gtk::Button::builder().icon_name(icon).sensitive(false).build();
+        shortcuts::tooltip(&button, text, command);
+        button
+    });
     let actions = gtk::Box::builder().spacing(2).sensitive(false).build();
     let archive_button = gtk::Button::builder().icon_name("folder-download-symbolic").build();
     shortcuts::tooltip(&archive_button, tr("Archive message"), Command::Archive);
@@ -112,8 +128,11 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
     });
     let spam_button = gtk::Button::builder().icon_name("mail-mark-junk-symbolic").build();
     shortcuts::tooltip(&spam_button, tr("Spam"), Command::Spam);
+    let snooze_menu = gtk::MenuButton::builder().icon_name(crate::snooze::ICON).build();
+    shortcuts::tooltip(&snooze_menu, tr("Snooze"), Command::Snooze);
     for w in [
         archive_button.upcast_ref::<gtk::Widget>(),
+        snooze_menu.upcast_ref(),
         delete_button.upcast_ref(),
         spam_button.upcast_ref(),
         move_menu.upcast_ref(),
@@ -126,10 +145,12 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
     let menu = crate::icons::menu(&[
         ("system-users-symbolic", tr("Accounts"), "app.accounts"),
         ("view-list-bullet-symbolic", tr("Rules"), "app.rules"),
+        ("folder-new-symbolic", tr("New folder…"), "app.new-folder"),
         ("document-open-symbolic", tr("Import mail…"), "app.import"),
         ("alarm-symbolic", tr("Scheduled and follow-up"), "app.scheduled"),
         ("preferences-system-symbolic", tr("Preferences"), "app.preferences"),
         ("help-about-symbolic", tr("About Rustlook"), "app.about"),
+        ("application-exit-symbolic", tr("Quit"), "app.quit"),
     ]);
     let menu_button = gtk::MenuButton::builder()
         .icon_name("open-menu-symbolic")
@@ -178,8 +199,14 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
     list_view.add_bottom_bar(selection.bar());
     let list_page = adw::NavigationPage::builder().title(tr("Mail")).child(&list_view).build();
     let reader_header = adw::HeaderBar::new();
-    reader_header.pack_start(&reply_button);
+    for b in &reply_buttons {
+        reader_header.pack_start(b);
+    }
     reader_header.pack_start(&actions);
+    let print_button = crate::print::button();
+    // Both need an open message.
+    reply_buttons[0].bind_property("sensitive", &print_button, "sensitive").sync_create().build();
+    reader_header.pack_end(&print_button);
     let reader_page = adw::NavigationPage::builder()
         .title(tr("Message"))
         .child(&toolbar(&reader_header, &reader))
@@ -206,13 +233,15 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         current: Cell::new(None),
         sync_button,
         spinner,
-        reply_button,
+        reply_buttons,
         actions,
         unread_button,
         star_button,
         spam_button,
         move_menu,
         label_menu,
+        snooze_menu,
+        snooze_toast: RefCell::default(),
         reader_labels: gtk::Box::new(gtk::Orientation::Horizontal, 6),
         labels: RefCell::default(),
         search,
@@ -222,6 +251,8 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
     });
     *view.this.borrow_mut() = Rc::downgrade(&view);
     view.setup_selection();
+    view.setup_snooze();
+    view.setup_folder_menu();
 
     {
         let v = view.clone();
@@ -261,16 +292,7 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         let v = view.clone();
         compose_button.connect_clicked(move |_| v.clone().compose(Default::default()));
     }
-    {
-        let v = view.clone();
-        view.reply_button.connect_clicked(move |_| {
-            let current = v.current_message.borrow().clone();
-            if let Some((m, body)) = current {
-                let account = v.account_of_folder(m.folder_id);
-                v.clone().compose_with_id(crate::compose::reply_to(&m, &body), None, account);
-            }
-        });
-    }
+    view.setup_reply();
 
     {
         let v = view.clone();
@@ -287,6 +309,12 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
             v.clone().act(Action::Spam(!in_junk));
         });
         let weak = Rc::downgrade(&view);
+        crate::print::on_choose(&print_button, move |output| {
+            if let Some(v) = weak.upgrade() {
+                v.print(output);
+            }
+        });
+        let weak = Rc::downgrade(&view);
         let toggle = search_toggle.clone();
         shortcuts::on(&toasts, move |command| {
             let Some(v) = weak.upgrade() else { return false };
@@ -301,11 +329,16 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
                     v.search.grab_focus();
                     return true;
                 }
-                Command::Reply => return shortcuts::press(&v.reply_button),
+                Command::Reply => return shortcuts::press(&v.reply_buttons[0]),
+                Command::ReplyAll => return shortcuts::press(&v.reply_buttons[1]),
+                Command::Forward => return shortcuts::press(&v.reply_buttons[2]),
+                Command::Print => return v.print(crate::print::Output::Printer),
+                Command::SavePdf => return v.print(crate::print::Output::Pdf),
                 Command::SelectMode => {
                     v.selection.toggle().set_active(!v.selection.toggle().is_active());
                     return true;
                 }
+                Command::Snooze => return v.open_snooze_menu(),
                 Command::Archive if selected => Some(Action::Archive),
                 Command::Delete if selected => Some(Action::Delete),
                 Command::ToggleRead if selected => Some(Action::ToggleSeen),
@@ -569,8 +602,9 @@ impl MailView {
             return;
         }
         let Some(app) = gtk::gio::Application::default() else { return };
-        let latest = self.service.store().messages_by_role(FolderRole::Inbox, 1, 0);
-        let body = latest.ok().and_then(|l| l.into_iter().next()).map(|m| {
+        let latest = self.service.store().messages_by_role(FolderRole::Inbox, 20, 0);
+        let is_new = |m: &MessageSummary| m.returned_at.is_none();
+        let body = latest.ok().and_then(|l| l.into_iter().find(is_new)).map(|m| {
             let from = m.from.map(|a| a.name.unwrap_or(a.email)).unwrap_or_default();
             format!("{from}: {}", m.subject)
         });
@@ -693,9 +727,14 @@ impl MailView {
         let multi = accounts.len() > 1;
         self.folders.remove_all();
         let mut entries = Vec::new();
+        let any_snoozed = self.service.store().snoozed_count().unwrap_or(0) > 0;
         if multi {
             self.folders.append(&unified_row(&self.service));
             entries.push(Some(Entry::Unified));
+            if any_snoozed {
+                self.folders.append(&snoozed_row(&self.service));
+                entries.push(Some(Entry::Snoozed));
+            }
         }
         for a in &accounts {
             if multi {
@@ -706,6 +745,10 @@ impl MailView {
                 self.folders.append(&folder_row(&f));
                 entries.push(Some(Entry::Folder(f.id)));
             }
+        }
+        if any_snoozed && !multi {
+            self.folders.append(&snoozed_row(&self.service));
+            entries.push(Some(Entry::Snoozed));
         }
         let labels = self.service.store().labels().unwrap_or_default();
         if !labels.is_empty() {
@@ -775,6 +818,9 @@ impl MailView {
                 store.messages_with_label(id, page).unwrap_or_default(),
                 tr("No messages with this label"),
             )
+        } else if let Some(Entry::Snoozed) = self.current.get() {
+            self.list_page.set_title(tr("Snoozed"));
+            (store.snoozed_messages().unwrap_or_default(), tr("No messages"))
         } else if let Some(Entry::Virtual(id)) = self.current.get() {
             match store.saved_search(id) {
                 Ok(f) => {
@@ -793,8 +839,9 @@ impl MailView {
         let labels = self.labels.borrow();
         let shown: &[Label] =
             if self.service.settings().labels.show_in_list { &labels } else { &[] };
-        // Searches and drafts are not grouped into conversations.
-        let threads = if query.is_empty() && !self.in_drafts() {
+        // Searches, drafts and snoozed messages are not grouped into conversations.
+        let snoozed = self.current.get() == Some(Entry::Snoozed);
+        let threads = if query.is_empty() && !self.in_drafts() && !snoozed {
             crate::thread_view::group(&self.service, list)
         } else {
             crate::thread_view::group_none(list)
@@ -938,7 +985,7 @@ impl MailView {
             None => (tr("(the body has not been downloaded yet)").into(), None),
         };
         *self.current_message.borrow_mut() = Some((m.clone(), text.clone()));
-        self.reply_button.set_sensitive(true);
+        self.set_reply_sensitive(true);
         self.update_reader_actions();
         // Opening it marks it as read (if so configured).
         let mark = reading.mark_read_on_open;
@@ -969,6 +1016,7 @@ impl MailView {
         self.reader.append(&meta);
         self.show_reader_labels(&m.labels);
         self.reader.append(&self.reader_labels);
+        self.reader.append(&crate::unsubscribe_bar::bar(&self.service, m.id, &self.toasts));
         let listed = self
             .thread_rows
             .borrow()
@@ -987,6 +1035,10 @@ impl MailView {
             self.reader.append(&strip);
         }
         self.reader.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+        let notice = crate::phishing_view::Notice::new(&self.service, m.id);
+        self.reader.append(&notice.area);
+        notice.check(None);
+        self.reader.append(&crate::invitation_view::slot(&self.service, m.id));
         // What follows is replaced if the message is signed or encrypted.
         let slot = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
@@ -998,7 +1050,7 @@ impl MailView {
         }
         slot.append(&body_view);
         self.reader.append(&slot);
-        self.open_protected(m.id, &slot, reading.prefer_html, reading.remote_images);
+        self.open_protected(m.id, &slot, notice, reading.prefer_html, reading.remote_images);
 
         if !m.flags.seen && mark {
             // In a thread, the row stays bold while anything is unread. Each expanded row keeps its
@@ -1052,7 +1104,14 @@ impl MailView {
 
     /// If the message is signed or encrypted, opens it in the background and puts the status and
     /// the decrypted content in `slot`.
-    fn open_protected(self: &Rc<Self>, id: i64, slot: &gtk::Box, prefer_html: bool, remote: bool) {
+    fn open_protected(
+        self: &Rc<Self>,
+        id: i64,
+        slot: &gtk::Box,
+        notice: crate::phishing_view::Notice,
+        prefer_html: bool,
+        remote: bool,
+    ) {
         let (svc, v, slot) = (self.service.clone(), self.clone(), slot.clone());
         glib::spawn_future_local(async move {
             let s2 = svc.clone();
@@ -1075,6 +1134,7 @@ impl MailView {
                 slot.prepend(&banner);
                 return;
             }
+            notice.check(Some((opened.text.clone(), opened.html.clone())));
             while let Some(c) = slot.first_child() {
                 slot.remove(&c);
             }
@@ -1108,6 +1168,15 @@ impl MailView {
                 *t = text;
             }
         });
+    }
+
+    /// Prints the open message or saves it as a PDF. Returns whether there is one.
+    fn print(&self, output: crate::print::Output) -> bool {
+        let id = self.current_message.borrow().as_ref().map(|(m, _)| m.id);
+        if let Some(id) = id {
+            crate::print::message(&self.toasts, &self.service, id, output);
+        }
+        id.is_some()
     }
 
     /// Is the open message in Junk?
@@ -1316,7 +1385,7 @@ impl MailView {
         }
         self.reader_page.set_title(tr("Message"));
         *self.current_message.borrow_mut() = None;
-        self.reply_button.set_sensitive(false);
+        self.set_reply_sensitive(false);
         self.actions.set_sensitive(false);
         self.update_action_icons(&rustlook_core::Flags { seen: true, ..Default::default() });
     }
@@ -1327,6 +1396,7 @@ impl MailView {
             let Some(row) = self.folders.row_at_index(i as i32) else { continue };
             match e {
                 Some(Entry::Unified) => row.set_child(Some(&unified_content(&self.service))),
+                Some(Entry::Snoozed) => row.set_child(Some(&snoozed_content(&self.service))),
                 Some(Entry::Folder(id)) => {
                     let folder = self.service.store().folder(*id);
                     if let Ok(f) = folder {
@@ -1368,6 +1438,16 @@ fn unified_row(service: &Service) -> gtk::ListBoxRow {
 fn unified_content(service: &Service) -> gtk::Box {
     let unread = service.store().unread_by_role(FolderRole::Inbox).unwrap_or(0);
     sidebar_content("mail-send-receive-symbolic", tr(UNIFIED_TITLE), unread)
+}
+
+fn snoozed_row(service: &Service) -> gtk::ListBoxRow {
+    gtk::ListBoxRow::builder().child(&snoozed_content(service)).build()
+}
+
+/// With how many there are, read or not.
+fn snoozed_content(service: &Service) -> gtk::Box {
+    let count = service.store().snoozed_count().unwrap_or(0);
+    sidebar_content(crate::snooze::ICON, tr("Snoozed"), count)
 }
 
 /// Non-selectable header (account email, "Labels"…).
@@ -1475,6 +1555,7 @@ fn message_row(m: &MessageSummary, labels: &[Label]) -> gtk::ListBoxRow {
     if m.has_attachments {
         top.append(&gtk::Image::from_icon_name("mail-attachment-symbolic"));
     }
+    crate::snooze::add_mark(&top, m);
     top.append(&gtk::Label::builder().label(date).css_classes(["dim-label", "caption"]).build());
     let subject = if m.subject.is_empty() { tr("(no subject)") } else { &m.subject };
     let b = gtk::Box::builder()

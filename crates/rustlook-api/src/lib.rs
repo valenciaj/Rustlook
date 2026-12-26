@@ -20,17 +20,23 @@ use rustlook_store::Store;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
+mod aliases;
 mod archive;
 mod crypto;
 mod feeds;
+mod folders;
 mod import;
+mod invitations;
 mod labels;
+mod phishing;
 mod pim;
 mod schedule;
+mod snooze;
 mod spam;
 mod storage;
 mod tasks;
 mod threads;
+mod unsubscribe;
 
 pub const OPENAPI_YAML: &str = include_str!("../openapi/rustlook.yaml");
 
@@ -66,17 +72,23 @@ pub fn router(state: AppState) -> Router {
         .route("/messages/{id}/attachments", get(list_attachments))
         .route("/attachments/{id}", get(download_attachment))
         .route("/search", get(search))
+        .merge(aliases::routes())
         .merge(pim::routes())
         .merge(tasks::routes())
         .merge(crypto::routes())
         .merge(threads::routes())
         .merge(labels::routes())
         .merge(spam::routes())
+        .merge(phishing::routes())
         .merge(storage::routes())
         .merge(archive::routes())
         .merge(feeds::routes())
+        .merge(folders::routes())
         .merge(import::routes())
+        .merge(invitations::routes())
         .merge(schedule::routes())
+        .merge(unsubscribe::routes())
+        .merge(snooze::routes())
         .route_layer(middleware::from_fn_with_state(state.clone(), auth));
 
     Router::new()

@@ -101,6 +101,23 @@ async fn send_reply_and_save_to_sent() {
         .expect("the message did not reach the SMTP server");
     assert!(!raw.contains("User-Agent"));
 
+    // From an alias, in the header and in the envelope; from someone else's address, refused.
+    let ventas = Address { name: Some("Ventas".into()), email: "ventas@example.com".into() };
+    svc.store().set_aliases(acc.id, std::slice::from_ref(&ventas)).unwrap();
+    let mut alias = OutgoingMessage { subject: format!("Alias {tag}"), ..out.clone() };
+    alias.from = Some("Ventas@example.com".into());
+    svc.send_message(acc.id, &alias).await.unwrap();
+    let raw = std::fs::read_dir(&outdir)
+        .unwrap()
+        .map(|e| std::fs::read_to_string(e.unwrap().path()).unwrap())
+        .find(|raw| raw.contains(&format!("Alias {tag}")))
+        .expect("the message did not reach the SMTP server");
+    assert!(raw.contains("X-Envelope-From: ventas@example.com"), "{raw}");
+    assert!(raw.contains("From: Ventas <ventas@example.com>"), "{raw}");
+    alias.from = Some("jefe@example.com".into());
+    let err = svc.send_message(acc.id, &alias).await.err().unwrap();
+    assert!(matches!(err, rustlook_service::Error::Invalid(_)), "{err}");
+
     // Copy in Sent and original marked as answered.
     svc.sync_account(acc.id).await.unwrap();
     {

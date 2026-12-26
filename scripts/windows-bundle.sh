@@ -30,6 +30,8 @@ glib-compile-schemas "$out/share/glib-2.0/schemas"
 cp -r "$prefix/share/icons/Adwaita" "$out/share/icons/"
 cp "$prefix/share/icons/hicolor/index.theme" "$out/share/icons/hicolor/"
 cp data/icons/*.svg "$out/share/icons/hicolor/scalable/apps/"
+# Dictionaries of the spelling checker.
+cp -r data/hunspell "$out/share/"
 for f in "$prefix"/share/locale/es/LC_MESSAGES/{gtk40,libadwaita,glib20}.mo; do
     [ -f "$f" ] && install -D "$f" "$out/share/locale/es/LC_MESSAGES/$(basename "$f")"
 done

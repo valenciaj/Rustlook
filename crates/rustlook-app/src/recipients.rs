@@ -2,6 +2,7 @@
 //! Autocomplete recipients from the contacts while typing in To/Cc/Bcc.
 
 use adw::prelude::*;
+use rustlook_core::Address;
 use rustlook_service::Service;
 use std::sync::Arc;
 
@@ -60,11 +61,8 @@ pub fn attach(row: &adw::EntryRow, service: &Arc<Service>) {
         let mut n = 0;
         for c in contacts {
             for email in &c.contact.emails {
-                let full = if c.contact.full_name.is_empty() {
-                    email.clone()
-                } else {
-                    format!("{} <{email}>", c.contact.full_name)
-                };
+                let name = Some(c.contact.full_name.clone()).filter(|n| !n.is_empty());
+                let full = Address { name, email: email.clone() }.to_string();
                 let label = gtk::Label::builder().label(&full).xalign(0.0).build();
                 let item = gtk::ListBoxRow::builder().child(&label).build();
                 // The full address goes in the widget's name.

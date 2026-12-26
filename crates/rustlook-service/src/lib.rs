@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, RwLock};
 
 pub mod actions;
+mod aliases;
 pub mod archive;
 mod autoreply;
 pub mod bulk;
@@ -20,17 +21,24 @@ pub mod crypto;
 pub mod dav;
 pub mod drafts;
 pub mod feeds;
+pub mod folders;
 pub mod graph;
 pub mod idle;
 pub mod import;
+pub mod invitations;
 pub mod labels;
 mod oauth;
+pub mod phishing;
+pub mod reminders;
+pub mod reply;
 pub mod schedule;
 pub mod send;
+pub mod snooze;
 pub mod spam;
 pub mod storage;
 pub mod sync;
 pub mod tasks;
+pub mod unsubscribe;
 
 const DB_FILE: &str = "rustlook.db";
 
@@ -92,6 +100,8 @@ pub struct Service {
     oauth_clients: RwLock<HashMap<OAuthProvider, rustlook_oauth::Client>>,
     oauth_refresh: tokio::sync::Mutex<()>,
     dav_sync: tokio::sync::Mutex<()>,
+    /// Taken while the list of folders changes, here or on the server.
+    folder_list: tokio::sync::Mutex<()>,
     storage_sync: tokio::sync::Mutex<()>,
     settings: RwLock<rustlook_core::config::Config>,
     cloud: RwLock<cloud::CloudEndpoints>,
@@ -134,6 +144,7 @@ impl Service {
             oauth_clients: RwLock::default(),
             oauth_refresh: tokio::sync::Mutex::new(()),
             dav_sync: tokio::sync::Mutex::new(()),
+            folder_list: tokio::sync::Mutex::new(()),
             storage_sync: tokio::sync::Mutex::new(()),
             settings: RwLock::default(),
             cloud: RwLock::default(),

@@ -2,7 +2,7 @@
 //! Auto-reply with the IMAP and SMTP test servers. Skipped if `RUSTLOOK_TEST_IMAP` or
 //! `RUSTLOOK_TEST_SMTP` are missing.
 
-use rustlook_core::{AutoReply, NewAccount, Security, ServerConfig};
+use rustlook_core::{Address, AutoReply, NewAccount, Security, ServerConfig};
 use rustlook_secrets::MemorySecrets;
 use rustlook_service::Service;
 use std::sync::Arc;
@@ -98,6 +98,23 @@ async fn replies_once_and_skips_lists() {
     assert_eq!(sent.len(), 1);
     assert!(sent[0].contains("Auto-Submitted: auto-replied"));
     assert!(sent[0].contains(&sender));
+
+    // Writing to an alias also gets a reply, from the alias.
+    let ventas = Address { name: Some("Ventas".into()), email: "ventas@example.com".into() };
+    svc.store().set_aliases(acc.id, &[ventas]).unwrap();
+    let other = format!("otro-cliente{tag}@example.org");
+    append_all(vec![
+        mails[0].replace(&sender, &other).replace("To: ana@example.com", "To: ventas@example.com"),
+    ])
+    .await;
+    let r = svc.sync_account(acc.id).await.unwrap();
+    assert_eq!(r.auto_replies, 1, "{r:?}");
+    let reply = std::fs::read_dir(&outdir)
+        .unwrap()
+        .filter_map(|e| std::fs::read_to_string(e.unwrap().path()).ok())
+        .find(|t| t.contains(&format!("X-Envelope-To: {other}")))
+        .unwrap();
+    assert!(reply.contains("From: Ventas <ventas@example.com>"), "{reply}");
 
     svc.store().set_autoreply(acc.id, &AutoReply::default()).unwrap();
 }

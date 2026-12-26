@@ -33,20 +33,6 @@ pub fn parse_message(
         };
     };
 
-    let addrs = |a: Option<&mail_parser::Address>| -> Vec<Address> {
-        a.map(|a| {
-            a.iter()
-                .filter_map(|x| {
-                    Some(Address {
-                        name: x.name().map(str::to_string).filter(|s| !s.is_empty()),
-                        email: x.address()?.to_string(),
-                    })
-                })
-                .collect()
-        })
-        .unwrap_or_default()
-    };
-
     let date = msg
         .date()
         .and_then(|d| Utc.timestamp_opt(d.to_timestamp(), 0).single())
@@ -116,6 +102,29 @@ pub fn parse_message(
     }
 }
 
+/// Addresses of a header, without the entries that have none.
+fn addrs(a: Option<&mail_parser::Address>) -> Vec<Address> {
+    a.map(|a| {
+        a.iter()
+            .filter_map(|x| {
+                Some(Address {
+                    name: x.name().map(str::to_string).filter(|s| !s.is_empty()),
+                    email: x.address()?.to_string(),
+                })
+            })
+            .collect()
+    })
+    .unwrap_or_default()
+}
+
+/// Where the sender wants the replies (Reply-To header). Empty: at the sender's address.
+pub fn reply_to(raw: &[u8]) -> Vec<Address> {
+    let msg = MessageParser::default().parse_headers(raw);
+    let mut list = addrs(msg.as_ref().and_then(|m| m.reply_to()));
+    list.retain(|a| a.email.contains('@'));
+    list
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -148,6 +157,18 @@ Hola, nos vemos ma\xc3\xb1ana.\r\n";
         assert_eq!(m.date.to_rfc3339(), "2026-12-15T09:30:00+00:00");
         assert!(m.body_text.unwrap().contains("mañana"));
         assert!(m.body_html.is_none());
+    }
+
+    #[test]
+    fn reply_to_header() {
+        assert!(reply_to(SIMPLE).is_empty());
+        let raw =
+            b"From: a@example.org\r\nReply-To: Soporte <ayuda@example.org>, b@example.org\r\n\
+Subject: Hola\r\n\r\nReply-To: no@example.org\r\n";
+        let l = reply_to(raw);
+        assert_eq!(l.len(), 2, "{l:?}");
+        assert_eq!(l[0].to_string(), "Soporte <ayuda@example.org>");
+        assert!(reply_to(b"From: a@example.org\r\nReply-To: <>\r\n\r\nx").is_empty());
     }
 
     #[test]
@@ -194,6 +215,12 @@ fn is_crypto_part(content_type: &str) -> bool {
             | "application/pkcs7-mime"
             | "application/x-pkcs7-mime"
     )
+}
+
+/// Raw value of a header (as is, with its line folding), if the message has it.
+pub fn header(raw: &[u8], name: &str) -> Option<String> {
+    let msg = MessageParser::default().parse_headers(raw)?;
+    msg.header_raw(name).map(|v| v.trim().to_string())
 }
 
 pub fn is_automated(raw: &[u8]) -> bool {
