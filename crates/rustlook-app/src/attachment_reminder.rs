@@ -3,7 +3,6 @@
 
 use crate::icons::RowIcon;
 use adw::prelude::*;
-use rustlook_core::attachment_reminder::mention;
 use rustlook_core::{OutgoingMessage, config::ComposeConfig};
 use rustlook_i18n::{tr, trf};
 use rustlook_service::Service;
@@ -29,7 +28,7 @@ impl Reminder {
         if self.confirmed.get() {
             return true;
         }
-        let Some(word) = forgotten(service, out) else { return true };
+        let Some(word) = service.forgotten_attachment(out) else { return true };
         let alert = adw::AlertDialog::new(
             Some(tr("Did you forget the attachment?")),
             Some(&trf!("You wrote “{word}”, but the message has no files.", word = word)),
@@ -56,19 +55,6 @@ impl Reminder {
         alert.present(Some(send));
         false
     }
-}
-
-/// The word that mentions the attachment, if there are neither files nor links to files.
-fn forgotten(service: &Service, out: &OutgoingMessage) -> Option<String> {
-    let c = service.settings().compose;
-    // Images embedded in the text are not what is missing.
-    if !c.attachment_reminder || out.attachments.iter().any(|a| a.content_id.is_none()) {
-        return None;
-    }
-    let word = mention(&out.subject, &out.body_text, &c.attachment_words)?;
-    // Files sent as links (S3 storage) count as attached.
-    let shared = service.store().shared_files().unwrap_or_default();
-    (!shared.iter().any(|f| out.body_text.contains(&f.url))).then_some(word)
 }
 
 /// Its group in Preferences → General.

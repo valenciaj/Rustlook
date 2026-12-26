@@ -4,6 +4,7 @@
 use rustlook_i18n::trf;
 
 pub mod pgp;
+pub mod sealed;
 pub mod smime;
 
 #[derive(Debug, thiserror::Error)]
@@ -14,6 +15,8 @@ pub enum Error {
     Smime(String),
     #[error("{}", trf!("could not decrypt: {0}", .0))]
     Decrypt(String),
+    #[error("{}", trf!("could not encrypt: {0}", .0))]
+    Encrypt(String),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;

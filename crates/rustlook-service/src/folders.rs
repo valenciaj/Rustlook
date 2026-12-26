@@ -9,7 +9,7 @@ use rustlook_i18n::tr;
 use rustlook_mail::imap::{ImapClient, RemoteFolder};
 
 /// What deleting a folder takes with it, to ask before doing it.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize)]
 pub struct FolderDeletion {
     /// Messages, including those of the subfolders.
     pub messages: i64,

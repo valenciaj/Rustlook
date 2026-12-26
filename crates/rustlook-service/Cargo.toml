@@ -22,6 +22,7 @@ rustlook-feeds.workspace = true
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 rustlook-import.workspace = true
 rustlook-s3.workspace = true
+rustlook-spell.workspace = true
 sha2.workspace = true
 utf7-imap = "0.3"
 reqwest = { version = "0.13", default-features = false, features = ["native-tls", "json"] }

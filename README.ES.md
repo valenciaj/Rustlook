@@ -58,8 +58,8 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas. Última versión:
   (Menú > Salir lo termina).
 - **Privacidad**: datos cifrados en el equipo (SQLCipher); contraseñas y tokens en el
   llavero de GNOME. Funciona sin conexión.
-- **API REST** local documentada con OpenAPI 3.2 (correo, calendario, contactos y
-  tareas).
+- **API REST** local para casi todo lo que hace la aplicación, documentada con OpenAPI 3.2: mira la
+  [guía](docs/API.ES.md).
 - **Idiomas**: castellano e inglés, según el idioma del sistema.
 
 ## Instalar en Linux
@@ -399,12 +399,26 @@ guardarlos. La clave secreta se guarda en el llavero.
 - **Adjuntos de tu correo** (apagado por defecto): se suben en segundo plano. Si apagas «Guardar
   una copia en este equipo» no ocupan espacio y se descargan al guardarlos; si ya no están en el
   bucket, se piden al servidor de correo.
+- **De vuelta a este equipo**: «Traer» descarga los adjuntos que están solo en el bucket y vuelve
+  a encender la copia local.
+- **Cambiar a otro bucket**: escribe sus datos en Servidor y pulsa «Copiar y cambiar». Se copian
+  los adjuntos y los ficheros compartidos, y los ajustes solo cambian cuando está todo. Si se
+  interrumpe, púlsalo otra vez para seguir. El bucket antiguo se queda como estaba: consérvalo
+  hasta que caduquen los enlaces que ya has enviado, porque siguen apuntando a él.
 - **Ficheros compartidos**: la lista del final de la página permite copiar un enlace nuevo o
   borrar el fichero, lo que anula sus enlaces.
 
-Rustlook no cifra los ficheros antes de subirlos: quien gestione el almacenamiento podría
-leerlos, aunque el mensaje vaya cifrado con OpenPGP o S/MIME. En la API: `/v1/storage` y
-`/v1/shared-files`.
+**Qué va cifrado.** Los adjuntos de tu correo se cifran en este equipo antes de subirlos
+(AES-256-GCM), con una clave guardada en la base de datos cifrada de Rustlook. Quien gestione el
+almacenamiento solo ve cuántos hay y su tamaño. Los que subieron versiones anteriores se sustituyen
+por copias cifradas en la siguiente subida; si el bucket guarda versiones antiguas de sus objetos,
+conserva las anteriores. Sin la base de datos no se pueden abrir, pero los originales siguen
+en el servidor de correo si estaban allí. Se puede apagar con «Cifrar antes de subir».
+
+**Los ficheros enviados como enlace no van cifrados**: quien gestione el almacenamiento, o tenga el
+enlace, puede leerlos, aunque el mensaje vaya cifrado con OpenPGP o S/MIME. El redactor lo avisa y,
+si el mensaje va a ir cifrado, propone adjuntar el fichero. En la API: `/v1/storage` (también
+`/restore` y `/move`) y `/v1/shared-files`.
 
 ### Cuentas de Google y Microsoft
 
@@ -428,6 +442,6 @@ volver a autorizarse (Cuentas > editar > Volver a autorizar).
 Al compilar se pueden incluir unos por defecto con `RUSTLOOK_GOOGLE_CLIENT_ID`,
 `RUSTLOOK_GOOGLE_CLIENT_SECRET` y `RUSTLOOK_MICROSOFT_CLIENT_ID`.
 
-La API se documenta en [`crates/rustlook-api/openapi/rustlook.yaml`](crates/rustlook-api/openapi/rustlook.yaml) (OpenAPI 3.2) y se sirve en `/openapi.yaml`.
+Hay una [guía de la API](docs/API.ES.md) con ejemplos. Su referencia es [`crates/rustlook-api/openapi/rustlook.yaml`](crates/rustlook-api/openapi/rustlook.yaml) (OpenAPI 3.2), que también se sirve en `/openapi.yaml`.
 
 Licencia: [GPL-3.0-or-later](LICENSE). Licencia comercial disponible: ver [LICENSING.ES.md](LICENSING.ES.md).

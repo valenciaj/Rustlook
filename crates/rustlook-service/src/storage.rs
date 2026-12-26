@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! S3-compatible storage: private copies of the attachments, and files shared with a link.
 //!
-//! Under the configured folder of the bucket, attachments go in `attachments/` named by their
-//! SHA-256 (the same file is uploaded once) and shared files in `shared/<random>/<name>`.
+//! Under the configured folder of the bucket, attachments go in `attachments/` named after
+//! their content (the same file is uploaded once) and shared files in `shared/<random>/<name>`.
 
+use crate::storage_move::sha256;
 use crate::{Error, Result, Service};
 use chrono::{DateTime, Duration, Utc};
 use rustlook_core::config::{LinkKind, StorageConfig};
 use rustlook_core::{Attachment, AttachmentData, OutgoingMessage, SharedFile};
+use rustlook_crypto::sealed::SealKey;
 use rustlook_i18n::tr;
 use rustlook_s3::{Client, Meta, Options};
 use rustlook_secrets::SecretKind;
-use sha2::{Digest, Sha256};
+use std::collections::HashSet;
 use std::path::Path;
 
 /// What [`Service::sync_storage`] did.
@@ -21,15 +23,33 @@ pub struct StorageReport {
     pub uploaded: usize,
     /// Objects deleted from the bucket.
     pub deleted: usize,
+    /// Objects that were in the bucket without encryption and now are encrypted.
+    pub encrypted: usize,
 }
 
-fn not_configured() -> Error {
+/// Ending of the encrypted objects.
+const ENCRYPTED: &str = ".enc";
+
+pub(crate) fn is_encrypted(key: &str) -> bool {
+    key.ends_with(ENCRYPTED)
+}
+
+/// Last part of the path in the bucket, which does not change when moving it to another one.
+fn last_part(key: &str) -> &str {
+    key.rsplit('/').next().unwrap_or(key)
+}
+
+pub(crate) fn not_configured() -> Error {
     Error::Action(tr("the storage is not set up (Preferences → Storage)").into())
 }
 
 impl Service {
     /// Client for the settings `c`. `secret`: the one typed, or `None` for the stored one.
-    async fn storage_client(&self, c: &StorageConfig, secret: Option<&str>) -> Result<Client> {
+    pub(crate) async fn storage_client(
+        &self,
+        c: &StorageConfig,
+        secret: Option<&str>,
+    ) -> Result<Client> {
         if c.endpoint.is_empty() || c.bucket.is_empty() || c.access_key.is_empty() {
             return Err(not_configured());
         }
@@ -86,6 +106,8 @@ impl Service {
         let mut report = StorageReport::default();
         if c.store_attachments {
             let min = i64::from(c.min_attachment_kb) * 1024;
+            // Objects known to be in the bucket.
+            let mut there = HashSet::new();
             let pending = self.store().attachments_to_upload(min)?;
             for id in pending {
                 // It may have been deleted in the meantime.
@@ -94,22 +116,25 @@ impl Service {
                     Ok(_) | Err(rustlook_store::Error::NotFound) => continue,
                     Err(e) => return Err(e.into()),
                 };
-                let hash: String =
-                    Sha256::digest(&data).iter().map(|b| format!("{b:02x}")).collect();
-                let key = format!("{}attachments/{hash}", c.key_prefix());
+                let name = self.object_name(&data, c.encrypt_attachments)?;
+                let key = format!("{}attachments/{name}", c.key_prefix());
                 if !client.exists(&key).await? {
-                    let meta = Meta { content_type: &a.content_type, download_as: None };
-                    client.put(&key, data, &meta).await?;
+                    self.put_attachment(&client, &key, data, &a.content_type).await?;
                 }
                 match self.store().set_attachment_remote_key(id, &key) {
                     Ok(()) => report.uploaded += 1,
                     Err(rustlook_store::Error::NotFound) => {}
                     Err(e) => return Err(e.into()),
                 }
+                there.insert(key);
+            }
+            if c.encrypt_attachments {
+                report.encrypted = self.encrypt_uploaded(&c, &client).await?;
             }
             if !c.keep_local {
                 let messages = self.store().messages_with_local_copies()?;
                 for id in messages {
+                    self.ensure_uploaded(id, &client, &mut there).await?;
                     let mut store = self.store();
                     let raw = store.message_raw(id)?;
                     let signed = raw.is_some_and(|r| rustlook_mail::secure::detect(&r).is_some());
@@ -138,6 +163,104 @@ impl Service {
         Ok(report)
     }
 
+    fn seal_key(&self) -> Result<SealKey> {
+        let secret = self.store().storage_key(&rustlook_secrets::generate_key()?)?;
+        Ok(SealKey::new(secret.as_bytes())?)
+    }
+
+    /// Name in the bucket for an attachment.
+    pub(crate) fn object_name(&self, data: &[u8], encrypted: bool) -> Result<String> {
+        match encrypted {
+            true => Ok(format!("{}{ENCRYPTED}", self.seal_key()?.name(data)?)),
+            false => Ok(sha256(data)),
+        }
+    }
+
+    /// Uploads an attachment, encrypted if its key says so.
+    pub(crate) async fn put_attachment(
+        &self,
+        client: &Client,
+        key: &str,
+        data: Vec<u8>,
+        content_type: &str,
+    ) -> Result<()> {
+        let (data, content_type) = match is_encrypted(key) {
+            true => (self.seal_key()?.seal(last_part(key), &data)?, "application/octet-stream"),
+            false => (data, content_type),
+        };
+        Ok(client.put(key, data, &Meta { content_type, download_as: None }).await?)
+    }
+
+    /// Downloads an attachment and decrypts it if needed.
+    async fn get_attachment(&self, client: &Client, key: &str, size: i64) -> Result<Vec<u8>> {
+        let data = client.get(key, size as u64).await?;
+        match is_encrypted(key) {
+            true => Ok(self.seal_key()?.open(last_part(key), &data)?),
+            false => Ok(data),
+        }
+    }
+
+    /// Replaces what was uploaded without encryption by an encrypted copy. Returns how many.
+    async fn encrypt_uploaded(&self, c: &StorageConfig, client: &Client) -> Result<usize> {
+        let mut plain = self.store().remote_attachments()?;
+        plain.retain(|(key, _)| !is_encrypted(key));
+        let mut done = 0;
+        for (old, id) in plain {
+            let (a, local) = match self.store().attachment_data(id) {
+                Ok(found) => found,
+                Err(rustlook_store::Error::NotFound) => continue,
+                Err(e) => return Err(e.into()),
+            };
+            let data = match local {
+                Some(data) => data,
+                None => match self.get_attachment(client, &old, a.size).await {
+                    Ok(data) => data,
+                    Err(Error::Storage(rustlook_s3::Error::NotFound)) => continue,
+                    Err(e) => return Err(e),
+                },
+            };
+            // The old one is about to be deleted: it must be the right content.
+            if last_part(&old) != sha256(&data) {
+                tracing::warn!(key = old, "the object is not what was uploaded: left as it is");
+                continue;
+            }
+            let new = format!("{}attachments/{}", c.key_prefix(), self.object_name(&data, true)?);
+            if !client.exists(&new).await? {
+                self.put_attachment(client, &new, data, &a.content_type).await?;
+            }
+            self.store().replace_remote_key(&old, &new)?;
+            done += 1;
+        }
+        Ok(done)
+    }
+
+    /// Uploads again the attachments of a message that are not in the bucket: it may have been
+    /// changed for another one without copying them. Without this, removing the local copy would
+    /// lose them.
+    async fn ensure_uploaded(
+        &self,
+        message_id: i64,
+        client: &Client,
+        there: &mut HashSet<String>,
+    ) -> Result<()> {
+        let copies = self.store().local_copies(message_id)?;
+        for (id, key) in copies {
+            if there.contains(&key) {
+                continue;
+            }
+            if !client.exists(&key).await? {
+                let (a, data) = match self.store().attachment_data(id) {
+                    Ok((a, Some(data))) => (a, data),
+                    Ok(_) | Err(rustlook_store::Error::NotFound) => continue,
+                    Err(e) => return Err(e.into()),
+                };
+                self.put_attachment(client, &key, data, &a.content_type).await?;
+            }
+            there.insert(key);
+        }
+        Ok(())
+    }
+
     /// An attachment with its content: from this computer, the storage or, if it is not there
     /// any more, the mail server.
     pub async fn attachment_content(&self, id: i64) -> Result<(Attachment, Vec<u8>)> {
@@ -151,7 +274,7 @@ impl Service {
         let stored = async {
             // Even if the storage is now disabled: what was uploaded is still there.
             let client = self.storage_client(&self.settings().storage, None).await?;
-            Ok::<_, Error>(client.get(&key.ok_or_else(not_configured)?, a.size as u64).await?)
+            self.get_attachment(&client, &key.ok_or_else(not_configured)?, a.size).await
         }
         .await;
         let error = match stored {
@@ -169,7 +292,7 @@ impl Service {
         }
     }
 
-    async fn attachment_from_server(&self, a: &Attachment) -> Result<Option<Vec<u8>>> {
+    pub(crate) async fn attachment_from_server(&self, a: &Attachment) -> Result<Option<Vec<u8>>> {
         let (account, path, uid) = {
             let store = self.store();
             let m = store.message(a.message_id)?;
@@ -192,6 +315,7 @@ impl Service {
 
     /// Uploads a file from disk and creates its link.
     pub async fn share_file(&self, path: &Path, content_type: &str) -> Result<SharedFile> {
+        let _same_bucket = self.storage_bucket.read().await;
         let (c, client) = self.enabled_storage().await?;
         let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let (key, name) = shared_key(&c, &name)?;
@@ -202,6 +326,7 @@ impl Service {
 
     /// Uploads some content and creates its link.
     pub async fn share_data(&self, a: AttachmentData) -> Result<SharedFile> {
+        let _same_bucket = self.storage_bucket.read().await;
         let (c, client) = self.enabled_storage().await?;
         let (key, name) = shared_key(&c, a.filename.as_deref().unwrap_or_default())?;
         let size = a.data.len() as i64;
@@ -224,6 +349,7 @@ impl Service {
 
     /// Creates a new link for a file already shared.
     pub async fn renew_link(&self, id: i64) -> Result<SharedFile> {
+        let _same_bucket = self.storage_bucket.read().await;
         let file = self.store().shared_file(id)?;
         let (c, client) = self.enabled_storage().await?;
         let (url, expires) = make_link(&c, &client, &file.key);
@@ -232,6 +358,7 @@ impl Service {
 
     /// Deletes the file from the bucket: all its links stop working.
     pub async fn delete_shared_file(&self, id: i64) -> Result<()> {
+        let _same_bucket = self.storage_bucket.read().await;
         let file = self.store().shared_file(id)?;
         let (_, client) = self.enabled_storage().await?;
         client.delete(&file.key).await?;
@@ -289,7 +416,11 @@ fn shared_key(c: &StorageConfig, name: &str) -> Result<(String, String)> {
     Ok((format!("{}shared/{}/{name}", c.key_prefix(), &random[..32]), name))
 }
 
-fn make_link(c: &StorageConfig, client: &Client, key: &str) -> (String, Option<DateTime<Utc>>) {
+pub(crate) fn make_link(
+    c: &StorageConfig,
+    client: &Client,
+    key: &str,
+) -> (String, Option<DateTime<Utc>>) {
     match c.link {
         LinkKind::Signed => {
             let days = i64::from(c.link_days);

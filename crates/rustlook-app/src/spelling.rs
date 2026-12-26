@@ -34,20 +34,31 @@ thread_local! {
 
 /// Dictionaries installed on this computer or shipped with Rustlook.
 pub fn available() -> Vec<Available> {
-    let dirs: Vec<PathBuf> =
-        std::iter::once(glib::user_data_dir()).chain(glib::system_data_dirs()).collect();
-    rustlook_spell::find(&dirs)
+    rustlook_spell::find(&data_dirs())
 }
 
-/// Codes of the dictionaries in use with the setting `chosen`.
-pub fn languages(available: &[Available], chosen: &[String]) -> Vec<String> {
-    let locales: Vec<String> = glib::language_names()
+fn data_dirs() -> Vec<PathBuf> {
+    std::iter::once(glib::user_data_dir()).chain(glib::system_data_dirs()).collect()
+}
+
+/// Languages of the system, in order of preference.
+fn locales() -> Vec<String> {
+    glib::language_names()
         .iter()
         .map(|l| l.to_string())
         // macOS and Windows may not give a locale to GLib.
         .chain([rustlook_i18n::language().to_string()])
-        .collect();
-    rustlook_spell::pick(available, chosen, &locales)
+        .collect()
+}
+
+/// Lets the REST API check the spelling with the same dictionaries.
+pub fn share_sources(service: &Service) {
+    service.set_spelling_sources(data_dirs(), locales());
+}
+
+/// Codes of the dictionaries in use with the setting `chosen`.
+pub fn languages(available: &[Available], chosen: &[String]) -> Vec<String> {
+    rustlook_spell::pick(available, chosen, &locales())
 }
 
 /// Checks the spelling of what is written in `view`.

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Meeting invitations: the ones received by mail and the guests of an event.
 
-use crate::{ApiError, ApiResult, AppState};
+use crate::{ApiError, ApiResult, AppState, with_store};
 use axum::{
     Json, Router,
     extract::rejection::JsonRejection,
@@ -10,7 +10,7 @@ use axum::{
     routing::{get, post},
 };
 use rustlook_core::{Address, Attendance, Meeting, ReceivedInvitation};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 pub(crate) fn routes() -> Router<AppState> {
     Router::new()
@@ -18,6 +18,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/messages/{id}/invitation/answer", post(answer))
         .route("/messages/{id}/invitation/remove-event", post(remove_event))
         .route("/events/{id}/meeting", get(meeting).put(invite).delete(cancel))
+        .route("/events/{id}/organizer", get(organizer))
 }
 
 fn body<T>(b: Result<Json<T>, JsonRejection>) -> Result<T, ApiError> {
@@ -60,6 +61,19 @@ async fn remove_event(
 
 async fn meeting(State(st): State<AppState>, Path(id): Path<i64>) -> ApiResult<Meeting> {
     st.service.store().meeting(id)?.map(Json).ok_or_else(missing)
+}
+
+#[derive(Serialize)]
+struct Organizer {
+    /// `null` if the event did not come from an invitation.
+    organizer: Option<String>,
+}
+
+async fn organizer(State(st): State<AppState>, Path(id): Path<i64>) -> ApiResult<Organizer> {
+    with_store(&st, |s| {
+        s.event(id)?;
+        Ok(Organizer { organizer: s.event_organizer(id)? })
+    })
 }
 
 #[derive(Deserialize)]

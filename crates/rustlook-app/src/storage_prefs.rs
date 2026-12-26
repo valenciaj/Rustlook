@@ -10,6 +10,9 @@ use gtk::glib;
 use rustlook_core::config::{Config, LinkKind, StorageConfig};
 use rustlook_i18n::{tr, trf};
 use rustlook_service::Service;
+use rustlook_service::storage_move::MoveReport;
+use std::cell::Cell;
+use std::rc::Rc;
 use std::sync::Arc;
 
 #[derive(Clone)]
@@ -26,11 +29,14 @@ pub struct StoragePrefs {
     store: adw::SwitchRow,
     min_size: adw::SpinRow,
     keep_local: adw::SwitchRow,
+    encrypt: adw::SwitchRow,
     link: adw::ComboRow,
     link_days: adw::SpinRow,
     public_url: adw::EntryRow,
     suggest: adw::SpinRow,
     delete_days: adw::SpinRow,
+    /// Copying to another bucket: until it ends, the one in use must not change.
+    moving: Rc<Cell<bool>>,
 }
 
 fn spin(title: &str, subtitle: &str, min: f64, max: f64, value: u32) -> adw::SpinRow {
@@ -96,6 +102,13 @@ impl StoragePrefs {
                 s.keep_local,
             )
             .with_icon("computer-symbolic"),
+            encrypt: switch(
+                tr("Encrypt before uploading"),
+                tr("Only this Rustlook can open them. Those already uploaded are replaced by \
+                    encrypted copies"),
+                s.encrypt_attachments,
+            )
+            .with_icon("channel-secure-symbolic"),
             link: adw::ComboRow::builder()
                 .title(tr("Type of link"))
                 .subtitle(tr(
@@ -132,6 +145,7 @@ impl StoragePrefs {
                 s.delete_shared_days,
             )
             .with_icon("user-trash-symbolic"),
+            moving: Rc::default(),
         };
         p.endpoint.set_input_purpose(gtk::InputPurpose::Url);
         p.public_url.set_input_purpose(gtk::InputPurpose::Url);
@@ -173,13 +187,27 @@ impl StoragePrefs {
         let attachments = group(
             tr("Attachments"),
             "",
-            &[p.store.upcast_ref(), p.min_size.upcast_ref(), p.keep_local.upcast_ref()],
+            &[
+                p.store.upcast_ref(),
+                p.encrypt.upcast_ref(),
+                p.min_size.upcast_ref(),
+                p.keep_local.upcast_ref(),
+            ],
         );
-        attachments.add(&p.upload_row(dialog));
+        let upload = p.upload_row(dialog);
+        attachments.add(&upload);
+        // Also with the storage disabled: what was uploaded is still there.
+        let transfer = group(
+            tr("Move what is already uploaded"),
+            tr("Nothing is deleted from the bucket."),
+            &[],
+        );
+        transfer.add(&p.restore_row(dialog));
         let links = group(
             tr("Links to files"),
             tr("When composing, the link button uploads a file and writes its address in the \
-                message."),
+                message. These files are not encrypted: whoever runs the storage, or has the \
+                link, can read them."),
             &[
                 p.link.upcast_ref(),
                 p.link_days.upcast_ref(),
@@ -195,6 +223,7 @@ impl StoragePrefs {
             .build();
         shared.add(&list);
         refresh_shared(&list, service, dialog);
+        transfer.add(&p.move_row(dialog, &list, &upload));
 
         // What is left out by other settings.
         let update = {
@@ -206,6 +235,7 @@ impl StoragePrefs {
                 }
                 p.min_size.set_sensitive(p.store.is_active());
                 p.keep_local.set_sensitive(p.store.is_active());
+                p.encrypt.set_sensitive(p.store.is_active());
                 let public = p.link.selected() == 1;
                 p.link_days.set_visible(!public);
                 p.public_url.set_visible(public);
@@ -249,6 +279,7 @@ impl StoragePrefs {
             store_attachments: self.store.is_active(),
             min_attachment_kb: n(&self.min_size),
             keep_local: self.keep_local.is_active(),
+            encrypt_attachments: self.encrypt.is_active(),
             link: if self.link.selected() == 1 { LinkKind::Public } else { LinkKind::Signed },
             link_days: n(&self.link_days),
             public_url: text(&self.public_url),
@@ -258,12 +289,14 @@ impl StoragePrefs {
     }
 
     pub fn apply(&self, c: &mut Config) {
-        c.storage = self.values();
+        let new = self.values();
+        // If it is being copied, the bucket changes by itself at the end.
+        c.storage = if self.moving.get() { new.with_bucket_of(&c.storage) } else { new };
     }
 
     /// Stores the secret key if a new one was typed.
     pub fn save_secret(&self) {
-        let Some(secret) = self.typed_secret() else { return };
+        let Some(secret) = self.typed_secret().filter(|_| !self.moving.get()) else { return };
         let svc = self.service.clone();
         crate::RUNTIME.spawn(async move {
             if let Err(e) = svc.set_storage_secret(&secret).await {
@@ -300,6 +333,122 @@ impl StoragePrefs {
         row
     }
 
+    /// Brings back the attachments that are only in the bucket.
+    fn restore_row(&self, dialog: &adw::PreferencesDialog) -> adw::ActionRow {
+        let (row, button) = action_row(
+            tr("Bring attachments back to this computer"),
+            "document-save-symbolic",
+            tr("Bring back"),
+        );
+        let refresh = {
+            let (svc, row, button) = (self.service.clone(), row.clone(), button.clone());
+            move || {
+                let (n, size) = svc.store().only_remote_totals().unwrap_or_default();
+                button.set_sensitive(n > 0);
+                row.set_subtitle(&match n {
+                    0 => tr("There are none that are only in the bucket").to_string(),
+                    n => trf!("Only in the bucket: {n} ({size})", n = n, size = human_size(size)),
+                });
+            }
+        };
+        refresh();
+        let (p, d, row2) = (self.clone(), dialog.clone(), row.clone());
+        button.connect_clicked(move |b| {
+            b.set_sensitive(false);
+            // Otherwise they would be removed again.
+            p.keep_local.set_active(true);
+            let (svc, d, refresh) = (p.service.clone(), d.clone(), refresh.clone());
+            let progress = show_progress(&row2);
+            glib::spawn_future_local(async move {
+                let r = run_bg(async move { svc.restore_attachments(&progress).await }).await;
+                refresh();
+                toast(&d, &result_text(r, tr("Attachments brought back")));
+            });
+        });
+        row
+    }
+
+    /// Copies everything to the bucket on screen, if it is not the one in use. Meanwhile,
+    /// `upload` is disabled: it would change to the new one without copying.
+    fn move_row(
+        &self,
+        dialog: &adw::PreferencesDialog,
+        shared: &gtk::ListBox,
+        upload: &adw::ActionRow,
+    ) -> adw::ActionRow {
+        let (row, button) = action_row(
+            tr("Copy everything to another bucket"),
+            "edit-copy-symbolic",
+            tr("Copy and change"),
+        );
+        let refresh = {
+            let (p, row, button, upload) =
+                (self.clone(), row.clone(), button.clone(), upload.clone());
+            move || {
+                if p.moving.get() {
+                    return;
+                }
+                let (old, new) = (p.service.settings().storage, p.values());
+                let any = p.service.store().has_remote_objects().unwrap_or(false);
+                let other = any && !old.same_bucket(&new);
+                upload.set_sensitive(!other);
+                button.set_sensitive(other && !new.endpoint.is_empty() && !new.bucket.is_empty());
+                row.set_subtitle(&glib::markup_escape_text(&if other {
+                    trf!(
+                        "From “{old}” to “{new}”. If you close without copying, what is in the \
+                         old one stays there",
+                        old = old.bucket,
+                        new = new.bucket
+                    )
+                } else {
+                    tr("Type the details of the new one in Server, and then copy from here")
+                        .to_string()
+                }));
+            }
+        };
+        refresh();
+        for e in [&self.endpoint, &self.bucket] {
+            let refresh = refresh.clone();
+            e.connect_changed(move |_| refresh());
+        }
+        let (p, d, row2, shared) = (self.clone(), dialog.clone(), row.clone(), shared.clone());
+        button.connect_clicked(move |b| {
+            b.set_sensitive(false);
+            p.moving.set(true);
+            p.set_server_editable(false);
+            let (svc, target, secret) = (p.service.clone(), p.values(), p.typed_secret());
+            let progress = show_progress(&row2);
+            let (p, d, shared, refresh) = (p.clone(), d.clone(), shared.clone(), refresh.clone());
+            glib::spawn_future_local(async move {
+                let r = run_bg(async move {
+                    svc.move_storage(&target, secret.as_deref(), &progress).await
+                })
+                .await;
+                p.moving.set(false);
+                p.set_server_editable(true);
+                refresh();
+                refresh_shared(&shared, &p.service, &d);
+                toast(&d, &result_text(r, tr("Bucket changed. Files copied")));
+            });
+        });
+        row
+    }
+
+    fn set_server_editable(&self, on: bool) {
+        let rows: [&gtk::Widget; 7] = [
+            self.endpoint.upcast_ref(),
+            self.region.upcast_ref(),
+            self.bucket.upcast_ref(),
+            self.prefix.upcast_ref(),
+            self.path_style.upcast_ref(),
+            self.access_key.upcast_ref(),
+            self.secret.upcast_ref(),
+        ];
+        for r in rows {
+            r.set_sensitive(on);
+        }
+    }
+
     /// Uploads now, with the settings on screen.
     fn upload_row(&self, dialog: &adw::PreferencesDialog) -> adw::ActionRow {
         let row = adw::ActionRow::builder()
@@ -327,6 +476,11 @@ impl StoragePrefs {
                 .await;
                 b.set_sensitive(true);
                 let text = match r {
+                    Ok(r) if r.encrypted > 0 => trf!(
+                        "Attachments uploaded: {n}. Encrypted those already there: {old}",
+                        n = r.uploaded,
+                        old = r.encrypted
+                    ),
                     Ok(r) => trf!("Attachments uploaded: {n}", n = r.uploaded),
                     Err(e) => trf!("Could not upload: {e}", e = e),
                 };
@@ -335,6 +489,44 @@ impl StoragePrefs {
         });
         row
     }
+}
+
+fn action_row(title: &str, icon: &str, action: &str) -> (adw::ActionRow, gtk::Button) {
+    let row = adw::ActionRow::builder().title(title).build().with_icon(icon);
+    let button = gtk::Button::builder().label(action).valign(gtk::Align::Center).build();
+    row.add_suffix(&button);
+    (row, button)
+}
+
+/// Function that shows in the subtitle of `row` how much is done; it can be called from any
+/// thread.
+fn show_progress(row: &adw::ActionRow) -> impl Fn(usize, usize) + Send + Sync + 'static {
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<(usize, usize)>();
+    row.set_subtitle(tr("Connecting…"));
+    let row = row.clone();
+    glib::spawn_future_local(async move {
+        while let Some((done, total)) = rx.recv().await {
+            row.set_subtitle(&trf!("{done} of {total}…", done = done, total = total));
+        }
+    });
+    move |done, total| {
+        let _ = tx.send((done, total));
+    }
+}
+
+fn result_text(r: rustlook_service::Result<MoveReport>, done: &str) -> String {
+    match r {
+        Ok(MoveReport { moved, missing: 0 }) => format!("{done}: {moved}"),
+        Ok(MoveReport { moved, missing }) => {
+            format!("{done}: {moved}. {}", trf!("Not found: {n}", n = missing))
+        }
+        Err(e) => trf!("It was not finished: {e}. Try again to go on", e = e),
+    }
+}
+
+fn toast(dialog: &adw::PreferencesDialog, text: &str) {
+    // Long enough to be read: it comes after a long wait.
+    dialog.add_toast(adw::Toast::builder().title(text).use_markup(false).timeout(10).build());
 }
 
 fn refresh_shared(list: &gtk::ListBox, service: &Arc<Service>, dialog: &adw::PreferencesDialog) {

@@ -3904,8 +3904,8 @@ msgid "If off, it takes less space, but opening them needs a connection"
 msgstr "Si se apaga ocupa menos, pero para abrirlos hace falta conexión"
 
 #: rustlook-app/src/compose.rs
-msgid "Insert a link to a file (S3 storage)"
-msgstr "Insertar un enlace a un fichero (almacenamiento S3)"
+msgid "Insert a link to a file (S3 storage, not encrypted)"
+msgstr "Insertar un enlace a un fichero (almacenamiento S3, sin cifrar)"
 
 #: rustlook-app/src/storage_prefs.rs
 msgid "It does not work: {e}"
@@ -4048,8 +4048,8 @@ msgid "When attaching large files. 0: never"
 msgstr "Al adjuntar ficheros grandes. 0: nunca"
 
 #: rustlook-app/src/storage_prefs.rs
-msgid "When composing, the link button uploads a file and writes its address in the message."
-msgstr "Al redactar, el botón del enlace sube un fichero y escribe su dirección en el mensaje."
+msgid "When composing, the link button uploads a file and writes its address in the message. These files are not encrypted: whoever runs the storage, or has the link, can read them."
+msgstr "Al redactar, el botón del enlace sube un fichero y escribe su dirección en el mensaje. Estos ficheros no van cifrados: quien gestione el almacenamiento, o tenga el enlace, puede leerlos."
 
 #: rustlook-app/src/storage_prefs.rs
 msgid "You have not shared any files"
@@ -5166,3 +5166,111 @@ msgstr "Otra aplicación abre los enlaces de correo del navegador"
 #: rustlook-app/src/default_mail.rs
 msgid "Only available when Rustlook is installed"
 msgstr "Solo disponible con Rustlook instalado"
+
+#: rustlook-service/src/checks.rs
+msgid "the dictionary {code} is not installed"
+msgstr "el diccionario {code} no está instalado"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "Move what is already uploaded"
+msgstr "Mover lo que ya está subido"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "Nothing is deleted from the bucket."
+msgstr "No se borra nada del bucket."
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "Bring attachments back to this computer"
+msgstr "Traer los adjuntos a este equipo"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "Bring back"
+msgstr "Traer"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "There are none that are only in the bucket"
+msgstr "No hay ninguno que esté solo en el bucket"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "Only in the bucket: {n} ({size})"
+msgstr "Solo en el bucket: {n} ({size})"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "Attachments brought back"
+msgstr "Adjuntos traídos"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "Copy everything to another bucket"
+msgstr "Copiar todo a otro bucket"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "Copy and change"
+msgstr "Copiar y cambiar"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "From “{old}” to “{new}”. If you close without copying, what is in the old one stays there"
+msgstr "De «{old}» a «{new}». Si cierras sin copiar, lo que hay en el antiguo se queda allí"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "Type the details of the new one in Server, and then copy from here"
+msgstr "Escribe los datos del nuevo en Servidor y después copia desde aquí"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "Bucket changed. Files copied"
+msgstr "Bucket cambiado. Ficheros copiados"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "{done} of {total}…"
+msgstr "{done} de {total}…"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "Not found: {n}"
+msgstr "No encontrados: {n}"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "It was not finished: {e}. Try again to go on"
+msgstr "No se ha terminado: {e}. Vuelve a intentarlo para seguir"
+
+#: rustlook-service/src/storage_move.rs
+msgid "it is the bucket already in use"
+msgstr "es el bucket que ya se está usando"
+
+#: rustlook-app/src/storage_ui.rs
+msgid "The message will be encrypted, but not the files sent as links: whoever runs the storage, or has the link, can read them."
+msgstr "El mensaje irá cifrado, pero los ficheros enviados como enlace no: quien gestione el almacenamiento, o tenga el enlace, puede leerlos."
+
+#: rustlook-app/src/storage_ui.rs
+msgid "The files sent as links are not encrypted: whoever runs the storage, or has the link, can read them."
+msgstr "Los ficheros enviados como enlace no van cifrados: quien gestione el almacenamiento, o tenga el enlace, puede leerlos."
+
+#: rustlook-app/src/storage_ui.rs
+msgid "Upload without encryption?"
+msgstr "¿Subir sin cifrar?"
+
+#: rustlook-app/src/storage_ui.rs
+msgid "This message will be encrypted, but files sent as links are not: whoever runs the storage, or has the link, can read them. If you attach them, they are encrypted with the message."
+msgstr "Este mensaje irá cifrado, pero los ficheros enviados como enlace no: quien gestione el almacenamiento, o tenga el enlace, puede leerlos. Si los adjuntas, se cifran con el mensaje."
+
+#: rustlook-app/src/storage_ui.rs
+msgid "Upload anyway"
+msgstr "Subir de todos modos"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "Encrypt before uploading"
+msgstr "Cifrar antes de subir"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "Only this Rustlook can open them. Those already uploaded are replaced by encrypted copies"
+msgstr "Solo este Rustlook puede abrirlos. Los que ya estaban subidos se sustituyen por copias cifradas"
+
+#: rustlook-app/src/storage_prefs.rs
+msgid "Attachments uploaded: {n}. Encrypted those already there: {old}"
+msgstr "Adjuntos subidos: {n}. Cifrados los que ya estaban: {old}"
+
+#: rustlook-crypto/src/sealed.rs
+msgid "the file is damaged or has another key"
+msgstr "el fichero está dañado o tiene otra clave"
+
+#: rustlook-crypto/src/lib.rs
+msgid "could not encrypt: {0}"
+msgstr "no se ha podido cifrar: {0}"

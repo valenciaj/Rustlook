@@ -18,6 +18,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/archive/run", post(run))
         .route("/messages/archive", post(archive_many))
         .route("/messages/batch", post(batch))
+        .route("/messages/batch/deletion", post(deletion))
 }
 
 #[derive(Serialize)]
@@ -88,6 +89,20 @@ struct BatchReport {
     done: usize,
     failed: usize,
     errors: Vec<String>,
+}
+
+#[derive(Serialize)]
+struct Deletion {
+    /// Messages that would not go to the Trash.
+    forever: usize,
+}
+
+/// What deleting these messages would do, to ask before doing it.
+async fn deletion(
+    State(st): State<AppState>,
+    b: Result<Json<Many>, JsonRejection>,
+) -> Result<Json<Deletion>, ApiError> {
+    Ok(Json(Deletion { forever: st.service.count_deleted_forever(&body(b)?.ids)? }))
 }
 
 /// The same action on many messages.
