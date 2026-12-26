@@ -2,8 +2,8 @@
 
 [Versión en castellano](API.ES.md)
 
-Almost everything Rustlook does with your mail, calendars, contacts, tasks and news can be done from
-other programs. This is a guide to get started. The full reference, with every field, is
+Almost everything Rustlook does with your mail, calendars, contacts, tasks, notes and news can be
+done from other programs. This is a guide to get started. The full reference, with every field, is
 [`crates/rustlook-api/openapi/rustlook.yaml`](../crates/rustlook-api/openapi/rustlook.yaml)
 (OpenAPI 3.2), also served at `/openapi.yaml`.
 
@@ -60,7 +60,7 @@ It is plain HTTP: outside a network you trust, put it behind a VPN or an HTTPS p
 | Writing | `/messages/{id}/reply`, `/forward`, `/draft`; `/accounts/{id}/send`, `/drafts`, `/scheduled`, `/senders`, `/check-message`; `/mailto`, `/templates`, `/spelling`, `/follow-ups` |
 | Encryption | `/crypto/keys` |
 | Calendar | `/calendars`, `/agenda`, `/events`, `/events/{id}/meeting`, `/messages/{id}/invitation`, `/dav-accounts` |
-| Tasks, contacts | `/tasks`, `/address-books`, `/contacts` |
+| Tasks, notes, contacts | `/tasks`, `/notes`, `/note-groups`, `/address-books`, `/contacts` |
 | News | `/feeds`, `/feed-items` |
 | Attachments in S3 | `/storage`, `/shared-files` |
 | Importing | `/import` |

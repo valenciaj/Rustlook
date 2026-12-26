@@ -51,6 +51,7 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas. Última versión:
 - **Contactos**: libreta con búsqueda y autocompletado al escribir destinatarios.
 - **Tareas**: lista con fecha límite, prioridad y avisos; las que vencen salen en la
   agenda. Se sincronizan por CalDAV (VTODO).
+- **Notas**: un tablero de notas adhesivas de colores, en grupos y con búsqueda.
 - **Sincronización** de calendario y contactos en los dos sentidos con:
   - CalDAV/CardDAV (Nextcloud, Radicale, Fastmail, iCloud…);
   - Google Calendar y Contactos;
@@ -251,6 +252,19 @@ guardan tareas en el calendario, así que esas se quedan en este equipo. Los aju
 (orden, mostrar las hechas, avisos, borrar las hechas antiguas…) están en
 Preferencias > Tareas.
 
+### Notas
+
+En la pestaña Notas (Ctrl+6), un tablero de notas adhesivas:
+
+- **Escribir** con el botón + (Ctrl+N). No hace falta guardar: se guarda al escribir.
+- **Agrupar**: crea grupos con el botón de la carpeta y arrastra cada nota al suyo. Al
+  eliminar un grupo, sus notas se conservan.
+- **Color y fijar**: siete colores, y las fijadas salen primero.
+- **Buscar** con Ctrl+F, en títulos y textos.
+
+Las notas se quedan en este equipo, en la base de datos cifrada. El orden y el color de las
+nuevas están en Preferencias > Notas. En la API: `/v1/notes` y `/v1/note-groups`.
+
 ### Varios mensajes a la vez
 
 - **Seleccionar**: Ctrl+clic añade mensajes de uno en uno, Mayús+clic un rango y Ctrl+A toda
@@ -294,7 +308,7 @@ Cada cambio se deshace con su flecha, o todos con «Restaurar todo».
 
 | Dónde | Teclas de serie |
 | --- | --- |
-| Toda la ventana | Ctrl+1 a Ctrl+5 vistas, Ctrl+N nuevo, F5 sincronizar, Ctrl+F buscar, Ctrl+, preferencias, Ctrl+Q salir |
+| Toda la ventana | Ctrl+1 a Ctrl+6 vistas, Ctrl+N nuevo, F5 sincronizar, Ctrl+F buscar, Ctrl+, preferencias, Ctrl+Q salir |
 | Correo | Ctrl+R responder, Ctrl+Mayús+R responder a todos, Ctrl+L reenviar, Ctrl+P imprimir, A archivar, B posponer, Supr borrar, M leído/no leído, S destacar, J es spam, Mayús+J no es spam, 1 a 9 etiquetas, 0 sin etiquetas, X seleccionar |
 | Noticias | S destacar, U no leída, W página web, Intro navegador, Supr borrar |
 | Redactar | Ctrl+Intro enviar, Ctrl+Mayús+A adjuntar, Ctrl+B negrita, Ctrl+I cursiva, Ctrl+U subrayado, Ctrl+K enlace |

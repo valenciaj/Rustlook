@@ -60,6 +60,8 @@ tags:
     description: Calendars, events, meetings and CalDAV/CardDAV accounts
   - name: tasks
     description: To-do tasks (VTODO), synced over CalDAV
+  - name: notes
+    description: Notes of different colours, in groups; they stay on this computer
   - name: contacts
     description: Address books and contacts
   - name: news
@@ -2020,6 +2022,159 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /v1/notes:
+    get:
+      tags: [notes]
+      operationId: listNotes
+      summary: Notes, the pinned ones first and then in the configured order (notes.sort)
+      parameters:
+        - name: q
+          in: query
+          description: Words of the title or the text, or their beginning. Case and accents do not matter.
+          schema: { type: string }
+        - name: group_id
+          in: query
+          description: Only the notes of this group
+          schema: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: Notes
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Note' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [notes]
+      operationId: addNote
+      summary: Creates a note
+      description: It needs a title or some text.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewNote' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Note' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /v1/notes/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [notes]
+      operationId: getNote
+      summary: A note
+      responses:
+        '200':
+          description: Note
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Note' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [notes]
+      operationId: updateNote
+      summary: Changes a note (empty colour = kept)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewNote' }
+      responses:
+        '200':
+          description: Note changed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Note' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+    delete:
+      tags: [notes]
+      operationId: deleteNote
+      summary: Deletes a note
+      responses:
+        '204': { description: Deleted }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/note-groups:
+    get:
+      tags: [notes]
+      operationId: listNoteGroups
+      summary: Groups of notes, by name
+      responses:
+        '200':
+          description: Groups
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/NoteGroup' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [notes]
+      operationId: addNoteGroup
+      summary: Creates a group
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewNoteGroup' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NoteGroup' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /v1/note-groups/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    put:
+      tags: [notes]
+      operationId: renameNoteGroup
+      summary: Renames a group
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewNoteGroup' }
+      responses:
+        '200':
+          description: Group renamed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NoteGroup' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+    delete:
+      tags: [notes]
+      operationId: deleteNoteGroup
+      summary: Deletes a group; its notes stay, in no group
+      responses:
+        '204': { description: Deleted }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /v1/address-books:
     get:
       tags: [contacts]
@@ -3956,6 +4111,20 @@ components:
               default: true
               description: 'Mark them as unread when they come back.'
             notify: { type: boolean, default: true, description: 'Desktop notification when they come back.' }
+        notes:
+          type: object
+          description: 'Notes.'
+          properties:
+            sort:
+              type: string
+              enum: [changed, created, title]
+              default: "changed"
+              description: 'Order of the notes, after the pinned ones. `changed`: last changed first. `created`: newest first. `title`: by title.'
+            color:
+              type: string
+              pattern: '^#[0-9a-fA-F]{6}$'
+              default: "#fff1a1"
+              description: 'Colour of new notes.'
         spelling:
           type: object
           description: 'Spelling checker of the composer.'
@@ -4297,6 +4466,37 @@ components:
           required: [id]
           properties:
             id: { type: integer, format: int64 }
+    NewNote:
+      type: object
+      description: A title or some text is needed.
+      properties:
+        title: { type: string, maxLength: 200 }
+        body: { type: string, description: Plain text }
+        color:
+          type: string
+          description: '`#rrggbb`. Empty: the one in `notes.color` for a new note; when changing it, the one it has.'
+        group_id: { type: [integer, 'null'], format: int64, description: Group it is in; null = none }
+        pinned: { type: boolean, default: false, description: Pinned notes go first }
+    Note:
+      allOf:
+        - $ref: '#/components/schemas/NewNote'
+        - type: object
+          required: [id, created_at, updated_at]
+          properties:
+            id: { type: integer, format: int64 }
+            created_at: { type: string, format: date-time }
+            updated_at: { type: string, format: date-time, description: Last change of the title or the text }
+    NewNoteGroup:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 64, description: Unique (case does not matter) }
+    NoteGroup:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
     AddressBook:
       type: object
       required: [id, name]

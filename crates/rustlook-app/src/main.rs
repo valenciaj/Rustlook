@@ -44,6 +44,9 @@ mod mailto;
 mod module_rail;
 #[cfg(not(target_os = "linux"))]
 mod native_web;
+mod note_editor;
+mod note_prefs;
+mod notes_view;
 mod oauth_login;
 mod open_attachment;
 mod phishing_view;
@@ -288,7 +291,7 @@ pub fn show_main(window: &adw::ApplicationWindow, service: &Arc<Service>) {
     window.set_content(Some(&mailto::ready(window, service, &content)));
 }
 
-/// Mail, Calendar, Contacts, Tasks and News, with the switcher in a rail on the left.
+/// Mail, Calendar, Contacts, Tasks, Notes and News, with the switcher in a rail on the left.
 fn modules(window: &adw::ApplicationWindow, service: &Arc<Service>, account: i64) -> gtk::Widget {
     let stack = adw::ViewStack::new();
     stack.add_titled_with_icon(
@@ -322,6 +325,12 @@ fn modules(window: &adw::ApplicationWindow, service: &Arc<Service>, account: i64
         Some("tasks"),
         tr("Tasks"),
         "object-select-symbolic",
+    );
+    stack.add_titled_with_icon(
+        &notes_view::build(service),
+        Some("notes"),
+        tr("Notes"),
+        notes_view::ICON,
     );
     stack.add_titled_with_icon(
         &feeds_view::build(service),

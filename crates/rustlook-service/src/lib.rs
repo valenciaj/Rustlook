@@ -28,6 +28,7 @@ pub mod idle;
 pub mod import;
 pub mod invitations;
 pub mod labels;
+pub mod notes;
 mod oauth;
 pub mod phishing;
 pub mod reminders;

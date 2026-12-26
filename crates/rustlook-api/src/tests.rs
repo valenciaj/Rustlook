@@ -1125,3 +1125,47 @@ async fn reads_and_changes_of_each_resource() {
     let (s, _) = send(app.clone(), "POST", "/v1/storage/move", None, Some(json!({}))).await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
 }
+
+#[tokio::test]
+async fn notes_api() {
+    use serde_json::{Value, json};
+    let app = router(state(false));
+    let call = async |method: &str, uri: &str, body: Option<Value>| {
+        send(app.clone(), method, uri, None, body).await
+    };
+    let (s, group) = call("POST", "/v1/note-groups", Some(json!({"name": "Casa"}))).await;
+    assert_eq!(s, StatusCode::CREATED);
+    let (s, _) = call("POST", "/v1/note-groups", Some(json!({"name": "casa"}))).await;
+    assert_eq!(s, StatusCode::CONFLICT);
+    let (s, _) = call("POST", "/v1/note-groups", Some(json!({"name": " "}))).await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+
+    let new = json!({"title": "Compra", "body": "pan y café", "group_id": group["id"]});
+    let (s, note) = call("POST", "/v1/notes", Some(new)).await;
+    assert_eq!((s, note["color"].as_str()), (StatusCode::CREATED, Some("#fff1a1")));
+    let (s, _) = call("POST", "/v1/notes", Some(json!({"body": "suelta"}))).await;
+    assert_eq!(s, StatusCode::CREATED);
+    let (s, _) = call("POST", "/v1/notes", Some(json!({"title": ""}))).await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+    let (s, _) = call("POST", "/v1/notes", Some(json!({"title": "x", "group_id": 99}))).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+
+    let count = async |uri: &str| call("GET", uri, None).await.1.as_array().unwrap().len();
+    assert_eq!(count("/v1/notes").await, 2);
+    assert_eq!(count("/v1/notes?q=cafe").await, 1);
+    assert_eq!(count(&format!("/v1/notes?group_id={}", group["id"])).await, 1);
+
+    let url = format!("/v1/notes/{}", note["id"]);
+    let change = json!({"title": "Compra", "color": "#c0e0ff", "pinned": true});
+    let (s, changed) = call("PUT", &url, Some(change)).await;
+    assert_eq!((s, &changed["group_id"]), (StatusCode::OK, &Value::Null));
+    assert_eq!(call("GET", &url, None).await.1, changed);
+    assert_eq!(call("DELETE", &url, None).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(call("GET", &url, None).await.0, StatusCode::NOT_FOUND);
+
+    let url = format!("/v1/note-groups/{}", group["id"]);
+    let (_, renamed) = call("PUT", &url, Some(json!({"name": "Hogar"}))).await;
+    assert_eq!(call("GET", "/v1/note-groups", None).await.1, json!([renamed]));
+    assert_eq!(call("DELETE", &url, None).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(count("/v1/note-groups").await, 0);
+}

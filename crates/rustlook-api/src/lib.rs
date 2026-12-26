@@ -31,6 +31,7 @@ mod import;
 mod invitations;
 mod labels;
 mod local;
+mod notes;
 mod oauth;
 mod phishing;
 mod pim;
@@ -85,6 +86,7 @@ pub fn router(state: AppState) -> Router {
         .merge(settings::routes())
         .merge(pim::routes())
         .merge(tasks::routes())
+        .merge(notes::routes())
         .merge(crypto::routes())
         .merge(threads::routes())
         .merge(labels::routes())
