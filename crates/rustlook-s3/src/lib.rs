@@ -198,6 +198,32 @@ impl Client {
         Ok(check(req.send().await?).await?.bytes().await?.to_vec())
     }
 
+    /// Copies an object to another bucket, which may be on another server, without keeping it in
+    /// memory or on disk. `size` is what it should take, to know how long to wait.
+    pub async fn copy_to(&self, key: &str, size: u64, to: &Client, to_key: &str) -> Result<()> {
+        // Received and sent at the same time: the slowest of both sets the pace.
+        let time = transfer_time(size);
+        let empty = sign::sha256_hex(b"");
+        let r = check(self.request(Method::GET, key, &empty).timeout(time).send().await?).await?;
+        let len = r
+            .headers()
+            .get(header::CONTENT_LENGTH)
+            .and_then(|v| v.to_str().ok()?.parse().ok())
+            .unwrap_or(size);
+        // The content is not known when signing.
+        let mut req = to
+            .request(Method::PUT, to_key, "UNSIGNED-PAYLOAD")
+            .timeout(time)
+            .header(header::CONTENT_LENGTH, len);
+        for name in [header::CONTENT_TYPE, header::CONTENT_DISPOSITION] {
+            if let Some(v) = r.headers().get(&name) {
+                req = req.header(name, v);
+            }
+        }
+        check(req.body(r).send().await?).await?;
+        Ok(())
+    }
+
     pub async fn exists(&self, key: &str) -> Result<bool> {
         let r = self.request(Method::HEAD, key, &sign::sha256_hex(b"")).send().await?;
         match check(r).await {

@@ -59,6 +59,102 @@ impl Store {
         }
     }
 
+    /// Attachments that are only in the bucket, newest first.
+    pub fn attachments_only_remote(&self) -> Result<Vec<i64>> {
+        let mut st = self.conn.prepare(
+            "SELECT a.id FROM attachments a JOIN messages m ON m.id = a.message_id
+             WHERE a.remote_key IS NOT NULL AND a.data IS NULL ORDER BY m.date DESC, a.id",
+        )?;
+        let rows = st.query_map([], |r| r.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// How many attachments are only in the bucket, and their size in bytes.
+    pub fn only_remote_totals(&self) -> Result<(i64, i64)> {
+        Ok(self.conn.query_row(
+            "SELECT COUNT(*), COALESCE(SUM(size), 0) FROM attachments
+             WHERE remote_key IS NOT NULL AND data IS NULL",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?)
+    }
+
+    /// Stores again the content of an attachment that was only in the bucket.
+    pub fn restore_local_copy(&self, id: i64, data: &[u8]) -> Result<()> {
+        match self
+            .conn
+            .execute("UPDATE attachments SET data = ?2 WHERE id = ?1", params![id, data])?
+        {
+            0 => Err(Error::NotFound),
+            _ => Ok(()),
+        }
+    }
+
+    /// Every object with attachments: its key and one of the attachments that use it, with a
+    /// local copy if any has it.
+    pub fn remote_attachments(&self) -> Result<Vec<(String, i64)>> {
+        // With MAX, SQLite takes `id` from the row that has the maximum.
+        let mut st = self.conn.prepare(
+            "SELECT remote_key, id, MAX(data IS NOT NULL) FROM attachments
+             WHERE remote_key IS NOT NULL GROUP BY remote_key",
+        )?;
+        let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Whether something was uploaded: attachments or shared files.
+    pub fn has_remote_objects(&self) -> Result<bool> {
+        Ok(self.conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM attachments WHERE remote_key IS NOT NULL)
+                 OR EXISTS (SELECT 1 FROM shared_files)",
+            [],
+            |r| r.get(0),
+        )?)
+    }
+
+    /// Changes the key of everything uploaded, after copying it to another bucket.
+    pub fn rename_remote_keys(&mut self, new_key: impl Fn(&str) -> String) -> Result<()> {
+        let tx = self.conn.transaction()?;
+        for (table, column) in
+            [("attachments", "remote_key"), ("shared_files", "key"), ("remote_trash", "key")]
+        {
+            let keys: Vec<String> = tx
+                .prepare(&format!(
+                    "SELECT DISTINCT {column} FROM {table} WHERE {column} IS NOT NULL"
+                ))?
+                .query_map([], |r| r.get(0))?
+                .collect::<rusqlite::Result<_>>()?;
+            for old in keys {
+                let new = new_key(&old);
+                if new != old {
+                    // REPLACE: in the trash, both may already be there.
+                    tx.execute(
+                        &format!("UPDATE OR REPLACE {table} SET {column} = ?2 WHERE {column} = ?1"),
+                        params![old, new],
+                    )?;
+                }
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Notes down an object to be deleted from the bucket.
+    pub fn add_remote_trash(&self, key: &str) -> Result<()> {
+        self.conn.execute("INSERT OR IGNORE INTO remote_trash (key) VALUES (?1)", [key])?;
+        Ok(())
+    }
+
+    /// Uploaded attachments of a message that are still on this computer too, with their key.
+    pub fn local_copies(&self, message_id: i64) -> Result<Vec<(i64, String)>> {
+        let mut st = self.conn.prepare(
+            "SELECT id, remote_key FROM attachments
+             WHERE message_id = ?1 AND remote_key IS NOT NULL AND data IS NOT NULL",
+        )?;
+        let rows = st.query_map([message_id], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// Messages with uploaded attachments that are still on this computer too.
     pub fn messages_with_local_copies(&self) -> Result<Vec<i64>> {
         let mut st = self.conn.prepare(

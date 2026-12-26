@@ -8,7 +8,8 @@ use rustlook_core::{
 };
 use rustlook_secrets::MemorySecrets;
 use rustlook_service::Service;
-use std::sync::Arc;
+use rustlook_service::storage_move::MoveReport;
+use std::sync::{Arc, Mutex};
 
 const SECRET: &str = "secreto123";
 
@@ -164,6 +165,137 @@ async fn attachments_live_in_the_bucket() {
     assert_eq!(svc.attachment_content(id).await.unwrap().1, big);
     svc.store().delete_message(first).unwrap();
     assert_eq!(svc.sync_storage().await.unwrap().deleted, 1);
+}
+
+/// Two messages with one attachment each, uploaded and without a local copy.
+async fn with_uploaded(svc: &Service) -> (Vec<i64>, Vec<Vec<u8>>) {
+    let acc = svc.add_account(&account(None), "x").await.unwrap();
+    let inbox =
+        svc.store().upsert_folder(acc.id, "INBOX", "Entrada", Some(FolderRole::Inbox)).unwrap();
+    let files = vec![vec![7u8; 5000], (0..300_000u32).map(|i| (i * 7) as u8).collect()];
+    let mut ids = vec![];
+    for (i, data) in files.iter().enumerate() {
+        let mut s = svc.store();
+        let m = message(i as u32 + 1, vec![file("ñ.pdf", data.clone())]);
+        let id = s.upsert_message(inbox, &m).unwrap();
+        ids.push(s.attachments(id).unwrap()[0].id);
+    }
+    change(svc, |c| c.keep_local = false);
+    assert_eq!(svc.sync_storage().await.unwrap().uploaded, 2);
+    assert_eq!(svc.store().only_remote_totals().unwrap(), (2, 305_000));
+    (ids, files)
+}
+
+fn local(svc: &Service, id: i64) -> Option<Vec<u8>> {
+    svc.store().attachment_data(id).unwrap().1
+}
+
+fn report(moved: usize, missing: usize) -> MoveReport {
+    MoveReport { moved, missing }
+}
+
+#[tokio::test]
+async fn attachments_come_back() {
+    let Ok(url) = std::env::var("RUSTLOOK_TEST_S3") else {
+        eprintln!("RUSTLOOK_TEST_S3 not set: test skipped");
+        return;
+    };
+    let svc = service(&url, "back").await;
+    let (ids, files) = with_uploaded(&svc).await;
+    // Without connection it fails, and nothing is lost.
+    change(&svc, |c| c.endpoint = "http://127.0.0.1:1".into());
+    assert!(svc.restore_attachments(&|_, _| ()).await.is_err());
+    assert_eq!(svc.store().only_remote_totals().unwrap().0, 2);
+
+    // Also with the storage disabled.
+    change(&svc, |c| (c.endpoint, c.enabled) = (url.clone(), false));
+    let steps = Mutex::new(vec![]);
+    let progress = |done, total| steps.lock().unwrap().push((done, total));
+    assert_eq!(svc.restore_attachments(&progress).await.unwrap(), report(2, 0));
+    assert_eq!(*steps.lock().unwrap(), [(0, 2), (1, 2)]);
+    for (id, data) in ids.iter().zip(&files) {
+        assert_eq!(local(&svc, *id).as_ref(), Some(data));
+    }
+    // The next sync does not take them away.
+    assert!(svc.settings().storage.keep_local);
+    change(&svc, |c| c.enabled = true);
+    svc.sync_storage().await.unwrap();
+    assert!(local(&svc, ids[0]).is_some());
+    assert_eq!(svc.restore_attachments(&|_, _| ()).await.unwrap(), report(0, 0));
+}
+
+#[tokio::test]
+async fn everything_moves_to_another_bucket() {
+    let Ok(url) = std::env::var("RUSTLOOK_TEST_S3") else {
+        eprintln!("RUSTLOOK_TEST_S3 not set: test skipped");
+        return;
+    };
+    let svc = service(&url, "move").await;
+    let (ids, files) = with_uploaded(&svc).await;
+    let shared = svc.share_data(file("año.pdf", b"hola".to_vec())).await.unwrap();
+    let old = svc.settings().storage;
+    let new = StorageConfig { bucket: "nuevo".into(), prefix: "a/b".into(), ..old.clone() };
+    let go = async |c: &StorageConfig, secret| svc.move_storage(c, secret, &|_, _| ()).await;
+
+    // Nothing changes if it cannot be done.
+    assert!(go(&old, None).await.is_err());
+    assert!(go(&StorageConfig { bucket: "nada".into(), ..new.clone() }, None).await.is_err());
+    assert!(go(&new, Some("otra")).await.is_err());
+    assert_eq!(svc.settings().storage, old);
+    assert_eq!(svc.attachment_content(ids[0]).await.unwrap().1, files[0]);
+
+    // An object that is nowhere does not stop the rest.
+    let client = |c: &StorageConfig| {
+        rustlook_s3::Client::new(rustlook_s3::Options {
+            endpoint: c.endpoint.clone(),
+            bucket: c.bucket.clone(),
+            path_style: true,
+            access_key: c.access_key.clone(),
+            secret_key: SECRET.into(),
+            ..Default::default()
+        })
+        .unwrap()
+    };
+    let key = svc.store().attachment_remote_key(ids[0]).unwrap().unwrap();
+    client(&old).delete(&key).await.unwrap();
+
+    assert_eq!(go(&new, Some(SECRET)).await.unwrap(), report(2, 1));
+    let now = svc.settings().storage;
+    assert_eq!((now.bucket.as_str(), now.prefix.as_str()), ("nuevo", "a/b"));
+    assert!(!now.keep_local);
+    let key = svc.store().attachment_remote_key(ids[1]).unwrap().unwrap();
+    assert!(key.starts_with("a/b/attachments/"), "{key}");
+    assert!(client(&new).exists(&key).await.unwrap());
+    assert_eq!(svc.attachment_content(ids[1]).await.unwrap().1, files[1]);
+    assert!(svc.attachment_content(ids[0]).await.is_err());
+
+    // Shared files have a link to the new one, with the same name; the old link still works.
+    let moved = svc.store().shared_file(shared.id).unwrap();
+    assert!(moved.url.contains("/nuevo/a/b/shared/"), "{}", moved.url);
+    let r = reqwest::get(&moved.url).await.unwrap();
+    let disposition = r.headers()["content-disposition"].to_str().unwrap().to_string();
+    assert!(disposition.contains("a%C3%B1o.pdf"), "{disposition}");
+    assert_eq!(r.headers()["content-type"], "application/pdf");
+    assert_eq!(r.text().await.unwrap(), "hola");
+    assert_eq!(reqwest::get(&shared.url).await.unwrap().status(), 200);
+    assert_eq!(svc.sync_storage().await.unwrap(), Default::default());
+}
+
+/// If the bucket was changed without copying, the local copy is not removed until it is in the
+/// new one.
+#[tokio::test]
+async fn local_copies_are_not_lost_after_changing_the_bucket() {
+    let Ok(url) = std::env::var("RUSTLOOK_TEST_S3") else {
+        eprintln!("RUSTLOOK_TEST_S3 not set: test skipped");
+        return;
+    };
+    let svc = service(&url, "changed").await;
+    let (ids, files) = with_uploaded(&svc).await;
+    svc.restore_attachments(&|_, _| ()).await.unwrap();
+    change(&svc, |c| (c.bucket, c.keep_local) = ("nuevo".into(), false));
+    svc.sync_storage().await.unwrap();
+    assert_eq!(local(&svc, ids[1]), None);
+    assert_eq!(svc.attachment_content(ids[1]).await.unwrap().1, files[1]);
 }
 
 #[tokio::test]

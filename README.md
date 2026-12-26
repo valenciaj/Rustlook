@@ -371,12 +371,18 @@ stored in the keyring.
 - **Attachments of your mail** (off by default): they are uploaded in the background. If you turn
   off "Keep a copy on this computer" they take no space, and are downloaded when you save them;
   if the bucket no longer has them, they are taken from the mail server.
+- **Back to this computer**: "Bring back" downloads the attachments that are only in the bucket
+  and turns the local copy on again.
+- **Changing to another bucket**: type its details in Server and press "Copy and change".
+  Attachments and shared files are copied, and the settings only change once everything is there.
+  If it is interrupted, press it again to go on. The old bucket is left as it was: keep it until
+  the links you have already sent expire, since they still point to it.
 - **Shared files**: the list at the end of the page lets you copy a new link or delete the file,
   which cancels its links.
 
 Files are not encrypted by Rustlook before uploading them: whoever runs the storage could read
-them, even if the message is encrypted with OpenPGP or S/MIME. In the API: `/v1/storage` and
-`/v1/shared-files`.
+them, even if the message is encrypted with OpenPGP or S/MIME. In the API: `/v1/storage`
+(also `/restore` and `/move`) and `/v1/shared-files`.
 
 ### Google and Microsoft accounts
 

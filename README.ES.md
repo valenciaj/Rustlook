@@ -380,12 +380,18 @@ guardarlos. La clave secreta se guarda en el llavero.
 - **Adjuntos de tu correo** (apagado por defecto): se suben en segundo plano. Si apagas «Guardar
   una copia en este equipo» no ocupan espacio y se descargan al guardarlos; si ya no están en el
   bucket, se piden al servidor de correo.
+- **De vuelta a este equipo**: «Traer» descarga los adjuntos que están solo en el bucket y vuelve
+  a encender la copia local.
+- **Cambiar a otro bucket**: escribe sus datos en Servidor y pulsa «Copiar y cambiar». Se copian
+  los adjuntos y los ficheros compartidos, y los ajustes solo cambian cuando está todo. Si se
+  interrumpe, púlsalo otra vez para seguir. El bucket antiguo se queda como estaba: consérvalo
+  hasta que caduquen los enlaces que ya has enviado, porque siguen apuntando a él.
 - **Ficheros compartidos**: la lista del final de la página permite copiar un enlace nuevo o
   borrar el fichero, lo que anula sus enlaces.
 
 Rustlook no cifra los ficheros antes de subirlos: quien gestione el almacenamiento podría
-leerlos, aunque el mensaje vaya cifrado con OpenPGP o S/MIME. En la API: `/v1/storage` y
-`/v1/shared-files`.
+leerlos, aunque el mensaje vaya cifrado con OpenPGP o S/MIME. En la API: `/v1/storage`
+(también `/restore` y `/move`) y `/v1/shared-files`.
 
 ### Cuentas de Google y Microsoft
 

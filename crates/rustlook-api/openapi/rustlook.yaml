@@ -1466,7 +1466,7 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [enabled, endpoint, bucket, store_attachments, keep_local, has_secret]
+                required: [enabled, endpoint, bucket, store_attachments, keep_local, has_secret, only_in_bucket, only_in_bucket_bytes]
                 properties:
                   enabled: { type: boolean }
                   endpoint: { type: string }
@@ -1474,6 +1474,8 @@ paths:
                   store_attachments: { type: boolean, description: Attachments are uploaded to the bucket }
                   keep_local: { type: boolean, description: Uploaded attachments also stay on the computer }
                   has_secret: { type: boolean, description: The secret key is in the keyring }
+                  only_in_bucket: { type: integer, description: Attachments that are not on the computer }
+                  only_in_bucket_bytes: { type: integer, description: Size of those attachments }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
   /v1/storage/sync:
@@ -1492,6 +1494,62 @@ paths:
                 properties:
                   uploaded: { type: integer }
                   deleted: { type: integer }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '502': { $ref: '#/components/responses/StorageServer' }
+  /v1/storage/restore:
+    post:
+      tags: [storage]
+      operationId: restoreAttachments
+      summary: Brings back to the computer the attachments that are only in the bucket
+      description: >-
+        It also turns on `keep_local`. Nothing is deleted from the bucket. It answers when it
+        finishes; if it fails halfway, calling it again goes on.
+      responses:
+        '200':
+          description: What was done
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StorageMove' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '502': { $ref: '#/components/responses/StorageServer' }
+  /v1/storage/move:
+    post:
+      tags: [storage]
+      operationId: moveStorage
+      summary: Copies everything to another bucket and changes to it
+      description: >-
+        Attachments and shared files. The settings only change once everything is copied; if it
+        fails halfway, calling it again goes on. Nothing is deleted from the old bucket, because
+        the links already sent still point to it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [storage]
+              properties:
+                storage:
+                  description: >-
+                    Only `endpoint`, `region`, `bucket`, `access_key`, `path_style`, `prefix` and
+                    `public_url` are used.
+                  allOf: [{ $ref: '#/components/schemas/StorageSettings' }]
+                secret:
+                  type: [string, 'null']
+                  format: password
+                  writeOnly: true
+                  description: Secret key of the new bucket. If not sent, the stored one is used
+      responses:
+        '200':
+          description: What was done
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StorageMove' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/Unprocessable' }
@@ -3911,6 +3969,12 @@ components:
               type: array
               items: { type: string }
               description: 'Words the user has added to the dictionary.'
+    StorageMove:
+      type: object
+      required: [moved, missing]
+      properties:
+        moved: { type: integer, description: Files that are now in their new place }
+        missing: { type: integer, description: Files that were neither in the bucket nor on the mail server }
     StorageSettings:
       type: object
       description: 'S3-compatible storage for attachments. The secret key is not here but in the keyring.'
