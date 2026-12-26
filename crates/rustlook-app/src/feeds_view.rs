@@ -663,19 +663,25 @@ impl FeedsView {
                     paused: Some(paused.is_active()),
                     url,
                 };
-                match v.service.store().update_feed(id, &u) {
+                // Apart: in the `match`, the store would still be locked when drawing the view again.
+                let res = v.service.store().update_feed(id, &u);
+                match res {
                     Ok(_) => v.refresh_all(),
                     Err(e) => v.toast(&e.to_string()),
                 }
             }
-            "delete" => match v.service.store().delete_feed(id) {
-                Ok(()) => {
-                    v.source.set(Source::All);
-                    v.refresh_all();
-                    v.toast(tr("You have unsubscribed from the feed"));
+            "delete" => {
+                // Apart: in the `match`, the store would still be locked when drawing the view again.
+                let res = v.service.store().delete_feed(id);
+                match res {
+                    Ok(()) => {
+                        v.source.set(Source::All);
+                        v.refresh_all();
+                        v.toast(tr("You have unsubscribed from the feed"));
+                    }
+                    Err(e) => v.toast(&e.to_string()),
                 }
-                Err(e) => v.toast(&e.to_string()),
-            },
+            }
             _ => {}
         });
         alert.present(Some(&self.toasts));
@@ -927,7 +933,9 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
             Source::Feed(id) => Some(id),
             _ => None,
         };
-        match v.service.store().mark_feed_read(src) {
+        // Apart: in the `match`, the store would still be locked when drawing the view again.
+        let res = v.service.store().mark_feed_read(src);
+        match res {
             Ok(n) => {
                 v.refresh_all();
                 v.toast(&trf!("{n} marked as read", n = n));
