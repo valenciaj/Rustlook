@@ -14,7 +14,9 @@ jobs:
   rpm:
     runs-on: ubuntu-24.04
     # The oldest Fedora with support: the package works on later ones.
-    container: fedora:43
+    container:
+      image: fedora:43
+      options: --privileged # For WebKit's sandbox.
     steps:
       - run: dnf install -y git jq cargo clippy gcc gcc-c++ perl-core openssl-devel gtk4-devel libadwaita-devel webkitgtk6.0-devel rpm-build rpmlint xorg-x11-server-Xvfb xdotool ImageMagick gnome-keyring dbus-daemon dbus-x11 dejavu-sans-fonts
       - uses: actions/checkout@v4
@@ -31,7 +33,12 @@ jobs:
           dnf install -y ./target/generate-rpm/*.rpm
           rustlook help
       - name: Test the installed app
-        run: dbus-run-session -- xvfb-run -a -s "-screen 0 1280x900x24" scripts/test-linux-package.py rpm.png rustlook
+        # gnome-keyring does not start as the container's root.
+        run: |
+          sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 # Of the runner, not of Fedora.
+          useradd -m tester
+          chown tester .
+          su tester -c 'dbus-run-session -- xvfb-run -a -s "-screen 0 1280x900x24" scripts/test-linux-package.py rpm.png rustlook'
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
@@ -44,7 +51,9 @@ jobs:
 
   arch:
     runs-on: ubuntu-24.04
-    container: archlinux:latest
+    container:
+      image: archlinux:latest
+      options: --privileged # For WebKit's sandbox.
     steps:
       - run: pacman -Syu --noconfirm --needed base-devel git cargo gtk4 libadwaita webkitgtk-6.0 namcap xorg-server-xvfb xdotool imagemagick gnome-keyring dbus python ttf-dejavu
       - uses: actions/checkout@v4
@@ -57,11 +66,14 @@ jobs:
           chown -R builder .
           cd data/arch
           su builder -c 'makepkg --noconfirm'
-          namcap PKGBUILD ./*.pkg.tar.zst
+          namcap ./*.pkg.tar.zst
           pacman -U --noconfirm ./*.pkg.tar.zst
           rustlook help
       - name: Test the installed app
-        run: dbus-run-session -- xvfb-run -a -s "-screen 0 1280x900x24" scripts/test-linux-package.py arch.png rustlook
+        # gnome-keyring does not start as the container's root.
+        run: |
+          sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 # Of the runner, not of Arch.
+          su builder -c 'dbus-run-session -- xvfb-run -a -s "-screen 0 1280x900x24" scripts/test-linux-package.py arch.png rustlook'
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
@@ -118,7 +130,10 @@ jobs:
         run: |
           chmod +x *.AppImage
           ./*.AppImage help
-          dbus-run-session -- xvfb-run -a -s "-screen 0 1280x900x24" scripts/test-linux-package.py appimage.png ./*.AppImage
+          # gnome-keyring does not start as the container's root.
+          useradd -m tester
+          chown tester .
+          su tester -c 'dbus-run-session -- xvfb-run -a -s "-screen 0 1280x900x24" scripts/test-linux-package.py appimage.png ./*.AppImage'
       - run: |
           echo "NAME=$(echo '${{ matrix.image }}' | tr : -)" >> "$GITHUB_ENV"
         if: ${{ !cancelled() }}
@@ -149,7 +164,11 @@ jobs:
       - name: Test the installed app
         env:
           XDG_CURRENT_DESKTOP: GNOME
-        run: dbus-run-session -- xvfb-run -a -s "-screen 0 1280x900x24" scripts/test-linux-package.py flatpak.png flatpak run io.github.valenciaj.Rustlook
+        run: |
+          sudo loginctl enable-linger "$USER"
+          export XDG_RUNTIME_DIR=/run/user/$(id -u) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus
+          systemctl --user start dbus.socket
+          xvfb-run -a -s "-screen 0 1280x900x24" scripts/test-linux-package.py flatpak.png flatpak run io.github.valenciaj.Rustlook
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
@@ -174,7 +193,11 @@ jobs:
           snap connections rustlook
           snap run rustlook help
       - name: Test the installed app
-        run: dbus-run-session -- xvfb-run -a -s "-screen 0 1280x900x24" scripts/test-linux-package.py snap.png snap run rustlook
+        run: |
+          sudo loginctl enable-linger "$USER"
+          export XDG_RUNTIME_DIR=/run/user/$(id -u) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus
+          systemctl --user start dbus.socket
+          xvfb-run -a -s "-screen 0 1280x900x24" scripts/test-linux-package.py snap.png snap run rustlook
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:

@@ -2,6 +2,7 @@
 # Checks an installed package of Rustlook from the outside, whatever its format: the program starts,
 # keeps its key in the keyring, opens its database again and shows an HTML page (WebKitGTK).
 # Needs Xvfb, xdotool, ImageMagick, gnome-keyring and D-Bus. Use a user without mail in Rustlook.
+# Snap and Flatpak need the session of a real user instead of dbus-run-session.
 # Usage: dbus-run-session -- xvfb-run -a -s "-screen 0 1280x900x24" \
 #            scripts/test-linux-package.py <screenshot.png> <command to start Rustlook>...
 import functools
@@ -58,7 +59,9 @@ def start():
             return app
         except OSError:
             pass
-    fail("the API does not answer: see the screenshot")
+    # The terminal commands open the keyring and the database too, and print the error.
+    subprocess.run(command + ["token", "list"])
+    fail("the API does not answer")
 
 
 def quit_app():
@@ -78,7 +81,7 @@ def page_is_drawn():
 subprocess.run(["gnome-keyring-daemon", "--unlock", "--components=secrets"], input=b"x", check=True,
                stdout=subprocess.DEVNULL)
 # Services started by D-Bus (the portals) need the screen too.
-subprocess.run(["dbus-update-activation-environment", "--all"], check=True)
+subprocess.run(["dbus-update-activation-environment", "--systemd", "--all"])
 
 app = start()
 print("ok: starts", flush=True)

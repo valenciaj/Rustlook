@@ -34,8 +34,8 @@ cp -r "$sys/gtk-4.0/4.0.0" "$libs/gtk-4.0/"
 # Libraries that must be the system's: glibc, the graphics drivers and what the drivers use too.
 # From https://github.com/AppImageCommunity/pkg2appimage/blob/master/excludelist
 system='ld-linux.*|lib(c|m|dl|rt|pthread|resolv|util|anl|BrokenLocale|nss_.*|mvec|thread_db)
-lib(stdc\+\+|gcc_s|GL|EGL|GLESv2|GLX|GLdispatch|OpenGL|drm|gbm|glapi|vulkan|va|va-drm)
-lib(X11|X11-xcb|xcb|xcb-dri2|xcb-dri3|wayland-client|wayland-server|wayland-egl)
+lib(stdc\+\+|gcc_s|GL|EGL|GLESv2|GLX|GLdispatch|OpenGL|drm|gbm|glapi|va|va-drm)
+lib(X11|X11-xcb|xcb|xcb-dri2|xcb-dri3|wayland-client|wayland-egl)
 lib(fontconfig|freetype|harfbuzz|fribidi|expat|z|asound|uuid|com_err|gpg-error|p11-kit)'
 system="^($(tr '\n' '|' <<< "$system"))\.so"
 elfs() { find "$app/usr" -type f \( -name '*.so*' -o -perm -u+x \) -print0; }

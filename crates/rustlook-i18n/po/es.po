@@ -3435,6 +3435,10 @@ msgstr "HTTP {status} sin token de acceso"
 msgid "keyring error: {0}"
 msgstr "error del llavero: {0}"
 
+#: rustlook-secrets/src/secret_service.rs
+msgid "the system did not give the key"
+msgstr "el sistema no ha dado la clave"
+
 #: rustlook-secrets/src/lib.rs
 msgid "the stored secret is not UTF-8 text"
 msgstr "el secreto guardado no es texto UTF-8"

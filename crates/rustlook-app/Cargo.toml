@@ -75,7 +75,10 @@ documented with OpenAPI. Available in English and Spanish."""
 depends = "$auto"
 recommends = "gnome-keyring, hunspell-es, hunspell-en-us"
 suggests = "pst-utils"
+maintainer-scripts = "../../data/debian/"
+conf-files = ["/etc/apparmor.d/rustlook"]
 assets = [
+    ["../../data/apparmor/rustlook", "etc/apparmor.d/", "644"],
     ["target/release/rustlook", "usr/bin/", "755"],
     ["../../data/io.github.valenciaj.Rustlook.desktop", "usr/share/applications/", "644"],
     ["../../data/io.github.valenciaj.Rustlook.metainfo.xml", "usr/share/metainfo/", "644"],

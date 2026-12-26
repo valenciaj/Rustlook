@@ -1,6 +1,7 @@
 name: rustlook
 base: core26
 adopt-info: rustlook
+title: Rustlook
 summary: Mail, calendar and contacts for GNOME
 description: |
   Free mail, calendar and contacts client written in Rust with GTK4 and libadwaita. It keeps its
@@ -8,6 +9,7 @@ description: |
 license: GPL-3.0-or-later
 website: https://github.com/valenciaj/Rustlook
 issues: https://github.com/valenciaj/Rustlook/issues
+source-code: https://github.com/valenciaj/Rustlook
 grade: stable
 confinement: strict
 compression: lzo

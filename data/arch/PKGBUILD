@@ -7,7 +7,8 @@ pkgdesc='Mail, calendar and contacts client for GNOME'
 arch=(x86_64)
 url=https://github.com/valenciaj/Rustlook
 license=(GPL-3.0-or-later)
-depends=(gtk4 libadwaita webkitgtk-6.0 glib2 openssl gcc-libs glibc hicolor-icon-theme)
+depends=(gtk4 libadwaita webkitgtk-6.0 glib2 pango gdk-pixbuf2 graphene openssl glibc libgcc
+    hicolor-icon-theme)
 makedepends=(cargo pkgconf)
 optdepends=('gnome-keyring: keeps the passwords (or another Secret Service, such as KWallet)'
     'hunspell-es_es: spelling checker in Spanish'

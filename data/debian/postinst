@@ -1,0 +1,6 @@
+#!/bin/sh
+set -e
+if [ "$1" = configure ] && [ -d /sys/kernel/security/apparmor ] && command -v apparmor_parser >/dev/null; then
+    apparmor_parser -r -T -W /etc/apparmor.d/rustlook || true
+fi
+#DEBHELPER#

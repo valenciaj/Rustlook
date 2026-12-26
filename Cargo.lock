@@ -4007,6 +4007,7 @@ version = "0.3.0"
 dependencies = [
  "directories",
  "getrandom 0.4.4",
+ "gio",
  "oo7",
  "rustlook-i18n",
  "security-framework",

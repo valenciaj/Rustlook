@@ -35,6 +35,9 @@ type BackendError = std::io::Error;
 pub enum Error {
     #[error("{}", trf!("keyring error: {0}", .0))]
     Keyring(#[from] BackendError),
+    #[cfg(target_os = "linux")]
+    #[error("{}", trf!("keyring error: {0}", .0))]
+    Portal(String),
     #[error("{}", tr("the stored secret is not UTF-8 text"))]
     NotUtf8,
     #[error("{}", trf!("could not generate random bytes: {0}", .0))]
