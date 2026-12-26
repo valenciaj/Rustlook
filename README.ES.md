@@ -22,6 +22,7 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas. Última versión:
   - Los adjuntos se abren con doble clic en tu programa por defecto, con aviso si son peligrosos.
   - Responder (a la dirección Reply-To si la hay), responder a todos y reenviar con adjuntos.
   - Imprimir mensajes o guardarlos como PDF.
+  - Guardar un mensaje como `.eml`, página web o texto (Ctrl+Mayús+S).
   - Firmas, plantillas y reglas.
   - Corrector ortográfico al escribir, con varios idiomas a la vez y tu propio diccionario.
   - Escribir con formato: negrita, listas, enlaces e imágenes en el texto.
@@ -37,6 +38,7 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas. Última versión:
   - Avisos de phishing y de remitentes falsos al leer un mensaje.
   - Archivo en subcarpetas por año o mes, y archivado automático de lo antiguo.
   - Importar correo de Thunderbird (perfiles y mbox), Maildir y Outlook (PST).
+  - Exportar mensajes, carpetas o cuentas enteras a mbox o `.eml`.
   - Aviso si el mensaje menciona un adjunto y no lleva ninguno.
   - Enviar más tarde, deshacer el envío y «recordarme si no contestan».
   - Darse de baja de boletines con un botón en el mensaje.
@@ -295,7 +297,7 @@ Cada cambio se deshace con su flecha, o todos con «Restaurar todo».
 | Dónde | Teclas de serie |
 | --- | --- |
 | Toda la ventana | Ctrl+1 a Ctrl+5 vistas, Ctrl+N nuevo, F5 sincronizar, Ctrl+F buscar, Ctrl+, preferencias, Ctrl+Q salir |
-| Correo | Ctrl+R responder, Ctrl+Mayús+R responder a todos, Ctrl+L reenviar, Ctrl+P imprimir, A archivar, B posponer, Supr borrar, M leído/no leído, S destacar, J es spam, Mayús+J no es spam, 1 a 9 etiquetas, 0 sin etiquetas, X seleccionar |
+| Correo | Ctrl+R responder, Ctrl+Mayús+R responder a todos, Ctrl+L reenviar, Ctrl+P imprimir, Ctrl+Mayús+S guardar como, A archivar, B posponer, Supr borrar, M leído/no leído, S destacar, J es spam, Mayús+J no es spam, 1 a 9 etiquetas, 0 sin etiquetas, X seleccionar |
 | Noticias | S destacar, U no leída, W página web, Intro navegador, Supr borrar |
 | Redactar | Ctrl+Intro enviar, Ctrl+Mayús+A adjuntar, Ctrl+B negrita, Ctrl+I cursiva, Ctrl+U subrayado, Ctrl+K enlace |
 
@@ -354,6 +356,24 @@ no se duplica, así que se puede repetir. Para PST hace falta `readpst`
 ```sh
 rustlook import thunderbird ~/.thunderbird/abcd.default-release ana@ejemplo.es
 rustlook import pst ~/Documentos/Outlook.pst ana@ejemplo.es
+```
+
+### Exportar y guardar mensajes
+
+- **Uno**: el botón de la impresora del mensaje abierto también lo guarda como PDF, `.eml` (el
+  original), página web o texto. Ctrl+Mayús+S lo guarda como `.eml`.
+- **Muchos**: Menú > Exportar correo…, botón derecho en una carpeta > Exportar…, o selecciona
+  varios mensajes y pulsa el botón de guardar. Elige el formato:
+  - **mbox**: un fichero por carpeta, con leído, destacado, respondido y etiquetas. Thunderbird
+    y Rustlook pueden importarlo.
+  - **.eml**: un fichero por mensaje, tal como se recibió.
+
+Todo va a una carpeta o un fichero nuevos: no se sobrescribe nada. Lo que no está en el equipo se
+descarga del servidor. Los mensajes cifrados siguen cifrados; el resto lo puede leer quien tenga
+los ficheros. Desde la terminal:
+
+```sh
+rustlook export mbox ana@ejemplo.es ~/Documentos
 ```
 
 ### Enviar más tarde y seguimiento

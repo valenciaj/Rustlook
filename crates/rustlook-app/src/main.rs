@@ -26,6 +26,7 @@ mod dav_sync;
 mod default_mail;
 mod event_dialog;
 mod event_reminders;
+mod exporter;
 mod feeds_prefs;
 mod feeds_view;
 mod guests;

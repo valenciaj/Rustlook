@@ -5,6 +5,7 @@
 use rustlook_core::{NewAccount, Security, ServerConfig};
 use rustlook_secrets::MemorySecrets;
 use rustlook_service::Service;
+use rustlook_service::export::{ExportFormat, ExportSource};
 use std::sync::Arc;
 
 const USER: &str = "ana@example.com";
@@ -80,6 +81,17 @@ async fn reply_to_and_forwarded_attachments() {
     svc.store().drop_local_copies(id, false).unwrap();
     assert!(svc.store().message_raw(id).unwrap().is_none());
     assert_eq!(svc.prepare_reply(id, "hola", false).await.unwrap(), one);
+
+    // The same for exporting it: exactly as it was received.
+    let dir = tempfile::tempdir().unwrap();
+    let source = ExportSource::Messages(vec![id]);
+    let r = svc.export_mail(&source, ExportFormat::Eml, dir.path(), &|_| true).await.unwrap();
+    assert_eq!((r.exported, r.failed), (1, 0), "{:?}", r.errors);
+    let file = std::fs::read_dir(r.path.unwrap()).unwrap().next().unwrap().unwrap().path();
+    assert_eq!(std::fs::read_to_string(file).unwrap(), raw);
+    let saved = dir.path().join("uno.eml");
+    svc.save_message(id, &saved).await.unwrap();
+    assert_eq!(std::fs::read_to_string(saved).unwrap(), raw);
 
     // And without a connection, the draft is for the sender and says so.
     new.imap.port = 1;

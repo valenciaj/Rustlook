@@ -3848,6 +3848,7 @@ dependencies = [
  "base64 0.22.1",
  "chrono",
  "rustlook-core",
+ "rustlook-mail",
  "rustlook-oauth",
  "rustlook-secrets",
  "rustlook-service",

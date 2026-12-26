@@ -25,6 +25,7 @@ mod aliases;
 mod archive;
 mod compose;
 mod crypto;
+mod export;
 mod feeds;
 mod folders;
 mod import;
@@ -92,6 +93,7 @@ pub fn router(state: AppState) -> Router {
         .merge(phishing::routes())
         .merge(storage::routes())
         .merge(archive::routes())
+        .merge(export::routes())
         .merge(feeds::routes())
         .merge(folders::routes())
         .merge(import::routes())

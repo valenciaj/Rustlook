@@ -22,6 +22,7 @@ Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.4.0.
   - Attachments open with a double click in your default program, with a warning for dangerous files.
   - Reply (to the Reply-To address if there is one), reply to all and forward with attachments.
   - Print messages or save them as PDF.
+  - Save a message as `.eml`, web page or text (Ctrl+Shift+S).
   - Signatures, templates and rules.
   - Spelling checker while you write, with several languages at once and your own dictionary.
   - Write with formatting: bold, lists, links and embedded images.
@@ -36,6 +37,7 @@ Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.4.0.
   - Warnings about phishing and forged senders when reading a message.
   - Archive in subfolders by year or month, and automatic archiving of old mail.
   - Import mail from Thunderbird (profiles and mbox), Maildir and Outlook (PST).
+  - Export messages, folders or whole accounts to mbox or `.eml`.
   - Warning when a message mentions an attachment and has none.
   - Send later, undo send and "remind me if nobody replies".
   - Unsubscribe from newsletters with a button in the message.
@@ -288,7 +290,7 @@ Each change can be undone with its arrow, or all of them with "Restore all".
 | Where | Default keys |
 | --- | --- |
 | Whole window | Ctrl+1 to Ctrl+5 views, Ctrl+N new, F5 sync, Ctrl+F search, Ctrl+, preferences, Ctrl+Q quit |
-| Mail | Ctrl+R reply, Ctrl+Shift+R reply to all, Ctrl+L forward, Ctrl+P print, A archive, B snooze, Delete, M read/unread, S star, J spam, Shift+J not spam, 1 to 9 labels, 0 no labels, X select |
+| Mail | Ctrl+R reply, Ctrl+Shift+R reply to all, Ctrl+L forward, Ctrl+P print, Ctrl+Shift+S save as, A archive, B snooze, Delete, M read/unread, S star, J spam, Shift+J not spam, 1 to 9 labels, 0 no labels, X select |
 | News | S star, U unread, W web page, Enter browser, Delete |
 | Composing | Ctrl+Enter send, Ctrl+Shift+A attach, Ctrl+B bold, Ctrl+I italic, Ctrl+U underline, Ctrl+K link |
 
@@ -345,6 +347,24 @@ be repeated. PST needs `readpst` (`sudo apt install pst-utils`). From the termin
 ```sh
 rustlook import thunderbird ~/.thunderbird/abcd.default-release ana@example.com
 rustlook import pst ~/Documents/Outlook.pst ana@example.com
+```
+
+### Exporting and saving messages
+
+- **One message**: the printer button of the open message also saves it as PDF, `.eml` (the
+  original), web page or text. Ctrl+Shift+S saves it as `.eml`.
+- **Many**: Menu > Export mail…, right click on a folder > Export…, or select several messages
+  and press the save button. Choose the format:
+  - **mbox**: one file per folder, with read, starred, answered and labels. Thunderbird and
+    Rustlook can import it.
+  - **.eml**: one file per message, exactly as it was received.
+
+Everything goes in a new folder or file: nothing is overwritten. What is not on the computer is
+downloaded from the server. Encrypted messages stay encrypted; the rest can be read by anyone who
+has the files. From the terminal:
+
+```sh
+rustlook export mbox ana@example.com ~/Documents
 ```
 
 ### Send later and follow-up

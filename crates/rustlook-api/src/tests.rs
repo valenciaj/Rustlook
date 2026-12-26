@@ -740,6 +740,44 @@ async fn import_endpoints() {
 }
 
 #[tokio::test]
+async fn export_endpoint() {
+    use serde_json::json;
+    let st = state(false);
+    let raw = "Subject: Dos\r\n\r\nhola\r\n";
+    let m = rustlook_mail::parse::parse_message(2, Default::default(), 9, None, raw.as_bytes());
+    let (folder, id) = {
+        let mut s = st.service.store();
+        let folder = s.upsert_folder(1, "Archivo", "Archivo", None).unwrap();
+        (folder, s.upsert_message(folder, &m).unwrap())
+    };
+    let app = router(st);
+    let dir = tempfile::tempdir().unwrap();
+    let export = async |mut body: serde_json::Value| {
+        body["path"] = json!(dir.path());
+        send(app.clone(), "POST", "/v1/export", None, Some(body)).await
+    };
+    let (s, v) = export(json!({"format": "eml", "ids": [id]})).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    assert_eq!((v["exported"].as_i64(), v["failed"].as_i64()), (Some(1), Some(0)));
+    let path = std::path::Path::new(v["path"].as_str().unwrap());
+    let file = std::fs::read_dir(path).unwrap().next().unwrap().unwrap().path();
+    assert_eq!(std::fs::read_to_string(file).unwrap(), raw);
+    let (s, v) = export(json!({"format": "mbox", "folder_id": folder, "subfolders": true})).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    assert!(v["path"].as_str().unwrap().ends_with("Archivo.mbox"));
+
+    assert_eq!(export(json!({"format": "mbox"})).await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(
+        export(json!({"format": "mbox", "folder_id": folder, "account_id": 1})).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(export(json!({"format": "mbox", "account_id": 999})).await.0, StatusCode::NOT_FOUND);
+    let body = json!({"format": "mbox", "ids": [id], "path": dir.path().join("no")});
+    let (s, _) = send(app.clone(), "POST", "/v1/export", None, Some(body)).await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[tokio::test]
 async fn tasks_api() {
     let app = router(state(false));
     let (_, cals) = get(app.clone(), "/v1/calendars", None).await;

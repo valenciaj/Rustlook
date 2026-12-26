@@ -28,6 +28,10 @@ Muestra la ruta y el contenido de la configuración.
 .BI "import " "tipo ruta cuenta"
 Importa correo en la cuenta (su dirección). El tipo es mbox, thunderbird o pst.
 .TP
+.BI "export " "tipo cuenta carpeta"
+Exporta todo el correo de la cuenta dentro de una carpeta de este equipo. El tipo es mbox (un
+fichero por carpeta de correo) o eml (un fichero por mensaje).
+.TP
 .BI mailto: dirección
 Abre la aplicación y escribe un mensaje a esa dirección (RFC 6068). Es lo que ejecutan los
 navegadores con los enlaces de correo si Rustlook es la aplicación de correo por defecto.
@@ -35,7 +39,7 @@ navegadores con los enlaces de correo si Rustlook es la aplicación de correo po
 .B help
 Muestra la ayuda.
 .PP
-Los nombres en castellano (token nuevo, token lista, token borrar, importar y ayuda)
+Los nombres en castellano (token nuevo, token lista, token borrar, importar, exportar y ayuda)
 también valen.
 .SH ENTORNO
 El idioma es el del sistema (LC_ALL, LC_MESSAGES, LANG y LANGUAGE): castellano o inglés.

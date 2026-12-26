@@ -55,7 +55,7 @@ tags:
   - name: storage
     description: S3-compatible storage for attachments and files shared with a link
   - name: import
-    description: Import mail from Thunderbird (mbox, profiles), Maildir and Outlook (PST)
+    description: Import mail from Thunderbird (mbox, profiles), Maildir and Outlook (PST), and export it to mbox or .eml
   - name: calendar
     description: Calendars, events, meetings and CalDAV/CardDAV accounts
   - name: tasks
@@ -2433,6 +2433,45 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Unprocessable' }
         '502': { $ref: '#/components/responses/MailServer' }
+  /v1/export:
+    post:
+      tags: [import]
+      operationId: exportMail
+      summary: Exports mail to mbox or .eml files
+      description: >
+        Exports a whole account (account_id), a folder (folder_id) or some messages (ids): give one
+        of the three. Everything goes in a new file or folder inside path, on the computer running
+        Rustlook, and nothing that was there is overwritten. mbox makes one file per folder and
+        keeps read, answered, starred and labels, in a way that Thunderbird and /v1/import
+        understand; eml makes one file per message, exactly as it was received. What is not on
+        this computer is downloaded from the mail server. Encrypted messages stay encrypted. It
+        can take a while: the response arrives at the end. To get a single message without
+        writing files, use /v1/messages/{id}/source.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [format, path]
+              properties:
+                format: { type: string, enum: [mbox, eml] }
+                path: { type: string, description: Existing folder on the computer running Rustlook }
+                account_id: { type: integer, description: Every folder of this account }
+                folder_id: { type: integer, description: This folder }
+                subfolders: { type: boolean, default: false, description: 'With folder_id, also the folders inside it' }
+                ids: { type: array, items: { type: integer }, description: These messages }
+      responses:
+        '200':
+          description: Result. Messages that could not be exported are counted in failed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ExportReport' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
   /v1/feeds:
     get:
       tags: [news]
@@ -4630,6 +4669,16 @@ components:
           type: array
           items: { type: string }
           description: Folders left halfway because the server would not accept their messages, with the reason
+    ExportReport:
+      type: object
+      required: [path, folders, exported, failed, errors, cancelled]
+      properties:
+        path: { type: [string, 'null'], description: File or folder created; null if nothing was exported }
+        folders: { type: integer, description: Folders with at least one exported message }
+        exported: { type: integer }
+        failed: { type: integer, description: 'No longer there, or neither on this computer nor within reach on the server' }
+        errors: { type: array, items: { type: string }, description: 'Reasons of the failures, without repetitions' }
+        cancelled: { type: boolean, description: Always false here }
     Feed:
       type: object
       required: [id, url, title, description, paused, unread, total]
