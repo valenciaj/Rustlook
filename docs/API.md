@@ -60,7 +60,7 @@ It is plain HTTP: outside a network you trust, put it behind a VPN or an HTTPS p
 | Writing | `/messages/{id}/reply`, `/forward`, `/draft`; `/accounts/{id}/send`, `/drafts`, `/scheduled`, `/senders`, `/check-message`; `/mailto`, `/templates`, `/spelling`, `/follow-ups` |
 | Encryption | `/crypto/keys` |
 | Calendar | `/calendars`, `/agenda`, `/events`, `/events/{id}/meeting`, `/messages/{id}/invitation`, `/dav-accounts` |
-| Tasks, contacts | `/tasks`, `/address-books`, `/contacts`, `/contact-groups` |
+| Tasks, contacts | `/tasks`, `/address-books`, `/contacts`, `/contacts/duplicates`, `/contacts/merge`, `/contact-categories`, `/contact-groups` |
 | News | `/feeds`, `/feed-items` |
 | Attachments in S3 | `/storage`, `/shared-files` |
 | Importing | `/import` |

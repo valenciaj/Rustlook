@@ -2037,7 +2037,7 @@ paths:
     get:
       tags: [contacts]
       operationId: searchContacts
-      summary: Searches contacts by name, email or organisation
+      summary: Searches contacts by name, email, organisation or category
       parameters:
         - { name: q, in: query, schema: { type: string, default: '' } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 50 } }
@@ -2115,6 +2115,98 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /v1/contacts/duplicates:
+    get:
+      tags: [contacts]
+      operationId: listDuplicateContacts
+      summary: Contacts that look like the same person
+      description: >-
+        They share an address, a name of two or more words, or a phone.
+      responses:
+        '200':
+          description: Sets of contacts
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/DuplicateSet' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /v1/contacts/duplicates/dismiss:
+    post:
+      tags: [contacts]
+      operationId: dismissDuplicateContacts
+      summary: Says that these contacts are different people
+      description: >-
+        They are not proposed together again.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ContactIds' }
+      responses:
+        '204': { description: Noted }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /v1/contacts/merge/preview:
+    post:
+      tags: [contacts]
+      operationId: previewContactMerge
+      summary: What merging these contacts would give, without changing anything
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ContactIds' }
+      responses:
+        '200':
+          description: Result
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MergePreview' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /v1/contacts/merge:
+    post:
+      tags: [contacts]
+      operationId: mergeContacts
+      summary: Merges contacts into the first one and deletes the others
+      description: >-
+        It cannot be undone. Synced contacts are also deleted from their server at the next sync; ask
+        for the preview first.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ContactIds' }
+      responses:
+        '200':
+          description: The contact that is kept
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Contact' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /v1/contact-categories:
+    get:
+      tags: [contacts]
+      operationId: listContactCategories
+      summary: Categories in use
+      responses:
+        '200':
+          description: Categories, in alphabetical order
+          content:
+            application/json:
+              schema: { type: array, items: { type: string } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /v1/contact-groups:
     get:
       tags: [contacts]
@@ -4399,6 +4491,16 @@ components:
         phones: { type: array, items: { type: string } }
         organization: { type: string }
         notes: { type: string }
+        categories:
+          type: array
+          items: { type: string }
+          description: Synced with CardDAV and Microsoft 365. Google does not support them
+        custom:
+          type: array
+          items: { $ref: '#/components/schemas/CustomField' }
+          description: >-
+            Synced only with CardDAV servers that keep unknown properties; elsewhere they stay on
+            this computer
     Contact:
       allOf:
         - $ref: '#/components/schemas/NewContact'
@@ -4406,6 +4508,40 @@ components:
           required: [id]
           properties:
             id: { type: integer, format: int64 }
+    CustomField:
+      type: object
+      required: [label]
+      properties:
+        label: { type: string }
+        value: { type: string, description: A field with an empty value is not kept }
+    ContactIds:
+      type: object
+      required: [contact_ids]
+      properties:
+        contact_ids:
+          type: array
+          items: { type: integer, format: int64 }
+          description: At least two. When merging, the first one is kept
+    DuplicateSet:
+      type: object
+      required: [contact_ids, reasons]
+      properties:
+        contact_ids: { type: array, items: { type: integer, format: int64 } }
+        reasons: { type: array, items: { type: string, enum: [email, name, phone] } }
+    MergePreview:
+      type: object
+      required: [contact, discarded, deleted_from, too_many_emails]
+      properties:
+        contact: { $ref: '#/components/schemas/NewContact' }
+        discarded:
+          type: array
+          items: { type: string }
+          description: Names and organisations of the others, which are not kept
+        deleted_from:
+          type: array
+          items: { type: string }
+          description: Synced address books from which contacts will be deleted
+        too_many_emails: { type: boolean, description: Microsoft 365 only keeps the first three }
     NewContactGroup:
       type: object
       required: [name]

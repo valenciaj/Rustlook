@@ -439,6 +439,46 @@ async fn calendar_and_contacts() {
 }
 
 #[tokio::test]
+async fn categories_and_merging_contacts() {
+    use serde_json::json;
+    let app = router(state(false));
+    let (_, books) = get(app.clone(), "/v1/address-books", None).await;
+    let mut ids = vec![];
+    for (name, category) in [("Eva Ruiz", "Trabajo"), ("Eva", "Amigos"), ("Leo", "Amigos")] {
+        let c = json!({"address_book_id": books[0]["id"], "full_name": name, "emails": ["e@x.es"],
+            "categories": [category], "custom": [{"label": "Talla", "value": "M"}]});
+        let (s, c) = send(app.clone(), "POST", "/v1/contacts", None, Some(c)).await;
+        assert_eq!(s, StatusCode::CREATED);
+        assert_eq!(c["custom"][0]["label"], "Talla");
+        ids.push(c["id"].clone());
+    }
+    let (_, categories) = get(app.clone(), "/v1/contact-categories", None).await;
+    assert_eq!(categories, json!(["Amigos", "Trabajo"]));
+    let post = async |path: &str, ids: serde_json::Value| {
+        send(app.clone(), "POST", path, None, Some(json!({"contact_ids": ids}))).await
+    };
+    // Leo shares the address, but is someone else.
+    for id in &ids[..2] {
+        let (s, _) = post("/v1/contacts/duplicates/dismiss", json!([ids[2], id])).await;
+        assert_eq!(s, StatusCode::NO_CONTENT);
+    }
+    let (_, sets) = get(app.clone(), "/v1/contacts/duplicates", None).await;
+    let mut pair = sets[0]["contact_ids"].as_array().unwrap().clone();
+    pair.sort_by_key(|v| v.as_i64());
+    assert_eq!((pair.as_slice(), &sets[0]["reasons"]), (&ids[..2], &json!(["email"])));
+
+    let (s, p) = post("/v1/contacts/merge/preview", json!(ids[..2])).await;
+    assert_eq!((s, &p["discarded"]), (StatusCode::OK, &json!(["Eva"])));
+    assert_eq!((&p["deleted_from"], &p["too_many_emails"]), (&json!([]), &json!(false)));
+    let (s, merged) = post("/v1/contacts/merge", json!(ids[..2])).await;
+    assert_eq!((s, &merged["id"]), (StatusCode::OK, &ids[0]));
+    assert_eq!(merged["categories"], json!(["Trabajo", "Amigos"]));
+    assert_eq!(post("/v1/contacts/merge", json!(ids[..2])).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(post("/v1/contacts/merge", json!([])).await.0, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(post("/v1/contacts/merge", json!("x")).await.0, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
 async fn contact_groups_api() {
     use serde_json::json;
     let app = router(state(false));

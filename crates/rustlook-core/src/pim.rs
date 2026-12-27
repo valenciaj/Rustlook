@@ -154,6 +154,18 @@ pub struct NewContact {
     pub organization: String,
     #[serde(default)]
     pub notes: String,
+    #[serde(default)]
+    pub categories: Vec<String>,
+    #[serde(default)]
+    pub custom: Vec<CustomField>,
+}
+
+/// Something about a contact that has no field of its own, with the name the user gives it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct CustomField {
+    pub label: String,
+    #[serde(default)]
+    pub value: String,
 }
 
 impl NewContact {
@@ -163,6 +175,9 @@ impl NewContact {
         }
         if let Some(e) = self.emails.iter().find(|e| !e.trim().is_empty() && !e.contains('@')) {
             return Err(crate::Error::Invalid(trf!("invalid email: {e}", e = e)));
+        }
+        if self.custom.iter().any(|f| f.label.trim().is_empty() && !f.value.trim().is_empty()) {
+            return Err(crate::Error::Invalid(tr("a custom field needs a name").into()));
         }
         Ok(())
     }

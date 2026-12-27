@@ -51,6 +51,9 @@ Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.4.0.
 - **Contacts**: address book with search and autocompletion while typing recipients.
   - Groups: type the name of a group as a recipient and the message goes to all its members.
     They stay on this computer; they are not synced.
+  - Categories to sort them and custom fields for anything else. Categories sync with CardDAV and
+    Microsoft 365, but not with Google; custom fields, only with some CardDAV servers.
+  - Finds duplicate contacts and merges them, showing the result first.
 - **Tasks**: list with due date, priority and notifications; tasks falling due appear in
   the agenda. They sync over CalDAV (VTODO).
 - **Two-way sync** of calendar and contacts with:

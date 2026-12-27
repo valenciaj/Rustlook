@@ -26,6 +26,7 @@ mod crypto_prefs;
 mod dav_sync;
 mod default_mail;
 mod drop_files;
+mod duplicates;
 mod event_dialog;
 mod event_reminders;
 mod feeds_prefs;
