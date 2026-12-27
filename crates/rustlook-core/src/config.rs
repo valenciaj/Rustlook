@@ -34,6 +34,28 @@ pub struct Config {
     pub background: BackgroundConfig,
     pub snooze: SnoozeConfig,
     pub spelling: SpellingConfig,
+    pub receipts: ReceiptsConfig,
+}
+
+/// Read receipts.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ReceiptsConfig {
+    /// New messages ask for one, unless it is turned off in the composer.
+    pub request: bool,
+    /// What to do when a received message asks for one.
+    pub answer: ReceiptPolicy,
+}
+
+/// What to do when someone asks for a read receipt. None is ever sent without asking the user.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ReceiptPolicy {
+    /// Ask the user each time.
+    #[default]
+    Ask,
+    /// Never send them, nor mention that one was asked for.
+    Never,
 }
 
 /// What happens when the window is closed.

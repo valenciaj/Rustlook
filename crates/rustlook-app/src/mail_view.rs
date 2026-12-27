@@ -1019,6 +1019,7 @@ impl MailView {
         self.show_reader_labels(&m.labels);
         self.reader.append(&self.reader_labels);
         self.reader.append(&crate::unsubscribe_bar::bar(&self.service, m.id, &self.toasts));
+        self.reader.append(&crate::receipts::slot(&self.service, m.id, &self.toasts));
         let listed = self
             .thread_rows
             .borrow()

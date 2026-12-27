@@ -67,6 +67,7 @@ impl Service {
             // Rules only touch new mail, not what was already there on the first sync.
             let apply_rules =
                 inbox.as_deref() == Some(path.as_str()) && saved.uidvalidity.is_some();
+            let role = remote.iter().find(|f| f.path == path).and_then(|f| f.role);
             let mut arrived = Vec::new();
             if saved.uidvalidity.is_some_and(|v| v != status.uidvalidity) {
                 tracing::info!(path, "UIDVALIDITY changed: discarding the local copy");
@@ -123,6 +124,7 @@ impl Service {
                 let mut store = self.store();
                 for m in &messages {
                     let id = store.upsert_message(folder_id, m)?;
+                    crate::receipts::note(&store, account_id, role, id, m);
                     if apply_rules {
                         arrived.push((id, m.clone()));
                     }

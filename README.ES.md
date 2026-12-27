@@ -40,6 +40,7 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas. Última versión:
   - Importar correo de Thunderbird (perfiles y mbox), Maildir y Outlook (PST).
   - Aviso si el mensaje menciona un adjunto y no lleva ninguno.
   - Enviar más tarde, deshacer el envío y «recordarme si no contestan».
+  - Confirmaciones de lectura: pídelas, y decide cada vez si envías la tuya.
   - Darse de baja de boletines con un botón en el mensaje.
   - Posponer mensajes: salen de la bandeja y vuelven el día que elijas.
   - Almacenamiento propio compatible con S3 (opcional): copias privadas de los adjuntos y
@@ -214,6 +215,9 @@ keep_done_days = 30
 [snooze]
 mark_unread = true   # al volver
 notify = true
+[receipts]
+request = false      # pedir confirmación de lectura en los mensajes nuevos
+answer = "ask"       # si te la piden: ask (decides cada vez) o never (nunca)
 [keyboard.shortcuts]   # solo los que cambies; "" deja la orden sin tecla
 mail-reply = "r"
 ```
@@ -373,6 +377,18 @@ rustlook import pst ~/Documentos/Outlook.pst ana@ejemplo.es
   posponer o quitar recordatorios.
 - Los programados salen **con Rustlook abierto**; si estaba cerrado a esa hora, salen al
   abrirlo. Si falla, se reintenta a los 1, 2, 4… minutos y después avisa.
+
+### Confirmaciones de lectura
+
+- **Pedirla**: en el redactor, el botón del reloj > «Pedir confirmación de lectura». Para pedirla
+  siempre, Preferencias > General > Confirmaciones de lectura. Cuando llega, el mensaje de Enviados
+  dice quién lo ha leído y cuándo.
+- **Si te la piden**: una franja en el mensaje te deja enviarla o no. Rustlook nunca envía una por
+  su cuenta, y te avisa si iría a una dirección distinta de la del remitente. También puedes
+  desactivar la pregunta.
+
+Que no llegue no significa que no lo hayan leído: muchos programas no las envían y cualquiera
+puede negarse. En la API: `GET` y `POST /v1/messages/{id}/receipts`.
 
 ### Posponer mensajes
 

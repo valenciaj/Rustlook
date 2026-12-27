@@ -1161,3 +1161,47 @@ async fn reads_and_changes_of_each_resource() {
     let (s, _) = send(app.clone(), "POST", "/v1/storage/move", None, Some(json!({}))).await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
 }
+
+#[tokio::test]
+async fn receipt_endpoints() {
+    use serde_json::json;
+    let st = state(false);
+    let app = || router(st.clone());
+    let plain = st.service.store().search("Hola", None, 10).unwrap()[0].clone();
+    let uri = |id: i64| format!("/v1/messages/{id}/receipts");
+    let nothing = json!({"request": null, "requested": false, "received": []});
+    let (s, v) = get(app(), &uri(plain.id), None).await;
+    assert_eq!((s, &v), (StatusCode::OK, &nothing));
+    let send_it = Some(json!({"send": true}));
+    let (s, _) = send(app(), "POST", &uri(plain.id), None, send_it.clone()).await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(get(app(), &uri(999), None).await.0, StatusCode::NOT_FOUND);
+
+    let raw = b"From: x@example.org\r\nMessage-ID: <r@example.org>\r\nSubject: Aviso\r\n\
+        Disposition-Notification-To: otro@example.org\r\n\r\nx";
+    let m = NewMessage {
+        uid: 2,
+        message_id: Some("<r@example.org>".into()),
+        in_reply_to: None,
+        references: vec![],
+        subject: "Aviso".into(),
+        from: Some(Address { name: None, email: "x@example.org".into() }),
+        to: vec![],
+        cc: vec![],
+        date: Utc.with_ymd_and_hms(2026, 12, 2, 0, 0, 0).unwrap(),
+        flags: Flags::default(),
+        size: 0,
+        body_text: None,
+        body_html: None,
+        raw: Some(raw.to_vec()),
+        attachments: vec![],
+        keywords: vec![],
+    };
+    let id = st.service.store().upsert_message(plain.folder_id, &m).unwrap();
+    let (s, v) = get(app(), &uri(id), None).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(v["request"]["to"][0]["email"], "otro@example.org");
+    assert_eq!((&v["request"]["elsewhere"], &v["request"]["answer"]), (&json!(true), &json!(null)));
+    let (s, _) = send(app(), "POST", &uri(id), None, Some(json!({}))).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+}

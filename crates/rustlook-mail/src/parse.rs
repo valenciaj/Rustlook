@@ -70,7 +70,11 @@ pub fn parse_message(
                 };
                 AttachmentData { filename, content_type, content_id: cid, data }
             })
-            .filter(|a| !is_crypto_part(&a.content_type))
+            .filter(|a| {
+                !is_crypto_part(&a.content_type)
+                    // The part of a read receipt meant for programs.
+                    && a.content_type != "message/disposition-notification"
+            })
             .collect();
     // Encrypted: what is inside is only seen on opening it; these are not attachments.
     let attachments = match crate::secure::detect(raw) {
@@ -232,6 +236,10 @@ pub fn is_automated(raw: &[u8]) -> bool {
     if text("Precedence").is_some_and(|v| matches!(v.as_str(), "bulk" | "list" | "junk")) {
         return true;
     }
+    // Delivery reports and read receipts.
+    if text("Content-Type").is_some_and(|v| v.starts_with("multipart/report")) {
+        return true;
+    }
     if text("List-Id").is_some() || text("List-Unsubscribe").is_some() {
         return true;
     }
@@ -252,6 +260,7 @@ mod automated_tests {
         for h in [
             "Auto-Submitted: auto-replied",
             "Precedence: bulk",
+            "Content-Type: multipart/report; report-type=disposition-notification; boundary=x",
             "List-Id: <lista.example.com>",
             "List-Unsubscribe: <mailto:baja@example.com>",
             "Return-Path: <>",

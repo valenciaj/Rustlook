@@ -39,6 +39,7 @@ Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.4.0.
   - Import mail from Thunderbird (profiles and mbox), Maildir and Outlook (PST).
   - Warning when a message mentions an attachment and has none.
   - Send later, undo send and "remind me if nobody replies".
+  - Read receipts: ask for them, and decide each time whether to send yours.
   - Unsubscribe from newsletters with a button in the message.
   - Snooze messages: they leave the inbox and come back on the day you choose.
   - Optional S3-compatible storage of your own: encrypted copies of the attachments, and
@@ -211,6 +212,9 @@ keep_done_days = 30
 [snooze]
 mark_unread = true   # when they come back
 notify = true
+[receipts]
+request = false      # ask for a read receipt in new messages
+answer = "ask"       # when someone asks for one: ask (you decide each time) or never
 [keyboard.shortcuts]   # only the ones you change; "" leaves a command without a key
 mail-reply = "r"
 ```
@@ -364,6 +368,18 @@ rustlook import pst ~/Documents/Outlook.pst ana@example.com
   snooze or dismiss reminders.
 - Scheduled messages go out **while Rustlook is open**; if it was closed at that time, they
   go out when it opens. On failure, it retries after 1, 2, 4… minutes and then notifies you.
+
+### Read receipts
+
+- **Asking for one**: in the composer, the clock button > "Ask for a read receipt". To always ask,
+  Preferences > General > Read receipts. When it arrives, the message in Sent says who has read it
+  and when.
+- **When someone asks you**: a strip in the message lets you send it or not. Rustlook never sends
+  one by itself, and it tells you if it would go to an address other than the sender's. You can
+  also turn the question off.
+
+No receipt does not mean that nobody has read it: many programs do not send them, and anyone can
+refuse. In the API: `GET` and `POST /v1/messages/{id}/receipts`.
 
 ### Snoozing messages
 

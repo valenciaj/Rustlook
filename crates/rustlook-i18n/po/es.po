@@ -2512,8 +2512,8 @@ msgid "on {wd} {} at {time}"
 msgstr "el {wd} {} a las {time}"
 
 #: rustlook-app/src/send_later.rs
-msgid "Send later and follow-up"
-msgstr "Enviar más tarde y seguimiento"
+msgid "Send later, follow-up and read receipt"
+msgstr "Enviar más tarde, seguimiento y confirmación de lectura"
 
 #: rustlook-app/src/send_later.rs
 msgid "Send later"
@@ -5294,6 +5294,94 @@ msgstr "el fichero está dañado o tiene otra clave"
 #: rustlook-crypto/src/lib.rs
 msgid "could not encrypt: {0}"
 msgstr "no se ha podido cifrar: {0}"
+
+#: rustlook-app/src/receipts.rs
+msgid "Read by {name} on {at}"
+msgstr "Leído por {name} el {at}"
+
+#: rustlook-app/src/receipts.rs
+msgid "Deleted by {name} on {at}, perhaps without reading it"
+msgstr "Eliminado por {name} el {at}, quizá sin leerlo"
+
+#: rustlook-app/src/receipts.rs
+msgid "You asked for a read receipt. None has arrived yet."
+msgstr "Has pedido confirmación de lectura. Aún no ha llegado ninguna."
+
+#: rustlook-app/src/receipts.rs
+msgid "You sent the read receipt."
+msgstr "Has enviado la confirmación de lectura."
+
+#: rustlook-app/src/receipts.rs
+msgid "The sender asks for confirmation that you have read this message."
+msgstr "El remitente te pide que confirmes que has leído este mensaje."
+
+#: rustlook-app/src/receipts.rs
+msgid "It would go to another address: {}."
+msgstr "Se enviaría a otra dirección: {}."
+
+#: rustlook-app/src/receipts.rs
+msgid "Do not send"
+msgstr "No enviar"
+
+#: rustlook-app/src/receipts.rs
+msgid "Send receipt"
+msgstr "Enviar confirmación"
+
+#: rustlook-app/src/receipts.rs
+msgid "Could not send the read receipt: {e}"
+msgstr "No se ha podido enviar la confirmación de lectura: {e}"
+
+#: rustlook-app/src/receipts.rs
+msgid "Ask for one in new messages"
+msgstr "Pedirla en los mensajes nuevos"
+
+#: rustlook-app/src/receipts.rs
+msgid "It can be changed in each message, with the clock button"
+msgstr "Se puede cambiar en cada mensaje, con el botón del reloj"
+
+#: rustlook-app/src/receipts.rs
+msgid "Ask me each time"
+msgstr "Preguntarme cada vez"
+
+#: rustlook-app/src/receipts.rs
+msgid "Never send them"
+msgstr "No enviarla nunca"
+
+#: rustlook-app/src/receipts.rs
+msgid "When someone asks me for one"
+msgstr "Cuando alguien me la pide"
+
+#: rustlook-app/src/receipts.rs
+msgid "Read receipts"
+msgstr "Confirmaciones de lectura"
+
+#: rustlook-app/src/receipts.rs
+msgid "They tell the sender that a message has been read. Rustlook never sends one without asking you."
+msgstr "Avisan al remitente de que se ha leído un mensaje. Rustlook nunca envía una sin preguntarte."
+
+#: rustlook-app/src/send_later.rs
+msgid "Ask for a read receipt"
+msgstr "Pedir confirmación de lectura"
+
+#: rustlook-app/src/send_later.rs
+msgid "Asks for a read receipt"
+msgstr "Pide confirmación de lectura"
+
+#: rustlook-service/src/receipts.rs
+msgid "the message does not ask for a read receipt"
+msgstr "el mensaje no pide confirmación de lectura"
+
+#: rustlook-service/src/receipts.rs
+msgid "the read receipt of this message was already decided"
+msgstr "ya se decidió qué hacer con la confirmación de lectura de este mensaje"
+
+#: rustlook-service/src/receipts.rs
+msgid "Your message “{subject}”, sent to {address} on {date}, has been displayed.\n\nThis does not guarantee that it has been read or understood."
+msgstr "Tu mensaje «{subject}», enviado a {address} el {date}, se ha mostrado en pantalla.\n\nEsto no garantiza que se haya leído o entendido."
+
+#: rustlook-service/src/receipts.rs
+msgid "Read: {subject}"
+msgstr "Leído: {subject}"
 
 #: rustlook-core/src/contact_groups.rs
 msgid "the group needs a name"
