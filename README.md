@@ -57,6 +57,7 @@ Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.4.0.
     They stay on this computer; they are not synced.
 - **Tasks**: list with due date, priority and notifications; tasks falling due appear in
   the agenda. They sync over CalDAV (VTODO).
+- **Notes**: a board of coloured sticky notes, in groups, with search.
 - **Two-way sync** of calendar and contacts with:
   - CalDAV/CardDAV (Nextcloud, Radicale, Fastmail, iCloud…);
   - Google Calendar and Contacts;
@@ -264,6 +265,19 @@ calendar sync both ways. Google and Microsoft do not store tasks in the calendar
 stay on this computer. The settings (order, show completed, notifications, delete old
 completed ones…) are in Preferences > Tasks.
 
+### Notes
+
+In the Notes tab (Ctrl+6), a board of sticky notes:
+
+- **Write** with the + button (Ctrl+N). There is no need to save: it is done while typing.
+- **Group** them: create groups with the folder button and drag each note to its own.
+  Deleting a group keeps its notes.
+- **Colour and pin**: seven colours, and the pinned ones go first.
+- **Search** with Ctrl+F, in titles and texts.
+
+Notes stay on this computer, in the encrypted database. The order and the colour of new ones
+are in Preferences > Notes. In the API: `/v1/notes` and `/v1/note-groups`.
+
 ### Several messages at once
 
 - **Select**: Ctrl+click adds messages one by one, Shift+click a range and Ctrl+A the whole
@@ -306,7 +320,7 @@ Each change can be undone with its arrow, or all of them with "Restore all".
 
 | Where | Default keys |
 | --- | --- |
-| Whole window | Ctrl+1 to Ctrl+5 views, Ctrl+N new, F5 sync, Ctrl+F search, Ctrl+, preferences, Ctrl+Q quit |
+| Whole window | Ctrl+1 to Ctrl+6 views, Ctrl+N new, F5 sync, Ctrl+F search, Ctrl+, preferences, Ctrl+Q quit |
 | Mail | Ctrl+R reply, Ctrl+Shift+R reply to all, Ctrl+L forward, Ctrl+P print, Ctrl+Shift+S save as, A archive, B snooze, Delete, M read/unread, S star, J spam, Shift+J not spam, 1 to 9 labels, 0 no labels, X select |
 | News | S star, U unread, W web page, Enter browser, Delete |
 | Composing | Ctrl+Enter send, Ctrl+Shift+A attach, Ctrl+B bold, Ctrl+I italic, Ctrl+U underline, Ctrl+K link |

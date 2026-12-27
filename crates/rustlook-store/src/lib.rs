@@ -36,6 +36,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0023_storage_key.sql"),
     include_str!("../migrations/0025_contact_groups.sql"),
     include_str!("../migrations/0026_receipts.sql"),
+    include_str!("../migrations/0029_notes.sql"),
 ];
 
 /// Schema version that creates the address book (`0006_calendar_contacts.sql`).
@@ -1008,6 +1009,7 @@ mod crypto;
 mod feeds;
 mod folders;
 mod labels;
+mod notes;
 mod pim;
 mod receipts;
 mod reminders;
@@ -1017,6 +1019,7 @@ mod spam;
 mod storage;
 mod tasks;
 mod threads;
+pub use notes::NoteFilter;
 pub use tasks::TaskFilter;
 
 #[cfg(test)]

@@ -34,6 +34,7 @@ pub struct Config {
     pub background: BackgroundConfig,
     pub snooze: SnoozeConfig,
     pub spelling: SpellingConfig,
+    pub notes: NotesConfig,
     pub receipts: ReceiptsConfig,
     pub backup: BackupConfig,
 }
@@ -530,6 +531,34 @@ impl Default for TasksConfig {
     }
 }
 
+/// Order of the notes. The pinned ones always go first.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NoteSort {
+    /// Last changed first.
+    #[default]
+    Changed,
+    /// Newest first.
+    Created,
+    /// By title.
+    Title,
+}
+
+/// Notes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct NotesConfig {
+    pub sort: NoteSort,
+    /// Colour of new notes (`#rrggbb`).
+    pub color: String,
+}
+
+impl Default for NotesConfig {
+    fn default() -> Self {
+        Self { sort: NoteSort::Changed, color: crate::NOTE_COLORS[0].1.into() }
+    }
+}
+
 /// Local auto-reply (IMAP accounts).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -887,6 +916,9 @@ impl Config {
         self.calendar.all_day_reminder_hour = self.calendar.all_day_reminder_hour.min(23);
         self.tasks.default_priority = self.tasks.default_priority.min(9);
         self.tasks.purge_completed_days = self.tasks.purge_completed_days.min(3650);
+        if !crate::valid_color(&self.notes.color) {
+            self.notes.color = NotesConfig::default().color;
+        }
         self.autoreply.repeat_days = self.autoreply.repeat_days.clamp(1, 60);
         self.spam.threshold = self.spam.threshold.clamp(50, 99);
         self.spam.min_trained = self.spam.min_trained.clamp(1, 1000);
@@ -1062,6 +1094,9 @@ mod tests {
         let mut c = Config::default();
         c.spam.threshold = 10;
         assert_eq!(c.clamped().spam.threshold, 50);
+        let notes = NotesConfig { color: "red".into(), sort: NoteSort::Title };
+        let c = Config { notes, ..Default::default() }.clamped();
+        assert_eq!((c.notes.sort, c.notes.color.as_str()), (NoteSort::Title, "#fff1a1"));
         assert_eq!(Config::default().tasks, TasksConfig::default());
         let t: TasksConfig =
             serde_json::from_value(serde_json::json!({"sort": "priority", "default_priority": 42}))

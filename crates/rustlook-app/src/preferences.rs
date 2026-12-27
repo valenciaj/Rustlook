@@ -34,6 +34,7 @@ pub fn present_at(window: &adw::ApplicationWindow, service: &Arc<Service>, open:
     let appearance = crate::appearance::page(&dialog, &loaded);
     let keyboard = crate::keyboard_prefs::page(&dialog, &loaded);
     let task_prefs = crate::task_prefs::TaskPrefs::build(&dialog, &loaded);
+    let note_prefs = crate::note_prefs::NotePrefs::build(&dialog, &loaded);
     let page = adw::PreferencesPage::builder()
         .title(tr("REST API"))
         .icon_name("network-server-symbolic")
@@ -218,6 +219,7 @@ pub fn present_at(window: &adw::ApplicationWindow, service: &Arc<Service>, open:
             appearance.apply(&mut c);
             keyboard.apply(&mut c);
             task_prefs.apply(&mut c);
+            note_prefs.apply(&mut c);
             feeds.apply(&mut c);
             sending.apply(&mut c);
             storage.apply(&mut c);

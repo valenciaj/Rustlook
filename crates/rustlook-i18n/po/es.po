@@ -1975,6 +1975,10 @@ msgstr "Añade una cuenta de Google, Microsoft o IMAP/SMTP para empezar."
 msgid "Tasks"
 msgstr "Tareas"
 
+#: rustlook-app/src/note_editor.rs
+msgid "Delete note"
+msgstr "Eliminar nota"
+
 #: rustlook-app/src/oauth_login.rs
 msgid "Open the sign-in page"
 msgstr "Abrir la página de inicio de sesión"
@@ -2754,10 +2758,6 @@ msgstr "Ir a Tareas"
 #: rustlook-app/src/shortcuts.rs
 msgid "Go to News"
 msgstr "Ir a Noticias"
-
-#: rustlook-app/src/shortcuts.rs
-msgid "New (message, event, contact, task or feed)"
-msgstr "Nuevo (mensaje, evento, contacto, tarea o canal)"
 
 #: rustlook-app/src/shortcuts.rs
 msgid "Sync the current view"
@@ -5843,9 +5843,149 @@ msgstr "{name} no tiene dirección de correo"
 msgid "Group"
 msgstr "Grupo"
 
+#: rustlook-app/src/note_editor.rs
+msgid "No group"
+msgstr "Sin grupo"
+
+#: rustlook-app/src/note_editor.rs
+msgid "No notes"
+msgstr "No hay notas"
+
+#: rustlook-app/src/note_editor.rs
+msgid "No notes found"
+msgstr "No se han encontrado notas"
+
+#: rustlook-app/src/note_editor.rs
+msgid "Note"
+msgstr "Nota"
+
+#: rustlook-app/src/note_editor.rs
+msgid "Other"
+msgstr "Otro"
+
+#: rustlook-app/src/note_editor.rs
+msgid "Pin: goes first"
+msgstr "Fijar: sale la primera"
+
+#: rustlook-app/src/note_editor.rs
+msgid "Press + to write the first one."
+msgstr "Pulsa + para escribir la primera."
+
+#: rustlook-app/src/note_editor.rs
+msgid "Text of the note"
+msgstr "Texto de la nota"
+
+#: rustlook-app/src/note_editor.rs
+msgid "Try other words."
+msgstr "Prueba con otras palabras."
+
+#: rustlook-app/src/note_prefs.rs
+msgid "Colour of new ones"
+msgstr "Color de las nuevas"
+
+#: rustlook-app/src/note_prefs.rs
+msgid "Last changed first"
+msgstr "Las últimas modificadas primero"
+
+#: rustlook-app/src/note_prefs.rs
+msgid "Newest first"
+msgstr "Las más nuevas primero"
+
+#: rustlook-app/src/note_prefs.rs
+msgid "Notes stay on this computer, encrypted like the mail."
+msgstr "Las notas se quedan en este equipo, cifradas como el correo."
+
+#: rustlook-app/src/note_prefs.rs
+msgid "Pinned notes always go first"
+msgstr "Las fijadas siempre van primero"
+
+#: rustlook-app/src/notes_view.rs
+msgid "1 note"
+msgstr "1 nota"
+
 #: rustlook-app/src/contact_groups.rs
 msgid "New group"
 msgstr "Grupo nuevo"
+
+#: rustlook-app/src/notes_view.rs
+msgid "New note"
+msgstr "Nota nueva"
+
+#: rustlook-app/src/notes_view.rs
+msgid "New note in this group"
+msgstr "Nota nueva en este grupo"
+
+#: rustlook-app/src/notes_view.rs
+msgid "Note deleted"
+msgstr "Nota eliminada"
+
+#: rustlook-app/src/notes_view.rs
+msgid "Pinned"
+msgstr "Fijada"
+
+#: rustlook-app/src/notes_view.rs
+msgid "Rename group"
+msgstr "Cambiar nombre del grupo"
+
+#: rustlook-app/src/notes_view.rs
+msgid "Search notes"
+msgstr "Buscar notas"
+
+#: rustlook-app/src/notes_view.rs
+msgid "{n} notes"
+msgstr "{n} notas"
+
+#: rustlook-app/src/shortcuts.rs
+msgid "Go to Notes"
+msgstr "Ir a Notas"
+
+#: rustlook-app/src/shortcuts.rs
+msgid "New (message, event, contact, task, note or feed)"
+msgstr "Nuevo (mensaje, evento, contacto, tarea, nota o canal)"
+
+#: rustlook-core/src/notes.rs
+msgid "Blue"
+msgstr "Azul"
+
+#: rustlook-core/src/notes.rs
+msgid "Green"
+msgstr "Verde"
+
+#: rustlook-core/src/notes.rs
+msgid "Orange"
+msgstr "Naranja"
+
+#: rustlook-core/src/notes.rs
+msgid "Pink"
+msgstr "Rosa"
+
+#: rustlook-core/src/notes.rs
+msgid "Purple"
+msgstr "Morado"
+
+#: rustlook-core/src/notes.rs
+msgid "White"
+msgstr "Blanco"
+
+#: rustlook-core/src/notes.rs
+msgid "Yellow"
+msgstr "Amarillo"
+
+#: rustlook-core/src/notes.rs
+msgid "the name of a group must have between 1 and 64 characters"
+msgstr "el nombre de un grupo debe tener entre 1 y 64 caracteres"
+
+#: rustlook-core/src/notes.rs
+msgid "the note is empty"
+msgstr "la nota está vacía"
+
+#: rustlook-core/src/notes.rs
+msgid "the title of a note can have up to {} characters"
+msgstr "el título de una nota puede tener hasta {} caracteres"
+
+#: rustlook-store/src/notes.rs
+msgid "group {}"
+msgstr "grupo {}"
 
 #: rustlook-app/src/contact_groups.rs
 msgid "Add contacts or addresses"
@@ -5870,6 +6010,22 @@ msgstr "Miembros"
 #: rustlook-app/src/contact_groups.rs
 msgid "Delete group"
 msgstr "Eliminar grupo"
+
+#: rustlook-app/src/notes_view.rs
+msgid "Delete the group {}?"
+msgstr "¿Eliminar el grupo {}?"
+
+#: rustlook-app/src/notes_view.rs
+msgid "Drag notes here"
+msgstr "Arrastra notas aquí"
+
+#: rustlook-app/src/notes_view.rs
+msgid "Group options"
+msgstr "Opciones del grupo"
+
+#: rustlook-app/src/notes_view.rs
+msgid "Its notes are not deleted: they stay in no group."
+msgstr "Sus notas no se eliminan: se quedan sin grupo."
 
 #: rustlook-app/src/contact_groups.rs
 msgid "Write to the group"

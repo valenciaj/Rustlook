@@ -32,6 +32,7 @@ pub enum Command {
     ViewContacts,
     ViewTasks,
     ViewFeeds,
+    ViewNotes,
     New,
     Refresh,
     Search,
@@ -124,7 +125,7 @@ const fn info(
 }
 
 /// Every command, in the order shown in Preferences.
-pub static COMMANDS: [Info; 50] = [
+pub static COMMANDS: &[Info] = &[
     info(
         ViewMail,
         "mail-unread-symbolic",
@@ -166,11 +167,19 @@ pub static COMMANDS: [Info; 50] = [
         "<Control>5",
     ),
     info(
+        ViewNotes,
+        crate::notes_view::ICON,
+        "view-notes",
+        Scope::Window,
+        msg!("Go to Notes"),
+        "<Control>6",
+    ),
+    info(
         New,
         "list-add-symbolic",
         "new",
         Scope::Window,
-        msg!("New (message, event, contact, task or feed)"),
+        msg!("New (message, event, contact, task, note or feed)"),
         "<Control>n",
     ),
     info(
