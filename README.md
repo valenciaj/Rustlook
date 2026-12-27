@@ -108,6 +108,8 @@ Status: the four phases of the [plan](PLAN.md) are done.
 - **Notices** before each event, with the time you choose for each one.
 - **Meeting invitations**: answer them from the message, and invite others to your events.
 - **Contacts**: address book with search, several emails and phones, and notes.
+- **Contact groups**: type the name of a group as a recipient and the message goes to all its
+  members. They stay on this computer; they are not synced.
 - **Tasks**: due date, priority, progress and notifications; tasks falling due appear in the
   agenda. They sync over CalDAV (VTODO).
 - **News**: RSS, Atom and JSON Feed subscriptions, in folders, with starred items and OPML import

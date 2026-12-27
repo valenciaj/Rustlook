@@ -439,6 +439,42 @@ async fn calendar_and_contacts() {
 }
 
 #[tokio::test]
+async fn contact_groups_api() {
+    use serde_json::json;
+    let app = router(state(false));
+    let (_, books) = get(app.clone(), "/v1/address-books", None).await;
+    let c = json!({"address_book_id": books[0]["id"], "full_name": "Eva", "emails": ["e@x.es"]});
+    let (_, eva) = send(app.clone(), "POST", "/v1/contacts", None, Some(c)).await;
+    let new = json!({"name": "Equipo", "members": [{"contact_id": eva["id"]},
+        {"name": "Luis", "email": "luis@x.es"}]});
+    let (s, group) = send(app.clone(), "POST", "/v1/contact-groups", None, Some(new.clone())).await;
+    assert_eq!(s, StatusCode::CREATED);
+    assert_eq!(
+        group["members"],
+        json!([{"contact_id": eva["id"], "name": "Eva", "email": "e@x.es"},
+            {"contact_id": null, "name": "Luis", "email": "luis@x.es"}])
+    );
+    let (_, list) = get(app.clone(), "/v1/contact-groups", None).await;
+    assert_eq!(list, json!([group]));
+    let url = format!("/v1/contact-groups/{}", group["id"]);
+    assert_eq!(get(app.clone(), &url, None).await, (StatusCode::OK, group));
+
+    let (s, _) = send(app.clone(), "POST", "/v1/contact-groups", None, Some(new)).await;
+    assert_eq!(s, StatusCode::CONFLICT);
+    let bad = json!({"name": "a, b"});
+    let (s, _) = send(app.clone(), "POST", "/v1/contact-groups", None, Some(bad)).await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+    let (s, _) = send(app.clone(), "POST", "/v1/contact-groups", None, Some(json!({}))).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let (s, g) = send(app.clone(), "PUT", &url, None, Some(json!({"name": "Todos"}))).await;
+    assert_eq!((s, &g["members"]), (StatusCode::OK, &json!([])));
+    let (s, _) = send(app.clone(), "DELETE", &url, None, None).await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    let (s, _) = get(app, &url, None).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
 async fn dav_accounts_api() {
     let app = router(state(false));
     let (s, list) = get(app.clone(), "/v1/dav-accounts", None).await;

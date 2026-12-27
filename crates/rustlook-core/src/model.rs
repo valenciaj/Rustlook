@@ -512,7 +512,7 @@ impl OutgoingMessage {
 
 /// Splits a recipients field at its commas and semicolons, except those inside a quoted name
 /// (`"Pérez, Ana" <ana@example.com>`).
-fn split_addresses(input: &str) -> Vec<&str> {
+pub(crate) fn split_addresses(input: &str) -> Vec<&str> {
     let (mut out, mut start, mut quoted) = (Vec::new(), 0, false);
     for (i, c) in input.char_indices() {
         match c {

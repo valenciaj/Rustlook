@@ -5295,6 +5295,86 @@ msgstr "el fichero está dañado o tiene otra clave"
 msgid "could not encrypt: {0}"
 msgstr "no se ha podido cifrar: {0}"
 
+#: rustlook-core/src/contact_groups.rs
+msgid "the group needs a name"
+msgstr "el grupo necesita un nombre"
+
+#: rustlook-core/src/contact_groups.rs
+msgid "the name of a group cannot have commas, semicolons, quotes, @, < or >"
+msgstr "el nombre de un grupo no puede llevar comas, puntos y comas, comillas, @, < ni >"
+
+#: rustlook-core/src/contact_groups.rs
+msgid "the group {} is empty"
+msgstr "el grupo {} está vacío"
+
+#: rustlook-store/src/contact_groups.rs
+msgid "group {name}"
+msgstr "grupo {name}"
+
+#: rustlook-store/src/contact_groups.rs
+msgid "{name} has no email address"
+msgstr "{name} no tiene dirección de correo"
+
+#: rustlook-app/src/contact_groups.rs
+msgid "Group"
+msgstr "Grupo"
+
+#: rustlook-app/src/contact_groups.rs
+msgid "New group"
+msgstr "Grupo nuevo"
+
+#: rustlook-app/src/contact_groups.rs
+msgid "Add contacts or addresses"
+msgstr "Añadir contactos o direcciones"
+
+#: rustlook-app/src/contact_groups.rs
+msgid "Add to the group"
+msgstr "Añadir al grupo"
+
+#: rustlook-app/src/contact_groups.rs
+msgid "Nobody in the group yet"
+msgstr "Todavía no hay nadie en el grupo"
+
+#: rustlook-app/src/contact_groups.rs
+msgid "Type the group's name as a recipient to write to everyone in it. To hide the addresses from each other, put it in Bcc."
+msgstr "Escribe el nombre del grupo como destinatario para escribir a todos sus miembros. Para que no vean las direcciones de los demás, ponlo en CCO."
+
+#: rustlook-app/src/contact_groups.rs
+msgid "Members"
+msgstr "Miembros"
+
+#: rustlook-app/src/contact_groups.rs
+msgid "Delete group"
+msgstr "Eliminar grupo"
+
+#: rustlook-app/src/contact_groups.rs
+msgid "Write to the group"
+msgstr "Escribir al grupo"
+
+#: rustlook-app/src/contact_groups.rs
+msgid "Remove from the group"
+msgstr "Quitar del grupo"
+
+#: rustlook-app/src/contact_groups.rs
+msgid "1 member"
+msgstr "1 miembro"
+
+#: rustlook-app/src/contact_groups.rs
+msgid "{n} members"
+msgstr "{n} miembros"
+
+#: rustlook-app/src/contacts_view.rs
+msgid "Groups"
+msgstr "Grupos"
+
+#: rustlook-app/src/contacts_view.rs
+msgid "Group saved"
+msgstr "Grupo guardado"
+
+#: rustlook-app/src/contacts_view.rs
+msgid "Group deleted"
+msgstr "Grupo eliminado"
+
 #: rustlook-app/src/drop_files.rs
 msgid "Drop to attach"
 msgstr "Suelta para adjuntar"
