@@ -46,6 +46,7 @@ pub mod spam;
 pub mod storage;
 pub mod storage_move;
 pub mod sync;
+pub mod task_lists;
 pub mod tasks;
 pub mod unsubscribe;
 

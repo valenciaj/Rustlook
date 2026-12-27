@@ -106,7 +106,7 @@ pub(crate) fn row_to_contact(r: &Row) -> rusqlite::Result<Contact> {
 const CALENDAR_SELECT: &str = "SELECT id, name, color, account_id, remote_id, dav_account_id,
     has_events, has_tasks FROM calendars";
 
-fn row_to_calendar(r: &Row) -> rusqlite::Result<Calendar> {
+pub(crate) fn row_to_calendar(r: &Row) -> rusqlite::Result<Calendar> {
     Ok(Calendar {
         id: r.get(0)?,
         calendar: NewCalendar {
@@ -179,9 +179,17 @@ impl Store {
             .ok_or(Error::NotFound)?
     }
 
+    /// Task lists do not take events.
+    fn check_event_calendar(&self, calendar_id: i64) -> Result<()> {
+        if !self.calendar(calendar_id)?.events {
+            return Err(Error::Invalid(tr("that calendar does not accept events").into()));
+        }
+        Ok(())
+    }
+
     pub fn add_event(&self, e: &NewEvent) -> Result<Event> {
         e.validate().map_err(invalid)?;
-        self.calendar(e.calendar_id)?;
+        self.check_event_calendar(e.calendar_id)?;
         self.conn
             .execute(
                 &format!(
@@ -208,11 +216,11 @@ impl Store {
 
     pub fn update_event(&self, id: i64, e: &NewEvent) -> Result<Event> {
         e.validate().map_err(invalid)?;
-        self.calendar(e.calendar_id)?;
         let old = self.event(id)?;
         // Changing calendar: on the server that means deleting from the old one and creating in the
         // new one.
         if old.event.calendar_id != e.calendar_id {
+            self.check_event_calendar(e.calendar_id)?;
             self.tombstone("events", "calendar", id)?;
             self.conn.execute("UPDATE events SET href = NULL, etag = NULL WHERE id = ?1", [id])?;
         }

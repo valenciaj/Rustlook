@@ -27,6 +27,16 @@ fn yes() -> bool {
     true
 }
 
+/// Task list: a calendar that accepts tasks, with how many it has.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TaskList {
+    #[serde(flatten)]
+    pub calendar: Calendar,
+    /// Tasks neither completed nor cancelled.
+    pub open: u32,
+    pub total: u32,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NewCalendar {
     pub name: String,

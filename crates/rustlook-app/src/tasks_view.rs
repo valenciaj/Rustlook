@@ -1,23 +1,40 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Tasks view: quick add on top and the list (with a checkbox to mark them as done). Also the
-//! due notifications and the clean-up of completed ones.
+//! Tasks view: the lists on the left (see `task_lists`) and, on the right, quick add on top and
+//! the tasks of the chosen list (with a checkbox to mark them as done). Also the due
+//! notifications and the clean-up of completed ones.
 
 use crate::shortcuts::{self, Command};
 use adw::prelude::*;
 use chrono::{DateTime, Local, Utc};
 use gtk::glib;
-use rustlook_core::{Calendar, NewTask, Task, TaskStatus};
+use rustlook_core::{NewTask, Task, TaskList, TaskStatus};
 use rustlook_i18n::{tr, trf};
 use rustlook_service::Service;
-use std::cell::Cell;
+use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
-struct TasksView {
-    service: Arc<Service>,
+pub(crate) struct TasksView {
+    pub(crate) service: Arc<Service>,
+    pub(crate) toasts: adw::ToastOverlay,
+    pub(crate) sidebar: gtk::ListBox,
+    /// What each sidebar row shows (`None` = heading).
+    pub(crate) rows: RefCell<Vec<Option<Source>>>,
+    pub(crate) source: Cell<Source>,
+    pub(crate) list_menu: gtk::MenuButton,
+    /// "Delete" in that menu.
+    pub(crate) list_delete: OnceCell<gtk::Button>,
+    pub(crate) split: adw::NavigationSplitView,
     list: gtk::ListBox,
     title: adw::WindowTitle,
     show_closed: gtk::ToggleButton,
+}
+
+/// Which tasks are shown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Source {
+    All,
+    List(i64),
 }
 
 /// Due date text and whether it is already overdue.
@@ -48,13 +65,20 @@ pub fn due_text(t: &NewTask, now: DateTime<Utc>) -> Option<(String, bool)> {
 }
 
 impl TasksView {
-    fn refresh(self: &Rc<Self>) {
+    pub(crate) fn refresh(self: &Rc<Self>) {
+        let lists = self.service.task_lists().unwrap_or_default();
+        // First, since the chosen list may be gone.
+        self.refresh_lists(&lists);
+        let chosen = lists.iter().find(|l| Some(l.calendar.id) == self.chosen_list());
+        let name = chosen.map_or(tr("Tasks"), |l| &l.calendar.calendar.name);
+        self.title.set_title(name);
         while let Some(row) = self.list.row_at_index(0) {
             self.list.remove(&row);
         }
-        let tasks =
-            self.service.tasks(None, Some(self.show_closed.is_active())).unwrap_or_default();
-        let calendars = self.service.store().calendars().unwrap_or_default();
+        let tasks = self
+            .service
+            .tasks(self.chosen_list(), Some(self.show_closed.is_active()))
+            .unwrap_or_default();
         let open = tasks.iter().filter(|t| t.task.status.is_open()).count();
         self.title.set_subtitle(&match open {
             0 => tr("Nothing pending").to_string(),
@@ -72,7 +96,7 @@ impl TasksView {
         }
         let now = Utc::now();
         for t in tasks {
-            self.list.append(&task_row(self, t, &calendars, now));
+            self.list.append(&task_row(self, t, &lists, now));
         }
     }
 }
@@ -80,7 +104,7 @@ impl TasksView {
 fn task_row(
     view: &Rc<TasksView>,
     t: Task,
-    calendars: &[Calendar],
+    lists: &[TaskList],
     now: DateTime<Utc>,
 ) -> adw::ActionRow {
     let task = &t.task;
@@ -92,14 +116,14 @@ fn task_row(
     }
     match task.status {
         TaskStatus::InProcess => parts.push(trf!("in progress, {} %", task.percent)),
-        TaskStatus::Cancelled => parts.push("cancelada".into()),
+        TaskStatus::Cancelled => parts.push(tr("cancelled").into()),
         _ => {}
     }
-    let tasky = calendars.iter().filter(|c| c.tasks).count();
-    if tasky > 1
-        && let Some(c) = calendars.iter().find(|c| c.id == task.calendar_id)
+    if view.source.get() == Source::All
+        && lists.len() > 1
+        && let Some(l) = lists.iter().find(|l| l.calendar.id == task.calendar_id)
     {
-        parts.push(c.calendar.name.clone());
+        parts.push(l.calendar.calendar.name.clone());
     }
     let row = adw::ActionRow::builder()
         .title(glib::markup_escape_text(&task.summary).as_str())
@@ -145,7 +169,9 @@ fn task_row(
         let v = view.clone();
         row.connect_activated(move |r| {
             let v2 = v.clone();
-            crate::task_dialog::present(r, &v.service, Some(t.clone()), None, move || v2.refresh());
+            crate::task_dialog::present(r, &v.service, Some(t.clone()), None, None, move || {
+                v2.refresh()
+            });
         });
     }
     row
@@ -163,21 +189,34 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         .tooltip_text(tr("Show completed"))
         .active(service.settings().tasks.show_completed)
         .build();
+    let toasts = adw::ToastOverlay::new();
+    let sidebar = gtk::ListBox::builder().css_classes(["navigation-sidebar"]).build();
+    let list_menu = gtk::MenuButton::builder()
+        .icon_name("view-more-symbolic")
+        .tooltip_text(tr("List options"))
+        .build();
+    let split = adw::NavigationSplitView::builder().max_sidebar_width(260.0).build();
     let view = Rc::new(TasksView {
         service: service.clone(),
+        toasts: toasts.clone(),
+        sidebar,
+        rows: RefCell::default(),
+        source: Cell::new(Source::All),
+        list_menu: list_menu.clone(),
+        list_delete: OnceCell::new(),
+        split: split.clone(),
         list: list.clone(),
         title: title.clone(),
         show_closed: show_closed.clone(),
     });
 
-    // Quick add: title and Enter (no date, in the first list that accepts tasks).
+    // Quick add: title and Enter (no date, in the chosen list or in the first one).
     let quick = adw::EntryRow::builder().title(tr("Add a task")).show_apply_button(true).build();
     let quick_box = gtk::ListBox::builder()
         .css_classes(["boxed-list"])
         .selection_mode(gtk::SelectionMode::None)
         .build();
     quick_box.append(&quick);
-    let toasts = adw::ToastOverlay::new();
     {
         let (v, toasts) = (view.clone(), toasts.clone());
         let add = move |row: &adw::EntryRow| {
@@ -185,19 +224,20 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
             if summary.is_empty() {
                 return;
             }
-            let cal =
-                v.service.store().calendars().unwrap_or_default().into_iter().find(|c| c.tasks);
-            let Some(cal) = cal else {
+            let first = || Some(v.service.task_lists().ok()?.first()?.calendar.id);
+            let Some(calendar_id) = v.chosen_list().or_else(first) else {
                 toasts.add_toast(adw::Toast::new(tr("There is no calendar that accepts tasks")));
                 return;
             };
             let new = NewTask {
-                calendar_id: cal.id,
+                calendar_id,
                 summary,
                 priority: v.service.settings().tasks.default_priority,
                 ..Default::default()
             };
-            match v.service.store().add_task(&new) {
+            // Apart: in the `match`, the store would still be locked when drawing the view again.
+            let res = v.service.store().add_task(&new);
+            match res {
                 Ok(_) => {
                     row.set_text("");
                     v.refresh();
@@ -215,7 +255,8 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         let v = view.clone();
         add.connect_clicked(move |b| {
             let v2 = v.clone();
-            crate::task_dialog::present(b, &v.service, None, None, move || v2.refresh());
+            let list = v.chosen_list();
+            crate::task_dialog::present(b, &v.service, None, None, list, move || v2.refresh());
         });
     }
     {
@@ -224,12 +265,13 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
     }
     let header = adw::HeaderBar::builder().title_widget(&title).build();
     header.pack_end(&add);
+    header.pack_end(&list_menu);
     header.pack_end(&show_closed);
     let sync = {
         let v = view.clone();
         crate::dav_sync::button(service, &toasts, move || v.refresh())
     };
-    header.pack_start(&sync);
+    split.set_sidebar(Some(&crate::task_lists::sidebar(&view, &sync)));
     shortcuts::on(&toasts, move |command| match command {
         Command::New => shortcuts::press(&add),
         Command::Refresh => shortcuts::press(&sync),
@@ -253,13 +295,16 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
             .vexpand(true)
             .build(),
     ));
+    split.set_content(Some(
+        &adw::NavigationPage::builder().title(tr("Tasks")).child(&content).build(),
+    ));
     view.refresh();
     // On returning to the view, in case there were changes (API, sync, calendar).
     {
         let v = view.clone();
         content.connect_map(move |_| v.refresh());
     }
-    toasts.set_child(Some(&content));
+    toasts.set_child(Some(&split));
     toasts.upcast()
 }
 

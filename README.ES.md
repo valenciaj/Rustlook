@@ -64,7 +64,7 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas. Última versión:
   CardDAV, Google o Microsoft 365) y las que vienen en el mensaje (`Face`, `X-Face` o una vCard
   adjunta). Nunca se buscan en internet, y un remitente que parece falso solo lleva sus iniciales.
 - **Importar y exportar** contactos (`.vcf`) y calendarios (`.ics`).
-- **Tareas**: lista con fecha límite, prioridad y avisos; las que vencen salen en la
+- **Tareas**: tus propias listas, con fecha límite, prioridad y avisos; las que vencen salen en la
   agenda. Se sincronizan por CalDAV (VTODO).
 - **Notas**: un tablero de notas adhesivas de colores, en grupos y con búsqueda.
 - **Sincronización** de calendario y contactos en los dos sentidos con:
@@ -283,6 +283,13 @@ General > Correo no deseado.
 En la pestaña Tareas (Ctrl+4) escribe arriba y pulsa Intro para añadir una; el botón +
 abre el detalle (fecha límite, prioridad, estado, notas). La casilla la marca como hecha.
 Desde el calendario, el botón ✓ crea una tarea para el día elegido.
+
+- **Listas**: *Nueva lista*, a la izquierda, crea una (Trabajo, Compra…) en este equipo o en
+  una cuenta CalDAV. Elígela para ver solo sus tareas y añadirle otras; *Todas las tareas*
+  las muestra juntas. El botón ⋮, o clic derecho en la lista, le cambia el nombre o la elimina.
+- **Mover** una tarea a otra lista: ábrela y cambia *Lista*.
+
+Una lista que también es un calendario, como *Personal*, no se puede eliminar desde aquí.
 
 Las tareas viven en un calendario, como en CalDAV: las de un calendario de Nextcloud,
 Radicale, Fastmail o iCloud se sincronizan en los dos sentidos. Google y Microsoft no

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Dialog to create or edit a task.
 
+use crate::icons::RowIcon;
 use adw::prelude::*;
 use chrono::{Local, NaiveDate, NaiveTime, TimeZone};
 use rustlook_core::{NewTask, Task, TaskStatus};
@@ -29,13 +30,15 @@ pub fn priority_index(p: u8) -> usize {
     }
 }
 
-/// Opens the dialog. `existing` = edit; otherwise, creates one (with date `due` if given).
+/// Opens the dialog. `existing` = edit; otherwise, creates one (with date `due` and in the
+/// list `list`, if given).
 /// `on_saved` is called after saving or deleting.
 pub fn present(
     parent: &impl IsA<gtk::Widget>,
     service: &Arc<Service>,
     existing: Option<Task>,
     due: Option<NaiveDate>,
+    list: Option<i64>,
     on_saved: impl Fn() + 'static,
 ) {
     let calendars: Vec<_> = service
@@ -50,12 +53,12 @@ pub fn present(
     let title = adw::EntryRow::builder().title(tr("Title")).build();
     let calendar = adw::ComboRow::builder()
         .title(tr("List"))
-        .subtitle(tr("Calendar where it is stored"))
         .model(&gtk::StringList::new(
             &calendars.iter().map(|c| c.calendar.name.as_str()).collect::<Vec<_>>(),
         ))
         .visible(calendars.len() > 1)
-        .build();
+        .build()
+        .with_icon("view-list-symbolic");
     let priority = adw::ComboRow::builder()
         .title(tr("Priority"))
         .model(&gtk::StringList::new(&PRIORITIES.map(|p| tr(p.0))))
@@ -153,6 +156,9 @@ pub fn present(
             }
         }
         None => {
+            if let Some(i) = calendars.iter().position(|c| Some(c.id) == list) {
+                calendar.set_selected(i as u32);
+            }
             let p = service.settings().tasks.default_priority;
             priority.set_selected(priority_index(p) as u32);
             has_due.set_active(due.is_some());

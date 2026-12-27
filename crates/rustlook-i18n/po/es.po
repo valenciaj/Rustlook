@@ -2851,9 +2851,89 @@ msgstr "Cancelada"
 msgid "List"
 msgstr "Lista"
 
-#: rustlook-app/src/task_dialog.rs
-msgid "Calendar where it is stored"
-msgstr "Calendario donde se guarda"
+#: rustlook-app/src/task_lists.rs
+msgid "New list"
+msgstr "Nueva lista"
+
+#: rustlook-app/src/task_lists.rs
+msgid "Lists"
+msgstr "Listas"
+
+#: rustlook-app/src/task_lists.rs
+msgid "Delete list…"
+msgstr "Eliminar lista…"
+
+#: rustlook-app/src/task_lists.rs
+msgid "All tasks"
+msgstr "Todas las tareas"
+
+#: rustlook-app/src/task_lists.rs
+msgid "On this computer"
+msgstr "En este equipo"
+
+#: rustlook-app/src/task_lists.rs
+msgid "Store it"
+msgstr "Guardarla"
+
+#: rustlook-app/src/task_lists.rs
+msgid "Rename list"
+msgstr "Cambiar nombre de la lista"
+
+#: rustlook-app/src/task_lists.rs
+msgid "Delete the list “{}”?"
+msgstr "¿Eliminar la lista «{}»?"
+
+#: rustlook-app/src/task_lists.rs
+msgid "It has no tasks."
+msgstr "No tiene tareas."
+
+#: rustlook-app/src/task_lists.rs
+msgid "Its task will be deleted too."
+msgstr "Su tarea también se eliminará."
+
+#: rustlook-app/src/task_lists.rs
+msgid "Its {n} tasks, completed ones included, will be deleted too."
+msgstr "Sus {n} tareas, incluidas las hechas, también se eliminarán."
+
+#: rustlook-app/src/task_lists.rs
+msgid "It will also be deleted from the server."
+msgstr "También se eliminará del servidor."
+
+#: rustlook-app/src/task_lists.rs
+msgid "List deleted"
+msgstr "Lista eliminada"
+
+#: rustlook-app/src/tasks_view.rs
+msgid "List options"
+msgstr "Opciones de la lista"
+
+#: rustlook-app/src/tasks_view.rs
+msgid "cancelled"
+msgstr "cancelada"
+
+#: rustlook-store/src/task_lists.rs
+msgid "the list needs a name"
+msgstr "la lista necesita un nombre"
+
+#: rustlook-store/src/pim.rs
+msgid "that calendar does not accept events"
+msgstr "ese calendario no admite eventos"
+
+#: rustlook-service/src/task_lists.rs
+msgid "The server does not allow changing this list, or rejected the password."
+msgstr "El servidor no permite cambiar esta lista, o ha rechazado la contraseña."
+
+#: rustlook-service/src/task_lists.rs
+msgid "Google and Microsoft do not store tasks in the calendar."
+msgstr "Google y Microsoft no guardan tareas en el calendario."
+
+#: rustlook-service/src/task_lists.rs
+msgid "The server does not accept task lists."
+msgstr "El servidor no admite listas de tareas."
+
+#: rustlook-service/src/task_lists.rs
+msgid "This list is also a calendar with events, so it cannot be deleted from here."
+msgstr "Esta lista también es un calendario con eventos, así que no se puede eliminar desde aquí."
 
 #: rustlook-app/src/task_dialog.rs
 msgid "Priority"

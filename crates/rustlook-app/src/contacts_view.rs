@@ -523,7 +523,9 @@ pub fn build(service: &Arc<Service>, compose: impl Fn(Vec<Address>) + 'static) -
         let v = view.clone();
         view.form.delete.connect_clicked(move |_| {
             if let Some(id) = v.current.get() {
-                match v.service.store().delete_contact(id) {
+                // Apart: in the `match`, the store would still be locked when drawing the view again.
+                let res = v.service.store().delete_contact(id);
+                match res {
                     Ok(()) => {
                         v.open(None);
                         v.refresh();
