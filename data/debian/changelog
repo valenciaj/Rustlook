@@ -1,3 +1,29 @@
+rustlook (0.5.0-1) noble; urgency=medium
+
+  * Back up everything to one encrypted file and restore it; sync settings and
+    local data between devices.
+  * JMAP accounts, not tested yet with a real server.
+  * Mail and calendars sync as they change, asking only for what changed, and
+    changes made here and on the server are merged.
+  * Editor: tables, quotes, text blocks and several signatures; replies keep
+    the formatting of the original.
+  * Read receipts, search filters, export to mbox or .eml, opening attachments
+    with a double click, and drag and drop.
+  * Contact groups, categories, custom fields, pictures and duplicates; import
+    and export of .vcf and .ics files.
+  * Task lists, subtasks, dependencies and labels; a board of notes.
+  * Command palette and two-key shortcuts.
+  * Notification rules; signed webhooks.
+  * New mail is only notified if it is unread, and not for Sent, Drafts,
+    Trash, Junk or Archive.
+  * REST API: imap and smtp are left out for JMAP accounts.
+  * The database is updated the first time it is opened. Earlier versions do
+    not show the accounts of an updated database.
+  * Fixed: Rustlook froze when adding a task from the entry at the top, editing
+    or removing a feed, marking news as read or deleting a contact.
+
+ -- Rustlook Project <valenciaj@users.noreply.github.com>  Sun, 27 Dec 2026 05:00:00 +0100
+
 rustlook (0.4.0-1) noble; urgency=medium
 
   * Reply to all and forward; replies honour Reply-To.
