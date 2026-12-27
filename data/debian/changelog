@@ -1,3 +1,14 @@
+rustlook (0.5.1-1) noble; urgency=medium
+
+  * macOS: menu bar with every command, Cmd in place of Ctrl, and unread
+    messages on the Dock icon. Closing the window hides it, and the Dock
+    brings it back.
+  * Windows: icon next to the clock, where the window hides when it is closed,
+    notifications, and window buttons like those of Windows.
+  * No changes on Linux.
+
+ -- Rustlook Project <valenciaj@users.noreply.github.com>  Sun, 27 Dec 2026 12:10:00 +0100
+
 rustlook (0.5.0-1) noble; urgency=medium
 
   * Back up everything to one encrypted file and restore it; sync settings and
