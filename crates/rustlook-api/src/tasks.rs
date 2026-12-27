@@ -30,13 +30,18 @@ struct TaskQuery {
     calendar_id: Option<i64>,
     /// If not given: whatever the configuration says (`tasks.show_completed`).
     include_closed: Option<bool>,
+    label: Option<String>,
 }
 
 async fn list_tasks(
     State(st): State<AppState>,
     Query(q): Query<TaskQuery>,
 ) -> ApiResult<Vec<Task>> {
-    Ok(Json(st.service.tasks(q.calendar_id, q.include_closed)?))
+    let mut tasks = st.service.tasks(q.calendar_id, q.include_closed)?;
+    if let Some(l) = q.label {
+        tasks.retain(|t| t.task.has_label(&l));
+    }
+    Ok(Json(tasks))
 }
 
 async fn add_task(

@@ -2851,6 +2851,98 @@ msgstr "Cancelada"
 msgid "List"
 msgstr "Lista"
 
+#: rustlook-app/src/task_relations.rs
+msgid "Part of"
+msgstr "Parte de"
+
+#: rustlook-app/src/task_relations.rs
+msgid "Nothing: it is a main task"
+msgstr "Nada: es una tarea principal"
+
+#: rustlook-app/src/task_relations.rs
+msgid "Waits for"
+msgstr "Espera a"
+
+#: rustlook-app/src/task_relations.rs
+msgid "Another label"
+msgstr "Otra etiqueta"
+
+#: rustlook-app/src/task_relations.rs
+msgid "It can be done at any time"
+msgstr "Se puede hacer en cualquier momento"
+
+#: rustlook-app/src/task_relations.rs
+msgid "1 task to finish before"
+msgstr "1 tarea por terminar antes"
+
+#: rustlook-app/src/task_relations.rs
+msgid "{n} tasks to finish before"
+msgstr "{n} tareas por terminar antes"
+
+#: rustlook-app/src/task_dialog.rs
+msgid "Progress"
+msgstr "Progreso"
+
+#: rustlook-app/src/task_dialog.rs
+msgid "{} of {} subtasks · {} %"
+msgstr "{} de {} subtareas · {} %"
+
+#: rustlook-app/src/task_dialog.rs
+msgid "Its subtasks will be deleted too."
+msgstr "Sus subtareas también se eliminarán."
+
+#: rustlook-app/src/task_dialog.rs
+msgid "Delete the task?"
+msgstr "¿Eliminar la tarea?"
+
+#: rustlook-app/src/tasks_view.rs
+msgid "waits for “{}”"
+msgstr "espera a «{}»"
+
+#: rustlook-app/src/tasks_view.rs
+msgid "waits for “{}” and {} more"
+msgstr "espera a «{}» y {} más"
+
+#: rustlook-app/src/tasks_view.rs
+msgid "part of “{}”"
+msgstr "parte de «{}»"
+
+#: rustlook-app/src/tasks_view.rs
+msgid "Another task has to be finished first"
+msgstr "Antes hay que terminar otra tarea"
+
+#: rustlook-app/src/tasks_view.rs
+msgid "Add a subtask"
+msgstr "Añadir una subtarea"
+
+#: rustlook-app/src/tasks_view.rs
+msgid "Progress of the list"
+msgstr "Progreso de la lista"
+
+#: rustlook-store/src/tasks.rs
+msgid "the main task is not in the list"
+msgstr "la tarea principal no está en la lista"
+
+#: rustlook-store/src/tasks.rs
+msgid "a task cannot be inside itself"
+msgstr "una tarea no puede estar dentro de sí misma"
+
+#: rustlook-store/src/tasks.rs
+msgid "a task it depends on is not in the list"
+msgstr "una tarea de la que depende no está en la lista"
+
+#: rustlook-store/src/tasks.rs
+msgid "a subtask cannot wait for the task it is part of"
+msgstr "una subtarea no puede esperar a la tarea de la que es parte"
+
+#: rustlook-store/src/tasks.rs
+msgid "two tasks cannot wait for each other"
+msgstr "dos tareas no pueden esperarse entre sí"
+
+#: rustlook-store/src/tasks.rs
+msgid "first “{}” has to be finished"
+msgstr "antes hay que terminar «{}»"
+
 #: rustlook-app/src/task_lists.rs
 msgid "New list"
 msgstr "Nueva lista"

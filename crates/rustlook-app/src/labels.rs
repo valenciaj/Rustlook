@@ -27,7 +27,7 @@ pub fn dot(color: &str) -> gtk::Label {
     gtk::Label::builder().use_markup(true).label(dot_markup(color)).build()
 }
 
-fn dot_markup(color: &str) -> String {
+pub fn dot_markup(color: &str) -> String {
     // The colour is already validated (#rrggbb), but it is escaped anyway.
     format!("<span foreground=\"{}\">●</span>", glib::markup_escape_text(color))
 }

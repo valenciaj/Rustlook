@@ -7,6 +7,7 @@ use rustlook_core::config::TaskSort;
 use rustlook_core::{NewTask, Task};
 use rustlook_store::TaskFilter;
 use std::cmp::Ordering;
+use std::collections::HashMap;
 
 /// When it is due: the due time, or the start of its day (local time) if it is all-day.
 pub fn due_instant(t: &NewTask) -> Option<DateTime<Utc>> {
@@ -39,6 +40,39 @@ pub fn sort_tasks(tasks: &mut [Task], sort: TaskSort) {
         };
         open.then(rest).then(a.id.cmp(&b.id))
     });
+}
+
+/// Puts each task after the one it is part of, with its depth. Those whose main task is not among
+/// `tasks` go at the first level. The order is kept otherwise.
+pub fn task_tree(tasks: Vec<Task>) -> Vec<(usize, Task)> {
+    let position: HashMap<(i64, &str), usize> = tasks
+        .iter()
+        .enumerate()
+        .map(|(i, t)| ((t.task.calendar_id, t.task.uid.as_str()), i))
+        .collect();
+    let mut children: Vec<Vec<usize>> = vec![Vec::new(); tasks.len()];
+    let mut order = Vec::new();
+    for (i, t) in tasks.iter().enumerate() {
+        let parent = t.task.parent_uid.as_deref();
+        match parent.and_then(|p| position.get(&(t.task.calendar_id, p))) {
+            Some(p) if *p != i => children[*p].push(i),
+            _ => order.push(i),
+        }
+    }
+    let mut seen = vec![false; tasks.len()];
+    let mut depths = Vec::new();
+    // The rest is only not empty if other programs left tasks in a loop.
+    for root in order.into_iter().chain(0..tasks.len()) {
+        let mut pending = vec![(0, root)];
+        while let Some((depth, i)) = pending.pop() {
+            if !std::mem::replace(&mut seen[i], true) {
+                depths.push((depth, i));
+                pending.extend(children[i].iter().rev().map(|c| (depth + 1, *c)));
+            }
+        }
+    }
+    let mut tasks: Vec<Option<Task>> = tasks.into_iter().map(Some).collect();
+    depths.into_iter().filter_map(|(d, i)| Some((d, tasks[i].take()?))).collect()
 }
 
 impl Service {
@@ -104,7 +138,29 @@ mod tests {
                 status,
                 ..Default::default()
             },
+            state: Default::default(),
         }
+    }
+
+    #[test]
+    fn tree() {
+        let t = |id: i64, parent: Option<i64>| {
+            let mut t = task(id, "x", None, 0, TaskStatus::NeedsAction);
+            t.task.uid = id.to_string();
+            t.task.parent_uid = parent.map(|p| p.to_string());
+            t
+        };
+        let tasks = vec![
+            t(1, Some(2)),
+            t(2, None),
+            t(3, Some(1)),
+            t(4, Some(99)),
+            t(5, Some(2)),
+            t(6, Some(7)),
+            t(7, Some(6)),
+        ];
+        let tree: Vec<_> = task_tree(tasks).into_iter().map(|(d, t)| (d, t.id)).collect();
+        assert_eq!(tree, [(0, 2), (1, 1), (2, 3), (1, 5), (0, 4), (0, 6), (1, 7)]);
     }
 
     #[test]

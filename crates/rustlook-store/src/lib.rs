@@ -39,6 +39,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0029_notes.sql"),
     include_str!("../migrations/0034_contact_details.sql"),
     include_str!("../migrations/0038_contact_photos.sql"),
+    include_str!("../migrations/0032_task_relations.sql"),
 ];
 
 /// Schema version that creates the address book (`0006_calendar_contacts.sql`).

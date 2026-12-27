@@ -44,11 +44,11 @@ pub(crate) fn custom_to_db(v: &[CustomField]) -> String {
     serde_json::to_string(&v).unwrap_or_else(|_| "[]".into())
 }
 
-fn lines(v: &[String]) -> String {
+pub(crate) fn lines(v: &[String]) -> String {
     v.iter().map(|s| s.trim()).filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n")
 }
 
-fn split(s: String) -> Vec<String> {
+pub(crate) fn split(s: String) -> Vec<String> {
     s.lines().map(str::to_string).collect()
 }
 

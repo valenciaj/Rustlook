@@ -23,8 +23,11 @@ impl Store {
                (SELECT COUNT(*) FROM tasks t WHERE t.calendar_id = c.id)
              FROM calendars c WHERE has_tasks ORDER BY id",
         )?;
+        let graph = self.task_graph()?;
         let rows = st.query_map([], |r| {
-            Ok(TaskList { calendar: row_to_calendar(r)?, open: r.get(8)?, total: r.get(9)? })
+            let calendar = row_to_calendar(r)?;
+            let progress = graph.list_progress(calendar.id);
+            Ok(TaskList { calendar, open: r.get(8)?, total: r.get(9)?, progress })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }

@@ -305,9 +305,13 @@ impl CalendarView {
 
     fn open_task(self: &Rc<Self>, from: &impl IsA<gtk::Widget>, task: Task) {
         let this = self.clone();
-        crate::task_dialog::present(from, &self.service, Some(task), None, None, move || {
-            this.refresh()
-        });
+        crate::task_dialog::present(
+            from,
+            &self.service,
+            Some(task),
+            Default::default(),
+            move || this.refresh(),
+        );
     }
 
     /// `minutes`: room it has in the grid (0 above it).
@@ -790,9 +794,8 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         let v = view.clone();
         add_task.connect_clicked(move |b| {
             let v2 = v.clone();
-            crate::task_dialog::present(b, &v.service, None, Some(v.selected()), None, move || {
-                v2.refresh()
-            });
+            let start = crate::task_dialog::Start { due: Some(v.selected()), ..Default::default() };
+            crate::task_dialog::present(b, &v.service, None, start, move || v2.refresh());
         });
     }
     view.refresh();

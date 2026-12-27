@@ -125,6 +125,9 @@ fn task(t: ical::IcalTodo) -> NewTask {
         status: t.status,
         percent: t.percent,
         completed: t.completed,
+        parent_uid: t.parent_uid,
+        depends_on: t.depends_on,
+        labels: t.labels,
     }
     .normalized(chrono::Utc::now())
 }
@@ -304,5 +307,31 @@ mod tests {
 
         assert!(read_calendar(b"BEGIN:VCALENDAR\nEND:VCALENDAR").is_err());
         assert!(svc.export_calendar(Some(99)).is_err());
+    }
+
+    /// The subtask comes before its main task in the file.
+    #[test]
+    fn task_relations_there_and_back() {
+        let svc = service();
+        let ics = b"BEGIN:VCALENDAR\n\
+            BEGIN:VTODO\nUID:hija\nSUMMARY:Pintar\nRELATED-TO:madre\n\
+            RELATED-TO;RELTYPE=DEPENDS-ON:otra\nCATEGORIES:Casa\nPERCENT-COMPLETE:40\nEND:VTODO\n\
+            BEGIN:VTODO\nUID:madre\nSUMMARY:Obra\nEND:VTODO\n\
+            BEGIN:VTODO\nUID:otra\nSUMMARY:Comprar\nEND:VTODO\nEND:VCALENDAR\n";
+        let check = |svc: &Service, data: &[u8]| {
+            let cal = svc.store().calendars().unwrap()[0].id;
+            let r = svc.import_calendar(cal, read_calendar(data).unwrap()).unwrap();
+            assert_eq!((r.tasks, r.failed), (3, 0));
+            let tasks = svc.store().tasks(TaskFilter::default()).unwrap();
+            let t = &tasks.iter().find(|t| t.task.uid == "hija").unwrap().task;
+            assert_eq!(t.parent_uid.as_deref(), Some("madre"));
+            assert_eq!(
+                (&t.depends_on[..], &t.labels[..]),
+                (&["otra".into()][..], &["Casa".into()][..])
+            );
+            assert_eq!(t.percent, 40);
+        };
+        check(&svc, ics);
+        check(&service(), svc.export_calendar(None).unwrap().as_bytes());
     }
 }

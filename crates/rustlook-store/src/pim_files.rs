@@ -100,7 +100,7 @@ impl Store {
             if !known.insert(&t.uid, &task_content(&t)) {
                 return Ok(false);
             }
-            self.add_task(&t).map(|_| true)
+            self.import_task(&t).map(|_| true)
         })?;
         tx.commit()?;
         Ok((new_events, new_tasks))

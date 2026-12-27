@@ -988,6 +988,39 @@ async fn tasks_api() {
 }
 
 #[tokio::test]
+async fn task_relations_api() {
+    let app = router(state(false));
+    let call = async |method: &str, uri: &str, body: Option<serde_json::Value>| {
+        send(app.clone(), method, uri, None, body).await
+    };
+    let new = |uid: &str| serde_json::json!({"calendar_id": 1, "uid": uid, "summary": uid});
+    let (_, main) = call("POST", "/v1/tasks", Some(new("obra"))).await;
+    let mut wall = new("pared");
+    wall["parent_uid"] = "obra".into();
+    wall["labels"] = serde_json::json!(["Casa"]);
+    let (_, wall) = call("POST", "/v1/tasks", Some(wall)).await;
+    let mut paint = new("pintar");
+    paint["parent_uid"] = "obra".into();
+    paint["depends_on"] = serde_json::json!(["pared"]);
+    let (_, paint) = call("POST", "/v1/tasks", Some(paint)).await;
+    assert_eq!(paint["waiting_for"][0], "pared");
+    let done = || Some(serde_json::json!({"status": "completed"}));
+    let paint = format!("/v1/tasks/{}/status", paint["id"]);
+    assert_eq!(call("PATCH", &paint, done()).await.0, StatusCode::UNPROCESSABLE_ENTITY);
+    call("PATCH", &format!("/v1/tasks/{}/status", wall["id"]), done()).await;
+    let main = format!("/v1/tasks/{}", main["id"]);
+    let (_, t) = call("GET", &main, None).await;
+    assert_eq!((&t["progress"], &t["subtasks"]), (&50.into(), &2.into()));
+    assert_eq!(call("GET", "/v1/task-lists/1", None).await.1["progress"], 50);
+    let (_, l) = call("GET", "/v1/tasks?include_closed=true&label=casa", None).await;
+    assert_eq!((l.as_array().unwrap().len(), &l[0]["uid"]), (1, &"pared".into()));
+    assert_eq!(call("PATCH", &paint, done()).await.0, StatusCode::OK);
+    assert_eq!(call("DELETE", &main, None).await.0, StatusCode::NO_CONTENT);
+    let (_, l) = call("GET", "/v1/tasks?include_closed=true", None).await;
+    assert!(l.as_array().unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn task_lists_api() {
     let app = router(state(false));
     let call = async |method: &str, uri: &str, body: Option<serde_json::Value>| {

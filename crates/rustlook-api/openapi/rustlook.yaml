@@ -2026,6 +2026,7 @@ paths:
           in: query
           description: Include completed and cancelled ones. If not given, whatever tasks.show_completed says.
           schema: { type: boolean }
+        - { name: label, in: query, description: Only those with this label, schema: { type: string } }
       responses:
         '200':
           description: Tasks (open ones first)
@@ -2039,7 +2040,8 @@ paths:
       tags: [tasks]
       operationId: addTask
       summary: Creates a task
-      description: The calendar must accept tasks (`tasks` true in Calendar).
+      description: |
+        The calendar must accept tasks (`tasks` true in Calendar). With `parent_uid` it is a subtask.
       requestBody:
         required: true
         content:
@@ -2076,6 +2078,10 @@ paths:
       tags: [tasks]
       operationId: updateTask
       summary: Changes a task (empty UID = kept)
+      description: |
+        If it changes list, its subtasks go with it. Completing it completes its subtasks, and
+        reopening it reopens those it is inside of. Refused (422) if it is completed while waiting
+        for another.
       requestBody:
         required: true
         content:
@@ -2095,7 +2101,7 @@ paths:
     delete:
       tags: [tasks]
       operationId: deleteTask
-      summary: Deletes a task
+      summary: Deletes a task and its subtasks
       responses:
         '204': { description: Deleted }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -2126,6 +2132,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
   /v1/notes:
     get:
       tags: [notes]
@@ -4936,6 +4943,7 @@ components:
           properties:
             open: { type: integer, description: Tasks neither completed nor cancelled }
             total: { type: integer }
+            progress: { type: integer, minimum: 0, maximum: 100, description: Average of its main tasks }
     NewEvent:
       type: object
       required: [calendar_id, summary, start, end]
@@ -5062,6 +5070,17 @@ components:
           type: [string, 'null']
           format: date-time
           description: When it was finished; set automatically when marked as completed
+        parent_uid:
+          type: [string, 'null']
+          description: UID of the task it is a subtask of, in the same list
+        depends_on:
+          type: array
+          items: { type: string }
+          description: UIDs of the tasks to finish before this one, in the same list
+        labels:
+          type: array
+          items: { type: string }
+          description: Names of labels; they take the colour of the mail label with the same name
     Task:
       allOf:
         - $ref: '#/components/schemas/NewTask'
@@ -5100,6 +5119,17 @@ components:
       properties:
         id: { type: integer, format: int64 }
         name: { type: string }
+            progress:
+              type: integer
+              minimum: 0
+              maximum: 100
+              description: Percentage done; that of its subtasks if it has any, otherwise `percent`
+            subtasks: { type: integer, description: 'Direct subtasks, without the cancelled ones' }
+            subtasks_done: { type: integer }
+            waiting_for:
+              type: array
+              items: { type: string }
+              description: UIDs of the open tasks among `depends_on`; until then it cannot be completed
     AddressBook:
       type: object
       required: [id, name]
