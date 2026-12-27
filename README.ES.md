@@ -33,6 +33,7 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas. Última versión:
   - Crear, renombrar y borrar carpetas, y vaciar la papelera (clic derecho en una carpeta).
   - Seleccionar varios mensajes y archivarlos, borrarlos, moverlos, etiquetarlos o
     marcarlos a la vez.
+  - Arrastrar mensajes a una carpeta, y ficheros al mensaje que escribes.
   - Filtro de correo no deseado que aprende de lo que marcas.
   - Avisos de phishing y de remitentes falsos al leer un mensaje.
   - Archivo en subcarpetas por año o mes, y archivado automático de lo antiguo.
@@ -267,6 +268,7 @@ Preferencias > Tareas.
 - **Actuar**: bajo la lista aparece una barra para archivar, borrar, marcar como no deseado,
   mover, etiquetar, marcar como leído o destacar. Las teclas de siempre también valen para
   toda la selección.
+- **Arrastrar** cualquiera de ellos a una carpeta de la barra lateral los mueve todos.
 - **Salir**: Esc.
 
 Al seleccionar una conversación se seleccionan todos sus mensajes de la lista. Se pueden
@@ -401,6 +403,14 @@ tu sistema. El botón de al lado lo guarda.
   Mira también el contenido, no solo el nombre.
 - **Se abre una copia de solo lectura**, en `~/.cache/rustlook` en Linux, que se borra al salir de
   Rustlook. Para editar un fichero y conservar los cambios, guárdalo primero.
+
+### Arrastrar y soltar
+
+- **Mensajes a una carpeta**: arrastra uno desde la lista hasta una carpeta de la barra lateral, que
+  se resalta si se pueden mover ahí (solo dentro de la misma cuenta). Una conversación lleva todos
+  sus mensajes de la lista, y un mensaje seleccionado, toda la selección.
+- **Ficheros a un mensaje**: suéltalos en cualquier parte del mensaje que escribes para adjuntarlos.
+  Las carpetas no se pueden adjuntar: comprímelas antes.
 
 ### Almacenamiento S3 para adjuntos y enlaces
 

@@ -255,19 +255,19 @@ pub fn pick_files(parent: &impl IsA<gtk::Widget>, done: impl Fn(Vec<AttachmentDa
 
 /// Reads files as attachments. Those that cannot be read are left out.
 pub fn read_files(paths: Vec<PathBuf>) -> Vec<AttachmentData> {
-    let mut out = Vec::new();
-    for path in paths {
-        match std::fs::read(&path) {
-            Ok(data) => out.push(AttachmentData {
-                filename: path.file_name().map(|n| n.to_string_lossy().into_owned()),
-                content_type: mime_type(&path, Some(&data)),
-                content_id: None,
-                data,
-            }),
-            Err(e) => tracing::error!(error = %e, path = %path.display(), "could not read"),
-        }
-    }
-    out
+    paths.iter().filter_map(|p| read_file(p).ok()).collect()
+}
+
+/// Reads a file as an attachment.
+pub fn read_file(path: &Path) -> std::io::Result<AttachmentData> {
+    let data = std::fs::read(path)
+        .inspect_err(|e| tracing::error!(error = %e, path = %path.display(), "could not read"))?;
+    Ok(AttachmentData {
+        filename: path.file_name().map(|n| n.to_string_lossy().into_owned()),
+        content_type: mime_type(path, Some(&data)),
+        content_id: None,
+        data,
+    })
 }
 
 #[cfg(test)]

@@ -5391,6 +5391,22 @@ msgstr "Grupo guardado"
 msgid "Group deleted"
 msgstr "Grupo eliminado"
 
+#: rustlook-app/src/drop_files.rs
+msgid "Drop to attach"
+msgstr "Suelta para adjuntar"
+
+#: rustlook-app/src/drop_files.rs
+msgid "Folders cannot be attached; compress them first: {names}"
+msgstr "Las carpetas no se pueden adjuntar; comprímelas antes: {names}"
+
+#: rustlook-app/src/drop_files.rs
+msgid "Could not attach: {names}"
+msgstr "No se ha podido adjuntar: {names}"
+
+#: rustlook-app/src/mail_view/drag.rs
+msgid "{n} messages"
+msgstr "{n} mensajes"
+
 #: rustlook-core/src/pim.rs
 msgid "a custom field needs a name"
 msgstr "un campo personalizado necesita un nombre"
