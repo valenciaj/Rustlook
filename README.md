@@ -1,10 +1,14 @@
 # Rustlook
 
+[![CI status](https://github.com/valenciaj/Rustlook/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/valenciaj/Rustlook/actions/workflows/ci.yml)
+[![Latest version](https://img.shields.io/github/v/release/valenciaj/Rustlook?label=version)](https://github.com/valenciaj/Rustlook/releases/latest)
+[![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE)
+
 [Versión en castellano](README.ES.md)
 
 Free mail, calendar and contacts client for Linux, Windows and macOS, written in Rust with GTK4 + libadwaita.
 
-Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.4.0.
+Status: the four phases of the [plan](PLAN.md) are done.
 
 ![Mail view: folders and labels, message list and an open message](docs/screenshots/mail-en.png)
 
@@ -12,53 +16,78 @@ Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.4.0.
 |---|---|---|
 | ![Calendar with the agenda for the coming days](docs/screenshots/calendar-en.png) | ![Task list with due dates and priority](docs/screenshots/tasks-en.png) | ![Mail view with the dark theme](docs/screenshots/dark-en.png) |
 
+## Contents
+
+- [What it does](#what-it-does): [Reading and finding mail](#reading-and-finding-mail) · [Writing and sending](#writing-and-sending) · [Organising the inbox](#organising-the-inbox) · [Security and privacy](#security-and-privacy) · [Calendar, contacts, tasks and news](#calendar-contacts-tasks-and-news) · [The application](#the-application)
+- [Install on Linux](#install-on-linux)
+- [macOS (experimental)](#macos-experimental)
+- [Windows (experimental)](#windows-experimental)
+- [Quick start](#quick-start)
+- [Guide](#guide): [Calendars and contacts](#calendars-and-contacts) · [Junk mail](#junk-mail) · [Tasks](#tasks) · [Several messages at once](#several-messages-at-once) · [Archive](#archive) · [News (RSS and Atom)](#news-rss-and-atom) · [Keyboard shortcuts](#keyboard-shortcuts) · [Signing and encrypting (OpenPGP and S/MIME)](#signing-and-encrypting-openpgp-and-smime) · [Conversations](#conversations) · [Labels and virtual folders](#labels-and-virtual-folders) · [Importing from Thunderbird and Outlook](#importing-from-thunderbird-and-outlook) · [Send later and follow-up](#send-later-and-follow-up) · [Snoozing messages](#snoozing-messages) · [Opening attachments](#opening-attachments) · [Drag and drop](#drag-and-drop) · [S3 storage for attachments and links](#s3-storage-for-attachments-and-links) · [Google and Microsoft accounts](#google-and-microsoft-accounts)
+
 ## What it does
 
-- **Mail**: several IMAP/SMTP, Gmail and Outlook/Microsoft 365 accounts (OAuth, without
+### Reading and finding mail
+
+- **Accounts**: several IMAP/SMTP, Gmail and Outlook/Microsoft 365 accounts (OAuth, without
   storing the password), with a unified inbox.
-  - Incremental sync and instant notifications (IDLE).
-  - Local full-text search.
-  - HTML mail without remote content, attachments and drafts.
-  - Attachments open with a double click in your default program, with a warning for dangerous files.
-  - Reply (to the Reply-To address if there is one), reply to all and forward with attachments.
-  - Print messages or save them as PDF.
-  - Signatures, templates and rules.
-  - Spelling checker while you write, with several languages at once and your own dictionary.
-  - Write with formatting: bold, lists, links and embedded images.
-  - Aliases: several sender addresses per account; replies go out from the one that was written to.
-  - Auto-reply, applied on the server for Google and Microsoft.
-  - Signing and encryption with OpenPGP (PGP/MIME) and S/MIME.
-  - Conversations: list grouped by threads, with an expandable nested view.
-  - Coloured labels (compatible with Thunderbird) and virtual folders.
-  - Create, rename and delete folders, and empty the Trash (right click on a folder).
-  - Select several messages and archive, delete, move, label or mark them at once.
-  - Drag messages to a folder, and files to the message you are writing.
-  - Junk mail filter that learns from what you mark.
-  - Warnings about phishing and forged senders when reading a message.
-  - Archive in subfolders by year or month, and automatic archiving of old mail.
-  - Import mail from Thunderbird (profiles and mbox), Maildir and Outlook (PST).
-  - Warning when a message mentions an attachment and has none.
-  - Send later, undo send and "remind me if nobody replies".
-  - Unsubscribe from newsletters with a button in the message.
-  - Snooze messages: they leave the inbox and come back on the day you choose.
-  - Optional S3-compatible storage of your own: encrypted copies of the attachments, and
-    links to files instead of attaching them.
-  - Opens the email links (`mailto:`) of the browser: Preferences > General > *Default mail
-    application*, or the system's settings.
+- **Sync**: incremental, with instant notifications (IDLE).
+- **Search**: local, in the full text of the messages.
+- **Conversations**: list grouped by threads, with an expandable nested view.
+- **HTML mail** without remote content.
+- **Attachments** open with a double click in your default program, with a warning for dangerous files.
+- **Print** messages or save them as PDF.
+
+### Writing and sending
+
+- **Reply** (to the Reply-To address if there is one), reply to all and forward with attachments.
+- **Formatting**: bold, lists, links and embedded images.
+- **Drafts, signatures and templates**.
+- **Spelling checker** while you write, with several languages at once and your own dictionary.
+- **Aliases**: several sender addresses per account; replies go out from the one that was written to.
+- **Send later**, undo send and "remind me if nobody replies".
+- **Forgotten attachments**: warning when a message mentions one and has none.
+- **Auto-reply**, applied on the server for Google and Microsoft.
+- **Email links** (`mailto:`) of the browser open in Rustlook: Preferences > General > *Default mail
+  application*, or the system's settings.
+
+### Organising the inbox
+
+- **Folders**: create, rename and delete them, and empty the Trash (right click on a folder).
+- **Labels** in colours (compatible with Thunderbird) and **virtual folders**.
+- **Rules** that sort the mail for you.
+- **Several messages at once**: archive, delete, move, label or mark them.
+- **Drag** messages to a folder, and files to the message you are writing.
+- **Snooze**: messages leave the inbox and come back on the day you choose.
+- **Archive** in subfolders by year or month, and automatic archiving of old mail.
+- **Unsubscribe** from newsletters with a button in the message.
+- **Import** mail from Thunderbird (profiles and mbox), Maildir and Outlook (PST).
+
+### Security and privacy
+
+- **Encrypted on the computer** (SQLCipher); passwords and tokens in the system's keyring.
+- **Signing and encryption** with OpenPGP (PGP/MIME) and S/MIME.
+- **Junk mail filter** that learns from what you mark.
+- **Warnings** about phishing and forged senders when reading a message.
+- **Your own S3-compatible storage** (optional): encrypted copies of the attachments, and links to
+  files instead of attaching them.
+
+### Calendar, contacts, tasks and news
+
 - **Calendar**: agenda, week and day views next to the month, all-day events and recurrences.
-  - Notices before each event, with the time you choose for each one.
+- **Notices** before each event, with the time you choose for each one.
 - **Meeting invitations**: answer them from the message, and invite others to your events.
 - **Contacts**: address book with search and autocompletion while typing recipients.
 - **Tasks**: list with due date, priority and notifications; tasks falling due appear in
   the agenda. They sync over CalDAV (VTODO).
-- **Two-way sync** of calendar and contacts with:
-  - CalDAV/CardDAV (Nextcloud, Radicale, Fastmail, iCloud…);
-  - Google Calendar and Contacts;
-  - Microsoft 365.
-- **Stays open in the background** when the window is closed, so that notifications arrive
-  (Menu > Quit ends it).
-- **Privacy**: data encrypted on the computer (SQLCipher); passwords and tokens in the
-  GNOME keyring. Works offline.
+- **News**: RSS, Atom and JSON Feed subscriptions, in folders.
+- **Two-way sync** of calendar and contacts with CalDAV/CardDAV (Nextcloud, Radicale, Fastmail,
+  iCloud…), Google Calendar and Contacts, and Microsoft 365.
+
+### The application
+
+- **Works offline**, and stays open in the background when the window is closed, so that
+  notifications arrive (Menu > Quit ends it).
 - **Local REST API** for almost everything the application does, documented with OpenAPI 3.2: see the
   [guide](docs/API.md).
 - **Languages**: English and Spanish, following the system language.
@@ -215,6 +244,8 @@ mail-reply = "r"
 
 Everything can be changed from Preferences > General and takes effect right away, except
 the API (on restart).
+
+## Guide
 
 ### Calendars and contacts
 
