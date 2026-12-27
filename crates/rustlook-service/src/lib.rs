@@ -23,6 +23,8 @@ pub mod config;
 pub mod contacts;
 pub mod crypto;
 pub mod dav;
+mod device_place;
+pub mod device_sync;
 pub mod drafts;
 pub mod export;
 pub mod feeds;
@@ -95,6 +97,9 @@ pub enum Error {
     Config(PathBuf, String),
     #[error("{}", tr("the user's data directory was not found"))]
     NoDataDir,
+    /// The place chosen to sync the devices already has something else.
+    #[error("{}", tr("other devices are already syncing there"))]
+    SyncInUse,
     /// The request cannot be carried out (a key or a folder is missing...).
     #[error("{0}")]
     Action(String),
@@ -130,6 +135,7 @@ pub struct Service {
     /// Taken while the list of folders changes, here or on the server.
     folder_list: tokio::sync::Mutex<()>,
     storage_sync: tokio::sync::Mutex<()>,
+    device_sync: tokio::sync::Mutex<()>,
     /// Read while sharing files; written when the bucket is changed for another one.
     storage_bucket: tokio::sync::RwLock<()>,
     settings: RwLock<rustlook_core::config::Config>,
@@ -194,6 +200,7 @@ impl Service {
             pim_changed,
             folder_list: tokio::sync::Mutex::new(()),
             storage_sync: tokio::sync::Mutex::new(()),
+            device_sync: tokio::sync::Mutex::new(()),
             storage_bucket: tokio::sync::RwLock::new(()),
             settings: RwLock::default(),
             cloud: RwLock::default(),

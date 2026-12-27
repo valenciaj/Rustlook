@@ -283,3 +283,47 @@ async fn automatic_backups() {
     other.apply().await.unwrap();
     assert!(other.open().await.has_backup_password().await.unwrap());
 }
+
+#[tokio::test]
+async fn the_other_devices_do_not_undo_a_restore() {
+    use crate::device_sync::Start;
+    use rustlook_core::config::{DeviceSyncConfig, SyncPlace};
+
+    let c = Computer::new();
+    let (file, place) = (c.path("copia"), c.path("compartida"));
+    std::fs::create_dir(&place).unwrap();
+    let conf = DeviceSyncConfig {
+        place: SyncPlace::Folder,
+        folder: place.to_str().unwrap().into(),
+        ..Default::default()
+    };
+    let other = Service::in_memory(Arc::new(MemorySecrets::default())).unwrap();
+    let note = rustlook_core::NewNote { body: "importante".into(), ..Default::default() };
+    let notes = |svc: &Service| {
+        svc.store().notes(&Default::default(), rustlook_core::config::NoteSort::Title).unwrap()
+    };
+    let svc = c.open().await;
+    svc.store().add_note(&note).unwrap();
+    let code = svc.start_device_sync(&conf, Start::First { replace: false }).await.unwrap();
+    svc.sync_devices().await.unwrap();
+    svc.back_up(&file, PASSWORD).await.unwrap();
+    other.start_device_sync(&conf, Start::Join(code.clone())).await.unwrap();
+    other.sync_devices().await.unwrap();
+    let id = notes(&other)[0].id;
+    other.store().delete_note(id).unwrap();
+    other.sync_devices().await.unwrap();
+    svc.sync_devices().await.unwrap();
+    assert!(notes(&svc).is_empty());
+    drop(svc);
+
+    c.restore(&file).await.unwrap();
+    c.apply().await.unwrap();
+    let svc = c.open().await;
+    assert!(!svc.settings().device_sync.enabled && svc.sync_devices().await.is_err());
+    assert_eq!(notes(&svc).len(), 1);
+    // On starting again, what was restored comes back on all of them.
+    svc.start_device_sync(&conf, Start::Join(code)).await.unwrap();
+    svc.sync_devices().await.unwrap();
+    other.sync_devices().await.unwrap();
+    assert_eq!((notes(&svc).len(), notes(&other).len()), (1, 1));
+}

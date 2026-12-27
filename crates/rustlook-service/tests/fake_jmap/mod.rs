@@ -282,8 +282,10 @@ impl Db {
                 let set = |l: &[String]| -> Map<String, Value> {
                     l.iter().map(|k| (k.clone(), true.into())).collect()
                 };
+                let raw = String::from_utf8_lossy(&e.raw);
+                let subject = raw.lines().find_map(|l| l.strip_prefix("Subject: "));
                 Some(json!({
-                    "id": id, "blobId": format!("b-{id}"), "size": e.raw.len(),
+                    "id": id, "subject": subject, "blobId": format!("b-{id}"), "size": e.raw.len(),
                     "receivedAt": e.received, "messageId": [message_id(&e.raw)],
                     "mailboxIds": set(&e.mailboxes), "keywords": set(&e.keywords),
                 }))

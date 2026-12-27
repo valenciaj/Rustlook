@@ -516,6 +516,10 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         _ => false,
     });
     // Also on returning to the view, in case there were changes (API, settings).
+    {
+        let v = view.clone();
+        crate::device_sync::on_change(&toasts, move || v.refresh());
+    }
     content.connect_map(move |_| view.refresh());
     toasts.set_child(Some(&content));
     toasts.upcast()

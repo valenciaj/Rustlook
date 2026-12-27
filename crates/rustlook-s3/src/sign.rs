@@ -69,20 +69,21 @@ impl Signer<'_> {
         hex(&hmac(&key, &to_sign))
     }
 
-    /// `Authorization` header. `path` is already encoded; `headers` go in lower case and in
+    /// `Authorization` header. `path` and `query` are already encoded; `headers` go in lower case and in
     /// alphabetical order, and must be sent with the request.
     pub fn authorization(
         &self,
         now: DateTime<Utc>,
         method: &str,
         path: &str,
+        query: &str,
         headers: &[(&str, &str)],
         payload_sha256: &str,
     ) -> String {
         let canonical: String =
             headers.iter().map(|(k, v)| format!("{k}:{}\n", v.trim())).collect();
         let names = headers.iter().map(|(k, _)| *k).collect::<Vec<_>>().join(";");
-        let request = format!("{method}\n{path}\n\n{canonical}\n{names}\n{payload_sha256}");
+        let request = format!("{method}\n{path}\n{query}\n{canonical}\n{names}\n{payload_sha256}");
         format!(
             "AWS4-HMAC-SHA256 Credential={}/{},SignedHeaders={names},Signature={}",
             self.access_key,
@@ -129,6 +130,7 @@ mod tests {
             day(),
             "GET",
             "/test.txt",
+            "",
             &[
                 ("host", HOST),
                 ("range", "bytes=0-9"),

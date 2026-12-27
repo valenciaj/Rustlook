@@ -64,6 +64,7 @@ Es HTTP sin cifrar: fuera de una red de confianza, ponla detrás de una VPN o de
 | Tareas, notas, contactos | `/tasks`, `/notes`, `/note-groups`, `/task-lists`, `/address-books`, `/address-books/{id}/vcf`, `/contacts`, `/contacts/{id}/photo`, `/contacts/duplicates`, `/contacts/merge`, `/contact-categories`, `/contact-groups` |
 | Noticias | `/feeds`, `/feed-items` |
 | Adjuntos en S3 | `/storage`, `/shared-files` |
+| Sincronizar dispositivos | `/device-sync` |
 | Importar y exportar correo | `/import`, `/export` |
 | Webhooks | `/webhooks` |
 
@@ -72,7 +73,8 @@ elegir Rustlook como programa de correo por defecto.
 
 Por seguridad, algunas cosas solo se pueden hacer en el propio ordenador: crear tokens, cambiar los
 ajustes `api`, elegir el programa que convierte ficheros PST (`import.readpst`) o la carpeta de las
-copias de seguridad (`backup.folder`), y restaurar una copia.
+copias de seguridad (`backup.folder`), restaurar una copia y configurar la sincronización entre
+dispositivos (`device_sync`, y su código).
 
 ## Ejemplos
 

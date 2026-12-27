@@ -2,7 +2,7 @@
 //! What the junk mail filter has learned.
 
 use crate::{Result, Store};
-use rusqlite::{OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use rustlook_core::SpamTotals;
 use std::collections::HashMap;
 
@@ -45,44 +45,17 @@ impl Store {
     /// that first; if it was already the same, does nothing (`false`).
     pub fn spam_train(&self, key: &str, tokens: &[String], is_spam: bool) -> Result<bool> {
         let tx = self.conn.unchecked_transaction()?;
-        let before: Option<(bool, String)> = tx
-            .query_row(
-                "SELECT is_spam, tokens FROM spam_trained WHERE message_key = ?1",
-                [key],
-                |r| Ok((r.get(0)?, r.get(1)?)),
-            )
-            .optional()?;
-        if let Some((was, old)) = &before {
-            if *was == is_spam {
-                return Ok(false);
-            }
-            adjust(&tx, old.lines(), *was, -1)?;
-        }
-        adjust(&tx, tokens.iter().map(String::as_str), is_spam, 1)?;
-        tx.execute(
-            "INSERT INTO spam_trained (message_key, is_spam, tokens) VALUES (?1, ?2, ?3)
-             ON CONFLICT (message_key) DO UPDATE SET is_spam = excluded.is_spam, tokens = excluded.tokens",
-            params![key, is_spam, tokens.join("\n")],
-        )?;
+        let new = train(&tx, key, tokens, is_spam)?;
         tx.commit()?;
-        Ok(true)
+        Ok(new)
     }
 
     /// Forgets a learned message.
     pub fn spam_forget(&self, key: &str) -> Result<bool> {
         let tx = self.conn.unchecked_transaction()?;
-        let before: Option<(bool, String)> = tx
-            .query_row(
-                "SELECT is_spam, tokens FROM spam_trained WHERE message_key = ?1",
-                [key],
-                |r| Ok((r.get(0)?, r.get(1)?)),
-            )
-            .optional()?;
-        let Some((was, old)) = before else { return Ok(false) };
-        adjust(&tx, old.lines(), was, -1)?;
-        tx.execute("DELETE FROM spam_trained WHERE message_key = ?1", [key])?;
+        let known = forget(&tx, key)?;
         tx.commit()?;
-        Ok(true)
+        Ok(known)
     }
 
     /// Deletes everything learned.
@@ -95,8 +68,41 @@ impl Store {
     }
 }
 
+pub(crate) fn train(tx: &Connection, key: &str, tokens: &[String], is_spam: bool) -> Result<bool> {
+    let before: Option<(bool, String)> = tx
+        .query_row("SELECT is_spam, tokens FROM spam_trained WHERE message_key = ?1", [key], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })
+        .optional()?;
+    if let Some((was, old)) = &before {
+        if *was == is_spam {
+            return Ok(false);
+        }
+        adjust(tx, old.lines(), *was, -1)?;
+    }
+    adjust(tx, tokens.iter().map(String::as_str), is_spam, 1)?;
+    tx.execute(
+        "INSERT INTO spam_trained (message_key, is_spam, tokens) VALUES (?1, ?2, ?3)
+         ON CONFLICT (message_key) DO UPDATE SET is_spam = excluded.is_spam, tokens = excluded.tokens",
+        params![key, is_spam, tokens.join("\n")],
+    )?;
+    Ok(true)
+}
+
+pub(crate) fn forget(tx: &Connection, key: &str) -> Result<bool> {
+    let before: Option<(bool, String)> = tx
+        .query_row("SELECT is_spam, tokens FROM spam_trained WHERE message_key = ?1", [key], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })
+        .optional()?;
+    let Some((was, old)) = before else { return Ok(false) };
+    adjust(tx, old.lines(), was, -1)?;
+    tx.execute("DELETE FROM spam_trained WHERE message_key = ?1", [key])?;
+    Ok(true)
+}
+
 fn adjust<'a>(
-    tx: &rusqlite::Transaction,
+    tx: &Connection,
     tokens: impl Iterator<Item = &'a str>,
     is_spam: bool,
     delta: i64,

@@ -179,7 +179,7 @@ pub async fn restore(parent: &impl IsA<gtk::Widget>) {
             Err(e) => error = Some(e.to_string()),
         }
     };
-    let text = trf!(
+    let mut text = trf!(
         "Backup of {date}, with {n} messages.\nAccounts: {accounts}\n\nIt replaces everything \
          Rustlook has on this computer: mail, calendars, contacts, settings and passwords. \
          Rustlook will restart. You can go back from Preferences > Backups.",
@@ -188,6 +188,9 @@ pub async fn restore(parent: &impl IsA<gtk::Widget>) {
         accounts =
             if summary.accounts.is_empty() { "-".into() } else { summary.accounts.join(", ") }
     );
+    text.push_str("\n\n");
+    text.push_str(tr("If you sync your devices, it is left off on this one, so that they do not \
+                      undo it. You can start it again in Preferences > Devices."));
     let alert = adw::AlertDialog::new(Some(tr("Restore this backup?")), Some(&text));
     alert.add_responses(&[("cancel", tr("Cancel")), ("restore", tr("Restore"))]);
     alert.set_response_appearance("restore", adw::ResponseAppearance::Destructive);

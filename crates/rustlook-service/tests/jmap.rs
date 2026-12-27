@@ -305,3 +305,33 @@ async fn signing_in() {
     let e = svc.sync_account(a.id).await.unwrap_err();
     assert!(matches!(e, rustlook_service::Error::Mail(rustlook_mail::Error::Auth)), "{e}");
 }
+
+#[tokio::test]
+async fn devices_sync_through_the_mail() {
+    use rustlook_core::config::{DeviceSyncConfig, SyncPlace};
+    use rustlook_service::device_sync::Start;
+
+    let (fake, a, account) = setup().await;
+    let b = Service::in_memory(Arc::new(MemorySecrets::default())).unwrap();
+    b.add_account(&new_account(&fake.url, JmapLogin::Password), "secreto").await.unwrap();
+    let conf = DeviceSyncConfig {
+        place: SyncPlace::Mail,
+        account: account.email.clone(),
+        ..Default::default()
+    };
+    let note = |body: &str| rustlook_core::NewNote { body: body.into(), ..Default::default() };
+    a.store().add_note(&note("uno")).unwrap();
+    let code = a.start_device_sync(&conf, Start::First { replace: false }).await.unwrap();
+    a.sync_devices().await.unwrap();
+    b.start_device_sync(&conf, Start::Join(code)).await.unwrap();
+    b.sync_devices().await.unwrap();
+    b.store().add_note(&note("dos")).unwrap();
+    b.sync_devices().await.unwrap();
+    a.sync_devices().await.unwrap();
+    let sort = rustlook_core::config::NoteSort::Title;
+    assert_eq!(a.store().notes(&Default::default(), sort).unwrap().len(), 2);
+    // Each file is replaced, not piled up; and the folder is not shown.
+    a.sync_account(account.id).await.unwrap();
+    assert!(!a.store().folders(account.id).unwrap().iter().any(|f| f.name.contains("Rustlook")));
+    assert!(a.stop_device_sync(true).await.unwrap());
+}

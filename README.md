@@ -72,6 +72,8 @@ Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.4.0.
   - CalDAV/CardDAV (Nextcloud, Radicale, Fastmail, iCloud…);
   - Google Calendar and Contacts;
   - Microsoft 365.
+- **Same settings on all your devices**: also signatures, templates, rules, labels and whatever
+  else is only on the computer, encrypted, through your own mail, folder or S3 storage.
 - **Backups** of everything in one encrypted file, by hand or automatic, to restore here or on
   another computer.
 - **Notifications your way**: by type and, for mail, by account, folder, sender and priority.
@@ -550,6 +552,27 @@ system. The button next to it saves it.
   in the list, and a selected message, the whole selection.
 - **Files to a message**: drop them anywhere on the message you are writing to attach them. Folders
   cannot be attached: compress them first.
+
+### Sync between your devices
+
+In Preferences > Devices, press "Start" on the first computer and copy the code it gives you; on
+the others, enter that code in the same place.
+
+- **Where it is left**: in a folder of your mail (nothing to set up), in a folder that Nextcloud,
+  Dropbox or Syncthing copies, or in your S3 storage. Choose the same one on every device.
+- **What is synced**: settings, signatures, aliases, templates, text blocks, rules, notification
+  rules, labels, virtual folders, snoozed messages, notes, contact groups, news subscriptions, what
+  the junk filter has learned, and the calendars, tasks and contacts that are not on any server. Each
+  group can be turned off.
+- **What is not**: passwords, encryption keys, accounts, the API, storage and backup settings,
+  scheduled messages, the automatic reply and webhooks (each device would send them).
+- **Privacy**: everything is encrypted before leaving the computer. Whoever has the code can read
+  it: if you lose a device, stop on all of them and start again.
+- **If you change the same thing on two devices**, the newest change wins; of a template's text,
+  both versions are kept, and also of a note's.
+- **Restoring a backup** turns the sync off on that computer, so that the others do not undo it.
+
+How it works: [docs/DEVICE_SYNC.md](docs/DEVICE_SYNC.md).
 
 ### S3 storage for attachments and links
 

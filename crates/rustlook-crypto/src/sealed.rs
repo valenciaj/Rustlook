@@ -34,7 +34,7 @@ fn failed(e: ErrorStack) -> Error {
 }
 
 impl SealKey {
-    /// `secret` must be random and hold at least 256 bits.
+    /// `secret` must be random and hold at least 128 bits.
     pub fn new(secret: &[u8]) -> Result<Self> {
         Ok(Self {
             content: hmac(secret, b"rustlook sealed content").map_err(failed)?,

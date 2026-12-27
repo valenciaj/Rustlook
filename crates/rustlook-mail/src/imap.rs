@@ -12,6 +12,10 @@ use tokio_native_tls::TlsStream;
 
 type Session = async_imap::Session<TlsStream<TcpStream>>;
 
+/// Folder where the user's devices leave what they sync, encrypted. It is not for reading, so
+/// [`ImapClient::list_folders`] leaves it out.
+pub const DEVICE_SYNC_FOLDER: &str = "Rustlook-Sync";
+
 /// Folder as announced by the server.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RemoteFolder {
@@ -186,7 +190,8 @@ impl ImapClient {
                 }
             }
         }
-        let out: Vec<RemoteFolder> = out.into_iter().map(|(f, _)| f).collect();
+        let out: Vec<RemoteFolder> =
+            out.into_iter().map(|(f, _)| f).filter(|f| f.name != DEVICE_SYNC_FOLDER).collect();
         Ok(out)
     }
 
@@ -252,6 +257,25 @@ impl ImapClient {
         let fetches: Vec<Fetch> =
             self.session.uid_fetch("1:*", "(UID FLAGS)").await?.try_collect().await?;
         Ok(fetches.iter().filter_map(|f| Some((f.uid?, flags_of(f), keywords_of(f)))).collect())
+    }
+
+    /// UID and subject of every message in the selected folder.
+    pub async fn subjects(&mut self, status: &FolderStatus) -> Result<Vec<(u32, String)>> {
+        if status.exists == 0 {
+            return Ok(Vec::new());
+        }
+        let fetches: Vec<Fetch> =
+            self.session.uid_fetch("1:*", "(UID ENVELOPE)").await?.try_collect().await?;
+        let subject = |f: &Fetch| {
+            let s = f.envelope()?.subject.as_ref()?;
+            Some(String::from_utf8_lossy(s).into_owned())
+        };
+        Ok(fetches.iter().filter_map(|f| Some((f.uid?, subject(f)?))).collect())
+    }
+
+    /// Is it Gmail? There, deleting a message from a folder leaves it in All Mail.
+    pub async fn is_gmail(&mut self) -> Result<bool> {
+        Ok(self.session.capabilities().await?.has_str("X-GM-EXT-1"))
     }
 
     /// Like [`uids_flags_keywords`](Self::uids_flags_keywords), only for the messages that are new

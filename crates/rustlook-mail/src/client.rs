@@ -87,6 +87,19 @@ impl MailClient {
         either!(self, c => c.uids())
     }
 
+    /// UID and subject of every message in the selected folder.
+    pub async fn subjects(&mut self, status: &FolderStatus) -> Result<Vec<(u32, String)>> {
+        either!(self, c => c.subjects(status))
+    }
+
+    /// Is it Gmail? There, deleting a message from a folder leaves it in All Mail.
+    pub async fn is_gmail(&mut self) -> Result<bool> {
+        match self {
+            Self::Imap(c) => c.is_gmail().await,
+            Self::Jmap(_) => Ok(false),
+        }
+    }
+
     pub async fn fetch_messages(&mut self, uids: &[u32]) -> Result<Vec<NewMessage>> {
         either!(self, c => c.fetch_messages(uids))
     }
