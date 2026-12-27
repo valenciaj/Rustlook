@@ -31,6 +31,7 @@ pub fn present_at(window: &adw::ApplicationWindow, service: &Arc<Service>, open:
 
     let dialog = adw::PreferencesDialog::builder().title(tr("Preferences")).build();
     let general = General::build(&dialog, &loaded, service);
+    let notifications = crate::notifications::Prefs::build(&dialog, service, &loaded);
     let appearance = crate::appearance::page(&dialog, &loaded);
     let keyboard = crate::keyboard_prefs::page(&dialog, &loaded);
     let task_prefs = crate::task_prefs::TaskPrefs::build(&dialog, &loaded);
@@ -214,6 +215,7 @@ pub fn present_at(window: &adw::ApplicationWindow, service: &Arc<Service>, open:
             general.apply(&mut c);
             labels.apply(&mut c);
             import.apply(&mut c);
+            notifications.apply(&mut c);
             appearance.apply(&mut c);
             keyboard.apply(&mut c);
             task_prefs.apply(&mut c);
@@ -491,7 +493,7 @@ fn refresh_dav(lists: &DavLists, service: &Arc<Service>, dialog: &adw::Preferenc
     }
 }
 
-/// "General" page: mail, reading, composing, notifications, calendar and auto-reply.
+/// "General" page: mail, reading, composing, calendar and auto-reply.
 /// Everything applies when Preferences closes, without restarting.
 struct General {
     mail_sync: adw::SpinRow,
@@ -505,14 +507,10 @@ struct General {
     suggestions: adw::SpinRow,
     user_agent: adw::SwitchRow,
     format: adw::ComboRow,
-    notify: adw::SwitchRow,
-    notify_inactive: adw::SwitchRow,
-    background: adw::SwitchRow,
     cal_sync: adw::SpinRow,
     agenda_days: adw::SpinRow,
     week_start: adw::ComboRow,
     day_start: adw::SpinRow,
-    event_notices: crate::event_reminders::Prefs,
     repeat_days: adw::SpinRow,
     threads: crate::thread_prefs::ThreadPrefs,
     spam_enabled: adw::SwitchRow,
@@ -627,15 +625,6 @@ impl General {
             )
             .with_icon("help-about-symbolic"),
             format: format_row(c.compose.format).with_icon("format-text-rich-symbolic"),
-            notify: switch(tr("Notify about new mail"), "", c.notifications.enabled)
-                .with_icon("preferences-system-notifications-symbolic"),
-            notify_inactive: switch(
-                tr("Only with the window in the background"),
-                "",
-                c.notifications.only_when_inactive,
-            )
-            .with_icon("focus-windows-symbolic"),
-            background: crate::background::row(c),
             cal_sync: spin(
                 tr("Sync every (minutes)"),
                 tr("CalDAV/CardDAV, Google and Microsoft accounts. 0: only with the button"),
@@ -676,7 +665,6 @@ impl General {
                 c.calendar.day_start_hour,
             )
             .with_icon("preferences-system-time-symbolic"),
-            event_notices: crate::event_reminders::Prefs::new(&c.calendar),
             repeat_days: spin(
                 tr("Do not reply again to the same sender for (days)"),
                 tr("Auto-reply on IMAP accounts"),
@@ -775,10 +763,6 @@ impl General {
         page.add(&g.spelling.group);
         page.add(&g.attachment_reminder.group);
         group(
-            tr("Notifications"),
-            &[g.notify.upcast_ref(), g.notify_inactive.upcast_ref(), g.background.upcast_ref()],
-        );
-        group(
             tr("Calendar and contacts"),
             &[
                 g.cal_sync.upcast_ref(),
@@ -787,7 +771,6 @@ impl General {
                 g.day_start.upcast_ref(),
             ],
         );
-        page.add(&g.event_notices.group);
         group(tr("Auto-reply"), &[g.repeat_days.upcast_ref()]);
         {
             let gr = adw::PreferencesGroup::builder()
@@ -855,11 +838,6 @@ impl General {
             });
         }
         g.archive.attach(&page, service);
-        {
-            let dep = g.notify_inactive.clone();
-            g.notify.connect_active_notify(move |s| dep.set_sensitive(s.is_active()));
-            g.notify_inactive.set_sensitive(c.notifications.enabled);
-        }
         g
     }
 
@@ -878,16 +856,12 @@ impl General {
         self.attachment_reminder.apply(&mut c.compose);
         let format = ComposeFormat::ALL.get(self.format.selected() as usize);
         c.compose.format = format.copied().unwrap_or_default();
-        c.notifications.enabled = self.notify.is_active();
-        c.notifications.only_when_inactive = self.notify_inactive.is_active();
-        c.background.keep_running = self.background.is_active();
         c.calendar.sync_minutes = n(&self.cal_sync);
         c.calendar.agenda_days = n(&self.agenda_days);
         if let Some(w) = WeekStart::ALL.get(self.week_start.selected() as usize) {
             c.calendar.week_start = *w;
         }
         c.calendar.day_start_hour = n(&self.day_start);
-        self.event_notices.apply(c);
         c.autoreply.repeat_days = n(&self.repeat_days);
         self.threads.apply(c);
         self.snooze.apply(c);

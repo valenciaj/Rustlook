@@ -273,6 +273,9 @@ impl Service {
                 Step::MoveTo(target) => {
                     // Before moving: afterwards the local copy is gone.
                     self.bulk_learn(chunk, action, Some(target));
+                    for i in chunk {
+                        self.no_notice(i.id)?;
+                    }
                     client.move_messages(&uids, target).await?;
                 }
                 Step::Expunge => client.delete_messages(&uids).await?,

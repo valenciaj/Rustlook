@@ -57,7 +57,7 @@ Es HTTP sin cifrar: fuera de una red de confianza, ponla detrás de una VPN o de
 | Cuentas | `/accounts`, `/oauth/sign-in`, y por cuenta: `/sync`, `/aliases`, `/signature`, `/autoreply`, `/crypto` |
 | Carpetas, contadores | `/accounts/{id}/folders`, `/folders/{id}`, `/unread`, `/unified/{role}/messages` |
 | Leer | `/folders/{id}/messages`, `/folders/{id}/threads`, `/search`, `/messages/{id}`, y por mensaje: `/body`, `/attachments`, `/source`, `/opened`, `/thread`, `/phishing` |
-| Organizar | `/messages/batch`, `/messages/{id}/flags`, `/move`, `/archive`, `/spam`, `/labels`, `/snooze`, `/unsubscribe`; `/labels`, `/virtual-folders`, `/rules`, `/archive`, `/spam` |
+| Organizar | `/messages/batch`, `/messages/{id}/flags`, `/move`, `/archive`, `/spam`, `/labels`, `/snooze`, `/unsubscribe`; `/labels`, `/virtual-folders`, `/rules`, `/notification-rules`, `/archive`, `/spam` |
 | Escribir | `/messages/{id}/reply`, `/forward`, `/draft`; `/accounts/{id}/send`, `/drafts`, `/scheduled`, `/senders`, `/check-message`; `/mailto`, `/templates`, `/spelling`, `/follow-ups` |
 | Cifrado | `/crypto/keys` |
 | Calendario | `/calendars`, `/agenda`, `/events`, `/events/{id}/meeting`, `/messages/{id}/invitation`, `/dav-accounts` |
@@ -66,7 +66,7 @@ Es HTTP sin cifrar: fuera de una red de confianza, ponla detrás de una VPN o de
 | Adjuntos en S3 | `/storage`, `/shared-files` |
 | Importar | `/import` |
 
-Solo en la aplicación, porque necesitan su ventana: imprimir y guardar en PDF, las notificaciones y
+Solo en la aplicación, porque necesitan su ventana: imprimir y guardar en PDF, mostrar las notificaciones y
 elegir Rustlook como programa de correo por defecto.
 
 Por seguridad, tres cosas solo se pueden hacer en el propio ordenador: crear tokens, cambiar los

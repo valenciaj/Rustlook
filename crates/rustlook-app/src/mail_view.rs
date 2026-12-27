@@ -7,9 +7,11 @@ mod reply;
 mod selection;
 mod snooze;
 
+use crate::notifications;
 use crate::run_bg;
 use crate::shortcuts::{self, Command, Scope};
 use adw::prelude::*;
+use gtk::gio::NotificationPriority;
 use gtk::glib;
 use rustlook_core::config::Layout;
 use rustlook_core::{Account, Folder, FolderRole, Label, MessageSummary};
@@ -29,6 +31,7 @@ enum Entry {
     Snoozed,
 }
 use rustlook_service::Service;
+use rustlook_service::notices::MailNotice;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -591,30 +594,21 @@ impl MailView {
         self.compose_with_id(draft, None, account);
     }
 
-    /// Desktop notification if the window is not in the foreground.
-    fn notify_new_mail(&self, title: &str) {
-        let n = self.service.settings().notifications;
-        if !n.enabled {
-            return;
+    /// Desktop notifications of the new mail: the urgent messages and, unless the window is in
+    /// front, the others.
+    fn notify_new_mail(&self, mut notices: Vec<MailNotice>) {
+        notices.sort_by_key(|n| std::cmp::Reverse(n.date));
+        let (urgent, normal): (Vec<_>, Vec<_>) = notices.into_iter().partition(|n| n.urgent);
+        let show = |id: &str, list: &[MailNotice], priority| {
+            let Some(latest) = list.first() else { return };
+            let from = latest.from.as_ref().map(|a| a.name.as_ref().unwrap_or(&a.email).as_str());
+            let body = format!("{}: {}", from.unwrap_or_default(), latest.subject);
+            notifications::show(id, &new_messages_text(list.len()), Some(&body), priority);
+        };
+        if !notifications::held_back(&self.service, &self.toasts) {
+            show("new-mail", &normal, NotificationPriority::Normal);
         }
-        let window = self.toasts.root().and_downcast::<gtk::Window>();
-        if n.only_when_inactive && window.as_ref().is_some_and(|w| w.is_active()) {
-            return;
-        }
-        let Some(app) = gtk::gio::Application::default() else { return };
-        let latest = self.service.store().messages_by_role(FolderRole::Inbox, 20, 0);
-        let is_new = |m: &MessageSummary| m.returned_at.is_none();
-        let body = latest.ok().and_then(|l| l.into_iter().find(is_new)).map(|m| {
-            let from = m.from.map(|a| a.name.unwrap_or(a.email)).unwrap_or_default();
-            format!("{from}: {}", m.subject)
-        });
-        let n = gtk::gio::Notification::new(title);
-        if let Some(body) = body {
-            n.set_body(Some(&body));
-        }
-        n.set_icon(&gtk::gio::ThemedIcon::new(crate::APP_ID));
-        n.set_default_action("app.activate");
-        app.send_notification(Some("new-mail"), &n);
+        show("new-mail-urgent", &urgent, NotificationPriority::Urgent);
     }
 
     /// Account of a folder (to reply or move from the right account).
@@ -679,22 +673,24 @@ impl MailView {
         glib::spawn_future_local(async move {
             // One failing account does not prevent syncing the others.
             let res = run_bg(async move {
-                let (mut new_messages, mut archived, mut errors) = (0, 0, Vec::new());
+                let (mut new_messages, mut archived) = (0, 0);
+                let (mut notices, mut errors) = (Vec::new(), Vec::new());
                 for (id, email) in accounts {
                     match svc.sync_account(id).await {
                         Ok(r) => {
                             new_messages += r.new_messages;
                             archived += r.archived;
+                            notices.extend(r.notices);
                         }
                         Err(e) => errors.push(format!("{email}: {e}")),
                     }
                 }
-                (new_messages, archived, errors)
+                (new_messages, archived, notices, errors)
             })
             .await;
             self.sync_button.set_sensitive(true);
             self.spinner.set_visible(false);
-            let (new_messages, archived, errors) = res;
+            let (new_messages, archived, notices, errors) = res;
             self.load_folders();
             if archived > 0 {
                 self.load_messages();
@@ -704,13 +700,9 @@ impl MailView {
                 }));
             }
             if new_messages > 0 {
-                let msg = match new_messages {
-                    1 => tr("1 new message").to_string(),
-                    n => trf!("{n} new messages", n = n),
-                };
-                self.toasts.add_toast(adw::Toast::new(&msg));
-                self.notify_new_mail(&msg);
+                self.toasts.add_toast(adw::Toast::new(&new_messages_text(new_messages)));
             }
+            self.notify_new_mail(notices);
             for e in errors {
                 self.toasts.add_toast(
                     adw::Toast::builder()
@@ -1451,6 +1443,13 @@ fn snoozed_content(service: &Service) -> gtk::Box {
 }
 
 /// Non-selectable header (account email, "Labels"…).
+fn new_messages_text(n: usize) -> String {
+    match n {
+        1 => tr("1 new message").to_string(),
+        n => trf!("{n} new messages", n = n),
+    }
+}
+
 fn section_header(text: &str) -> gtk::ListBoxRow {
     let label = gtk::Label::builder()
         .label(text)
@@ -1524,7 +1523,7 @@ fn sidebar_content(icon: &str, name: &str, unread: i64) -> gtk::Box {
 }
 
 /// Translated name for special folders; the server's for the rest.
-fn display_name(f: &Folder) -> String {
+pub(crate) fn display_name(f: &Folder) -> String {
     match f.role {
         Some(FolderRole::Inbox) => tr("Inbox").into(),
         Some(FolderRole::Sent) => tr("Sent").into(),

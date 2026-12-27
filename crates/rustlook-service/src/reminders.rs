@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Notices before each event of the calendar.
 
+use crate::notices::Notice;
 use crate::{Result, Service};
 use chrono::{DateTime, Duration, Local, NaiveTime, TimeZone, Utc};
-use rustlook_core::Occurrence;
+use rustlook_core::{NotificationAction, NotificationKind, NotificationSource, Occurrence};
 
 /// An event that ends as soon as it starts still gets its notice within this time.
 const GRACE_MINUTES: i64 = 5;
@@ -22,10 +23,11 @@ fn instant(d: DateTime<Utc>, all_day: bool) -> DateTime<Utc> {
 impl Service {
     /// Notices to show at `now`, marked as shown so that each one is returned only once. One
     /// that was missed (Rustlook closed, computer asleep) is returned while its event has not
-    /// ended.
-    pub fn take_due_reminders(&self, now: DateTime<Utc>) -> Result<Vec<Occurrence>> {
+    /// ended. The notification rules may leave some out, or ask for them with the notices off.
+    pub fn take_due_reminders(&self, now: DateTime<Utc>) -> Result<Vec<Notice<Occurrence>>> {
         let conf = self.settings().calendar;
-        if !conf.reminders {
+        let rules = self.active_notification_rules(NotificationKind::Event)?;
+        if !conf.reminders && rules.is_empty() {
             return Ok(Vec::new());
         }
         let longest = self.store().longest_reminder()?.max(conf.reminder_minutes as i32);
@@ -39,13 +41,22 @@ impl Service {
             let Some(minutes) = e.reminder.minutes(e.all_day, &conf) else { continue };
             let start = instant(o.start, e.all_day);
             let end = instant(o.end, e.all_day);
+            let source = NotificationSource {
+                kind: NotificationKind::Event,
+                calendar_id: Some(e.calendar_id),
+                ..Default::default()
+            };
+            let action = rustlook_core::notification_action(&rules, &source, conf.reminders);
+            if action == NotificationAction::Mute {
+                continue;
+            }
             let at = start - Duration::minutes(minutes.into());
             let last = end.max(start.max(at) + Duration::minutes(GRACE_MINUTES));
             if at <= now
                 && now < last
                 && self.store().mark_reminder_shown(o.event.id, o.start, at)?
             {
-                due.push(o);
+                due.push(Notice { item: o, urgent: action == NotificationAction::Urgent });
             }
         }
         Ok(due)
@@ -144,6 +155,42 @@ mod tests {
         c.calendar.default_reminder = true;
         svc.set_settings(&c);
         assert_eq!(count(&svc, at(9, 50)), 1);
+    }
+
+    #[test]
+    fn rules_by_calendar() {
+        use rustlook_core::{NewCalendar, NewNotificationRule};
+        let svc = service();
+        let work = NewCalendar { name: "Trabajo".into(), ..Default::default() };
+        let work = svc.store().add_calendar(&work).unwrap().id;
+        add(&svc, at(10, 0), Reminder::Default);
+        let e = event(&svc, at(10, 0), Reminder::Default);
+        svc.store().add_event(&NewEvent { calendar_id: work, ..e }).unwrap();
+        let rule = |action| NewNotificationRule {
+            kind: NotificationKind::Event,
+            calendar_id: Some(work),
+            action,
+            ..Default::default()
+        };
+        // With the notices off, only those of that calendar.
+        let mut c = svc.settings();
+        c.calendar.reminders = false;
+        svc.set_settings(&c);
+        let id = svc.store().add_notification_rule(&rule(NotificationAction::Urgent)).unwrap().id;
+        let due = svc.take_due_reminders(at(9, 50)).unwrap();
+        assert_eq!(due.len(), 1);
+        assert!(due[0].urgent && due[0].item.event.event.calendar_id == work);
+        // And the other way round.
+        svc.store().delete_notification_rule(id).unwrap();
+        svc.store().add_notification_rule(&rule(NotificationAction::Mute)).unwrap();
+        let e = event(&svc, at(12, 0), Reminder::Default);
+        svc.store().add_event(&NewEvent { calendar_id: work, ..e }).unwrap();
+        add(&svc, at(12, 0), Reminder::Default);
+        c.calendar.reminders = true;
+        svc.set_settings(&c);
+        let due = svc.take_due_reminders(at(11, 50)).unwrap();
+        assert_eq!(due.len(), 1);
+        assert!(!due[0].urgent && due[0].item.event.event.calendar_id != work);
     }
 
     #[test]

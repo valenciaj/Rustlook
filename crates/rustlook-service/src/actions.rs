@@ -50,6 +50,7 @@ impl Service {
         client.move_messages(&[uid], &target.path).await?;
         let _ = client.logout().await;
         // The copy in the destination will arrive with the next sync (new UID).
+        self.no_notice(message_id)?;
         self.store().delete_message(message_id)?;
         Ok(())
     }

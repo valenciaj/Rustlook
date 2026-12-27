@@ -5,6 +5,7 @@
 //! no longer on the server are deleted, flags are updated and new UIDs are
 //! downloaded in batches.
 
+use crate::notices::{Arrivals, MailNotice};
 use crate::{Result, Service};
 use rustlook_core::FolderRole;
 use rustlook_mail::imap::ImapClient;
@@ -28,6 +29,8 @@ pub struct SyncReport {
     pub auto_replies: usize,
     /// Old messages moved to the archive (automatic archiving).
     pub archived: usize,
+    /// New messages to notify about, according to the settings and the notification rules.
+    pub notices: Vec<MailNotice>,
 }
 
 impl Service {
@@ -61,12 +64,15 @@ impl Service {
 
         let inbox =
             remote.iter().find(|f| f.role == Some(FolderRole::Inbox)).map(|f| f.path.clone());
+        let mut arrivals = Arrivals::default();
         for (folder_id, path) in selectable {
             let status = client.select(&path).await?;
             let saved = self.store().folder_sync_state(folder_id)?;
             // Rules only touch new mail, not what was already there on the first sync.
             let apply_rules =
                 inbox.as_deref() == Some(path.as_str()) && saved.uidvalidity.is_some();
+            // Nor does what a folder already had on the first sync give any notification.
+            let notify = saved.uidvalidity == Some(status.uidvalidity);
             let mut arrived = Vec::new();
             if saved.uidvalidity.is_some_and(|v| v != status.uidvalidity) {
                 tracing::info!(path, "UIDVALIDITY changed: discarding the local copy");
@@ -87,6 +93,7 @@ impl Service {
                 for (id, uid, flags) in local {
                     match remote_flags.get(&uid) {
                         None => {
+                            arrivals.gone(store.message_id_header(id)?);
                             store.delete_message(id)?;
                             report.deleted += 1;
                         }
@@ -123,6 +130,7 @@ impl Service {
                 let mut store = self.store();
                 for m in &messages {
                     let id = store.upsert_message(folder_id, m)?;
+                    arrivals.add(id, folder_id, m, notify);
                     if apply_rules {
                         arrived.push((id, m.clone()));
                     }
@@ -152,6 +160,7 @@ impl Service {
         }
 
         report.archived = self.auto_archive_after_sync(account_id, &mut client).await;
+        report.notices = self.mail_notices(account_id, arrivals)?;
 
         if let Err(e) = client.logout().await {
             tracing::debug!(error = %e, "IMAP logout");

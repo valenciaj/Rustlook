@@ -54,6 +54,7 @@ Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.4.0.
   - CalDAV/CardDAV (Nextcloud, Radicale, Fastmail, iCloud…);
   - Google Calendar and Contacts;
   - Microsoft 365.
+- **Notifications your way**: by type and, for mail, by account, folder, sender and priority.
 - **Stays open in the background** when the window is closed, so that notifications arrive
   (Menu > Quit ends it).
 - **Privacy**: data encrypted on the computer (SQLCipher); passwords and tokens in the
@@ -178,8 +179,8 @@ enabled = true
 languages = []       # e.g. ["en_US", "es_ES"]; empty: the system's language
 words = []           # your own dictionary
 [notifications]
-enabled = true
-only_when_inactive = true
+enabled = true       # new mail; the other kinds have theirs in their own section
+only_when_inactive = true  # mail and news, except the urgent ones
 [background]
 keep_running = true  # closing the window does not quit, so that notifications arrive
 [calendar]
@@ -212,7 +213,7 @@ notify = true
 mail-reply = "r"
 ```
 
-Everything can be changed from Preferences > General and takes effect right away, except
+Everything can be changed from Preferences and takes effect right away, except
 the API (on restart).
 
 ### Calendars and contacts
@@ -365,12 +366,27 @@ rustlook import pst ~/Documents/Outlook.pst ana@example.com
 
 The clock button on an open message, or the B key, hides it until the day and time you choose;
 it also works with several selected. Then it returns to the top of its folder, unread and with
-a notification (both can be turned off in Preferences > General > Snoozed messages).
+a notification (you can turn off the first in Preferences > General > Snoozed messages and the
+second in Preferences > Notifications).
 
 Meanwhile it is in "Snoozed", in the sidebar, where you can change the date or bring it back,
 and searches and labels still find it. Snoozing only happens in this Rustlook: on the server the
 message does not move, so other programs still show it. Messages come back while Rustlook is
 open; if it was closed, when it opens. In the API: `PUT /v1/messages/{id}/snooze`.
+
+### Notifications
+
+Preferences > Notifications has a switch for each type (mail, tasks, news, snoozed messages…), the
+notices before events, and the exceptions:
+
+- **Mail**: by account, folder, sender and the priority set by whoever sent it.
+- **Events** by calendar, **tasks** by calendar and priority, and **news** by feed.
+- Each exception notifies, notifies as urgent (also with the window in front) or keeps quiet. They
+  win over the switches: with mail off, you can still be told about what your boss sends. If
+  several match, the first one in the list decides.
+
+Mail is notified once, while unread, in the inbox and in your own folders. Sent, Drafts, Trash,
+Junk and Archive only notify if an exception names them. In the API: `/v1/notification-rules`.
 
 ### Opening attachments
 

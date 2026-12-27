@@ -55,6 +55,7 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas. Última versión:
   - CalDAV/CardDAV (Nextcloud, Radicale, Fastmail, iCloud…);
   - Google Calendar y Contactos;
   - Microsoft 365.
+- **Avisos a tu medida**: por tipo y, en el correo, por cuenta, carpeta, remitente y prioridad.
 - **Sigue abierto en segundo plano** al cerrar la ventana, para que lleguen los avisos
   (Menú > Salir lo termina).
 - **Privacidad**: datos cifrados en el equipo (SQLCipher); contraseñas y tokens en el
@@ -181,8 +182,8 @@ enabled = true
 languages = []       # p. ej. ["es_ES", "en_US"]; vacío: el idioma del sistema
 words = []           # tu diccionario
 [notifications]
-enabled = true
-only_when_inactive = true
+enabled = true       # correo nuevo; los demás tipos tienen el suyo en su sección
+only_when_inactive = true  # correo y noticias, salvo lo urgente
 [background]
 keep_running = true  # cerrar la ventana no termina Rustlook, para que lleguen los avisos
 [calendar]
@@ -215,7 +216,7 @@ notify = true
 mail-reply = "r"
 ```
 
-Todo se puede cambiar desde Preferencias > General y se aplica al momento, salvo la API
+Todo se puede cambiar desde Preferencias y se aplica al momento, salvo la API
 (al reiniciar).
 
 ### Calendarios y contactos
@@ -374,13 +375,29 @@ rustlook import pst ~/Documentos/Outlook.pst ana@ejemplo.es
 
 El botón del reloj de un mensaje abierto, o la tecla B, lo esconde hasta el día y la hora que
 elijas; también sirve con varios seleccionados. Entonces vuelve arriba en su carpeta, sin leer y
-con un aviso (las dos cosas se pueden quitar en Preferencias > General > Mensajes pospuestos).
+con un aviso (lo primero se quita en Preferencias > General > Mensajes pospuestos y lo segundo en
+Preferencias > Avisos).
 
 Mientras tanto está en «Pospuestos», en la barra lateral, donde puedes cambiar la fecha o hacer
 que vuelva, y las búsquedas y etiquetas lo siguen encontrando. Solo se pospone en este Rustlook:
 en el servidor el mensaje no se mueve, así que otros programas lo siguen mostrando. Los mensajes
 vuelven mientras Rustlook está abierto; si estaba cerrado, al abrirlo. En la API:
 `PUT /v1/messages/{id}/snooze`.
+
+### Avisos
+
+Preferencias > Avisos tiene un interruptor para cada tipo (correo, tareas, noticias,
+mensajes pospuestos…), los avisos antes de los eventos y las excepciones:
+
+- **Correo**: por cuenta, carpeta, remitente y la prioridad que le puso quien lo envía.
+- **Eventos** por calendario, **tareas** por calendario y prioridad, y **noticias** por fuente.
+- Cada excepción avisa, avisa como urgente (también con la ventana delante) o calla. Mandan sobre
+  los interruptores: con el correo apagado, puedes enterarte igual de lo que envía tu jefa. Si se
+  cumplen varias, decide la primera de la lista.
+
+El correo avisa una vez, si está sin leer, en la bandeja de entrada y en tus carpetas. Enviados,
+Borradores, Papelera, No deseado y Archivo solo avisan si una excepción los nombra. En la API:
+`/v1/notification-rules`.
 
 ### Abrir adjuntos
 

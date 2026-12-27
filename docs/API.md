@@ -56,7 +56,7 @@ It is plain HTTP: outside a network you trust, put it behind a VPN or an HTTPS p
 | Accounts | `/accounts`, `/oauth/sign-in`, and by account: `/sync`, `/aliases`, `/signature`, `/autoreply`, `/crypto` |
 | Folders, counts | `/accounts/{id}/folders`, `/folders/{id}`, `/unread`, `/unified/{role}/messages` |
 | Reading | `/folders/{id}/messages`, `/folders/{id}/threads`, `/search`, `/messages/{id}`, and by message: `/body`, `/attachments`, `/source`, `/opened`, `/thread`, `/phishing` |
-| Organising | `/messages/batch`, `/messages/{id}/flags`, `/move`, `/archive`, `/spam`, `/labels`, `/snooze`, `/unsubscribe`; `/labels`, `/virtual-folders`, `/rules`, `/archive`, `/spam` |
+| Organising | `/messages/batch`, `/messages/{id}/flags`, `/move`, `/archive`, `/spam`, `/labels`, `/snooze`, `/unsubscribe`; `/labels`, `/virtual-folders`, `/rules`, `/notification-rules`, `/archive`, `/spam` |
 | Writing | `/messages/{id}/reply`, `/forward`, `/draft`; `/accounts/{id}/send`, `/drafts`, `/scheduled`, `/senders`, `/check-message`; `/mailto`, `/templates`, `/spelling`, `/follow-ups` |
 | Encryption | `/crypto/keys` |
 | Calendar | `/calendars`, `/agenda`, `/events`, `/events/{id}/meeting`, `/messages/{id}/invitation`, `/dav-accounts` |
@@ -65,8 +65,8 @@ It is plain HTTP: outside a network you trust, put it behind a VPN or an HTTPS p
 | Attachments in S3 | `/storage`, `/shared-files` |
 | Importing | `/import` |
 
-Only in the application, because they need its window: printing and saving as PDF, notifications
-and choosing Rustlook as the default mail program.
+Only in the application, because they need its window: printing and saving as PDF, showing
+notifications and choosing Rustlook as the default mail program.
 
 For safety, three things can only be done on the computer itself: creating tokens, changing the
 `api` settings and choosing the program that converts PST files (`import.readpst`).

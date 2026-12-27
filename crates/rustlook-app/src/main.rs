@@ -44,6 +44,7 @@ mod mailto;
 mod module_rail;
 #[cfg(not(target_os = "linux"))]
 mod native_web;
+mod notifications;
 mod oauth_login;
 mod open_attachment;
 mod phishing_view;

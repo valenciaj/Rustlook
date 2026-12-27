@@ -115,7 +115,7 @@ fn explain_once(service: &Arc<Service>) {
     app.send_notification(Some(NOTICE_ID), &n);
 }
 
-/// Row of Preferences → General → Notifications.
+/// Row of Preferences → Notifications.
 pub fn row(c: &Config) -> adw::SwitchRow {
     adw::SwitchRow::builder()
         .title(tr("Keep running when the window is closed"))

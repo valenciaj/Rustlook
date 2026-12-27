@@ -5,7 +5,7 @@ use rustlook_core::{Account, AuthMethod, NewAccount, OAuthProvider};
 use rustlook_i18n::{tr, trf};
 use rustlook_secrets::{SecretKind, SecretStore};
 use rustlook_store::Store;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, RwLock};
 
@@ -28,6 +28,7 @@ pub mod idle;
 pub mod import;
 pub mod invitations;
 pub mod labels;
+pub mod notices;
 mod oauth;
 pub mod phishing;
 pub mod reminders;
@@ -122,6 +123,8 @@ pub struct Service {
     /// `config.toml`, if the settings are kept in a file.
     config_file: Mutex<Option<PathBuf>>,
     spelling: checks::Spelling,
+    /// Message-IDs that must not be notified (again): see `notices.rs`.
+    noticed: Mutex<HashSet<String>>,
 }
 
 impl Service {
@@ -168,6 +171,7 @@ impl Service {
             cloud: RwLock::default(),
             config_file: Mutex::default(),
             spelling: checks::Spelling::default(),
+            noticed: Mutex::default(),
         }
     }
 

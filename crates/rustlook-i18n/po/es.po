@@ -1106,14 +1106,6 @@ msgid "Mark news as read when opened"
 msgstr "Marcar como leída al abrir"
 
 #: rustlook-app/src/feeds_prefs.rs
-msgid "Notify about new items"
-msgstr "Avisar de noticias nuevas"
-
-#: rustlook-app/src/feeds_prefs.rs
-msgid "With the window in the background"
-msgstr "Con la ventana en segundo plano"
-
-#: rustlook-app/src/feeds_prefs.rs
 msgid "News"
 msgstr "Noticias"
 
@@ -2216,10 +2208,6 @@ msgid "Recipients can see the program and its version in the message source"
 msgstr "Quien lo recibe puede ver el programa y su versión en el código fuente del mensaje"
 
 #: rustlook-app/src/preferences.rs
-msgid "Notify about new mail"
-msgstr "Avisar del correo nuevo"
-
-#: rustlook-app/src/preferences.rs
 msgid "Only with the window in the background"
 msgstr "Solo con la ventana en segundo plano"
 
@@ -2672,10 +2660,6 @@ msgid "Retried after 1, 2, 4… minutes; then it notifies you"
 msgstr "Se reintenta a los 1, 2, 4… minutos; después avisa"
 
 #: rustlook-app/src/send_later.rs
-msgid "Notify when a scheduled message is sent"
-msgstr "Avisar cuando sale un programado"
-
-#: rustlook-app/src/send_later.rs
 msgid "Failures are always notified"
 msgstr "Los fallos se avisan siempre"
 
@@ -2694,14 +2678,6 @@ msgstr "Destacar el mensaje enviado al vencer"
 #: rustlook-app/src/send_later.rs
 msgid "Stars it in Sent"
 msgstr "Lo marca con estrella en Enviados"
-
-#: rustlook-app/src/send_later.rs
-msgid "Notify when due"
-msgstr "Avisar al vencer"
-
-#: rustlook-app/src/send_later.rs
-msgid "Desktop notification"
-msgstr "Notificación de escritorio"
 
 #: rustlook-app/src/send_later.rs
 msgid "Keep finished ones (days)"
@@ -2922,14 +2898,6 @@ msgstr "Ordenar"
 #: rustlook-app/src/task_prefs.rs
 msgid "Priority of new ones"
 msgstr "Prioridad de las nuevas"
-
-#: rustlook-app/src/task_prefs.rs
-msgid "Notify when a task is due"
-msgstr "Avisar cuando vence una tarea"
-
-#: rustlook-app/src/task_prefs.rs
-msgid "Calendar, notifications and clean-up"
-msgstr "Calendario, avisos y limpieza"
 
 #: rustlook-app/src/task_prefs.rs
 msgid "Tasks are stored in calendars and synced over CalDAV. Google and Microsoft do not support tasks in the calendar: those stay on this computer."
@@ -4291,10 +4259,6 @@ msgstr "Vuelven mientras Rustlook está abierto. Las horas de «mañana» y «ta
 msgid "Mark as unread when they come back"
 msgstr "Marcar como no leídos al volver"
 
-#: rustlook-app/src/snooze.rs
-msgid "Notify when they come back"
-msgstr "Avisar cuando vuelvan"
-
 #: rustlook-app/src/mail_view.rs
 msgid "Snoozed"
 msgstr "Pospuestos"
@@ -5294,3 +5258,143 @@ msgstr "el fichero está dañado o tiene otra clave"
 #: rustlook-crypto/src/lib.rs
 msgid "could not encrypt: {0}"
 msgstr "no se ha podido cifrar: {0}"
+
+#: rustlook-app/src/notifications.rs
+msgid "Add exception"
+msgstr "Añadir excepción"
+
+#: rustlook-app/src/notifications.rs
+msgid "All calendars"
+msgstr "Todos los calendarios"
+
+#: rustlook-app/src/notifications.rs
+msgid "All feeds"
+msgstr "Todas las fuentes"
+
+#: rustlook-app/src/notifications.rs
+msgid "All of them"
+msgstr "Todas"
+
+#: rustlook-app/src/notifications.rs
+msgid "Calendar and clean-up"
+msgstr "Calendario y limpieza"
+
+#: rustlook-core/src/notify.rs
+msgid "Calendar events"
+msgstr "Eventos del calendario"
+
+#: rustlook-app/src/notifications.rs
+msgid "Choose an account first"
+msgstr "Elige antes una cuenta"
+
+#: rustlook-app/src/notifications.rs
+msgid "Delete exception"
+msgstr "Eliminar excepción"
+
+#: rustlook-app/src/notifications.rs
+msgid "Exception added"
+msgstr "Excepción añadida"
+
+#: rustlook-app/src/notifications.rs
+msgid "Exceptions"
+msgstr "Excepciones"
+
+#: rustlook-app/src/notifications.rs
+msgid "Feed"
+msgstr "Fuente"
+
+#: rustlook-app/src/notifications.rs
+msgid "For example: urgent if it is from your boss, nothing from a folder"
+msgstr "Por ejemplo: urgente si es de tu jefa, nada de una carpeta"
+
+#: rustlook-app/src/notifications.rs
+msgid "Mail and news, except the urgent ones"
+msgstr "Correo y noticias, salvo lo urgente"
+
+#: rustlook-app/src/notifications.rs
+msgid "Messages nobody has replied to"
+msgstr "Mensajes sin respuesta"
+
+#: rustlook-app/src/notifications.rs
+msgid "Move up"
+msgstr "Subir"
+
+#: rustlook-app/src/notifications.rs
+msgid "New exception"
+msgstr "Nueva excepción"
+
+#: rustlook-core/src/notify.rs
+msgid "New mail"
+msgstr "Correo nuevo"
+
+#: rustlook-app/src/notifications.rs
+msgid "No exceptions"
+msgstr "Sin excepciones"
+
+#: rustlook-core/src/notify.rs
+msgid "Notify"
+msgstr "Avisar"
+
+#: rustlook-app/src/notifications.rs
+msgid "Notify about"
+msgstr "Avisar de"
+
+#: rustlook-core/src/notify.rs
+msgid "Notify as urgent"
+msgstr "Avisar como urgente"
+
+#: rustlook-app/src/notifications.rs
+msgid "Scheduled messages sent"
+msgstr "Mensajes programados enviados"
+
+#: rustlook-app/src/notifications.rs
+msgid "Sender contains (empty: anyone)"
+msgstr "El remitente contiene (vacío: cualquiera)"
+
+#: rustlook-app/src/notifications.rs
+msgid "Snoozed messages that come back"
+msgstr "Mensajes pospuestos que vuelven"
+
+#: rustlook-core/src/notify.rs
+msgid "Tasks due"
+msgstr "Tareas que vencen"
+
+#: rustlook-app/src/notifications.rs
+msgid "They win over the switches above. If several match, the first one decides."
+msgstr "Mandan sobre los interruptores de arriba. Si se cumplen varias, decide la primera."
+
+#: rustlook-app/src/notifications.rs
+msgid "Those with “Remind me if nobody replies”"
+msgstr "Los que llevan «Recordarme si no contestan»"
+
+#: rustlook-app/src/notifications.rs
+msgid "Type"
+msgstr "Tipo"
+
+#: rustlook-app/src/notifications.rs
+msgid "Unread, in the inbox and in your own folders"
+msgstr "Sin leer, en la bandeja de entrada y en tus carpetas"
+
+#: rustlook-app/src/notifications.rs
+msgid "Urgent ones are shown even with the window in front"
+msgstr "Lo urgente se avisa también con la ventana delante"
+
+#: rustlook-app/src/notifications.rs
+msgid "calendar {name}"
+msgstr "calendario {name}"
+
+#: rustlook-app/src/notifications.rs
+msgid "folder {}"
+msgstr "carpeta {}"
+
+#: rustlook-app/src/notifications.rs
+msgid "sender “{}”"
+msgstr "remitente «{}»"
+
+#: rustlook-core/src/notify.rs
+msgid "that condition does not apply to this kind of notification"
+msgstr "esa condición no se aplica a este tipo de aviso"
+
+#: rustlook-app/src/notifications.rs
+msgid "{} priority"
+msgstr "prioridad {}"
