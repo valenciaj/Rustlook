@@ -1,94 +1,182 @@
 # Rustlook
 
+[![Estado de la CI](https://github.com/valenciaj/Rustlook/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/valenciaj/Rustlook/actions/workflows/ci.yml)
+[![Última versión](https://img.shields.io/github/v/release/valenciaj/Rustlook?label=versi%C3%B3n)](https://github.com/valenciaj/Rustlook/releases/latest)
+[![Licencia: GPL-3.0-or-later](https://img.shields.io/badge/licencia-GPL--3.0--or--later-blue)](LICENSE)
+
 [English version](README.md)
 
 Cliente de correo, calendario y contactos libre para Linux, Windows y macOS, escrito en Rust con GTK4 + libadwaita.
 
-Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas. Última versión: 0.4.0.
+Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas.
 
 ![Vista de correo: carpetas y etiquetas, lista de mensajes y un mensaje abierto](docs/screenshots/mail-es.png)
 
 | Calendario | Tareas | Tema oscuro |
 |---|---|---|
-| ![Calendario con la agenda de los próximos días](docs/screenshots/calendar-es.png) | ![Lista de tareas con vencimiento y prioridad](docs/screenshots/tasks-es.png) | ![Vista de correo con el tema oscuro](docs/screenshots/dark-es.png) |
+| <img src="docs/screenshots/calendar-es.png" alt="Calendario con la agenda de los próximos días" width="260"> | <img src="docs/screenshots/tasks-es.png" alt="Lista de tareas con vencimiento y prioridad" width="260"> | <img src="docs/screenshots/dark-es.png" alt="Vista de correo con el tema oscuro" width="260"> |
+
+## Índice
+
+- [Qué hace](#qué-hace): [Leer y buscar correo](#leer-y-buscar-correo) · [Escribir y enviar](#escribir-y-enviar) · [Organizar la bandeja](#organizar-la-bandeja) · [Seguridad y privacidad](#seguridad-y-privacidad) · [Calendario, contactos, tareas, notas y noticias](#calendario-contactos-tareas-notas-y-noticias) · [La aplicación](#la-aplicación)
+- [Instalar en Linux](#instalar-en-linux)
+- [macOS (experimental)](#macos-experimental)
+- [Windows (experimental)](#windows-experimental)
+- [Uso rápido](#uso-rápido)
+- [Guía de uso](#guía-de-uso): [Calendarios y contactos](#calendarios-y-contactos) · [Correo no deseado](#correo-no-deseado) · [Tareas](#tareas) · [Notas](#notas) · [Varios mensajes a la vez](#varios-mensajes-a-la-vez) · [Archivo](#archivo) · [Noticias (RSS y Atom)](#noticias-rss-y-atom) · [Atajos de teclado](#atajos-de-teclado) · [Firmar y cifrar (OpenPGP y S/MIME)](#firmar-y-cifrar-openpgp-y-smime) · [Conversaciones](#conversaciones) · [Etiquetas y carpetas virtuales](#etiquetas-y-carpetas-virtuales) · [Importar de Thunderbird y Outlook](#importar-de-thunderbird-y-outlook) · [Exportar y guardar mensajes](#exportar-y-guardar-mensajes) · [Enviar más tarde y seguimiento](#enviar-más-tarde-y-seguimiento) · [Confirmaciones de lectura](#confirmaciones-de-lectura) · [Posponer mensajes](#posponer-mensajes) · [Avisos](#avisos) · [Escribir con formato](#escribir-con-formato) · [Abrir adjuntos](#abrir-adjuntos) · [Arrastrar y soltar](#arrastrar-y-soltar) · [Sincronizar tus dispositivos](#sincronizar-tus-dispositivos) · [Almacenamiento S3 para adjuntos y enlaces](#almacenamiento-s3-para-adjuntos-y-enlaces) · [Copias de seguridad](#copias-de-seguridad) · [Cuentas JMAP](#cuentas-jmap) · [Cuentas de Google y Microsoft](#cuentas-de-google-y-microsoft)
 
 ## Qué hace
 
-- **Correo**: varias cuentas IMAP/SMTP, JMAP, Gmail y Outlook/Microsoft 365 (OAuth, sin
-  guardar la contraseña), con bandeja unificada.
-  - Sincronización incremental (solo lo que ha cambiado) y avisos al instante (IDLE o JMAP).
-  - Búsqueda local de texto completo, con filtros por remitente, destinatario, fecha,
-    adjuntos, tamaño, etiqueta y cuenta.
-  - Correo HTML sin contenido remoto, adjuntos y borradores.
-  - Los adjuntos se abren con doble clic en tu programa por defecto, con aviso si son peligrosos.
-  - Responder (a la dirección Reply-To si la hay), responder a todos y reenviar con adjuntos.
-  - Imprimir mensajes o guardarlos como PDF.
-  - Guardar un mensaje como `.eml`, página web o texto (Ctrl+Mayús+S).
-  - Varias firmas por cuenta, bloques reutilizables, plantillas y reglas.
-  - Corrector ortográfico al escribir, con varios idiomas a la vez y tu propio diccionario.
-  - Escribir con formato: títulos, tamaños, colores, listas, citas, tablas, enlaces e imágenes.
-  - Al responder y reenviar se conserva el formato del original: tablas, colores e imágenes.
-  - Alias: varias direcciones de envío por cuenta; las respuestas salen desde la que recibió el correo.
-  - Respuesta automática, que en Google y Microsoft se aplica en el servidor.
-  - Firma y cifrado con OpenPGP (PGP/MIME) y S/MIME.
-  - Conversaciones: lista agrupada por hilos, con vista anidada desplegable.
-  - Etiquetas de colores (compatibles con Thunderbird) y carpetas virtuales.
-  - Crear, renombrar y borrar carpetas, y vaciar la papelera (clic derecho en una carpeta).
-  - Seleccionar varios mensajes y archivarlos, borrarlos, moverlos, etiquetarlos o
-    marcarlos a la vez.
-  - Arrastrar mensajes a una carpeta, y ficheros al mensaje que escribes.
-  - Filtro de correo no deseado que aprende de lo que marcas.
-  - Avisos de phishing y de remitentes falsos al leer un mensaje.
-  - Archivo en subcarpetas por año o mes, y archivado automático de lo antiguo.
-  - Importar correo de Thunderbird (perfiles y mbox), Maildir y Outlook (PST).
-  - Exportar mensajes, carpetas o cuentas enteras a mbox o `.eml`.
-  - Aviso si el mensaje menciona un adjunto y no lleva ninguno.
-  - Enviar más tarde, deshacer el envío y «recordarme si no contestan».
-  - Confirmaciones de lectura: pídelas, y decide cada vez si envías la tuya.
-  - Darse de baja de boletines con un botón en el mensaje.
-  - Posponer mensajes: salen de la bandeja y vuelven el día que elijas.
-  - Almacenamiento propio compatible con S3 (opcional): copias privadas de los adjuntos y
-    enlaces a ficheros en vez de adjuntarlos.
-  - Abre los enlaces de correo (`mailto:`) del navegador: Preferencias > General > *Aplicación
-    de correo por defecto*, o la configuración del sistema.
-- **Calendario**: vistas de agenda, semana y día junto al mes, eventos de día completo y repeticiones.
-  - Avisos antes de cada evento, con la antelación que elijas en cada uno.
+### Leer y buscar correo
+
+- **Cuentas**: varias IMAP/SMTP, JMAP, Gmail y Outlook/Microsoft 365 (OAuth, sin guardar la
+  contraseña), con bandeja unificada.
+- **Sincronización** solo de lo que ha cambiado, cada pocos minutos, con un botón y con correo nuevo
+  al instante (IDLE o JMAP).
+- **Conversaciones**: lista agrupada por hilos, con vista anidada de las respuestas, también las tuyas.
+- **Búsqueda** local en el texto completo de todo tu correo. `de:`, `para:`,
+  `asunto:` y `cuerpo:` la acotan, y también los filtros: fechas, adjuntos, tamaño, etiqueta, cuenta…
+- **Fotos de las personas** en la lista y en el mensaje: las de tus contactos y las que vienen en el
+  mensaje (`Face`, `X-Face` o una vCard adjunta). Nunca se buscan en internet.
+- **Correo HTML** sin JavaScript ni contenido remoto; tú decides si se cargan las imágenes remotas.
+- **Adjuntos** que se abren con doble clic en tu programa por defecto, con aviso si son peligrosos,
+  o se guardan.
+- **Imprimir** mensajes o guardarlos como PDF, `.eml`, página web o texto.
+
+| Conversaciones | Búsqueda |
+|---|---|
+| <img src="docs/screenshots/conversation-es.png" alt="Una conversación de cuatro mensajes, desplegada en la lista y en el lector" width="390"> | <img src="docs/screenshots/search-es.png" alt="Resultados de una búsqueda y el mensaje encontrado" width="390"> |
+
+### Escribir y enviar
+
+- **Responder** (a la dirección Reply-To si la hay), responder a todos y reenviar con adjuntos,
+  conservando el formato del original.
+- **Formato**: títulos, tamaños, colores, listas, citas, tablas, enlaces e imágenes; o texto sin
+  formato.
+- **Corrector ortográfico** al escribir, con varios idiomas a la vez y tu propio diccionario.
+- **Destinatarios** que se completan con tus contactos, con CC y CCO.
+- **Borradores** que se guardan solos, varias **firmas** por cuenta, **bloques reutilizables** y
+  **plantillas**.
+- **Alias**: varias direcciones de envío por cuenta; las respuestas salen desde la que recibió el correo.
+- **Enviar más tarde**, a la hora que elijas, y **deshacer el envío** durante unos segundos.
+- **Seguimiento**: «recordarme si no contestan» en los días que elijas.
+- **Confirmaciones de lectura**: pídelas, y decide cada vez si envías la tuya.
+- **Adjuntos olvidados**: aviso si el mensaje menciona uno y no lleva ninguno.
+- **Ficheros grandes** como enlaces, con tu propio almacenamiento S3.
+- **Respuesta automática**, que en Google y Microsoft se aplica en el servidor.
+- **Enlaces de correo** (`mailto:`) del navegador, que se abren en Rustlook: Preferencias >
+  General > *Aplicación de correo por defecto*, o la configuración del sistema.
+
+| Formato y ortografía | Enviar más tarde y seguimiento |
+|---|---|
+| <img src="docs/screenshots/compose-es.png" alt="Un mensaje con negrita, una lista y una palabra mal escrita subrayada" width="390"> | <img src="docs/screenshots/send-later-es.png" alt="Atajos, calendario y hora para programar un mensaje, y el recordatorio si no contestan" width="390"> |
+
+### Organizar la bandeja
+
+- **Carpetas**: crearlas, renombrarlas y borrarlas, con subcarpetas, y vaciar la papelera (clic
+  derecho en una carpeta).
+- **Etiquetas** de colores, con las teclas 1 a 9, guardadas en el servidor y compatibles con Thunderbird.
+- **Carpetas virtuales**: búsquedas guardadas que siempre están al día.
+- **Reglas** por remitente, destinatario o asunto: mover, etiquetar, marcar como leído, destacar o borrar.
+- **Varios mensajes a la vez**: archivarlos, borrarlos, posponerlos, moverlos, etiquetarlos,
+  destacarlos o marcarlos.
+- **Arrastrar** mensajes a una carpeta, y ficheros al mensaje que escribes.
+- **Posponer**: los mensajes salen de la bandeja y vuelven el día que elijas.
+- **Archivo** en subcarpetas por año o mes, y archivado automático de lo antiguo.
+- **Darse de baja** de boletines con un botón en el mensaje.
+- **Importar** correo de Thunderbird (perfiles y mbox), Maildir y Outlook (PST), y **exportar**
+  mensajes, carpetas o cuentas enteras a mbox o `.eml`.
+
+| Varios mensajes a la vez | Posponer |
+|---|---|
+| <img src="docs/screenshots/selection-es.png" alt="Tres mensajes seleccionados y la barra con lo que se puede hacer con ellos" width="390"> | <img src="docs/screenshots/snooze-es.png" alt="Atajos y calendario para elegir cuándo vuelve un mensaje" width="390"> |
+
+| Reglas | Darse de baja |
+|---|---|
+| <img src="docs/screenshots/rules-es.png" alt="Lista de reglas y el formulario para crear otra" width="390"> | <img src="docs/screenshots/unsubscribe-es.png" alt="Un boletín con el botón para darse de baja" width="390"> |
+
+### Seguridad y privacidad
+
+- **Datos cifrados en el equipo**: la base de datos usa SQLCipher, y las contraseñas y los tokens
+  están en el llavero del sistema.
+- **Firma y cifrado** con OpenPGP (PGP/MIME) y S/MIME, creando las claves o importando las tuyas.
+- **Avisos** de phishing y de remitentes falsos, calculados en el equipo y sin enviar nada.
+- **Filtro de correo no deseado** que aprende de lo que marcas, también en el equipo.
+- **Copias de seguridad** de todo en un solo fichero cifrado, a mano o automáticas, para restaurar
+  aquí o en otro equipo.
+- **Almacenamiento propio compatible con S3** (opcional): copias cifradas de los adjuntos y enlaces
+  a ficheros en vez de adjuntarlos, privados y con caducidad.
+
+| Aviso de phishing | Claves para firmar y cifrar |
+|---|---|
+| <img src="docs/screenshots/phishing-es.png" alt="Aviso en un mensaje cuyo enlace abre un sitio distinto del que muestra" width="390"> | <img src="docs/screenshots/encryption-es.png" alt="Clave OpenPGP y certificado S/MIME de una cuenta en Preferencias" width="390"> |
+
+| Copias de seguridad | Sincronizar tus dispositivos |
+|---|---|
+| <img src="docs/screenshots/backups-es.png" alt="Hacer, restaurar y programar copias en Preferencias" width="390"> | <img src="docs/screenshots/devices-es.png" alt="Dónde dejar los datos y el código para unir otro dispositivo, en Preferencias" width="390"> |
+
+### Calendario, contactos, tareas, notas y noticias
+
+- **Calendario**: vistas de agenda, semana y día junto al mes, varios calendarios, eventos de día
+  completo y repeticiones.
+- **Avisos** antes de cada evento, con la antelación que elijas en cada uno.
 - **Invitaciones a reuniones**: respóndelas desde el mensaje e invita a otros a tus eventos.
-- **Contactos**: libreta con búsqueda y autocompletado al escribir destinatarios.
-  - Grupos: escribe el nombre de un grupo como destinatario y el mensaje va a todos sus
-    miembros. Se guardan solo en este equipo; no se sincronizan.
-  - Categorías para ordenarlos y campos personalizados para todo lo demás. Las categorías se
-    sincronizan con CardDAV y Microsoft 365, pero no con Google; los campos personalizados, solo
-    con algunos servidores CardDAV.
-  - Encuentra contactos duplicados y los fusiona, enseñando antes el resultado.
-- **Fotos de las personas** en la lista de mensajes y en el mensaje abierto: las de tus contactos (de
-  CardDAV, Google o Microsoft 365) y las que vienen en el mensaje (`Face`, `X-Face` o una vCard
-  adjunta). Nunca se buscan en internet, y un remitente que parece falso solo lleva sus iniciales.
-- **Importar y exportar** contactos (`.vcf`) y calendarios (`.ics`).
-- **Tareas**: tus propias listas, con subtareas, dependencias, etiquetas, progreso,
-  fecha límite, prioridad y avisos; las que vencen salen en la agenda. Se sincronizan por CalDAV
-  (VTODO).
+- **Contactos**: libreta con búsqueda, categorías, campos personalizados y notas. Encuentra los
+  duplicados y los fusiona, enseñando antes el resultado.
+- **Grupos de contactos**: escribe el nombre de un grupo como destinatario y el mensaje va a todos
+  sus miembros. Se guardan solo en este equipo; no se sincronizan.
+- **Tareas**: tus propias listas, con subtareas, dependencias, etiquetas, progreso, fecha límite,
+  prioridad y avisos; las que vencen salen en la agenda. Se sincronizan por CalDAV (VTODO).
 - **Notas**: un tablero de notas adhesivas de colores, en grupos y con búsqueda.
-- **Sincronización** de calendario y contactos en los dos sentidos con:
-  - CalDAV/CardDAV (Nextcloud, Radicale, Fastmail, iCloud…);
-  - Google Calendar y Contactos;
-  - Microsoft 365.
-- **Los mismos ajustes en todos tus dispositivos**: también firmas, plantillas, reglas, etiquetas
-  y lo demás que solo está en el equipo, cifrado, por tu correo, una carpeta o tu S3.
-- **Copias de seguridad** de todo en un solo fichero cifrado, a mano o automáticas, para
-  restaurar aquí o en otro equipo.
+- **Noticias**: suscripciones RSS, Atom y JSON Feed, en carpetas, con destacadas e importación y
+  exportación OPML.
+- **Sincronización en los dos sentidos** de calendario y contactos con CalDAV/CardDAV (Nextcloud,
+  Radicale, Fastmail, iCloud…), Google Calendar y Contactos, y Microsoft 365. Lo cambiado en los
+  dos lados se combina, y puedes revisarlo.
+- **Importar y exportar** contactos (`.vcf`) y calendarios (`.ics`).
+
+| Vista de semana | Invitación a una reunión |
+|---|---|
+| <img src="docs/screenshots/week-es.png" alt="Calendario con los eventos de la semana" width="390"> | <img src="docs/screenshots/invitation-es.png" alt="Invitación en un mensaje, con botones para aceptar, quizá o rechazar" width="390"> |
+
+| Contactos | Noticias |
+|---|---|
+| <img src="docs/screenshots/contacts-es.png" alt="Libreta con un contacto abierto" width="390"> | <img src="docs/screenshots/news-es.png" alt="Lista de noticias y el resumen de una de ellas" width="390"> |
+
+| Listas, subtareas y progreso | Notas |
+|---|---|
+| <img src="docs/screenshots/tasks-es.png" alt="Tareas de varias listas, con etiquetas, subtareas y barras de progreso" width="390"> | <img src="docs/screenshots/notes-es.png" alt="Tablero de notas de colores en grupos" width="390"> |
+
+### La aplicación
+
+- **A tu gusto**: tema claro u oscuro, densidad, letra y tamaño, y tres distribuciones de los
+  paneles del correo.
+- **Paleta de comandos** (Ctrl+Mayús+P): escribe unas letras para usar cualquier orden o ir a una
+  carpeta.
+- **Atajos de teclado** de una tecla o de dos seguidas, que puedes cambiar.
 - **Avisos a tu medida**: por tipo y, en el correo, por cuenta, carpeta, remitente y prioridad.
-- **Sigue abierto en segundo plano** al cerrar la ventana, para que lleguen los avisos
-  (Menú > Salir lo termina).
-- **Privacidad**: datos cifrados en el equipo (SQLCipher); contraseñas y tokens en el
-  llavero de GNOME. Funciona sin conexión.
-- **API REST** local para casi todo lo que hace la aplicación, documentada con OpenAPI 3.2: mira la
-  [guía](docs/API.ES.md).
+- **Todos los ajustes** están en Preferencias, y también en un fichero de texto.
+- **Funciona sin conexión** y sigue abierta en segundo plano al cerrar la ventana, para que
+  lleguen los avisos (Menú > Salir la termina).
+- **Los mismos ajustes en todos tus dispositivos**: también firmas, plantillas, reglas, etiquetas,
+  notas y lo demás que solo está en el equipo, cifrado, por tu correo, una carpeta o tu S3.
+- **API REST** local para casi todo lo que hace la aplicación, documentada con OpenAPI 3.2 y con
+  tokens para usarla desde otros equipos: mira la [guía](docs/API.ES.md).
 - **Webhooks** (ninguno por defecto): un JSON firmado a las direcciones que elijas cuando llega un
-  correo, se completa una tarea, una cuenta deja de sincronizar... Tú eliges los eventos, las
-  cuentas y cuánto se cuenta. Mira la [guía](docs/API.ES.md#webhooks).
+  correo, se completa una tarea, una cuenta deja de sincronizar… Mira la
+  [guía](docs/API.ES.md#webhooks).
+- **Desde la terminal**: importar y exportar correo, gestionar los tokens de la API y ver la configuración.
 - **Idiomas**: castellano e inglés, según el idioma del sistema. Puedes
   [añadir el tuyo](CONTRIBUTING.ES.md#traducir).
+- **Linux, Windows y macOS**, con paquetes para las principales distribuciones de Linux.
+
+| Apariencia | Atajos de teclado |
+|---|---|
+| <img src="docs/screenshots/appearance-es.png" alt="Tema, densidad y letra en Preferencias" width="390"> | <img src="docs/screenshots/keyboard-es.png" alt="Lista de órdenes con sus teclas en Preferencias" width="390"> |
+
+| Paleta de comandos | Avisos a tu medida |
+|---|---|
+| <img src="docs/screenshots/palette-es.png" alt="Órdenes que coinciden con las letras escritas, con sus teclas" width="390"> | <img src="docs/screenshots/notifications-es.png" alt="De qué avisar, en Preferencias" width="390"> |
 
 ## Instalar en Linux
 
@@ -256,6 +344,8 @@ view-calendar = "g c"    # dos teclas seguidas
 
 Todo se puede cambiar desde Preferencias y se aplica al momento, salvo la API
 (al reiniciar).
+
+## Guía de uso
 
 ### Calendarios y contactos
 
