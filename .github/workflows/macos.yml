@@ -89,12 +89,50 @@ jobs:
           open -a "$app" --env GSK_RENDERER=cairo --env RUST_LOG=info --stderr "$PWD/link.log" "mailto:ana@example.com"
           received link.log && echo "ok: link that starts the app"
           pkill -x rustlook
+      - name: Menu bar, Cmd keys and Dock
+        run: |
+          app=/Applications/Rustlook.app
+          open_app() { open -a "$app" --env GSK_RENDERER=cairo --env RUST_LOG=info --stderr "$PWD/menu.log"; }
+          ready() { for _ in $(seq 40); do curl -sf -m 5 http://127.0.0.1:8765/v1/accounts && return; sleep 1; done; cat menu.log; return 1; }
+          stop() { pkill -x rustlook; while pgrep -x rustlook; do sleep 1; done; }
+          # Without an account, closing the window ends the application. No server answers this one.
+          open_app; ready
+          server='{"host":"localhost","port":1,"security":"tls","username":"ana"}'
+          curl -sS -f http://127.0.0.1:8765/v1/accounts -H 'content-type: application/json' -d \
+            "{\"display_name\":\"Ana\",\"email\":\"ana@example.com\",\"password\":\"x\",\"imap\":$server,\"smtp\":$server}"
+          stop; open_app; ready; sleep 5
+          ui() { osascript -e "tell application \"System Events\" to tell process \"rustlook\" to $1"; }
+          check() { echo "$1: $2"; [[ "$2" == *"$3"* ]] || { screencapture -x menu.png; cat menu.log; exit 1; }; }
+          check "menus" "$(ui 'get name of menu bar items of menu bar 1')" "File, Edit, View, Mailbox, Message, Format, Window, Help"
+          for menu in 2 File View Message Window; do
+            [ $menu = 2 ] || menu="\"$menu\""
+            echo "$menu: $(ui "get name of menu items of menu 1 of menu bar item $menu of menu bar 1")"
+          done
+          bold='get enabled of menu item "Bold" of menu 1 of menu bar item "Format" of menu bar 1'
+          new='get enabled of menu item "New" of menu 1 of menu bar item "File" of menu bar 1'
+          check "nothing to format yet" "$(ui "$bold")" false
+          ui 'set frontmost to true'
+          ui 'keystroke "n" using command down'; sleep 3
+          screencapture -x menu.png
+          check "Cmd+N opens the composer" "$(ui "$bold") $(ui "$new")" "true false"
+          ui 'click menu item "Close" of menu 1 of menu bar item "File" of menu bar 1'; sleep 2
+          check "the menu closes it" "$(ui "$bold") $(ui "$new")" "false true"
+          ui 'keystroke "w" using command down'; sleep 2
+          check "Cmd+W hides the window" "$(ui 'get count of windows') $(pgrep -x rustlook)" "0 "
+          open -a "$app"; sleep 3
+          check "opening it again shows it" "$(ui 'get count of windows')" 1
+          grep "opened again" menu.log
+          ui 'keystroke "q" using command down'
+          for _ in $(seq 20); do pgrep -x rustlook || exit 0; sleep 1; done
+          echo "Cmd+Q does not quit"; exit 1
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: macos-screen
           path: |
             screen.png
+            menu.png
+            menu.log
             app.log
             target/native-web/
       - uses: actions/upload-artifact@v4

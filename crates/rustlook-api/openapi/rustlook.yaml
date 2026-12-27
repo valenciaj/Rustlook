@@ -5192,7 +5192,7 @@ components:
             shortcuts:
               type: object
               additionalProperties: { type: string }
-              description: 'Changed shortcuts, by command: `mail-reply = "<Control>r"`. Empty: no key. Commands that are not here use their default key.'
+              description: 'Changed shortcuts, by command: `mail-reply = "<Control>r"`. Empty: no key. Commands that are not here use their default key. On macOS `<Control>` is Cmd and `<Super>` is Ctrl.'
         storage: { $ref: '#/components/schemas/StorageSettings' }
         device_sync:
           type: object
@@ -5223,6 +5223,10 @@ components:
               type: boolean
               default: true
               description: 'Say so the next time the window is closed (turned off once said).'
+            unread_badge:
+              type: boolean
+              default: true
+              description: 'Show how many unread messages the inboxes have: in the Dock on macOS and in the icon next to the clock on Windows.'
         snooze:
           type: object
           description: 'Snoozed messages. The hours of "tomorrow morning" and the like are those of `send_later`.'

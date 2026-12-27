@@ -9,6 +9,8 @@
 //! - A shortcut is one key or two in a row (`g i`), written with a space in between.
 //! - A key without Ctrl, Alt or similar never works while typing ([`typing`]).
 //! - The command palette (`palette.rs`) offers every command of this list by itself.
+//! - On a Mac, Cmd does what Ctrl does elsewhere ([`from_settings`]), and the commands are also in
+//!   the menu bar (`menubar.rs`).
 
 use Command::*;
 use adw::prelude::*;
@@ -136,6 +138,11 @@ const fn info(
     Info { command, icon, id, scope, title, default }
 }
 
+const MAC: bool = cfg!(target_os = "macos");
+
+/// The key of most shortcuts.
+const PRIMARY: Mods = if MAC { Mods::META_MASK } else { Mods::CONTROL_MASK };
+
 /// Every command, in the order shown in Preferences.
 pub static COMMANDS: &[Info] = &[
     info(
@@ -256,7 +263,8 @@ pub static COMMANDS: &[Info] = &[
         "refresh",
         Scope::Window,
         msg!("Sync the current view"),
-        "F5",
+        // On a Mac, F5 belongs to the system.
+        if MAC { "<Shift><Control>n" } else { "F5" },
     ),
     info(Search, "system-search-symbolic", "search", Scope::Window, msg!("Search"), "<Control>f"),
     info(
@@ -273,7 +281,7 @@ pub static COMMANDS: &[Info] = &[
         "shortcuts",
         Scope::Menu,
         msg!("Keyboard shortcuts"),
-        "<Control>F1",
+        if MAC { "<Control>slash" } else { "<Control>F1" },
     ),
     info(Accounts, "system-users-symbolic", "accounts", Scope::Menu, msg!("Accounts"), ""),
     info(Rules, "view-list-bullet-symbolic", "rules", Scope::Menu, msg!("Rules"), ""),
@@ -469,7 +477,11 @@ pub fn info_of(command: Command) -> Option<&'static Info> {
 
 /// Same shortcut, or one is the beginning of the other: then only one could work.
 fn clash(a: &str, b: &str) -> bool {
-    !a.is_empty() && !b.is_empty() && a.split(' ').zip(b.split(' ')).all(|(a, b)| a == b)
+    // Two ways of writing Cmd.
+    let same = |a: &str, b: &str| {
+        a == b || (MAC && a.replace("<Meta>", "<Control>") == b.replace("<Meta>", "<Control>"))
+    };
+    !a.is_empty() && !b.is_empty() && a.split(' ').zip(b.split(' ')).all(|(a, b)| same(a, b))
 }
 
 /// The shortcut of a command in the given settings (empty: none). A default one gives way to
@@ -543,7 +555,7 @@ fn works_anywhere(key: Key, mods: Mods) -> bool {
 /// Why a key cannot be used in that scope (already normalised).
 pub fn rejection(scope: Scope, key: Key, mods: Mods) -> Option<&'static str> {
     let editing = [Key::a, Key::c, Key::v, Key::x, Key::z];
-    if mods == Mods::CONTROL_MASK && editing.contains(&key) {
+    if mods == PRIMARY && editing.contains(&key) {
         return Some(tr("That key is used to edit text."));
     }
     if works_anywhere(key, mods) {
@@ -575,6 +587,31 @@ pub fn rejection(scope: Scope, key: Key, mods: Mods) -> Option<&'static str> {
 /// A key with its modifiers, normalised.
 pub type Step = (Key, Mods);
 
+/// Modifiers written in the settings, as the keyboard gives them.
+///
+/// The settings can be shared between computers, so in them Cmd is `<Control>` and the Ctrl of a
+/// Mac is `<Super>`, a key that Macs do not have. `<Meta>` is also Cmd.
+fn from_settings(mods: Mods, mac: bool) -> Mods {
+    if !mac {
+        return mods;
+    }
+    let mut real = mods.difference(Mods::CONTROL_MASK | Mods::SUPER_MASK);
+    real.set(Mods::META_MASK, mods.intersects(Mods::CONTROL_MASK | Mods::META_MASK));
+    real.set(Mods::CONTROL_MASK, mods.contains(Mods::SUPER_MASK));
+    real
+}
+
+/// The opposite of [`from_settings`].
+fn to_settings(mods: Mods, mac: bool) -> Mods {
+    if !mac {
+        return mods;
+    }
+    let mut written = mods.difference(Mods::CONTROL_MASK | Mods::META_MASK);
+    written.set(Mods::CONTROL_MASK, mods.contains(Mods::META_MASK));
+    written.set(Mods::SUPER_MASK, mods.contains(Mods::CONTROL_MASK));
+    written
+}
+
 /// Reads a shortcut of the settings: one key, or two with a space in between.
 fn parse(text: &str) -> Option<Vec<Step>> {
     let steps: Option<Vec<Step>> = text
@@ -582,7 +619,7 @@ fn parse(text: &str) -> Option<Vec<Step>> {
         .map(|t| {
             gtk::accelerator_parse(t)
                 .filter(|(k, _)| *k != Key::VoidSymbol)
-                .map(|(k, m)| normalize(k, m))
+                .map(|(k, m)| normalize(k, from_settings(m, MAC)))
         })
         .collect();
     steps.filter(|s| (1..=2).contains(&s.len()))
@@ -590,13 +627,15 @@ fn parse(text: &str) -> Option<Vec<Step>> {
 
 /// How a shortcut is written in the settings.
 pub fn write(steps: &[Step]) -> String {
-    let steps: Vec<_> = steps.iter().map(|(k, m)| gtk::accelerator_name(*k, *m)).collect();
-    steps.join(" ")
+    let name = |(k, m): &Step| gtk::accelerator_name(*k, to_settings(*m, MAC));
+    steps.iter().map(name).collect::<Vec<_>>().join(" ")
 }
 
 /// A shortcut of the settings as `gtk::ShortcutLabel` wants it.
 pub fn display(accel: &str) -> String {
-    accel.replace(' ', "+")
+    let steps = parse(accel).unwrap_or_default();
+    let steps: Vec<_> = steps.iter().map(|(k, m)| gtk::accelerator_name(*k, *m)).collect();
+    steps.join("+")
 }
 
 fn read(steps: &[Step]) -> String {
@@ -630,7 +669,14 @@ impl Bound {
 
     /// GTK runs it, as the accelerator of an action. It would take single letters from the text.
     fn is_accel(&self) -> bool {
-        self.scope == Scope::Menu && self.steps.len() == 1 && self.anywhere()
+        self.scope == Scope::Menu && self.menu_key().is_some()
+    }
+
+    /// Its key as GTK writes it, if it can be in a menu: there it works even while typing.
+    fn menu_key(&self) -> Option<String> {
+        let (key, mods) = self.steps[0];
+        (self.steps.len() == 1 && self.anywhere())
+            .then(|| gtk::accelerator_name(key, mods).to_string())
     }
 }
 
@@ -652,6 +698,15 @@ struct State {
     pending: Vec<Bound>,
     timeout: Option<glib::SourceId>,
     hint: Option<Hint>,
+    /// What each open composer does with its commands.
+    composers: Vec<(glib::WeakRef<adw::Dialog>, Handler)>,
+}
+
+/// The keys or what can be run now have changed.
+fn changed() {
+    if MAC {
+        crate::menubar::changed();
+    }
 }
 
 thread_local! {
@@ -676,6 +731,7 @@ pub fn apply(c: &KeyboardConfig) {
     STATE.with(|s| s.borrow_mut().keys = keys);
     set_menu_accels(true);
     refresh_tooltips();
+    changed();
 }
 
 /// Turns the main menu's keys on or off (off while a new key is being read).
@@ -683,10 +739,18 @@ pub fn set_menu_accels(on: bool) {
     let app = gtk::gio::Application::default().and_downcast::<gtk::Application>();
     let Some(app) = app else { return };
     for i in COMMANDS.iter().filter(|i| i.scope == Scope::Menu) {
-        let key = bound(i.command).filter(|b| on && b.is_accel()).map(|b| write(&b.steps));
+        let key = menu_key(i.command).filter(|_| on);
         let accels: Vec<&str> = key.iter().map(|k| k.as_str()).collect();
         app.set_accels_for_action(&format!("app.{}", i.id), &accels);
     }
+    if MAC {
+        crate::menubar::set_keys(on);
+    }
+}
+
+/// Key to show and use in a menu, as GTK writes it.
+pub fn menu_key(command: Command) -> Option<String> {
+    bound(command)?.menu_key()
 }
 
 fn bound(command: Command) -> Option<Bound> {
@@ -745,6 +809,7 @@ pub fn on(view: &impl IsA<gtk::Widget>, f: impl Fn(Command) -> bool + 'static) {
         list.retain(|(w, _)| w.upgrade().is_some());
         list.push((view.upcast_ref::<gtk::Widget>().downgrade(), Rc::new(f)));
     });
+    changed();
 }
 
 /// Presses a button, if it can be pressed.
@@ -767,8 +832,35 @@ pub fn run(command: Command) -> bool {
         }
         return app.is_some();
     }
+    if let Some(i) = info_of(command).filter(|i| i.scope == Scope::Compose) {
+        return composer().is_some_and(|f| f(i.command));
+    }
     let list = STATE.with(|s| s.borrow().handlers.clone());
     list.iter().any(|(w, f)| w.upgrade().is_some_and(|w| w.is_mapped()) && f(command))
+}
+
+/// The composer in use: open and without another dialog on top.
+fn composer() -> Option<Handler> {
+    let list = STATE.with(|s| s.borrow().composers.clone());
+    let on_top = |d: &adw::Dialog| {
+        let window = d.root().and_downcast::<adw::ApplicationWindow>();
+        window.and_then(|w| w.visible_dialog()).as_ref() == Some(d)
+    };
+    list.into_iter().find(|(d, _)| d.upgrade().is_some_and(|d| on_top(&d))).map(|(_, f)| f)
+}
+
+/// Can the command be run now? `dialog`: there is one open, which covers the views.
+pub fn is_available(command: Command, dialog: bool) -> bool {
+    match info_of(command).map(|i| i.scope) {
+        None => false,
+        Some(Scope::Menu) => true,
+        Some(Scope::Compose) => composer().is_some(),
+        Some(_) if dialog => false,
+        Some(Scope::Window) => {
+            STATE.with(|s| s.borrow().handlers.iter().any(|(w, _)| w.upgrade().is_some()))
+        }
+        Some(scope) => is_visible(scope),
+    }
 }
 
 /// Is the view of these commands on screen?
@@ -782,7 +874,7 @@ pub fn is_visible(scope: Scope) -> bool {
     match scope {
         Scope::Menu | Scope::Window => true,
         Scope::Mail | Scope::Feeds => list(scope),
-        Scope::Compose => false,
+        Scope::Compose => composer().is_some(),
     }
 }
 
@@ -794,6 +886,8 @@ fn pressed(
     step: usize,
     keys: Vec<Bound>,
 ) -> Vec<Bound> {
+    // Macs have no other Delete key without pressing two.
+    let key = if MAC && key == Key::BackSpace { Key::Delete } else { key };
     let wanted = normalize(key, mods);
     if keys.iter().any(|b| b.steps[step] == wanted) {
         return keys.into_iter().filter(|b| b.steps[step] == wanted).collect();
@@ -925,6 +1019,7 @@ pub fn install(window: &adw::ApplicationWindow) {
         })
     });
     window.add_controller(keys);
+    window.connect_visible_dialog_notify(|_| changed());
 }
 
 /// Runs the command of a key pressed in the web view of a message, which GTK does not see.
@@ -950,6 +1045,8 @@ pub fn on_list(list: &gtk::ListBox, scope: Scope) {
         lists.retain(|(w, _)| w.upgrade().is_some());
         lists.push((list.downgrade(), scope));
     });
+    list.connect_map(|_| changed());
+    list.connect_unmap(|_| changed());
     let keys = gtk::EventControllerKey::new();
     keys.connect_key_pressed(move |c, key, _, mods| first_key(c, key, mods, |b| b.scope == scope));
     list.add_controller(keys);
@@ -957,6 +1054,12 @@ pub fn on_list(list: &gtk::ListBox, scope: Scope) {
 
 /// Keys of the composer: before the text, which takes Enter for itself.
 pub fn on_compose(dialog: &adw::Dialog, f: impl Fn(Command) -> bool + 'static) {
+    let f: Handler = Rc::new(f);
+    STATE.with(|s| {
+        let list = &mut s.borrow_mut().composers;
+        list.retain(|(d, _)| d.upgrade().is_some());
+        list.push((dialog.downgrade(), f.clone()));
+    });
     let keys = gtk::EventControllerKey::new();
     keys.set_propagation_phase(gtk::PropagationPhase::Capture);
     keys.connect_key_pressed(move |c, key, _, mods| {
@@ -1012,7 +1115,7 @@ mod tests {
 
     #[test]
     fn keys_that_cannot_be_used() {
-        let ctrl = Mods::CONTROL_MASK;
+        let ctrl = PRIMARY;
         assert!(rejection(Scope::Mail, Key::r, Mods::empty()).is_none());
         assert!(rejection(Scope::Window, Key::r, Mods::empty()).is_none());
         assert!(rejection(Scope::Compose, Key::r, Mods::empty()).is_some());
@@ -1049,6 +1152,17 @@ mod tests {
         c.shortcuts.clear();
         set_accel(&mut c, get("news-star"), "n");
         assert_eq!(accel(&c, get("mail-next")), "n");
+    }
+
+    #[test]
+    fn cmd_is_the_ctrl_of_a_mac() {
+        let (ctrl, cmd, shift) = (Mods::CONTROL_MASK, Mods::META_MASK, Mods::SHIFT_MASK);
+        assert_eq!(from_settings(ctrl | shift, true), cmd | shift);
+        assert_eq!(from_settings(cmd, true), cmd);
+        assert_eq!(from_settings(ctrl | shift, false), ctrl | shift);
+        for mods in [ctrl, cmd, ctrl | cmd, shift | Mods::ALT_MASK] {
+            assert_eq!(from_settings(to_settings(mods, true), true), mods);
+        }
     }
 
     #[test]

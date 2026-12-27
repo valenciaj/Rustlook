@@ -47,11 +47,14 @@ mod key_hint;
 mod keyboard_prefs;
 mod labels;
 #[cfg(target_os = "macos")]
+mod macos;
+#[cfg(target_os = "macos")]
 mod macos_bundle;
 #[cfg(target_os = "macos")]
-mod macos_url;
+mod macos_events;
 mod mail_view;
 mod mailto;
+mod menubar;
 mod module_rail;
 #[cfg(not(target_os = "linux"))]
 mod native_web;
@@ -90,6 +93,10 @@ mod task_relations;
 mod tasks_view;
 mod thread_prefs;
 mod thread_view;
+#[cfg(windows)]
+mod tray;
+#[cfg(not(target_os = "linux"))]
+mod unread;
 mod unsubscribe_bar;
 mod webhook_prefs;
 
@@ -143,9 +150,14 @@ fn main() -> gtk::glib::ExitCode {
     let app = adw::Application::builder().application_id(APP_ID).build();
     // Needs GTK already initialised: doing it before `startup` makes the app close.
     mailto::install(&app);
-    app.connect_startup(|_| {
+    app.connect_startup(|app| {
         #[cfg(target_os = "macos")]
-        macos_url::listen();
+        macos_events::listen();
+        if cfg!(target_os = "macos") {
+            menubar::install(app);
+        }
+        #[cfg(windows)]
+        tray::install(app);
         gtk::Window::set_default_icon_name(APP_ID);
         // Whatever a crash left behind.
         open_attachment::clean();
@@ -248,6 +260,8 @@ async fn start(window: adw::ApplicationWindow) {
 
     install_actions(&window, &service);
     background::install(&window, &service);
+    #[cfg(not(target_os = "linux"))]
+    unread::start(&service);
     shortcuts::install(&window);
     backup_ui::start_auto(&service);
     show_main(&window, &service);
@@ -316,7 +330,7 @@ fn install_actions(window: &adw::ApplicationWindow, service: &Arc<Service>) {
     // Clicking a notification brings the window to the front.
     let activate = gtk::gio::SimpleAction::new("activate", None);
     let w = window.clone();
-    activate.connect_activate(move |_, _| w.present());
+    activate.connect_activate(move |_, _| background::bring_back(&w));
     app.add_action(&activate);
 }
 

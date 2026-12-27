@@ -14,10 +14,15 @@ const NOTICE_ID: &str = "background";
 /// Longest wait for a draft to be saved when quitting.
 const QUIT_SECONDS: u32 = 15;
 
-/// On Linux the window is hidden: opening Rustlook again shows it. macOS and Windows do not
-/// reliably tell a running application that it has been opened again, so there the window goes
-/// to the Dock or the taskbar instead, from where it can always be brought back.
-const HIDES: bool = cfg!(target_os = "linux");
+/// Can the window be hidden? On Linux, opening Rustlook again shows it; on macOS, its icon in the
+/// Dock; and on Windows, the one next to the clock. If that one could not be added, the window is
+/// minimised instead.
+fn hides() -> bool {
+    #[cfg(windows)]
+    return crate::tray::is_shown();
+    #[cfg(not(windows))]
+    true
+}
 
 /// Decides what closing `window` does and adds the "quit" action.
 pub fn install(window: &adw::ApplicationWindow, service: &Arc<Service>) {
@@ -28,9 +33,12 @@ pub fn install(window: &adw::ApplicationWindow, service: &Arc<Service>) {
         if !accounts || !svc.settings().background.keep_running {
             return glib::Propagation::Proceed;
         }
-        if HIDES {
+        if hides() {
             w.set_visible(false);
-            explain_once(&svc);
+            // On macOS, every application does the same.
+            if !cfg!(target_os = "macos") {
+                explain_once(&svc);
+            }
         } else {
             w.minimize();
         }
@@ -56,9 +64,16 @@ pub fn install(window: &adw::ApplicationWindow, service: &Arc<Service>) {
 pub fn show_open_window(app: &adw::Application) -> bool {
     let window = app.windows().into_iter().next();
     if let Some(w) = &window {
-        w.present();
+        bring_back(w);
     }
     window.is_some()
+}
+
+/// Shows a window that may be hidden, minimised or behind others.
+pub fn bring_back(window: &impl IsA<gtk::Window>) {
+    // `present` is not enough on macOS and Windows.
+    window.unminimize();
+    window.present();
 }
 
 /// Keeps the application alive until the returned guard is dropped, even without windows.
@@ -106,9 +121,15 @@ fn explain_once(service: &Arc<Service>) {
     if let Err(e) = saved {
         tracing::warn!(error = %e, "could not save the configuration");
     }
+    let title = tr("Rustlook is still open");
+    let body = tr("It will keep notifying you. You can change this in Preferences.");
+    if cfg!(windows) {
+        let usual = gio::NotificationPriority::Normal;
+        return crate::notifications::show(NOTICE_ID, title, Some(body), usual);
+    }
     let Some(app) = gio::Application::default() else { return };
-    let n = gio::Notification::new(tr("Rustlook is still open"));
-    n.set_body(Some(tr("It will keep notifying you. You can change this in Preferences.")));
+    let n = gio::Notification::new(title);
+    n.set_body(Some(body));
     n.set_icon(&gio::ThemedIcon::new(crate::APP_ID));
     n.set_default_action("app.activate");
     n.add_button(tr("Quit"), "app.quit");
@@ -119,7 +140,11 @@ fn explain_once(service: &Arc<Service>) {
 pub fn row(c: &Config) -> adw::SwitchRow {
     adw::SwitchRow::builder()
         .title(tr("Keep running when the window is closed"))
-        .subtitle(if HIDES {
+        .subtitle(if cfg!(target_os = "macos") {
+            tr("Its icon in the Dock shows the window again. To end it: Rustlook > Quit")
+        } else if cfg!(windows) && hides() {
+            tr("Its icon next to the clock shows the window again. To end it: Menu > Quit")
+        } else if hides() {
             tr("Open Rustlook again to show the window. To end it: Menu > Quit")
         } else {
             tr("Closing the window minimises it. To end it: Menu > Quit")
@@ -127,4 +152,19 @@ pub fn row(c: &Config) -> adw::SwitchRow {
         .active(c.background.keep_running)
         .build()
         .with_icon("view-restore-symbolic")
+}
+
+/// Row of Preferences → Notifications, only where the system has somewhere to show it.
+pub fn badge_row(c: &Config) -> adw::SwitchRow {
+    adw::SwitchRow::builder()
+        .title(tr("Unread messages on the icon"))
+        .subtitle(if cfg!(windows) {
+            tr("When pointing at the icon next to the clock")
+        } else {
+            tr("In the Dock")
+        })
+        .active(c.background.unread_badge)
+        .visible(!cfg!(target_os = "linux"))
+        .build()
+        .with_icon("mail-unread-symbolic")
 }

@@ -21,6 +21,19 @@ thread_local! {
 /// CSS class of the body of plain-text messages.
 pub const PLAIN_BODY_CLASS: &str = "rustlook-plain-body";
 
+/// Buttons of the window and corners like those of Windows' own applications: the buttons fill the
+/// corner of the header bar, and the one to close turns red.
+const WINDOWS_CSS: &str = "\
+    :root { --window-radius: 8px; }\n\
+    windowcontrols.end { margin: -6px -7px -6px 6px; border-spacing: 0; }\n\
+    windowcontrols.end > button { min-width: 46px; min-height: 0; margin: 0; padding: 0; \
+      border-radius: 0; }\n\
+    windowcontrols.end > button > image { background: none; box-shadow: none; }\n\
+    windowcontrols.end > button:hover { background: alpha(currentColor, 0.08); }\n\
+    windowcontrols.end > button:active { background: alpha(currentColor, 0.14); }\n\
+    windowcontrols.end > button.close:hover { background: #c42b1c; color: white; }\n\
+    windowcontrols.end > button.close:active { background: #b3271a; color: white; }\n";
+
 /// Applies the theme, density and font to the whole application.
 pub fn apply(a: &AppearanceConfig) {
     let same = CURRENT.with(|c| c.borrow().as_ref() == Some(a));
@@ -31,7 +44,10 @@ pub fn apply(a: &AppearanceConfig) {
     adw::StyleManager::default().set_color_scheme(color_scheme(a.theme));
     DARK_MESSAGES.with(|d| d.set(a.dark_messages));
     apply_font(&a.font_family, a.font_scale);
-    let css = css(a.density, a.monospace_plain);
+    let mut css = css(a.density, a.monospace_plain);
+    if cfg!(windows) {
+        css.push_str(WINDOWS_CSS);
+    }
     PROVIDER.with(|p| {
         let provider = p.get_or_init(|| {
             let provider = gtk::CssProvider::new();
