@@ -109,6 +109,7 @@ jobs:
           new='get enabled of menu item "New" of menu 1 of menu bar item "File" of menu bar 1'
           check "nothing to format yet" "$(ui "$bold")" false
           ui 'set frontmost to true'
+          screencapture -x open.png
           ui 'keystroke "n" using command down'; sleep 3
           screencapture -x menu.png
           check "Cmd+N opens the composer" "$(ui "$bold") $(ui "$new")" "true false"
@@ -125,7 +126,7 @@ jobs:
       - if: always()
         run: |
           screencapture -x end.png || true
-          for f in menu end; do [ -f $f.png ] || continue; sips -s format jpeg -s formatOptions 50 -Z 1400 $f.png --out $f.jpg >/dev/null; echo "IMG $f"; base64 -i $f.jpg | fold -w 4000 | sed 's/^/B64:/'; done
+          for f in menu open; do [ -f $f.png ] || continue; sips -s format jpeg -s formatOptions 50 -Z 1400 $f.png --out $f.jpg >/dev/null; echo "IMG $f"; base64 -i $f.jpg | fold -w 4000 | sed 's/^/B64:/'; done
   release:
     needs: build
     if: startsWith(github.ref, 'refs/tags/v')
