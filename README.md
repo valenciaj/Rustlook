@@ -14,7 +14,7 @@ Status: the four phases of the [plan](PLAN.md) are done.
 
 | Calendar | Tasks | Dark theme |
 |---|---|---|
-| ![Calendar with the agenda for the coming days](docs/screenshots/calendar-en.png) | ![Task list with due dates and priority](docs/screenshots/tasks-en.png) | ![Mail view with the dark theme](docs/screenshots/dark-en.png) |
+| <img src="docs/screenshots/calendar-en.png" alt="Calendar with the agenda for the coming days" width="260"> | <img src="docs/screenshots/tasks-en.png" alt="Task list with due dates and priority" width="260"> | <img src="docs/screenshots/dark-en.png" alt="Mail view with the dark theme" width="260"> |
 
 ## Contents
 
@@ -31,66 +31,115 @@ Status: the four phases of the [plan](PLAN.md) are done.
 
 - **Accounts**: several IMAP/SMTP, Gmail and Outlook/Microsoft 365 accounts (OAuth, without
   storing the password), with a unified inbox.
-- **Sync**: incremental, with instant notifications (IDLE).
-- **Search**: local, in the full text of the messages.
-- **Conversations**: list grouped by threads, with an expandable nested view.
-- **HTML mail** without remote content.
-- **Attachments** open with a double click in your default program, with a warning for dangerous files.
+- **Sync**: incremental, every few minutes, with a button and with instant new mail (IDLE).
+- **Conversations**: list grouped by threads, with a nested view of the replies, yours included.
+- **Search**: local, in the full text of all your mail. `from:`, `to:`, `subject:` and
+  `body:` narrow it down.
+- **HTML mail** without JavaScript or remote content; loading remote images is up to you.
+- **Attachments** open with a double click in your default program, with a warning for dangerous
+  files, or are saved.
 - **Print** messages or save them as PDF.
+
+| Conversations | Search |
+|---|---|
+| <img src="docs/screenshots/conversation-en.png" alt="A conversation of four messages, expanded in the list and in the reader" width="390"> | <img src="docs/screenshots/search-en.png" alt="Search results and the message found" width="390"> |
 
 ### Writing and sending
 
 - **Reply** (to the Reply-To address if there is one), reply to all and forward with attachments.
-- **Formatting**: bold, lists, links and embedded images.
-- **Drafts, signatures and templates**.
+- **Formatting**: bold, italic, underline, strikethrough, lists, links and embedded images; or plain
+  text.
 - **Spelling checker** while you write, with several languages at once and your own dictionary.
+- **Recipients** completed from your contacts, with Cc and Bcc.
+- **Drafts** saved automatically, **signatures** per account and **templates**.
 - **Aliases**: several sender addresses per account; replies go out from the one that was written to.
-- **Send later**, undo send and "remind me if nobody replies".
+- **Send later**, at the time you choose, and **undo send** for a few seconds.
+- **Follow-up**: "remind me if nobody replies" in the days you choose.
 - **Forgotten attachments**: warning when a message mentions one and has none.
+- **Large files** as links, with your own S3 storage.
 - **Auto-reply**, applied on the server for Google and Microsoft.
 - **Email links** (`mailto:`) of the browser open in Rustlook: Preferences > General > *Default mail
   application*, or the system's settings.
 
+| Formatting and spelling | Send later and follow-up |
+|---|---|
+| <img src="docs/screenshots/compose-en.png" alt="A message with bold text, a list and a misspelled word underlined" width="390"> | <img src="docs/screenshots/send-later-en.png" alt="Shortcuts, calendar and time to schedule a message, and the reminder if nobody replies" width="390"> |
+
 ### Organising the inbox
 
-- **Folders**: create, rename and delete them, and empty the Trash (right click on a folder).
-- **Labels** in colours (compatible with Thunderbird) and **virtual folders**.
-- **Rules** that sort the mail for you.
-- **Several messages at once**: archive, delete, move, label or mark them.
+- **Folders**: create, rename and delete them, with subfolders, and empty the Trash (right click on
+  a folder).
+- **Labels** in colours, with keys 1 to 9, stored on the server and compatible with Thunderbird.
+- **Virtual folders**: saved searches that are always up to date.
+- **Rules** by sender, recipient or subject: move, label, mark as read, star or delete.
+- **Several messages at once**: archive, delete, snooze, move, label, star or mark them.
 - **Drag** messages to a folder, and files to the message you are writing.
 - **Snooze**: messages leave the inbox and come back on the day you choose.
 - **Archive** in subfolders by year or month, and automatic archiving of old mail.
 - **Unsubscribe** from newsletters with a button in the message.
 - **Import** mail from Thunderbird (profiles and mbox), Maildir and Outlook (PST).
 
+| Several messages at once | Snooze |
+|---|---|
+| <img src="docs/screenshots/selection-en.png" alt="Three messages selected and the bar with what can be done to them" width="390"> | <img src="docs/screenshots/snooze-en.png" alt="Shortcuts and calendar to choose when a message comes back" width="390"> |
+
+| Rules | Unsubscribe |
+|---|---|
+| <img src="docs/screenshots/rules-en.png" alt="List of rules and the form for a new one" width="390"> | <img src="docs/screenshots/unsubscribe-en.png" alt="A newsletter with the button to unsubscribe" width="390"> |
+
 ### Security and privacy
 
-- **Encrypted on the computer** (SQLCipher); passwords and tokens in the system's keyring.
-- **Signing and encryption** with OpenPGP (PGP/MIME) and S/MIME.
-- **Junk mail filter** that learns from what you mark.
-- **Warnings** about phishing and forged senders when reading a message.
+- **Encrypted on the computer**: the database uses SQLCipher, and passwords and tokens are in the
+  system's keyring.
+- **Signing and encryption** with OpenPGP (PGP/MIME) and S/MIME, creating the keys or importing yours.
+- **Warnings** about phishing and forged senders, worked out on the computer without sending anything.
+- **Junk mail filter** that learns from what you mark, also on the computer.
 - **Your own S3-compatible storage** (optional): encrypted copies of the attachments, and links to
-  files instead of attaching them.
+  files instead of attaching them, private and with an expiry date.
+
+| Phishing warning | Keys to sign and encrypt |
+|---|---|
+| <img src="docs/screenshots/phishing-en.png" alt="Warning in a message whose link opens a different site from the one it shows" width="390"> | <img src="docs/screenshots/encryption-en.png" alt="OpenPGP key and S/MIME certificate of an account in Preferences" width="390"> |
 
 ### Calendar, contacts, tasks and news
 
-- **Calendar**: agenda, week and day views next to the month, all-day events and recurrences.
+- **Calendar**: agenda, week and day views next to the month, several calendars, all-day events and
+  recurrences.
 - **Notices** before each event, with the time you choose for each one.
 - **Meeting invitations**: answer them from the message, and invite others to your events.
-- **Contacts**: address book with search and autocompletion while typing recipients.
-- **Tasks**: list with due date, priority and notifications; tasks falling due appear in
-  the agenda. They sync over CalDAV (VTODO).
-- **News**: RSS, Atom and JSON Feed subscriptions, in folders.
+- **Contacts**: address book with search, several emails and phones, and notes.
+- **Tasks**: due date, priority, progress and notifications; tasks falling due appear in the
+  agenda. They sync over CalDAV (VTODO).
+- **News**: RSS, Atom and JSON Feed subscriptions, in folders, with starred items and OPML import
+  and export.
 - **Two-way sync** of calendar and contacts with CalDAV/CardDAV (Nextcloud, Radicale, Fastmail,
   iCloud…), Google Calendar and Contacts, and Microsoft 365.
 
+| Week view | Meeting invitation |
+|---|---|
+| <img src="docs/screenshots/week-en.png" alt="Calendar with the events of the week" width="390"> | <img src="docs/screenshots/invitation-en.png" alt="Invitation in a message, with buttons to accept, maybe or decline" width="390"> |
+
+| Contacts | News |
+|---|---|
+| <img src="docs/screenshots/contacts-en.png" alt="Address book with a contact open" width="390"> | <img src="docs/screenshots/news-en.png" alt="List of news and the summary of one of them" width="390"> |
+
 ### The application
 
+- **Your way**: light or dark theme, density, font and size, and three layouts for the mail panes.
+- **Keyboard shortcuts** for the usual commands, which you can change.
+- **Notifications** of new mail, events, tasks, news and reminders.
+- **Every setting** is in Preferences, and also in a text file.
 - **Works offline**, and stays open in the background when the window is closed, so that
   notifications arrive (Menu > Quit ends it).
-- **Local REST API** for almost everything the application does, documented with OpenAPI 3.2: see the
-  [guide](docs/API.md).
+- **Local REST API** for almost everything the application does, documented with OpenAPI 3.2, with
+  tokens to use it from other computers: see the [guide](docs/API.md).
+- **From the terminal**: import mail, manage the API tokens and see the settings.
 - **Languages**: English and Spanish, following the system language.
+- **Linux, Windows and macOS**, with packages for the main Linux distributions.
+
+| Appearance | Keyboard shortcuts |
+|---|---|
+| <img src="docs/screenshots/appearance-en.png" alt="Theme, density and font in Preferences" width="390"> | <img src="docs/screenshots/keyboard-en.png" alt="List of commands with their keys in Preferences" width="390"> |
 
 ## Install on Linux
 
