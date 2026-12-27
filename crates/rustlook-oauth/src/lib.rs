@@ -288,7 +288,7 @@ impl Authorization {
 }
 
 async fn reply(sock: &mut tokio::net::TcpStream, status: u16, text: &str) {
-    let lang = rustlook_i18n::language();
+    let lang = rustlook_i18n::language().replace('_', "-");
     let html = format!(
         "<!DOCTYPE html><html lang=\"{lang}\"><meta charset=\"utf-8\"><title>Rustlook</title>\
          <body style=\"font-family:sans-serif;text-align:center;margin-top:4em\"><p>{text}</p>"

@@ -61,7 +61,8 @@ Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.4.0.
   GNOME keyring. Works offline.
 - **Local REST API** for almost everything the application does, documented with OpenAPI 3.2: see the
   [guide](docs/API.md).
-- **Languages**: English and Spanish, following the system language.
+- **Languages**: English and Spanish, following the system language. You can
+  [add yours](CONTRIBUTING.md#translating).
 
 ## Install on Linux
 

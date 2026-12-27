@@ -62,7 +62,8 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas. Última versión:
   llavero de GNOME. Funciona sin conexión.
 - **API REST** local para casi todo lo que hace la aplicación, documentada con OpenAPI 3.2: mira la
   [guía](docs/API.ES.md).
-- **Idiomas**: castellano e inglés, según el idioma del sistema.
+- **Idiomas**: castellano e inglés, según el idioma del sistema. Puedes
+  [añadir el tuyo](CONTRIBUTING.ES.md#traducir).
 
 ## Instalar en Linux
 

@@ -52,7 +52,7 @@ La UI y la API comparten el mismo núcleo y la misma base de datos. La sincroniz
 | `rustlook-sync` | Motor de sincronización incremental (UIDVALIDITY/UIDNEXT, CONDSTORE si existe) |
 | `rustlook-api` | Servidor REST (axum), auth por token, `openapi/rustlook.yaml` (OpenAPI 3.2.0) |
 | `rustlook-app` | Binario de escritorio GTK4/libadwaita; arranca la API si está activada |
-| `rustlook-i18n` | Traducción de los textos de la interfaz (`po/es.po`) |
+| `rustlook-i18n` | Traducción de los textos de la interfaz (`po/*.po`) |
 
 ## Esquema SQLite (Fase 1)
 

@@ -34,5 +34,7 @@ Añade esta línea en la descripción de tu primer pull request:
 
 y firma tus commits con `git commit -s` (Signed-off-by).
 
+Si traduces en la plataforma de traducción del Proyecto, lo aceptas allí en su lugar, antes de tu primera traducción.
+
 ---
 *Nota: este texto es una plantilla de partida. Se recomienda revisarlo con un abogado antes de aceptar contribuciones externas.*

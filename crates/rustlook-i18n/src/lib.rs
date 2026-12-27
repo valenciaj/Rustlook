@@ -2,34 +2,33 @@
 //! Translation of the texts shown to the user.
 //!
 //! The source code is written in English. Each other language has a gettext catalogue in
-//! `po/<language>.po`, built into the binary. The language is taken from the system, with
-//! the usual variables (`LC_ALL`, `LC_MESSAGES`, `LANG` and `LANGUAGE`). A text without a
-//! translation is shown in English.
+//! `po/<language>.po`; `build.rs` builds into the binary those that are translated enough.
+//! The language is taken from the system, with the usual variables (`LC_ALL`, `LC_MESSAGES`,
+//! `LANG` and `LANGUAGE`). A text without a translation is shown in English.
 //!
 //! - [`tr`]: a fixed text.
 //! - [`trc`]: a fixed text that needs a context, because English uses the same word twice.
 //! - [`trf!`]: a text with values, in the style of `format!`.
 //! - [`msg!`]: marks a text in a constant; it is translated later with [`tr`].
 
-use std::collections::HashMap;
 use std::fmt::Display;
 use std::sync::LazyLock;
 
-const SPANISH: &str = include_str!("../po/es.po");
+mod po;
 
-/// Languages with a catalogue, besides English.
-const CATALOGUES: [(&str, &str); 1] = [("es", SPANISH)];
+pub use po::{Catalogue, parse_po};
+
+// `CATALOGUES`: code and contents of each catalogue, besides English.
+include!(concat!(env!("OUT_DIR"), "/catalogues.rs"));
 
 struct Current {
     language: &'static str,
     texts: Catalogue,
 }
 
-/// Translations by (context, English text). The context is empty in most of them.
-pub type Catalogue = HashMap<(String, String), String>;
-
 static CURRENT: LazyLock<Current> = LazyLock::new(|| {
-    let language = pick_language(|name| {
+    let known: Vec<&str> = CATALOGUES.iter().map(|(code, _)| *code).collect();
+    let language = pick_language(&known, |name| {
         std::env::var(name).ok().or_else(|| if name == "LANG" { system_locale() } else { None })
     });
     let texts = CATALOGUES
@@ -40,7 +39,7 @@ static CURRENT: LazyLock<Current> = LazyLock::new(|| {
     Current { language, texts }
 });
 
-/// Code of the language in use (`en`, `es`...).
+/// Code of the language in use, as in the name of its catalogue (`en`, `es`, `pt_BR`...).
 pub fn language() -> &'static str {
     CURRENT.language
 }
@@ -145,89 +144,45 @@ fn system_locale() -> Option<String> {
 
 /// Chooses the language as gettext does: the locale comes from `LC_ALL`, `LC_MESSAGES` or
 /// `LANG`; `LANGUAGE` lists preferences, except in the C locale.
-fn pick_language(var: impl Fn(&str) -> Option<String>) -> &'static str {
+fn pick_language(known: &[&'static str], var: impl Fn(&str) -> Option<String>) -> &'static str {
     let set = |name: &str| var(name).filter(|v| !v.is_empty());
     let locale = set("LC_ALL").or_else(|| set("LC_MESSAGES")).or_else(|| set("LANG"));
-    let Some(locale) = locale.filter(|l| !matches!(code(l), "C" | "POSIX")) else {
+    let Some(locale) = locale.filter(|l| !matches!(base(l), "C" | "POSIX")) else {
         return "en";
     };
     let wanted = set("LANGUAGE").unwrap_or_default();
     for candidate in wanted.split(':').filter(|l| !l.is_empty()).chain([locale.as_str()]) {
-        match code(candidate) {
-            "en" => return "en",
-            c => {
-                if let Some((known, _)) = CATALOGUES.iter().find(|(known, _)| *known == c) {
-                    return known;
-                }
+        if base(candidate) == "en" {
+            return "en";
+        }
+        for code in codes(candidate) {
+            if let Some(found) = known.iter().find(|k| **k == code) {
+                return found;
             }
         }
     }
     "en"
 }
 
+/// Names that the catalogue of a locale can have, from the most to the least specific:
+/// `pt-BR` → `pt_BR`, `pt`.
+fn codes(locale: &str) -> Vec<String> {
+    let full = locale.split(['.', '@']).next().unwrap_or_default().replace('-', "_");
+    let language = base(locale);
+    let mut codes = vec![full.clone()];
+    // Chinese is translated by script, but Linux gives the country.
+    if language == "zh" {
+        let traditional = full.split('_').any(|p| matches!(p, "Hant" | "TW" | "HK" | "MO"));
+        let simplified = full.split('_').any(|p| p == "Hans");
+        codes.push(if traditional && !simplified { "zh_Hant" } else { "zh_Hans" }.to_string());
+    }
+    codes.push(language.to_string());
+    codes
+}
+
 /// `es_ES.UTF-8@euro` or `es-ES` → `es`.
-fn code(locale: &str) -> &str {
+fn base(locale: &str) -> &str {
     locale.split(['_', '-', '.', '@']).next().unwrap_or_default()
-}
-
-/// Reads a catalogue in gettext's PO format (without plurals).
-pub fn parse_po(po: &str) -> Catalogue {
-    #[derive(Clone, Copy, PartialEq)]
-    enum Field {
-        Context,
-        Id,
-        Text,
-    }
-    let mut out = Catalogue::new();
-    let mut entry = [String::new(), String::new(), String::new()];
-    let mut field = None;
-    let mut finish = |entry: &mut [String; 3]| {
-        let [context, id, text] = std::mem::take(entry);
-        // The entry with an empty id is the catalogue's header.
-        if !id.is_empty() && !text.is_empty() {
-            out.insert((context, id), text);
-        }
-    };
-    for line in po.lines().map(str::trim) {
-        let (starts, quoted) = if let Some(r) = line.strip_prefix("msgctxt ") {
-            (Some(Field::Context), r)
-        } else if let Some(r) = line.strip_prefix("msgid ") {
-            (Some(Field::Id), r)
-        } else if let Some(r) = line.strip_prefix("msgstr ") {
-            (Some(Field::Text), r)
-        } else {
-            (None, line)
-        };
-        // After a msgstr, a msgctxt or msgid opens the next entry.
-        if field == Some(Field::Text) && matches!(starts, Some(Field::Context | Field::Id)) {
-            finish(&mut entry);
-        }
-        field = starts.or(field);
-        if let (Some(f), Some(text)) =
-            (field, quoted.strip_prefix('"').and_then(|q| q.strip_suffix('"')))
-        {
-            unescape(text, &mut entry[f as usize]);
-        }
-    }
-    finish(&mut entry);
-    out
-}
-
-fn unescape(text: &str, out: &mut String) {
-    let mut chars = text.chars();
-    while let Some(c) = chars.next() {
-        if c != '\\' {
-            out.push(c);
-            continue;
-        }
-        match chars.next() {
-            Some('n') => out.push('\n'),
-            Some('t') => out.push('\t'),
-            Some('r') => out.push('\r'),
-            Some(other) => out.push(other),
-            None => {}
-        }
-    }
 }
 
 #[cfg(test)]
@@ -235,7 +190,8 @@ mod tests {
     use super::*;
 
     fn pick(vars: &[(&str, &str)]) -> &'static str {
-        pick_language(|n| vars.iter().find(|(k, _)| *k == n).map(|(_, v)| v.to_string()))
+        let known = ["es", "pt_BR", "zh_Hans", "zh_Hant"];
+        pick_language(&known, |n| vars.iter().find(|(k, _)| *k == n).map(|(_, v)| v.to_string()))
     }
 
     #[test]
@@ -253,23 +209,23 @@ mod tests {
     }
 
     #[test]
+    fn language_with_country_or_script() {
+        assert_eq!(pick(&[("LANG", "pt_BR.UTF-8")]), "pt_BR");
+        assert_eq!(pick(&[("LANG", "pt-BR")]), "pt_BR");
+        // As gettext does, the catalogue of another country is not used.
+        assert_eq!(pick(&[("LANG", "pt_PT.UTF-8")]), "en");
+        assert_eq!(pick(&[("LANG", "zh_CN.UTF-8")]), "zh_Hans");
+        assert_eq!(pick(&[("LANG", "zh_TW.UTF-8")]), "zh_Hant");
+        assert_eq!(pick(&[("LANG", "zh-Hant-HK")]), "zh_Hant");
+        assert_eq!(pick(&[("LANG", "zh-Hans-HK")]), "zh_Hans");
+    }
+
+    #[test]
     fn fills_in_values() {
         assert_eq!(trf!("{} of {}", 1, "x"), "1 of x");
         assert_eq!(trf!("{1} {0} {name}", 1, name = "n", 2), "2 1 n");
         assert_eq!(trf!("no values {{x}}"), "no values {x}");
         // A value with braces is not interpreted again.
         assert_eq!(trf!("<{a}>", a = "{b}"), "<{b}>");
-    }
-
-    #[test]
-    fn reads_po() {
-        let c = parse_po(
-            "msgid \"\"\nmsgstr \"Language: es\\n\"\n\n# note\nmsgid \"One\\n\"\n\"two\"\n\
-             msgstr \"Uno\\n\"\n\"\\\"dos\\\"\"\n\nmsgctxt \"short\"\nmsgid \"Inbox\"\n\
-             msgstr \"Entrada\"\n\nmsgid \"Missing\"\nmsgstr \"\"\n",
-        );
-        assert_eq!(c.len(), 2);
-        assert_eq!(c[&(String::new(), "One\ntwo".into())], "Uno\n\"dos\"");
-        assert_eq!(c[&("short".into(), "Inbox".into())], "Entrada");
     }
 }
