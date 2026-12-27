@@ -32,6 +32,7 @@ Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.4.0.
   - Coloured labels (compatible with Thunderbird) and virtual folders.
   - Create, rename and delete folders, and empty the Trash (right click on a folder).
   - Select several messages and archive, delete, move, label or mark them at once.
+  - Drag messages to a folder, and files to the message you are writing.
   - Junk mail filter that learns from what you mark.
   - Warnings about phishing and forged senders when reading a message.
   - Archive in subfolders by year or month, and automatic archiving of old mail.
@@ -254,6 +255,7 @@ completed ones…) are in Preferences > Tasks.
   list. The ✓ button above the list (or X) shows checkboxes, to select without the keyboard.
 - **Act**: a bar appears below the list to archive, delete, mark as junk, move, label, mark
   as read or star. The usual keys also work on the whole selection.
+- **Drag** any of them to a folder of the sidebar to move them all.
 - **Leave**: Esc.
 
 Selecting a conversation selects all its messages in the list. Messages from several accounts
@@ -384,6 +386,14 @@ system. The button next to it saves it.
   the name.
 - **You open a read-only copy**, in `~/.cache/rustlook` on Linux, which is deleted when you quit
   Rustlook. To edit a file and keep the changes, save it first.
+
+### Drag and drop
+
+- **Messages to a folder**: drag one from the list to a folder of the sidebar, which is highlighted
+  if they can be moved there (only within the same account). A conversation takes all its messages
+  in the list, and a selected message, the whole selection.
+- **Files to a message**: drop them anywhere on the message you are writing to attach them. Folders
+  cannot be attached: compress them first.
 
 ### S3 storage for attachments and links
 
