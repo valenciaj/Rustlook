@@ -5390,3 +5390,11 @@ msgstr "no hay contactos en el fichero"
 #: rustlook-service/src/pim_files.rs
 msgid "there are no events or tasks in the file"
 msgstr "no hay eventos ni tareas en el fichero"
+
+#: rustlook-app/src/pim_files.rs
+msgid "All address books"
+msgstr "Todas las libretas"
+
+#: rustlook-app/src/pim_files.rs
+msgid "All calendars"
+msgstr "Todos los calendarios"

@@ -227,7 +227,11 @@ impl Files {
         if collections.len() < 2 {
             return self.save(None);
         }
-        let mut targets = vec![(None, tr("All").to_string())];
+        let all = match self.kind {
+            Kind::Contacts => tr("All address books"),
+            Kind::Calendar => tr("All calendars"),
+        };
+        let mut targets = vec![(None, all.to_string())];
         targets.extend(collections.into_iter().map(|(id, name)| (Some(id), name)));
         let names: Vec<String> = targets.iter().map(|(_, name)| name.clone()).collect();
         let (list, row) = picker(self.row_title(), self.icon(), &names);
