@@ -46,6 +46,15 @@ impl DavCollection {
     }
 }
 
+/// State of a remote collection, to know whether it has changed and ask only for that.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CollectionState {
+    /// Changes with every change in the collection (CTag).
+    pub version: Option<String>,
+    /// Where to continue from (sync-token).
+    pub token: Option<String>,
+}
+
 /// An event or contact as seen by the sync.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SyncItem {
@@ -80,6 +89,7 @@ impl Store {
             ),
             params![id, c.kind(), now],
         )?;
+        self.pim_changed();
         Ok(())
     }
 
@@ -147,6 +157,22 @@ impl Store {
         let n = tx.execute("DELETE FROM dav_accounts WHERE id = ?1", [id])?;
         tx.commit()?;
         if n == 0 { Err(Error::NotFound) } else { Ok(()) }
+    }
+
+    /// Accounts with something changed or deleted here that the server does not have yet.
+    pub fn dav_accounts_to_upload(&self) -> Result<Vec<i64>> {
+        let mut st = self.conn.prepare(
+            "SELECT dav_account_id FROM calendars WHERE dav_account_id IS NOT NULL AND (
+                 id IN (SELECT calendar_id FROM events WHERE dirty)
+                 OR id IN (SELECT calendar_id FROM tasks WHERE dirty)
+                 OR id IN (SELECT collection_id FROM dav_deleted WHERE kind = 'calendar'))
+             UNION
+             SELECT dav_account_id FROM address_books WHERE dav_account_id IS NOT NULL AND (
+                 id IN (SELECT address_book_id FROM contacts WHERE dirty)
+                 OR id IN (SELECT collection_id FROM dav_deleted WHERE kind = 'addressbook'))",
+        )?;
+        let rows = st.query_map([], |r| r.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
     pub fn set_dav_last_sync(&self, id: i64, at: chrono::DateTime<chrono::Utc>) -> Result<()> {
@@ -227,6 +253,28 @@ impl Store {
             params![c.kind(), id],
         )?;
         self.conn.execute(&format!("DELETE FROM {} WHERE id = ?1", c.table()), [id])?;
+        Ok(())
+    }
+
+    /// What the collection was like on the server at the end of the last sync.
+    pub fn collection_state(&self, c: DavCollection, id: i64) -> Result<CollectionState> {
+        Ok(self.conn.query_row(
+            &format!("SELECT sync_version, sync_token FROM {} WHERE id = ?1", c.table()),
+            [id],
+            |r| Ok(CollectionState { version: r.get(0)?, token: r.get(1)? }),
+        )?)
+    }
+
+    pub fn set_collection_state(
+        &self,
+        c: DavCollection,
+        id: i64,
+        state: &CollectionState,
+    ) -> Result<()> {
+        self.conn.execute(
+            &format!("UPDATE {} SET sync_version = ?2, sync_token = ?3 WHERE id = ?1", c.table()),
+            params![id, state.version, state.token],
+        )?;
         Ok(())
     }
 

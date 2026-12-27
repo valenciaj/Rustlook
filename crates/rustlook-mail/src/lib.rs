@@ -35,6 +35,14 @@ pub enum Error {
 
 pub type Result<T> = std::result::Result<T, Error>;
 
+impl Error {
+    /// The IMAP server answered no; the connection still works.
+    pub fn is_refusal(&self) -> bool {
+        use async_imap::error::Error as E;
+        matches!(self, Error::Imap(E::No(_) | E::Bad(_)))
+    }
+}
+
 pub use rustlook_core::Credential;
 use rustlook_i18n::{tr, trf};
 

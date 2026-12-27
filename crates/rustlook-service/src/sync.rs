@@ -4,6 +4,9 @@
 //! Per folder: if UIDVALIDITY changes the local copy is discarded; messages
 //! no longer on the server are deleted, flags are updated and new UIDs are
 //! downloaded in batches.
+//!
+//! If the server numbers its changes (CONDSTORE), folders without changes are not even opened, and
+//! in the others only what has changed since the last sync is requested.
 
 use crate::{Result, Service};
 use rustlook_core::FolderRole;
@@ -30,16 +33,41 @@ pub struct SyncReport {
     pub archived: usize,
 }
 
+impl SyncReport {
+    /// Is there anything different here after the sync?
+    pub fn changed(&self) -> bool {
+        *self != Self { folders: self.folders, auto_replies: self.auto_replies, ..Self::default() }
+    }
+}
+
 impl Service {
     /// Connects to the account's IMAP server and syncs it.
     pub async fn sync_account(&self, account_id: i64) -> Result<SyncReport> {
+        self.sync_folders(account_id, None).await
+    }
+
+    /// Syncs only these folders (server paths) of the account; `None`: all of them.
+    pub async fn sync_folders(
+        &self,
+        account_id: i64,
+        only: Option<&[String]>,
+    ) -> Result<SyncReport> {
         let account = self.store().account(account_id)?;
         let client = self.imap_connect(&account).await?;
-        self.sync_with(account_id, client).await
+        self.sync_folders_with(account_id, client, only).await
     }
 
     /// Syncs using an already connected client (useful for tests with their own TLS).
-    pub async fn sync_with(&self, account_id: i64, mut client: ImapClient) -> Result<SyncReport> {
+    pub async fn sync_with(&self, account_id: i64, client: ImapClient) -> Result<SyncReport> {
+        self.sync_folders_with(account_id, client, None).await
+    }
+
+    async fn sync_folders_with(
+        &self,
+        account_id: i64,
+        mut client: ImapClient,
+        only: Option<&[String]>,
+    ) -> Result<SyncReport> {
         let mut report = SyncReport::default();
         let labels_on_server = self.settings().labels.sync_to_server;
         // Otherwise a folder renamed between the listing and here would be taken for a deleted one.
@@ -51,7 +79,7 @@ impl Service {
         for f in &remote {
             let id = self.store().upsert_folder(account_id, &f.path, &f.name, f.role)?;
             keep.push(id);
-            if f.selectable {
+            if f.selectable && only.is_none_or(|o| o.contains(&f.path)) {
                 selectable.push((id, f.path.clone()));
             }
         }
@@ -62,8 +90,11 @@ impl Service {
         let inbox =
             remote.iter().find(|f| f.role == Some(FolderRole::Inbox)).map(|f| f.path.clone());
         for (folder_id, path) in selectable {
-            let status = client.select(&path).await?;
             let saved = self.store().folder_sync_state(folder_id)?;
+            if saved.modseq.is_some() && self.up_to_date(&mut client, folder_id, &path).await? {
+                continue;
+            }
+            let status = client.select(&path).await?;
             // Rules only touch new mail, not what was already there on the first sync.
             let apply_rules =
                 inbox.as_deref() == Some(path.as_str()) && saved.uidvalidity.is_some();
@@ -77,17 +108,44 @@ impl Service {
 
             let mut remote_flags: HashMap<u32, _> = HashMap::new();
             let mut remote_keywords: HashMap<u32, BTreeSet<String>> = HashMap::new();
-            for (uid, flags, keywords) in client.uids_flags_keywords(&status).await? {
+            let same_folder = saved.uidvalidity == Some(status.uidvalidity);
+            // `None`: `remote_flags` has every message in the folder.
+            let since = saved.modseq.filter(|_| same_folder && status.modseq.is_some());
+            let listed = match since {
+                Some(modseq) => client.changed_since(&status, modseq).await?,
+                None => client.uids_flags_keywords(&status).await?,
+            };
+            for (uid, flags, keywords) in listed {
                 remote_flags.insert(uid, flags);
                 remote_keywords.insert(uid, keywords.iter().map(|k| k.to_lowercase()).collect());
             }
             let local = self.store().local_uids(folder_id)?;
             let mut local_uids = HashSet::new();
+            // The changes do not say what was deleted: if the numbers do not add up, the list of
+            // UIDs is requested.
+            let present = match since {
+                Some(_) => {
+                    let here: HashSet<u32> = local.iter().map(|(_, uid, _)| *uid).collect();
+                    let new = remote_flags.keys().filter(|u| !here.contains(u)).count();
+                    if here.len() + new == status.exists as usize {
+                        None
+                    } else {
+                        Some(client.uids().await?)
+                    }
+                }
+                None => None,
+            };
             {
                 let store = self.store();
                 let mut local_keywords = store.folder_keywords(folder_id)?;
                 for (id, uid, flags) in local {
                     match remote_flags.get(&uid) {
+                        // Without changes since the last sync.
+                        None if since.is_some()
+                            && present.as_ref().is_none_or(|p| p.contains(&uid)) =>
+                        {
+                            local_uids.insert(uid);
+                        }
                         None => {
                             store.delete_message(id)?;
                             report.deleted += 1;
@@ -115,8 +173,10 @@ impl Service {
                 }
             }
 
-            let mut new: Vec<u32> =
-                remote_flags.keys().copied().filter(|u| !local_uids.contains(u)).collect();
+            let mut new: Vec<u32> = match &present {
+                Some(p) => p.iter().copied().filter(|u| !local_uids.contains(u)).collect(),
+                None => remote_flags.keys().copied().filter(|u| !local_uids.contains(u)).collect(),
+            };
             // Newest first, so they show up earlier in the inbox.
             new.sort_unstable_by(|a, b| b.cmp(a));
             for chunk in new.chunks(BATCH) {
@@ -147,18 +207,46 @@ impl Service {
                 report.auto_replies += self.auto_reply(account_id, &arrived).await?;
             }
 
+            // What was changed here meanwhile and could not be sent has to go with the next sync.
+            let pending = !self.store().folder_pending_flags(folder_id)?.is_empty();
             self.store().set_folder_sync_state(
                 folder_id,
-                FolderSync { uidvalidity: Some(status.uidvalidity), uidnext: status.uidnext },
+                FolderSync {
+                    uidvalidity: Some(status.uidvalidity),
+                    uidnext: status.uidnext,
+                    modseq: status.modseq.filter(|_| !pending),
+                },
             )?;
         }
 
-        report.archived = self.auto_archive_after_sync(account_id, &mut client).await;
+        if only.is_none() {
+            report.archived = self.auto_archive_after_sync(account_id, &mut client).await;
+        }
 
         if let Err(e) = client.logout().await {
             tracing::debug!(error = %e, "IMAP logout");
         }
         Ok(report)
+    }
+
+    /// Is the folder the same as at the end of the last sync? Without opening it.
+    async fn up_to_date(
+        &self,
+        client: &mut ImapClient,
+        folder_id: i64,
+        path: &str,
+    ) -> Result<bool> {
+        if !client.supports_condstore().await? {
+            return Ok(false);
+        }
+        let there = client.glance(path).await?;
+        let store = self.store();
+        let here = store.folder_sync_state(folder_id)?;
+        Ok(there.modseq.is_some()
+            && there.modseq == here.modseq
+            && there.uidvalidity == here.uidvalidity
+            && there.uidnext == here.uidnext
+            && there.exists == store.folder_message_count(folder_id)?)
     }
 }
 

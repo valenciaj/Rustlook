@@ -4286,7 +4286,7 @@ components:
               maximum: 1440
               default: 5
               description: 'Minutes between automatic syncs (0 = manual only).'
-            idle: { type: boolean, default: true, description: 'Instant new mail (IMAP IDLE).' }
+            idle: { type: boolean, default: true, description: 'Instant new mail (IMAP IDLE), and a look at the other folders every minute.' }
             page_size:
               type: integer
               minimum: 50
@@ -4391,6 +4391,10 @@ components:
               maximum: 1440
               default: 5
               description: 'Minutes between CalDAV/CardDAV/Graph syncs (0 = manual only).'
+            instant:
+              type: boolean
+              default: true
+              description: Upload the changes at once and ask the servers every minute.
             agenda_days:
               type: integer
               minimum: 1

@@ -204,6 +204,7 @@ async fn sync_both_ways() {
 }
 
 /// Changes on both sides that do not clash, and deletions against changes.
+// Each test that counts changes has its own user: they run at the same time.
 #[tokio::test]
 async fn combines_changes_of_both_sides() {
     let Ok(base) = std::env::var("RUSTLOOK_TEST_DAV") else {
@@ -211,8 +212,8 @@ async fn combines_changes_of_both_sides() {
         return;
     };
     let tag = format!("m{}{}", std::process::id(), Utc::now().timestamp_subsec_nanos());
-    let other = Client::new(&base, "ana", "secreto").unwrap();
-    let cal_url = format!("{base}/ana/{tag}/");
+    let other = Client::new(&base, "marta", "secreto").unwrap();
+    let cal_url = format!("{base}/marta/{tag}/");
     other.create_collection(&cal_url, Kind::Calendar, &tag).await.unwrap();
     let ev = |n: usize| IcalEvent {
         uid: format!("{tag}-{n}"),
@@ -230,7 +231,7 @@ async fn combines_changes_of_both_sides() {
         other.put(&url(n), Kind::Calendar, to_ics(&ev(n)), None).await.unwrap();
     }
     let svc = Service::in_memory(Arc::new(MemorySecrets::default())).unwrap();
-    let (acc, _) = svc.add_dav_account("Ana", &base, "ana", "secreto").await.unwrap();
+    let (acc, _) = svc.add_dav_account("Ana", &base, "marta", "secreto").await.unwrap();
     let cal = svc
         .store()
         .dav_collections(DavCollection::Calendar, acc.id)
@@ -439,4 +440,91 @@ async fn google_account_uses_its_token() {
     svc.remove_account(g.id).await.unwrap();
     assert!(svc.dav_accounts().unwrap().is_empty());
     other.delete(&cal_url, None).await.unwrap();
+}
+
+/// Changes here are uploaded on their own, and those of another device are found with the
+/// sync-token.
+#[tokio::test]
+async fn instant_and_incremental() {
+    let Ok(base) = std::env::var("RUSTLOOK_TEST_DAV") else {
+        eprintln!("RUSTLOOK_TEST_DAV not set: test skipped");
+        return;
+    };
+    let tag = format!("{}{}", std::process::id(), Utc::now().timestamp_subsec_nanos());
+    let other = Client::new(&base, "nora", "secreto").unwrap();
+    let book_url = format!("{base}/nora/live{tag}/");
+    other.create_collection(&book_url, Kind::AddressBook, "Al momento").await.unwrap();
+    let card = |name: &str| Card {
+        uid: format!("{name}{tag}"),
+        full_name: name.into(),
+        emails: vec!["x@example.org".into()],
+        ..Default::default()
+    };
+    for name in ["uno", "dos"] {
+        let url = format!("{book_url}{name}.vcf");
+        other.put(&url, Kind::AddressBook, to_vcf(&card(name)), None).await.unwrap();
+    }
+
+    let svc = Arc::new(Service::in_memory(Arc::new(MemorySecrets::default())).unwrap());
+    let (acc, _) = svc.add_dav_account("Ana", &base, "nora", "secreto").await.unwrap();
+    let find = |svc: &Service| {
+        let all = svc.store().dav_collections(DavCollection::AddressBook, acc.id).unwrap();
+        all.into_iter().find(|(_, u)| *u == book_url).unwrap().0
+    };
+    let book = find(&svc);
+    let state = svc.store().collection_state(DavCollection::AddressBook, book).unwrap();
+    assert!(state.version.is_some() && state.token.is_some(), "{state:?}");
+
+    // The server only says what has changed since the token.
+    let one = format!("{book_url}uno.vcf");
+    let two = format!("{book_url}dos.vcf");
+    let etag = other.list(&book_url).await.unwrap().into_iter().find(|r| r.url == one).unwrap();
+    let new = Card { full_name: "Uno bis".into(), ..card("uno") };
+    other.put(&one, Kind::AddressBook, to_vcf(&new), Some(&etag.etag)).await.unwrap();
+    other.delete(&two, None).await.unwrap();
+    let ch = other.changes(&book_url, state.token.as_deref().unwrap()).await.unwrap();
+    assert_eq!(ch.changed.iter().map(|r| &r.url).collect::<Vec<_>>(), [&one]);
+    assert_eq!(ch.removed, [two]);
+    let r = svc.sync_dav(acc.id).await.unwrap();
+    assert_eq!((r.downloaded, r.deleted), (1, 1), "{r:?}");
+    let names = |svc: &Service| -> Vec<String> {
+        let store = svc.store();
+        let items = store.sync_items(DavCollection::AddressBook, book).unwrap();
+        items.iter().map(|i| store.contact(i.id).unwrap().contact.full_name).collect()
+    };
+    assert_eq!(names(&svc), ["Uno bis"]);
+
+    // A token that the server does not know: the whole list is compared.
+    let odd = rustlook_store::CollectionState {
+        version: Some("otra".into()),
+        token: Some("http://radicale.org/ns/sync/inventado".into()),
+    };
+    svc.store().set_collection_state(DavCollection::AddressBook, book, &odd).unwrap();
+    let three = format!("{book_url}tres.vcf");
+    other.put(&three, Kind::AddressBook, to_vcf(&card("tres")), None).await.unwrap();
+    let r = svc.sync_dav(acc.id).await.unwrap();
+    assert_eq!((r.downloaded, r.deleted), (1, 0), "{r:?}");
+    assert_ne!(svc.store().collection_state(DavCollection::AddressBook, book).unwrap(), odd);
+
+    // Without asking for a sync, a new contact reaches the server.
+    let (tx, mut rx) = tokio::sync::mpsc::channel(4);
+    let watcher = {
+        let svc = svc.clone();
+        tokio::spawn(async move { svc.watch_dav(tx).await })
+    };
+    let contact = NewContact {
+        address_book_id: book,
+        full_name: "Al momento".into(),
+        emails: vec!["ya@example.org".into()],
+        ..Default::default()
+    };
+    svc.store().add_contact(&contact).unwrap();
+    let wait = std::time::Duration::from_secs(15);
+    let done = tokio::time::timeout(wait, rx.recv()).await.expect("not uploaded").unwrap();
+    assert_eq!(done.len(), 1);
+    assert_eq!(done[0].1.as_ref().unwrap().uploaded, 1);
+    assert_eq!(other.list(&book_url).await.unwrap().len(), 3);
+    assert!(svc.store().dav_accounts_to_upload().unwrap().is_empty());
+    drop(rx);
+    tokio::time::timeout(wait, watcher).await.expect("watch_dav did not end").unwrap();
 }

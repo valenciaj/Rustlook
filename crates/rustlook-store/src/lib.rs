@@ -42,6 +42,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0032_task_relations.sql"),
     include_str!("../migrations/0033_search_filters.sql"),
     include_str!("../migrations/0030_sync_conflicts.sql"),
+    include_str!("../migrations/0031_incremental_sync.sql"),
 ];
 
 /// Schema version that creates the address book (`0006_calendar_contacts.sql`).
@@ -69,6 +70,8 @@ pub type Result<T> = std::result::Result<T, Error>;
 
 pub struct Store {
     conn: Connection,
+    /// Called when something of a calendar or address book changes here.
+    on_pim_change: Option<Box<dyn Fn() + Send>>,
 }
 
 /// API token (the secret is never stored in the clear).
@@ -85,6 +88,8 @@ pub struct ApiToken {
 pub struct FolderSync {
     pub uidvalidity: Option<u32>,
     pub uidnext: Option<u32>,
+    /// HIGHESTMODSEQ up to which the local copy is up to date. `None`: compare everything.
+    pub modseq: Option<u64>,
 }
 
 impl Store {
@@ -107,9 +112,21 @@ impl Store {
     fn init(conn: Connection) -> Result<Self> {
         conn.pragma_update(None, "foreign_keys", "ON")?;
         conn.pragma_update_and_check(None, "journal_mode", "WAL", |_| Ok(()))?;
-        let mut store = Self { conn };
+        let mut store = Self { conn, on_pim_change: None };
         store.migrate()?;
         Ok(store)
+    }
+
+    /// `f` is called every time an event, task or contact is added, changed or deleted here (not
+    /// when it comes from the server), with the database still in use: it must return at once.
+    pub fn on_pim_change(&mut self, f: impl Fn() + Send + 'static) {
+        self.on_pim_change = Some(Box::new(f));
+    }
+
+    pub(crate) fn pim_changed(&self) {
+        if let Some(f) = &self.on_pim_change {
+            f();
+        }
     }
 
     fn migrate(&mut self) -> Result<()> {
@@ -467,19 +484,37 @@ impl Store {
     /// Stored IMAP sync state of the folder.
     pub fn folder_sync_state(&self, folder_id: i64) -> Result<FolderSync> {
         self.conn
-            .query_row("SELECT uidvalidity, uidnext FROM folders WHERE id = ?1", [folder_id], |r| {
-                Ok(FolderSync { uidvalidity: r.get(0)?, uidnext: r.get(1)? })
-            })
+            .query_row(
+                "SELECT uidvalidity, uidnext, modseq FROM folders WHERE id = ?1",
+                [folder_id],
+                |r| {
+                    Ok(FolderSync {
+                        uidvalidity: r.get(0)?,
+                        uidnext: r.get(1)?,
+                        // 63 bits at most (RFC 7162).
+                        modseq: r.get::<_, Option<i64>>(2)?.map(|m| m as u64),
+                    })
+                },
+            )
             .optional()?
             .ok_or(Error::NotFound)
     }
 
     pub fn set_folder_sync_state(&self, folder_id: i64, state: FolderSync) -> Result<()> {
         self.conn.execute(
-            "UPDATE folders SET uidvalidity = ?2, uidnext = ?3 WHERE id = ?1",
-            params![folder_id, state.uidvalidity, state.uidnext],
+            "UPDATE folders SET uidvalidity = ?2, uidnext = ?3, modseq = ?4 WHERE id = ?1",
+            params![folder_id, state.uidvalidity, state.uidnext, state.modseq.map(|m| m as i64)],
         )?;
         Ok(())
+    }
+
+    /// Messages stored in the folder.
+    pub fn folder_message_count(&self, folder_id: i64) -> Result<u32> {
+        Ok(self.conn.query_row(
+            "SELECT count(*) FROM messages WHERE folder_id = ?1",
+            [folder_id],
+            |r| r.get(0),
+        )?)
     }
 
     /// Deletes every local message in a folder (e.g. if UIDVALIDITY changes).
@@ -1017,7 +1052,7 @@ mod import;
 mod invitations;
 pub use conflicts::{Gone, Saved};
 pub use crypto::NewCryptoKey;
-pub use dav::{DavCollection, SyncItem, Tombstone};
+pub use dav::{CollectionState, DavCollection, SyncItem, Tombstone};
 pub use feeds::{FeedMeta, NewFeedItem};
 pub use flags::PendingFlags;
 pub use invitations::InvitationRecord;

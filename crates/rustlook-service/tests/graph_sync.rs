@@ -2,10 +2,10 @@
 //! Microsoft 365 calendar and contacts against a fake in-memory Graph.
 
 use axum::body::Bytes;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, patch, post, put};
+use axum::routing::{get, post, put};
 use axum::{Form, Json, Router};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
@@ -65,6 +65,16 @@ async fn create(st: St, h: HeaderMap, what: &str, mut body: Value) -> Response {
     (StatusCode::CREATED, Json(body)).into_response()
 }
 
+async fn one(st: St, h: HeaderMap, what: &str, id: String) -> Response {
+    if !authed(&h) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    match table(&mut st.lock().unwrap(), what).get(&id) {
+        Some(v) => Json(v.clone()).into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
 async fn change(st: St, h: HeaderMap, what: &str, id: String, body: Option<Value>) -> Response {
     if !authed(&h) {
         return StatusCode::UNAUTHORIZED.into_response();
@@ -95,12 +105,18 @@ async fn change(st: St, h: HeaderMap, what: &str, id: String, body: Option<Value
 
 async fn fake_graph(st: St) -> String {
     let list = |what: &'static str| {
-        move |State(st): State<St>, h: HeaderMap| async move {
+        move |State(st): State<St>, h: HeaderMap, Query(q): Query<HashMap<String, String>>| async move {
             if !authed(&h) {
                 return StatusCode::UNAUTHORIZED.into_response();
             }
             let mut db = st.lock().unwrap();
-            let v: Vec<Value> = table(&mut db, what).values().cloned().collect();
+            // As Graph does, only what was asked for (and always the etag).
+            let fields: Vec<&str> = q["$select"].split(',').chain(["@odata.etag"]).collect();
+            let v: Vec<Value> = table(&mut db, what)
+                .values()
+                .map(|v| fields.iter().map(|f| (f.to_string(), v[*f].clone())).collect())
+                .map(Value::Object)
+                .collect();
             Json(json!({"value": v})).into_response()
         }
     };
@@ -125,7 +141,10 @@ async fn fake_graph(st: St) -> String {
         )
         .route(
             "/v1.0/me/events/{id}",
-            patch(
+            get(|State(st): State<St>, h: HeaderMap, Path(id): Path<String>| {
+                one(st, h, "events", id)
+            })
+            .patch(
                 |State(st): State<St>,
                  h: HeaderMap,
                  Path(id): Path<String>,
@@ -145,7 +164,10 @@ async fn fake_graph(st: St) -> String {
         )
         .route(
             "/v1.0/me/contacts/{id}",
-            patch(
+            get(|State(st): State<St>, h: HeaderMap, Path(id): Path<String>| {
+                one(st, h, "contacts", id)
+            })
+            .patch(
                 |State(st): State<St>,
                  h: HeaderMap,
                  Path(id): Path<String>,

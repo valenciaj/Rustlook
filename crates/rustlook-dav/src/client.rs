@@ -29,6 +29,9 @@ const DAV: &str = "DAV:";
 const CALDAV: &str = "urn:ietf:params:xml:ns:caldav";
 const CARDDAV: &str = "urn:ietf:params:xml:ns:carddav";
 const APPLE: &str = "http://apple.com/ns/ical/";
+const CALSERVER: &str = "http://calendarserver.org/ns/";
+/// Answers in parts to a single `changes` (more than this is a server going round in circles).
+const MAX_PARTS: usize = 200;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -48,6 +51,21 @@ pub struct Collection {
     pub events: bool,
     /// Calendar that accepts tasks (VTODO).
     pub tasks: bool,
+    /// Changes whenever something in the collection does (CTag), if the server says it.
+    pub version: Option<String>,
+    /// To ask later only for what has changed since now (sync-token, RFC 6578).
+    pub token: Option<String>,
+}
+
+/// What has changed in a collection since a sync-token.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Changes {
+    /// New or modified, without content.
+    pub changed: Vec<Resource>,
+    /// URLs of those that are gone.
+    pub removed: Vec<String>,
+    /// To continue from here next time.
+    pub token: String,
 }
 
 /// Resource (event or card) with its ETag.
@@ -190,7 +208,7 @@ impl Client {
 
     async fn propfind(&self, url: &Url, depth: &str, props: &str) -> Result<String> {
         let body = format!(
-            r#"<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:" xmlns:c="{CALDAV}" xmlns:r="{CARDDAV}" xmlns:a="{APPLE}"><d:prop>{props}</d:prop></d:propfind>"#
+            r#"<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:" xmlns:c="{CALDAV}" xmlns:r="{CARDDAV}" xmlns:a="{APPLE}" xmlns:s="{CALSERVER}"><d:prop>{props}</d:prop></d:propfind>"#
         );
         self.xml("PROPFIND", url, depth, body).await
     }
@@ -268,7 +286,7 @@ impl Client {
                 .propfind(
                     &home,
                     "1",
-                    "<d:resourcetype/><d:displayname/><a:calendar-color/><c:supported-calendar-component-set/>",
+                    "<d:resourcetype/><d:displayname/><a:calendar-color/><c:supported-calendar-component-set/><s:getctag/><d:sync-token/>",
                 )
                 .await?;
             let doc = roxmltree::Document::parse(&x).map_err(|e| Error::Xml(e.to_string()))?;
@@ -316,7 +334,12 @@ impl Client {
                     .map(str::trim)
                     .filter(|c| c.starts_with('#') && c.len() >= 7)
                     .map(|c| c[..7].to_string());
-                out.push(Collection { url, kind, name, color, events, tasks });
+                let text =
+                    |ns, name| find_text(r, ns, name).map(str::trim).filter(|s| !s.is_empty());
+                let token = text(DAV, "sync-token").map(str::to_string);
+                let version =
+                    text(CALSERVER, "getctag").map(str::to_string).or_else(|| token.clone());
+                out.push(Collection { url, kind, name, color, events, tasks, version, token });
             }
         }
         Ok(out)
@@ -343,6 +366,69 @@ impl Client {
             });
         }
         Ok(out)
+    }
+
+    /// What has changed in a collection since `token` (sync-collection, RFC 6578). It fails if the
+    /// server does not support it or no longer remembers the token: then `list` is needed.
+    pub async fn changes(&self, collection: &str, token: &str) -> Result<Changes> {
+        let url = self.abs(collection)?;
+        let mut out = Changes { token: token.to_string(), ..Default::default() };
+        for _ in 0..MAX_PARTS {
+            let body = format!(
+                r#"<?xml version="1.0" encoding="utf-8"?><d:sync-collection xmlns:d="DAV:"><d:sync-token>{}</d:sync-token><d:sync-level>1</d:sync-level><d:prop><d:getetag/></d:prop></d:sync-collection>"#,
+                xml_escape(&out.token)
+            );
+            let x = self.xml("REPORT", &url, "0", body).await?;
+            let more = self.read_changes(&url, &x, &mut out)?;
+            if !more {
+                return Ok(out);
+            }
+        }
+        Err(Error::Xml("sync-collection does not end".into()))
+    }
+
+    /// Adds one answer to `out`. Returns whether there is more to ask for.
+    fn read_changes(&self, collection: &Url, xml: &str, out: &mut Changes) -> Result<bool> {
+        let doc = roxmltree::Document::parse(xml).map_err(|e| Error::Xml(e.to_string()))?;
+        let token = doc
+            .root_element()
+            .children()
+            .find(|n| n.has_tag_name((DAV, "sync-token")))
+            .and_then(|n| n.text())
+            .map(str::trim)
+            .filter(|t| !t.is_empty())
+            .ok_or_else(|| Error::Xml("sync-collection without sync-token".into()))?;
+        let mut more = false;
+        for r in doc.descendants().filter(|n| n.has_tag_name((DAV, "response"))) {
+            let Some(href) = find_text(r, DAV, "href") else { continue };
+            let url = self.abs(href.trim())?;
+            let status = r
+                .children()
+                .find(|c| c.has_tag_name((DAV, "status")))
+                .and_then(|s| s.text())
+                .unwrap_or_default();
+            if status.contains(" 507") {
+                more = true; // The answer is cut here; it goes on from the new token.
+            } else if url.path().ends_with('/') || url == *collection {
+                continue;
+            } else if status.contains(" 404") {
+                out.changed.retain(|c| c.url != url.as_str());
+                out.removed.push(url.to_string());
+            } else if let Some(etag) = find_text(r, DAV, "getetag") {
+                out.changed.retain(|c| c.url != url.as_str());
+                out.removed.retain(|u| u != url.as_str());
+                let etag = etag.trim().to_string();
+                out.changed.push(Resource { url: url.to_string(), etag, data: None });
+            } else {
+                // Changed, but without saying its version: better to ask for the whole list.
+                return Err(Error::Xml("sync-collection without getetag".into()));
+            }
+        }
+        if more && token == out.token {
+            return Err(Error::Xml("sync-collection does not move on".into()));
+        }
+        out.token = token.to_string();
+        Ok(more)
     }
 
     /// Downloads several resources at once (calendar-multiget / addressbook-multiget).
@@ -518,5 +604,40 @@ mod tests {
         assert_eq!(place(google, "https://lh3.googleusercontent.com/a"), Place::Provider);
         assert_eq!(place(google, "https://evilgoogleusercontent.com/a"), Place::Elsewhere);
         assert_eq!(place(google, "http://lh3.googleusercontent.com/a"), Place::Elsewhere);
+    }
+
+    #[test]
+    fn changes_in_parts() {
+        let c = Client::new("https://h/", "ana", "x").unwrap();
+        let url = Url::parse("https://h/ana/cal/").unwrap();
+        let mut out = Changes { token: "t0".into(), ..Default::default() };
+        let part = |body: &str, token: &str| {
+            format!(
+                r#"<multistatus xmlns="DAV:">{body}<sync-token>{token}</sync-token></multistatus>"#
+            )
+        };
+        let changed = |name: &str, etag: &str| {
+            format!(
+                "<response><href>/ana/cal/{name}</href><propstat><prop><getetag>{etag}</getetag>\
+                 </prop><status>HTTP/1.1 200 OK</status></propstat></response>"
+            )
+        };
+        let gone = "<response><href>/ana/cal/b.ics</href>\
+                    <status>HTTP/1.1 404 Not Found</status></response>";
+        let cut = "<response><href>/ana/cal/</href>\
+                   <status>HTTP/1.1 507 Insufficient Storage</status></response>";
+        let x = part(&format!("{}{}{cut}", changed("a.ics", "1"), changed("b.ics", "1")), "t1");
+        assert!(c.read_changes(&url, &x, &mut out).unwrap());
+        // The second part changes what the first one said.
+        let x = part(&format!("{}{gone}", changed("a.ics", "2")), "t2");
+        assert!(!c.read_changes(&url, &x, &mut out).unwrap());
+        assert_eq!(out.token, "t2");
+        assert_eq!(out.removed, ["https://h/ana/cal/b.ics"]);
+        let etags: Vec<_> = out.changed.iter().map(|r| (r.url.as_str(), r.etag.as_str())).collect();
+        assert_eq!(etags, [("https://h/ana/cal/a.ics", "2")]);
+
+        // A server that does not move on, or without a token.
+        assert!(c.read_changes(&url, &part(cut, "t2"), &mut out).is_err());
+        assert!(c.read_changes(&url, r#"<multistatus xmlns="DAV:"/>"#, &mut out).is_err());
     }
 }

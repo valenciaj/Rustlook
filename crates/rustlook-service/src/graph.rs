@@ -117,6 +117,8 @@ impl Graph {
                     events: true,
                     // Microsoft's tasks live in To Do, not in the calendar.
                     tasks: false,
+                    version: None,
+                    token: None,
                 })
             })
             .collect();
@@ -127,8 +129,39 @@ impl Graph {
             color: None,
             events: false,
             tasks: false,
+            version: None,
+            token: None,
         });
         Ok(out)
+    }
+
+    /// Id and etag of every item in a collection, without its content.
+    pub async fn versions(&self, kind: Kind, collection: &str) -> Result<Vec<Listed>> {
+        let path = match kind {
+            Kind::Calendar => format!("/me/calendars/{collection}/events?$select=id&$top=1000"),
+            Kind::AddressBook => "/me/contacts?$select=id&$top=1000".to_string(),
+        };
+        let items = self.all(&path).await?;
+        Ok(items
+            .iter()
+            .filter_map(|v| {
+                let etag = v["@odata.etag"].as_str().unwrap_or("");
+                Some((v["id"].as_str()?.to_string(), etag.to_string(), None, None))
+            })
+            .collect())
+    }
+
+    /// One item. `None` if it no longer exists.
+    pub async fn get(&self, kind: Kind, id: &str) -> Result<Option<Listed>> {
+        let path = match kind {
+            Kind::Calendar => format!("/me/events/{id}?$select={EVENT_FIELDS}"),
+            Kind::AddressBook => format!("/me/contacts/{id}?$select={CONTACT_FIELDS}"),
+        };
+        let resp = self.req(reqwest::Method::GET, &path).send().await?;
+        if resp.status() == reqwest::StatusCode::NOT_FOUND {
+            return Ok(None);
+        }
+        Ok(listed(kind, &check(resp).await?))
     }
 
     /// Items of a collection.
@@ -144,19 +177,7 @@ impl Graph {
                 self.all(&format!("/me/contacts?$select={CONTACT_FIELDS}&$top=100")).await?
             }
         };
-        Ok(items
-            .iter()
-            .filter_map(|v| {
-                let id = v["id"].as_str()?.to_string();
-                let etag = v["@odata.etag"].as_str().unwrap_or("").to_string();
-                let item = match kind {
-                    Kind::Calendar => event_from_graph(v).map(Item::Event),
-                    Kind::AddressBook => Some(Item::Card(card_from_graph(v))),
-                };
-                let modified = v["lastModifiedDateTime"].as_str().and_then(|m| m.parse().ok());
-                Some((id, etag, item, modified))
-            })
-            .collect())
+        Ok(items.iter().filter_map(|v| listed(kind, v)).collect())
     }
 
     /// Pictures of these contacts: `Some(None)` if they have none, and nothing about those that
@@ -258,6 +279,17 @@ impl Graph {
 
 /// Resource of a collection: `(href, etag, data if already included, when it changed there)`.
 pub type Listed = (String, String, Option<Item>, Option<DateTime<Utc>>);
+
+fn listed(kind: Kind, v: &Value) -> Option<Listed> {
+    let id = v["id"].as_str()?.to_string();
+    let etag = v["@odata.etag"].as_str().unwrap_or("").to_string();
+    let item = match kind {
+        Kind::Calendar => event_from_graph(v).map(Item::Event),
+        Kind::AddressBook => Some(Item::Card(card_from_graph(v))),
+    };
+    let modified = v["lastModifiedDateTime"].as_str().and_then(|m| m.parse().ok());
+    Some((id, etag, item, modified))
+}
 
 /// Event or contact, already in the common format.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -224,6 +224,7 @@ impl Store {
         let id = self.save_task(None, &t, None)?;
         self.spread_status(id, t.status)?;
         tx.commit()?;
+        self.pim_changed();
         self.task(id)
     }
 
@@ -232,7 +233,9 @@ impl Store {
     pub(crate) fn import_task(&self, t: &NewTask) -> Result<i64> {
         t.validate().map_err(invalid)?;
         self.check_task_calendar(t.calendar_id)?;
-        self.save_task(None, &t.clone().normalized(Utc::now()), None)
+        let id = self.save_task(None, &t.clone().normalized(Utc::now()), None)?;
+        self.pim_changed();
+        Ok(id)
     }
 
     /// Changes a task. If it goes to another list, its subtasks go with it, and it leaves behind
@@ -307,6 +310,7 @@ impl Store {
             self.spread_status(id, t.status)?;
         }
         tx.commit()?;
+        self.pim_changed();
         self.task(id)
     }
 
