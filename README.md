@@ -221,6 +221,10 @@ Rustlook to Applications. It is built for Intel; on Apple silicon it needs Roset
 The app is not signed with an Apple developer account, so macOS blocks it the first time: try to
 open it, go to System Settings > Privacy & Security and click *Open Anyway*.
 
+Every command is in the menu bar at the top of the screen, with its key. Cmd takes the place of Ctrl.
+Closing the window hides it, and the icon in the Dock brings it back; that icon also shows how many
+unread messages the inboxes have.
+
 HTML mail is shown with the system's own web view (WKWebView). Passwords and the database key are
 stored in the Keychain. To build it yourself, follow the steps in
 [macos.yml](.github/workflows/macos.yml).
@@ -241,6 +245,10 @@ cargo build --release -p rustlook
 scripts/windows-bundle.sh   # target/windows/rustlook/bin/rustlook.exe
 scripts/windows-installer.sh   # target/windows/rustlook_<version>_x64-setup.exe
 ```
+
+Rustlook has an icon next to the clock. Closing the window hides it there: click the icon to bring it
+back, or right-click it to write a message or quit. Pointing at it says how many unread messages
+there are, and the notifications are those of Windows.
 
 HTML mail is shown with [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/), which
 comes with Windows 11 and almost every Windows 10. Without it, messages are shown as text. Passwords
@@ -295,6 +303,7 @@ enabled = true       # new mail; the other kinds have theirs in their own sectio
 only_when_inactive = true  # mail and news, except the urgent ones
 [background]
 keep_running = true  # closing the window does not quit, so that notifications arrive
+unread_badge = true  # unread messages on the icon (macOS and Windows)
 [calendar]
 sync_minutes = 5
 instant = true       # upload changes at once and ask the servers every minute
@@ -476,6 +485,10 @@ of them with "Restore all".
 
 Keys without Ctrl or Alt do nothing while you type. Those for mail and news do not work either
 with the focus on the folders or feeds. After G, a card shows the keys that can follow.
+
+On macOS, Cmd takes the place of Ctrl, and three keys change: Shift+Cmd+N syncs, Cmd+/ opens the
+shortcuts and the delete key also deletes messages. In the settings, Cmd is written `<Control>` and
+Ctrl `<Super>`, so that the same shortcuts work on all your computers.
 
 ### Signing and encrypting (OpenPGP and S/MIME)
 

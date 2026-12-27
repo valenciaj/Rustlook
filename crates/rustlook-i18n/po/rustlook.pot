@@ -3379,7 +3379,7 @@ msgid "Quit Rustlook"
 msgstr ""
 
 #: rustlook-app/src/macos.rs
-msgid "Preferences…"
+msgid "Settings…"
 msgstr ""
 
 #: rustlook-app/src/macos.rs

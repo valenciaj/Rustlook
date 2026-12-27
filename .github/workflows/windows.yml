@@ -139,7 +139,8 @@ jobs:
           Shot "closed"
           Check "closing hides it" (-not (Window))
           # What Windows sends when the icon is clicked: WM_APP + 1 with NIN_SELECT.
-          $icon = [Win.Api]::FindWindow("RustlookTray", $null)
+          $icon = [Win.Api]::FindWindow("RustlookTray", "RustlookTray")
+          Check "the icon has its window" ($icon -ne 0)
           [Win.Api]::PostMessage($icon, 0x8001, 0, 0x400)
           Start-Sleep 4
           Check "clicking its icon shows it" (Window)

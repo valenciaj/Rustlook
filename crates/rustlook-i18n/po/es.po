@@ -7706,8 +7706,8 @@ msgstr "Ocultar Rustlook"
 msgid "Quit Rustlook"
 msgstr "Salir de Rustlook"
 
-msgid "Preferences…"
-msgstr "Preferencias…"
+msgid "Settings…"
+msgstr "Ajustes…"
 
 msgid "Services"
 msgstr "Servicios"

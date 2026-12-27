@@ -46,7 +46,8 @@ fn translate(menu: &NSMenu) {
             tr("Quit Rustlook")
         } else {
             match title.as_str() {
-                "Preferences" => tr("Preferences…"),
+                // It depends on the version of GTK.
+                "Settings…" | "Settings" | "Preferences" => tr("Settings…"),
                 "Services" => tr("Services"),
                 "Hide Others" => tr("Hide others"),
                 "Show All" => tr("Show all"),
