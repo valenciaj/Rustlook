@@ -156,6 +156,9 @@ async fn damaged_files_and_copied_disks() {
     a.sync_devices().await.unwrap();
     assert_eq!(id(&a), mine);
     b.store().set_sync_device(&mine).unwrap();
+    // The original goes on writing, so what is there is no longer what the copy knew.
+    a.store().save_template("Otra", "", "Escrita tras copiar el disco").unwrap();
+    assert_eq!(a.sync_devices().await.unwrap().sent, 1);
     b.sync_devices().await.unwrap();
     assert_ne!(id(&b), mine);
     a.sync_devices().await.unwrap();
