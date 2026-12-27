@@ -214,6 +214,7 @@ mark_unread = true   # al volver
 notify = true
 [keyboard.shortcuts]   # solo los que cambies; "" deja la orden sin tecla
 mail-reply = "r"
+view-calendar = "g c"    # dos teclas seguidas
 ```
 
 Todo se puede cambiar desde Preferencias > General y se aplica al momento, salvo la API
@@ -290,18 +291,26 @@ En la pestaña Noticias (Ctrl+5), como en Thunderbird:
 
 ### Atajos de teclado
 
+**Paleta de comandos** (Ctrl+Mayús+P, o el menú principal): escribe unas letras y pulsa Intro para
+usar cualquier orden, ir a una carpeta, etiqueta o carpeta virtual, o mover y etiquetar el mensaje
+abierto. Bastan las primeras letras de cada palabra, dan igual los acentos y cada orden muestra su
+tecla.
+
 Preferencias > Teclado muestra todas las órdenes con su tecla. Pulsa una para cambiarla; se
-aplica al momento. Si otra orden ya usa esa tecla, Rustlook pregunta antes de reemplazarla.
-Cada cambio se deshace con su flecha, o todos con «Restaurar todo».
+aplica al momento. Un atajo puede ser una tecla o dos seguidas (G y luego I). Si otra orden ya
+usa esa tecla, Rustlook pregunta antes de reemplazarla. Cada cambio se deshace con su flecha, o
+todos con «Restaurar todo».
 
 | Dónde | Teclas de serie |
 | --- | --- |
-| Toda la ventana | Ctrl+1 a Ctrl+5 vistas, Ctrl+N nuevo, F5 sincronizar, Ctrl+F buscar, Ctrl+, preferencias, Ctrl+Q salir |
-| Correo | Ctrl+R responder, Ctrl+Mayús+R responder a todos, Ctrl+L reenviar, Ctrl+P imprimir, A archivar, B posponer, Supr borrar, M leído/no leído, S destacar, J es spam, Mayús+J no es spam, 1 a 9 etiquetas, 0 sin etiquetas, X seleccionar |
+| Toda la ventana | Ctrl+1 a Ctrl+5 vistas, Ctrl+N nuevo, F5 sincronizar, Ctrl+F buscar, Ctrl+Mayús+P paleta de comandos, Ctrl+, preferencias, Ctrl+F1 atajos, Ctrl+Q salir |
+| Carpetas | G y luego I entrada, T enviados, D borradores, A archivo, J no deseado, B papelera |
+| Correo | N siguiente, P anterior, V mover, L etiquetas, Ctrl+R responder, Ctrl+Mayús+R responder a todos, Ctrl+L reenviar, Ctrl+P imprimir, A archivar, B posponer, Supr borrar, M leído/no leído, S destacar, J es spam, Mayús+J no es spam, 1 a 9 etiquetas, 0 sin etiquetas, X seleccionar |
 | Noticias | S destacar, U no leída, W página web, Intro navegador, Supr borrar |
 | Redactar | Ctrl+Intro enviar, Ctrl+Mayús+A adjuntar, Ctrl+B negrita, Ctrl+I cursiva, Ctrl+U subrayado, Ctrl+K enlace |
 
-Las teclas sin Ctrl ni Alt solo funcionan con el foco en la lista de mensajes o de noticias.
+Las teclas sin Ctrl ni Alt no hacen nada mientras escribes. Las de correo y noticias tampoco con el
+foco en las carpetas o los canales. Tras la G, una tarjeta muestra las teclas que pueden seguirla.
 
 ### Firmar y cifrar (OpenPGP y S/MIME)
 

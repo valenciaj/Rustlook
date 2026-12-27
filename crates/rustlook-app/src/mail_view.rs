@@ -4,6 +4,7 @@
 
 mod drag;
 mod folders;
+mod goto;
 mod reply;
 mod selection;
 mod snooze;
@@ -114,11 +115,9 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
     shortcuts::tooltip(&unread_button, tr("Mark as unread"), Command::ToggleRead);
     let star_button = gtk::Button::builder().icon_name("non-starred-symbolic").build();
     shortcuts::tooltip(&star_button, tr("Star"), Command::ToggleStar);
-    let move_menu = gtk::MenuButton::builder()
-        .icon_name("folder-symbolic")
-        .tooltip_text(tr("Move to…"))
-        .build();
+    let move_menu = gtk::MenuButton::builder().icon_name("folder-symbolic").build();
     let label_menu = gtk::MenuButton::builder().icon_name("user-bookmarks-symbolic").build();
+    shortcuts::tooltip(&move_menu, tr("Move to…"), Command::MoveTo);
     shortcuts::tooltip_with(&label_menu, || {
         let key = |n| shortcuts::label(Command::Label(n));
         if (1..=9).all(|n| key(n) == Some(n.to_string())) {
@@ -144,12 +143,14 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         actions.append(w);
     }
     let menu = crate::icons::menu(&[
+        ("system-run-symbolic", tr("Command palette"), "app.palette"),
         ("system-users-symbolic", tr("Accounts"), "app.accounts"),
         ("view-list-bullet-symbolic", tr("Rules"), "app.rules"),
         ("folder-new-symbolic", tr("New folder…"), "app.new-folder"),
         ("document-open-symbolic", tr("Import mail…"), "app.import"),
         ("alarm-symbolic", tr("Scheduled and follow-up"), "app.scheduled"),
         ("preferences-system-symbolic", tr("Preferences"), "app.preferences"),
+        ("input-keyboard-symbolic", tr("Keyboard shortcuts"), "app.shortcuts"),
         ("help-about-symbolic", tr("About Rustlook"), "app.about"),
         ("application-exit-symbolic", tr("Quit"), "app.quit"),
     ]);
@@ -255,6 +256,7 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
     view.setup_drag();
     view.setup_snooze();
     view.setup_folder_menu();
+    view.setup_palette();
 
     {
         let v = view.clone();
@@ -341,6 +343,12 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
                     return true;
                 }
                 Command::Snooze => return v.open_snooze_menu(),
+                Command::NextMessage => return v.step_message(1),
+                Command::PreviousMessage => return v.step_message(-1),
+                Command::MoveTo if open => return popup(v.selection.move_menu(), &v.move_menu),
+                Command::LabelMenu if open => {
+                    return popup(v.selection.label_menu(), &v.label_menu);
+                }
                 Command::Archive if selected => Some(Action::Archive),
                 Command::Delete if selected => Some(Action::Delete),
                 Command::ToggleRead if selected => Some(Action::ToggleSeen),
@@ -444,6 +452,21 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
     view.load_folders();
     view.clone().sync();
     toasts.upcast()
+}
+
+/// Opens the menu of the selected messages, if there are any, or else that of the open one.
+fn popup(selected: &gtk::MenuButton, open: &gtk::MenuButton) -> bool {
+    let button = if selected.is_mapped() { selected } else { open };
+    if button.is_sensitive() {
+        button.popup();
+    }
+    button.is_sensitive()
+}
+
+/// Opens the folder with this role in the visible view.
+pub fn go_to(role: FolderRole) -> bool {
+    let views: Vec<_> = VIEWS.with(|l| l.borrow().iter().filter_map(|w| w.upgrade()).collect());
+    views.iter().any(|v| v.toasts.is_mapped() && v.go_to(role))
 }
 
 thread_local! {

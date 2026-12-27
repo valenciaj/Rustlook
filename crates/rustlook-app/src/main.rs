@@ -34,6 +34,7 @@ mod html_view;
 mod icons;
 mod importer;
 mod invitation_view;
+mod key_hint;
 mod keyboard_prefs;
 mod labels;
 #[cfg(target_os = "macos")]
@@ -47,6 +48,7 @@ mod module_rail;
 mod native_web;
 mod oauth_login;
 mod open_attachment;
+mod palette;
 mod phishing_view;
 mod preferences;
 mod print;
@@ -224,6 +226,18 @@ fn install_actions(window: &adw::ApplicationWindow, service: &Arc<Service>) {
     });
     app.add_action(&import);
 
+    let palette = gtk::gio::SimpleAction::new("palette", None);
+    let w = window.clone();
+    palette.connect_activate(move |_, _| palette::present(&w));
+    app.add_action(&palette);
+
+    let keys = gtk::gio::SimpleAction::new("shortcuts", None);
+    let (w, s) = (window.clone(), service.clone());
+    keys.connect_activate(move |_, _| {
+        preferences::present_at(&w, &s, Some(keyboard_prefs::PAGE_NAME));
+    });
+    app.add_action(&keys);
+
     let accounts = gtk::gio::SimpleAction::new("accounts", None);
     let (w, s) = (window.clone(), service.clone());
     accounts.connect_activate(move |_, _| accounts::present(&w, &s));
@@ -340,12 +354,17 @@ fn modules(window: &adw::ApplicationWindow, service: &Arc<Service>, account: i64
     view.append(&module_rail::build(&stack));
     view.append(&gtk::Separator::new(gtk::Orientation::Vertical));
     view.append(&stack);
+    let view = key_hint::over(&view);
     shortcuts::on(&view, move |command| {
+        if let shortcuts::Command::GoTo(role) = command {
+            stack.set_visible_child_name("mail");
+            return mail_view::go_to(role);
+        }
         let Some(name) = module_rail::page_of(command) else { return false };
         stack.set_visible_child_name(name);
         true
     });
-    view.upcast()
+    view
 }
 
 fn status_page(title: &str, description: &str) -> gtk::Widget {

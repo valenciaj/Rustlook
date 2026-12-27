@@ -127,6 +127,14 @@ impl Selection {
         &self.snooze_menu
     }
 
+    pub(super) fn move_menu(&self) -> &gtk::MenuButton {
+        &self.move_menu
+    }
+
+    pub(super) fn label_menu(&self) -> &gtk::MenuButton {
+        &self.label_menu
+    }
+
     pub(super) fn bar(&self) -> &gtk::Revealer {
         &self.bar
     }
