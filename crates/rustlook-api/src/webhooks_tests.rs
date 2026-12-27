@@ -55,3 +55,31 @@ async fn webhooks() {
     assert_eq!(send(app.clone(), "DELETE", &one, None, None).await.0, StatusCode::NOT_FOUND);
     assert_eq!(get(app, &one, None).await.0, StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn revoking_a_token_stops_its_webhooks() {
+    let st = state(false);
+    let app = router(st.clone());
+    let url = "/v1/webhooks";
+    let other = st.service.create_api_token("otro").unwrap();
+    let new = json!({"url": "https://example.com", "events": ["event.created"]});
+    // Without a token, with it, and one of the user that it changes later.
+    for token in [None, Some("t0k3n"), None] {
+        let (s, _) = send(app.clone(), "POST", url, token, Some(new.clone())).await;
+        assert_eq!(s, StatusCode::CREATED);
+    }
+    for token in ["t0k3n", other.as_str()] {
+        let r = send(app.clone(), "PUT", "/v1/webhooks/3", Some(token), Some(new.clone())).await;
+        assert_eq!(r.0, StatusCode::OK);
+    }
+    assert_eq!(
+        send(app.clone(), "DELETE", "/v1/tokens/1", None, None).await.0,
+        StatusCode::NO_CONTENT
+    );
+    let (_, all) = get(app.clone(), url, None).await;
+    let on: Vec<_> = all.as_array().unwrap().iter().map(|w| w["enabled"].clone()).collect();
+    assert_eq!(on, [true, false, false]);
+    // The user can turn it on again.
+    let r = send(app, "PUT", "/v1/webhooks/2", None, Some(new)).await;
+    assert_eq!(r.1["enabled"], true);
+}

@@ -182,6 +182,7 @@ compara `webhook-id`. Responde 410 para desactivar el webhook. `/webhooks/{id}/t
 
 Las direcciones deben ser `https://`; `http://` solo vale dentro de la red local. Los webhooks se
 envían mientras Rustlook está abierto; el resto sale cuando se vuelve a abrir.
+Al revocar un token se desactivan los webhooks creados o cambiados con él.
 
 ## Cambiar la API
 

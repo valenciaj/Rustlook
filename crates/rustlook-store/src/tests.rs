@@ -132,14 +132,14 @@ fn delete_message_removes_from_index() {
 fn api_tokens() {
     let s = Store::open_in_memory().unwrap();
     s.add_api_token("cli", "secreto").unwrap();
-    assert!(s.verify_api_token("secreto").unwrap());
-    assert!(!s.verify_api_token("otro").unwrap());
+    assert!(s.verify_api_token("secreto").unwrap().is_some());
+    assert!(!s.verify_api_token("otro").unwrap().is_some());
     let list = s.api_tokens().unwrap();
     assert_eq!(list.len(), 1);
     assert_eq!(list[0].name, "cli");
     assert!(list[0].last_used_at.is_some());
     s.delete_api_token(list[0].id).unwrap();
-    assert!(!s.verify_api_token("secreto").unwrap());
+    assert!(!s.verify_api_token("secreto").unwrap().is_some());
     assert!(matches!(s.delete_api_token(list[0].id), Err(Error::NotFound)));
 }
 

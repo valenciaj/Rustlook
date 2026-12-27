@@ -98,7 +98,7 @@ fn message(uid: u32) -> NewMessage {
 #[test]
 fn items_created_changed_and_deleted() {
     let s = Store::open_in_memory().unwrap();
-    let w = s.add_webhook(&hook(&all(), WebhookDetail::Full), "x").unwrap().id;
+    let w = s.add_webhook(&hook(&all(), WebhookDetail::Full), "x", None).unwrap().id;
     let cal = s.calendars().unwrap()[0].id;
     let e = s.add_event(&event(cal)).unwrap();
     let got = take(&s, w);
@@ -161,8 +161,9 @@ fn messages_by_level_of_detail() {
     let mut s = Store::open_in_memory().unwrap();
     let acc = account(&s, "ana@example.com");
     let inbox = s.upsert_folder(acc, "INBOX", "INBOX", Some(FolderRole::Inbox)).unwrap();
-    let [low, mid, high] = WebhookDetail::ALL
-        .map(|d| s.add_webhook(&hook(&["mail.received", "mail.updated"], d), "x").unwrap().id);
+    let [low, mid, high] = WebhookDetail::ALL.map(|d| {
+        s.add_webhook(&hook(&["mail.received", "mail.updated"], d), "x", None).unwrap().id
+    });
     let id = s.upsert_message(inbox, &message(1)).unwrap();
     assert!(names(&s, low).is_empty(), "storing a message is not receiving it");
     s.emit_message_webhook("mail.received", id).unwrap();
@@ -190,7 +191,8 @@ fn messages_by_level_of_detail() {
     assert_eq!(got[1].1["data"]["subject"], "Hola");
 
     // Snoozed and back.
-    let back = s.add_webhook(&hook(&["mail.returned"], WebhookDetail::Minimal), "x").unwrap().id;
+    let back =
+        s.add_webhook(&hook(&["mail.returned"], WebhookDetail::Minimal), "x", None).unwrap().id;
     s.set_snoozed(id, Some(Utc::now() - Duration::minutes(1))).unwrap();
     assert!(names(&s, back).is_empty());
     s.wake_snoozed(Utc::now()).unwrap();
@@ -209,9 +211,9 @@ fn only_the_chosen_accounts() {
         accounts: Some(WebhookAccounts { mail, dav }),
         ..hook(&all(), WebhookDetail::Summary)
     };
-    let w = s.add_webhook(&only(vec![work], vec![]), "x").unwrap().id;
-    let d = s.add_webhook(&only(vec![], vec![dav]), "x").unwrap().id;
-    assert!(s.add_webhook(&only(vec![99], vec![]), "x").is_err());
+    let w = s.add_webhook(&only(vec![work], vec![]), "x", None).unwrap().id;
+    let d = s.add_webhook(&only(vec![], vec![dav]), "x", None).unwrap().id;
+    assert!(s.add_webhook(&only(vec![99], vec![]), "x", None).is_err());
     assert_eq!(s.webhooks().unwrap().len(), 2);
 
     // The local calendar and the other account are left out; the program itself is not.
@@ -241,7 +243,7 @@ fn only_the_chosen_accounts() {
 #[test]
 fn what_was_already_there_is_not_news() {
     let s = Store::open_in_memory().unwrap();
-    let w = s.add_webhook(&hook(&all(), WebhookDetail::Minimal), "x").unwrap().id;
+    let w = s.add_webhook(&hook(&all(), WebhookDetail::Minimal), "x", None).unwrap().id;
     let dav = s.add_dav_account("Nube", "https://dav", "u").unwrap().id;
     let calendar = crate::dav::DavCollection::Calendar;
     let cal = s.ensure_dav_collection(calendar, dav, "/c", "Nube", None).unwrap();
@@ -274,7 +276,7 @@ fn what_was_already_there_is_not_news() {
 fn the_queue() {
     let s = Store::open_in_memory().unwrap();
     let new = hook(&["app.started"], WebhookDetail::Summary);
-    let w = s.add_webhook(&new, "x").unwrap().id;
+    let w = s.add_webhook(&new, "x", None).unwrap().id;
     let emit = || {
         s.emit_webhook("app.started", WebhookSource::Local, &WebhookData::default()).unwrap();
     };
@@ -294,17 +296,17 @@ fn the_queue() {
 
     // With another address it is tried right away; asking for less, it is discarded.
     let moved = NewWebhook { url: "https://example.org".into(), ..new.clone() };
-    s.update_webhook(w, &moved).unwrap();
+    s.update_webhook(w, &moved, None).unwrap();
     assert_eq!(s.next_delivery(w, now).unwrap().unwrap().attempts, 1);
     let less = NewWebhook { detail: WebhookDetail::Minimal, ..moved.clone() };
-    assert_eq!(s.update_webhook(w, &less).unwrap().pending, 0);
+    assert_eq!(s.update_webhook(w, &less, None).unwrap().pending, 0);
     emit();
     let off = NewWebhook { enabled: false, ..less.clone() };
-    assert_eq!(s.update_webhook(w, &off).unwrap().pending, 0);
+    assert_eq!(s.update_webhook(w, &off, None).unwrap().pending, 0);
     emit();
     assert_eq!(s.webhook(w).unwrap().pending, 0);
 
-    s.update_webhook(w, &less).unwrap();
+    s.update_webhook(w, &less, None).unwrap();
     emit();
     assert_eq!(s.purge_deliveries(Utc::now() - Duration::days(3)).unwrap(), 0);
     assert_eq!(s.purge_deliveries(now).unwrap(), 1);

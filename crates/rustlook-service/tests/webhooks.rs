@@ -60,7 +60,7 @@ async fn mail_received_and_sent() {
         accounts: None,
         detail: WebhookDetail::Full,
     };
-    let hook = svc.add_webhook(hook).unwrap().0.id;
+    let hook = svc.add_webhook(hook, None).unwrap().0.id;
 
     // What was already in the mailbox is not new.
     svc.sync_account(acc.id).await.unwrap();

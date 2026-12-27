@@ -318,8 +318,8 @@ fn edit(
             detail: WebhookDetail::ALL[detail.selected() as usize],
         };
         let saved = match id {
-            Some(id) => svc.update_webhook(id, new).map(|_| ()),
-            None => svc.add_webhook(new).map(|_| ()),
+            Some(id) => svc.update_webhook(id, new, None).map(|_| ()),
+            None => svc.add_webhook(new, None).map(|_| ()),
         };
         match saved {
             Ok(()) => {

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Routes for the webhooks.
 
-use crate::{ApiError, ApiResult, AppState, with_store};
+use crate::{ApiError, ApiResult, AppState, TokenId, with_store};
 use axum::{
-    Json, Router,
+    Extension, Json, Router,
     extract::rejection::JsonRejection,
     extract::{Path, State},
     http::StatusCode,
@@ -37,9 +37,10 @@ struct Created {
 
 async fn add(
     State(st): State<AppState>,
+    Extension(token): Extension<TokenId>,
     b: Result<Json<NewWebhook>, JsonRejection>,
 ) -> Result<(StatusCode, Json<Created>), ApiError> {
-    let (webhook, secret) = st.service.add_webhook(body(b)?)?;
+    let (webhook, secret) = st.service.add_webhook(body(b)?, token.0)?;
     Ok((StatusCode::CREATED, Json(Created { webhook, secret })))
 }
 
@@ -50,9 +51,10 @@ async fn read(State(st): State<AppState>, Path(id): Path<i64>) -> ApiResult<Webh
 async fn update(
     State(st): State<AppState>,
     Path(id): Path<i64>,
+    Extension(token): Extension<TokenId>,
     b: Result<Json<NewWebhook>, JsonRejection>,
 ) -> ApiResult<Webhook> {
-    Ok(Json(st.service.update_webhook(id, body(b)?)?))
+    Ok(Json(st.service.update_webhook(id, body(b)?, token.0)?))
 }
 
 async fn remove(State(st): State<AppState>, Path(id): Path<i64>) -> Result<StatusCode, ApiError> {

@@ -106,7 +106,7 @@ async fn events_arrive_signed_and_in_order() {
     let svc = service();
     let (url, mut rx) = server(Arc::new(AtomicU16::new(204))).await;
     let events = ["app.started", "event.created", "event.reminder", "app.stopped"];
-    let (w, secret) = svc.add_webhook(hook(&url, &events)).unwrap();
+    let (w, secret) = svc.add_webhook(hook(&url, &events), None).unwrap();
     let worker = tokio::spawn(svc.clone().run_webhooks());
     let (headers, body) = next(&mut rx).await;
     assert_eq!(body["type"], "app.started");
@@ -130,7 +130,7 @@ async fn events_arrive_signed_and_in_order() {
     worker.abort();
 
     let (url, mut rx) = server(Arc::new(AtomicU16::new(200))).await;
-    svc.update_webhook(w.id, hook(&url, &events)).unwrap();
+    svc.update_webhook(w.id, hook(&url, &events), None).unwrap();
     assert!(svc.test_webhook(w.id).await.unwrap().ok);
     let (headers, body) = rx.recv().await.unwrap();
     let get = |name: &str| headers[name].to_str().unwrap();
@@ -144,7 +144,7 @@ async fn failures_wait_and_are_sent_later() {
     let svc = service();
     let status = Arc::new(AtomicU16::new(302));
     let (url, mut rx) = server(status.clone()).await;
-    let (w, _) = svc.add_webhook(hook(&url, &["event.created"])).unwrap();
+    let (w, _) = svc.add_webhook(hook(&url, &["event.created"]), None).unwrap();
     let worker = tokio::spawn(svc.clone().run_webhooks());
     add_event(&svc);
     let (headers, _) = next(&mut rx).await;
@@ -155,7 +155,7 @@ async fn failures_wait_and_are_sent_later() {
     let brief = std::time::Duration::from_millis(200);
     assert!(tokio::time::timeout(brief, rx.recv()).await.is_err());
     status.store(200, Ordering::Relaxed);
-    svc.update_webhook(w.id, hook(&url, &["event.created"])).unwrap();
+    svc.update_webhook(w.id, hook(&url, &["event.created"]), None).unwrap();
     assert_eq!(next(&mut rx).await.0["webhook-id"], headers["webhook-id"]);
     settled(&svc, w.id, |w| w.pending == 0).await;
 
@@ -170,17 +170,17 @@ async fn failures_wait_and_are_sent_later() {
 #[tokio::test]
 async fn gives_up_in_the_end() {
     let svc = service();
-    let (w, _) = svc.add_webhook(hook("http://127.0.0.1:1/x", &["event.created"])).unwrap();
+    let (w, _) = svc.add_webhook(hook("http://127.0.0.1:1/x", &["event.created"]), None).unwrap();
     add_event(&svc);
     for _ in RETRIES {
         // As if its time had come.
         let same = svc.store().webhook(w.id).unwrap().webhook;
-        svc.update_webhook(w.id, same).unwrap();
+        svc.update_webhook(w.id, same, None).unwrap();
         svc.send_webhook_queue(w.id).await.unwrap();
         assert_eq!(svc.store().webhook(w.id).unwrap().pending, 1);
     }
     let same = svc.store().webhook(w.id).unwrap().webhook;
-    svc.update_webhook(w.id, same).unwrap();
+    svc.update_webhook(w.id, same, None).unwrap();
     svc.send_webhook_queue(w.id).await.unwrap();
     let w = svc.store().webhook(w.id).unwrap();
     assert_eq!(w.pending, 0);
@@ -192,7 +192,7 @@ async fn gives_up_in_the_end() {
 async fn a_failing_account_is_reported_once() {
     let svc = service();
     let types = ["sync.failed", "sync.recovered"];
-    let (w, _) = svc.add_webhook(hook("https://example.com", &types)).unwrap();
+    let (w, _) = svc.add_webhook(hook("https://example.com", &types), None).unwrap();
     let from =
         WebhookSource::Dav(svc.store().add_dav_account("Nube", "https://x", "u").unwrap().id);
     let fail = || Err::<(), _>(Error::Action("sin red".into()));

@@ -180,7 +180,8 @@ hours, and then discarded; nothing waits for more than 3 days. An event may arri
 `webhook-id`. Answer 410 to turn the webhook off. `/webhooks/{id}/test` sends a test.
 
 Addresses must be `https://`; `http://` only works inside the local network. Webhooks are sent while
-Rustlook is open; the rest goes out when it opens again.
+Rustlook is open; the rest goes out when it opens again. Revoking a token turns off the webhooks
+that were created or changed with it.
 
 ## Changing the API
 

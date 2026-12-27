@@ -349,7 +349,7 @@ fn webhook_events() {
     for detail in ["minimal", "summary", "full"] {
         let new = serde_json::json!({"url": "https://example.com", "events": names,
                                      "detail": detail});
-        st.service.add_webhook(serde_json::from_value(new).unwrap()).unwrap();
+        st.service.add_webhook(serde_json::from_value(new).unwrap(), None).unwrap();
     }
     let store = st.service.store();
     let seen = rustlook_core::Flags { seen: true, ..Default::default() };

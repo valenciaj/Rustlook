@@ -91,19 +91,20 @@ fn log<T>(what: &str, r: std::result::Result<T, impl std::fmt::Display>) {
 // ---------- Settings ----------
 
 impl Service {
-    /// Creates a webhook. Also returns the key its messages are signed with.
-    pub fn add_webhook(&self, new: NewWebhook) -> Result<(Webhook, String)> {
+    /// Creates a webhook. Also returns the key its messages are signed with. `token`: the API token
+    /// it is done with, if any; revoking it stops the webhook.
+    pub fn add_webhook(&self, new: NewWebhook, token: Option<i64>) -> Result<(Webhook, String)> {
         let new = new.checked()?;
         check_url(&new.url)?;
         let key = BASE64_STANDARD.encode(rustlook_secrets::generate_key()?);
         let secret = format!("{SECRET_PREFIX}{key}");
-        Ok((self.store().add_webhook(&new, &secret)?, secret))
+        Ok((self.store().add_webhook(&new, &secret, token)?, secret))
     }
 
-    pub fn update_webhook(&self, id: i64, new: NewWebhook) -> Result<Webhook> {
+    pub fn update_webhook(&self, id: i64, new: NewWebhook, token: Option<i64>) -> Result<Webhook> {
         let new = new.checked()?;
         check_url(&new.url)?;
-        let w = self.store().update_webhook(id, &new)?;
+        let w = self.store().update_webhook(id, &new, token)?;
         self.webhooks.wake.notify_one();
         Ok(w)
     }

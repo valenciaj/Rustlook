@@ -158,6 +158,7 @@ paths:
       tags: [settings]
       operationId: revokeToken
       summary: Revokes a token, which stops working right away
+      description: The webhooks that were created or changed with it are turned off.
       parameters: [{ $ref: '#/components/parameters/Id' }]
       responses:
         '204': { description: Revoked }

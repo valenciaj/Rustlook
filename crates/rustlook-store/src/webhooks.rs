@@ -455,8 +455,8 @@ impl Store {
             .ok_or(Error::NotFound)
     }
 
-    /// `w` must be checked already.
-    pub fn add_webhook(&self, w: &NewWebhook, secret: &str) -> Result<Webhook> {
+    /// `w` must be checked already. `token`: the API token it is done with, if any.
+    pub fn add_webhook(&self, w: &NewWebhook, secret: &str, token: Option<i64>) -> Result<Webhook> {
         let tx = self.conn.unchecked_transaction()?;
         tx.execute(
             "INSERT INTO webhooks (name, url, secret, enabled, events, all_accounts, detail)
@@ -473,13 +473,14 @@ impl Store {
         )?;
         let id = tx.last_insert_rowid();
         self.save_webhook_accounts(id, w)?;
+        self.link_webhook_token(id, token)?;
         tx.commit()?;
         self.webhook(id)
     }
 
     /// Changes the webhook. What was waiting is discarded if it might not fit what is now asked
     /// for; with only another name or address, it is tried again right away.
-    pub fn update_webhook(&self, id: i64, w: &NewWebhook) -> Result<Webhook> {
+    pub fn update_webhook(&self, id: i64, w: &NewWebhook, token: Option<i64>) -> Result<Webhook> {
         let old = self.webhook(id)?.webhook;
         let tx = self.conn.unchecked_transaction()?;
         tx.execute(
@@ -496,6 +497,7 @@ impl Store {
             ],
         )?;
         self.save_webhook_accounts(id, w)?;
+        self.link_webhook_token(id, token)?;
         let same = NewWebhook { name: old.name.clone(), url: old.url.clone(), ..w.clone() } == old;
         if same && w.enabled {
             tx.execute(
@@ -515,6 +517,29 @@ impl Store {
         tx.execute("UPDATE webhooks SET enabled = 0 WHERE id = ?1", [id])?;
         tx.execute("DELETE FROM webhook_deliveries WHERE webhook_id = ?1", [id])?;
         Ok(tx.commit()?)
+    }
+
+    fn link_webhook_token(&self, id: i64, token: Option<i64>) -> Result<()> {
+        if let Some(token) = token {
+            // Fails if it has just been revoked.
+            self.conn.execute(
+                "INSERT INTO webhook_tokens VALUES (?1, ?2) ON CONFLICT DO NOTHING",
+                [id, token],
+            )?;
+        }
+        Ok(())
+    }
+
+    /// Turns off the webhooks that a token created or changed, and discards what was waiting.
+    pub(crate) fn stop_token_webhooks(&self, token: i64) -> Result<()> {
+        let its = "(SELECT webhook_id FROM webhook_tokens WHERE token_id = ?1)";
+        self.conn
+            .execute(&format!("UPDATE webhooks SET enabled = 0 WHERE id IN {its}"), [token])?;
+        self.conn.execute(
+            &format!("DELETE FROM webhook_deliveries WHERE webhook_id IN {its}"),
+            [token],
+        )?;
+        Ok(())
     }
 
     fn save_webhook_accounts(&self, id: i64, w: &NewWebhook) -> Result<()> {

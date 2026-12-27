@@ -34,6 +34,13 @@ CREATE TABLE webhook_dav_accounts (
     PRIMARY KEY (webhook_id, dav_account_id)
 ) WITHOUT ROWID;
 
+-- API tokens that created or changed each webhook: revoking any of them stops it.
+CREATE TABLE webhook_tokens (
+    webhook_id INTEGER NOT NULL REFERENCES webhooks(id) ON DELETE CASCADE,
+    token_id   INTEGER NOT NULL REFERENCES api_tokens(id) ON DELETE CASCADE,
+    PRIMARY KEY (webhook_id, token_id)
+) WITHOUT ROWID;
+
 -- Waiting to be sent. Each row is deleted once it arrives.
 CREATE TABLE webhook_deliveries (
     id         INTEGER PRIMARY KEY,
