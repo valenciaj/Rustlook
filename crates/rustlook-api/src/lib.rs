@@ -633,8 +633,25 @@ async fn delete_message(
 
 #[derive(Deserialize)]
 struct SearchParams {
-    q: String,
+    q: Option<String>,
+    #[serde(default)]
+    sender: String,
+    #[serde(default)]
+    recipient: String,
+    date_from: Option<chrono::NaiveDate>,
+    date_to: Option<chrono::NaiveDate>,
+    newer_than_days: Option<u32>,
+    #[serde(default)]
+    attachments_only: bool,
+    min_size: Option<i64>,
+    max_size: Option<i64>,
+    label_id: Option<i64>,
     account_id: Option<i64>,
+    #[serde(default)]
+    unread_only: bool,
+    #[serde(default)]
+    flagged_only: bool,
+    include_trash: Option<bool>,
     limit: Option<i64>,
 }
 
@@ -643,7 +660,34 @@ async fn search(
     Query(p): Query<SearchParams>,
 ) -> ApiResult<Vec<rustlook_core::MessageSummary>> {
     let limit = p.limit.unwrap_or(50).clamp(1, MAX_LIMIT);
-    with_store(&st, |s| s.search(&p.q, p.account_id, limit))
+    let c = rustlook_core::SearchCriteria {
+        query: p.q.clone().unwrap_or_default(),
+        account_id: p.account_id,
+        label_id: p.label_id,
+        unread_only: p.unread_only,
+        flagged_only: p.flagged_only,
+        attachments_only: p.attachments_only,
+        newer_than_days: p.newer_than_days,
+        include_trash: p.include_trash.unwrap_or(true),
+        sender: p.sender,
+        recipient: p.recipient,
+        date_from: p.date_from,
+        date_to: p.date_to,
+        min_size: p.min_size,
+        max_size: p.max_size,
+    };
+    // Without anything to look for it would be the whole mailbox.
+    if c == (rustlook_core::SearchCriteria { include_trash: c.include_trash, ..Default::default() })
+    {
+        return match p.q {
+            Some(_) => Ok(Json(Vec::new())),
+            None => {
+                let text = "give some text or a filter to search for";
+                Err(ApiError(StatusCode::BAD_REQUEST, text.into()))
+            }
+        };
+    }
+    with_store(&st, |s| s.search_with(&c, limit))
 }
 
 #[cfg(test)]

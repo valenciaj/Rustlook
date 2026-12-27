@@ -10,7 +10,7 @@ use crate::shortcuts::{self, Command};
 use adw::prelude::*;
 use gtk::gdk::ModifierType as Mods;
 use gtk::glib;
-use rustlook_core::{FolderRole, MessageSummary, Thread};
+use rustlook_core::{FolderRole, MessageSummary, SearchCriteria, Thread};
 use rustlook_i18n::{tr, trf};
 use rustlook_service::bulk::{BulkAction, BulkReport};
 use std::cell::{Cell, RefCell};
@@ -21,7 +21,7 @@ use std::rc::Rc;
 const ADD: Mods = if cfg!(target_os = "macos") { Mods::META_MASK } else { Mods::CONTROL_MASK };
 
 /// What the list shows; the selection is only kept while it is the same.
-type Listed = (Option<Entry>, String);
+type Listed = (Option<Entry>, Option<SearchCriteria>);
 
 pub(super) struct Selection {
     /// The bar is showing: the actions are for the selected messages, not for the open one.
@@ -584,9 +584,9 @@ impl MailView {
 
     /// Before rebuilding the list: what to select again. Nothing if it is going to show
     /// something else.
-    pub(super) fn keep_selection(&self, query: &str) -> Option<Kept> {
+    pub(super) fn keep_selection(&self, search: Option<SearchCriteria>) -> Option<Kept> {
         let s = &self.selection;
-        let listed = Some((self.current.get(), query.to_string()));
+        let listed = Some((self.current.get(), search));
         let same = s.listed.replace(listed.clone()) == listed;
         s.paused.set(true);
         if !same {

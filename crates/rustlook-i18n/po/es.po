@@ -1626,10 +1626,6 @@ msgid "There is already a label with that name."
 msgstr "Ya hay una etiqueta con ese nombre."
 
 #: rustlook-app/src/labels.rs
-msgid "Show only"
-msgstr "Mostrar solo"
-
-#: rustlook-app/src/labels.rs
 msgid "Empty: every message. Accepts from:, to:, subject: and body:."
 msgstr "Vacío: todos los mensajes. Admite de:, para:, asunto: y cuerpo:."
 
@@ -3855,7 +3851,7 @@ msgstr "ya existe: {0}"
 msgid "corrupt data in the database: {0}"
 msgstr "dato corrupto en la base de datos: {0}"
 
-#: rustlook-store/src/lib.rs
+#: rustlook-app/src/search_filters.rs
 msgid "account {}"
 msgstr "cuenta {}"
 
@@ -5490,6 +5486,86 @@ msgstr "el fichero está dañado o tiene otra clave"
 #: rustlook-crypto/src/lib.rs
 msgid "could not encrypt: {0}"
 msgstr "no se ha podido cifrar: {0}"
+
+#: rustlook-core/src/labels.rs
+msgid "the date is out of range"
+msgstr "la fecha está fuera de rango"
+
+#: rustlook-core/src/labels.rs
+msgid "the first date is after the last one"
+msgstr "la primera fecha es posterior a la última"
+
+#: rustlook-core/src/labels.rs
+msgid "the size cannot be negative"
+msgstr "el tamaño no puede ser negativo"
+
+#: rustlook-core/src/labels.rs
+msgid "the minimum size is larger than the maximum"
+msgstr "el tamaño mínimo es mayor que el máximo"
+
+#: rustlook-app/src/search_filters.rs
+msgid "From the day"
+msgstr "Desde el día"
+
+#: rustlook-app/src/search_filters.rs
+msgid "Until the day"
+msgstr "Hasta el día"
+
+#: rustlook-app/src/search_filters.rs
+msgid "Larger than (MB)"
+msgstr "Mayor que (MB)"
+
+#: rustlook-app/src/search_filters.rs
+msgid "Smaller than (MB)"
+msgstr "Menor que (MB)"
+
+#: rustlook-app/src/search_filters.rs
+msgid "without Trash or Junk"
+msgstr "sin Papelera ni Correo no deseado"
+
+#: rustlook-app/src/search_filters.rs
+msgid "Choose a day"
+msgstr "Elegir un día"
+
+#: rustlook-app/src/search_filters.rs
+msgid "Any day"
+msgstr "Cualquier día"
+
+#: rustlook-app/src/search_filters.rs
+msgid "Filters"
+msgstr "Filtros"
+
+#: rustlook-app/src/search_filters.rs
+msgid "Filter by sender, recipient, date, attachments, size, label or account"
+msgstr "Filtrar por remitente, destinatario, fecha, adjuntos, tamaño, etiqueta o cuenta"
+
+#: rustlook-app/src/search_filters.rs
+msgid "Remove the filters"
+msgstr "Quitar los filtros"
+
+#: rustlook-app/src/search_filters.rs
+msgid "from {}"
+msgstr "de {}"
+
+#: rustlook-app/src/search_filters.rs
+msgid "to {}"
+msgstr "para {}"
+
+#: rustlook-app/src/search_filters.rs
+msgid "since {}"
+msgstr "desde el {}"
+
+#: rustlook-app/src/search_filters.rs
+msgid "until {}"
+msgstr "hasta el {}"
+
+#: rustlook-app/src/search_filters.rs
+msgid "larger than {}"
+msgstr "más de {}"
+
+#: rustlook-app/src/search_filters.rs
+msgid "smaller than {}"
+msgstr "menos de {}"
 
 #: rustlook-app/src/backup_prefs.rs
 msgid "A single encrypted file with everything: mail, calendars, contacts, settings and passwords. It can be restored here or on another computer."

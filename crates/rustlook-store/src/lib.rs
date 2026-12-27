@@ -5,8 +5,8 @@ use chrono::{DateTime, Utc};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use rustlook_core::{
     Account, Address, Attachment, AuthMethod, AutoReply, Flags, Folder, FolderRole, MessageBody,
-    MessageSummary, NewAccount, NewMessage, NewRule, Rule, RuleAction, RuleField, Security,
-    ServerConfig, Template,
+    MessageSummary, NewAccount, NewMessage, NewRule, Rule, RuleAction, RuleField, SearchCriteria,
+    Security, ServerConfig, Template,
 };
 use rustlook_i18n::{tr, trf};
 use std::path::Path;
@@ -40,6 +40,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0034_contact_details.sql"),
     include_str!("../migrations/0038_contact_photos.sql"),
     include_str!("../migrations/0032_task_relations.sql"),
+    include_str!("../migrations/0033_search_filters.sql"),
 ];
 
 /// Schema version that creates the address book (`0006_calendar_contacts.sql`).
@@ -740,21 +741,16 @@ impl Store {
         account_id: Option<i64>,
         limit: i64,
     ) -> Result<Vec<MessageSummary>> {
-        let fts = to_fts_query(query);
-        if fts.is_empty() {
+        if to_fts_query(query).is_empty() {
             return Ok(Vec::new());
         }
-        let mut st = self.conn.prepare(&format!(
-            "{MESSAGE_SELECT}
-             JOIN messages_fts ON messages_fts.rowid = m.id
-             JOIN folders f ON f.id = m.folder_id
-             WHERE messages_fts MATCH ?1 AND (?2 IS NULL OR f.account_id = ?2)
-             ORDER BY bm25(messages_fts), m.date DESC LIMIT ?3"
-        ))?;
-        let rows: Vec<_> = st
-            .query_map(params![fts, account_id, limit], row_to_summary)?
-            .collect::<rusqlite::Result<_>>()?;
-        rows.into_iter().map(|s| self.with_addresses(s?)).collect()
+        let c = SearchCriteria {
+            query: query.into(),
+            account_id,
+            include_trash: true,
+            ..Default::default()
+        };
+        self.search_with(&c, limit)
     }
 
     pub(crate) fn with_addresses(&self, mut s: MessageSummary) -> Result<MessageSummary> {
@@ -974,6 +970,18 @@ pub(crate) fn to_fts_query(input: &str) -> String {
                 None => format!("\"{term}\"*"),
             })
         })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Like [`to_fts_query`], with every word in the same column.
+pub(crate) fn fts_terms(column: &str, words: &str) -> String {
+    words
+        .split_whitespace()
+        .map(|w| w.replace('"', ""))
+        // Without letters or digits there is nothing to look for (e.g. the "-" in "Ana - Acme").
+        .filter(|w| w.chars().any(char::is_alphanumeric))
+        .map(|w| format!("{column} : \"{w}\"*"))
         .collect::<Vec<_>>()
         .join(" ")
 }

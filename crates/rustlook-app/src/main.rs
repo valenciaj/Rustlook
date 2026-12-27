@@ -66,6 +66,7 @@ mod receipts;
 mod recipients;
 mod rich_editor;
 mod rules;
+mod search_filters;
 mod secure_view;
 mod send_later;
 mod shortcuts;
