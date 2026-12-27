@@ -63,6 +63,7 @@ It is plain HTTP: outside a network you trust, put it behind a VPN or an HTTPS p
 | Tasks, notes, contacts | `/tasks`, `/notes`, `/note-groups`, `/task-lists`, `/address-books`, `/address-books/{id}/vcf`, `/contacts`, `/contacts/{id}/photo`, `/contacts/duplicates`, `/contacts/merge`, `/contact-categories`, `/contact-groups` |
 | News | `/feeds`, `/feed-items` |
 | Attachments in S3 | `/storage`, `/shared-files` |
+| Sync between devices | `/device-sync` |
 | Importing and exporting mail | `/import`, `/export` |
 | Webhooks | `/webhooks` |
 
@@ -71,7 +72,8 @@ notifications and choosing Rustlook as the default mail program.
 
 For safety, some things can only be done on the computer itself: creating tokens, changing the `api`
 settings, choosing the program that converts PST files (`import.readpst`) or the folder of the
-backups (`backup.folder`), and restoring a backup.
+backups (`backup.folder`), restoring a backup and setting up the sync between devices
+(`device_sync`, and its code).
 
 ## Examples
 

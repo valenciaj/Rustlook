@@ -23,7 +23,7 @@ Status: the four phases of the [plan](PLAN.md) are done.
 - [macOS (experimental)](#macos-experimental)
 - [Windows (experimental)](#windows-experimental)
 - [Quick start](#quick-start)
-- [Guide](#guide): [Calendars and contacts](#calendars-and-contacts) · [Junk mail](#junk-mail) · [Tasks](#tasks) · [Notes](#notes) · [Several messages at once](#several-messages-at-once) · [Archive](#archive) · [News (RSS and Atom)](#news-rss-and-atom) · [Keyboard shortcuts](#keyboard-shortcuts) · [Signing and encrypting (OpenPGP and S/MIME)](#signing-and-encrypting-openpgp-and-smime) · [Conversations](#conversations) · [Labels and virtual folders](#labels-and-virtual-folders) · [Importing from Thunderbird and Outlook](#importing-from-thunderbird-and-outlook) · [Exporting and saving messages](#exporting-and-saving-messages) · [Send later and follow-up](#send-later-and-follow-up) · [Read receipts](#read-receipts) · [Snoozing messages](#snoozing-messages) · [Notifications](#notifications) · [Writing with formatting](#writing-with-formatting) · [Opening attachments](#opening-attachments) · [Drag and drop](#drag-and-drop) · [S3 storage for attachments and links](#s3-storage-for-attachments-and-links) · [Backups](#backups) · [JMAP accounts](#jmap-accounts) · [Google and Microsoft accounts](#google-and-microsoft-accounts)
+- [Guide](#guide): [Calendars and contacts](#calendars-and-contacts) · [Junk mail](#junk-mail) · [Tasks](#tasks) · [Notes](#notes) · [Several messages at once](#several-messages-at-once) · [Archive](#archive) · [News (RSS and Atom)](#news-rss-and-atom) · [Keyboard shortcuts](#keyboard-shortcuts) · [Signing and encrypting (OpenPGP and S/MIME)](#signing-and-encrypting-openpgp-and-smime) · [Conversations](#conversations) · [Labels and virtual folders](#labels-and-virtual-folders) · [Importing from Thunderbird and Outlook](#importing-from-thunderbird-and-outlook) · [Exporting and saving messages](#exporting-and-saving-messages) · [Send later and follow-up](#send-later-and-follow-up) · [Read receipts](#read-receipts) · [Snoozing messages](#snoozing-messages) · [Notifications](#notifications) · [Writing with formatting](#writing-with-formatting) · [Opening attachments](#opening-attachments) · [Drag and drop](#drag-and-drop) · [Sync between your devices](#sync-between-your-devices) · [S3 storage for attachments and links](#s3-storage-for-attachments-and-links) · [Backups](#backups) · [JMAP accounts](#jmap-accounts) · [Google and Microsoft accounts](#google-and-microsoft-accounts)
 
 ## What it does
 
@@ -110,9 +110,9 @@ Status: the four phases of the [plan](PLAN.md) are done.
 |---|---|
 | <img src="docs/screenshots/phishing-en.png" alt="Warning in a message whose link opens a different site from the one it shows" width="390"> | <img src="docs/screenshots/encryption-en.png" alt="OpenPGP key and S/MIME certificate of an account in Preferences" width="390"> |
 
-| Backups |
-|---|
-| <img src="docs/screenshots/backups-en.png" alt="Making, restoring and scheduling backups in Preferences" width="390"> |
+| Backups | Sync between your devices |
+|---|---|
+| <img src="docs/screenshots/backups-en.png" alt="Making, restoring and scheduling backups in Preferences" width="390"> | <img src="docs/screenshots/devices-en.png" alt="Where to leave the data and the code to join another device, in Preferences" width="390"> |
 
 ### Calendar, contacts, tasks, notes and news
 
@@ -155,12 +155,15 @@ Status: the four phases of the [plan](PLAN.md) are done.
 - **Every setting** is in Preferences, and also in a text file.
 - **Works offline**, and stays open in the background when the window is closed, so that
   notifications arrive (Menu > Quit ends it).
+- **Same settings on all your devices**: also signatures, templates, rules, labels, notes and whatever
+  else is only on the computer, encrypted, through your own mail, a folder or your S3 storage.
 - **Local REST API** for almost everything the application does, documented with OpenAPI 3.2, with
   tokens to use it from other computers: see the [guide](docs/API.md).
 - **Webhooks** (none by default): signed JSON to the addresses you choose when mail arrives, a task is
   completed, an account stops syncing… See the [guide](docs/API.md#webhooks).
 - **From the terminal**: import and export mail, manage the API tokens and see the settings.
-- **Languages**: English and Spanish, following the system language.
+- **Languages**: English and Spanish, following the system language. You can
+  [add yours](CONTRIBUTING.md#translating).
 - **Linux, Windows and macOS**, with packages for the main Linux distributions.
 
 | Appearance | Keyboard shortcuts |
@@ -637,6 +640,27 @@ system. The button next to it saves it.
   in the list, and a selected message, the whole selection.
 - **Files to a message**: drop them anywhere on the message you are writing to attach them. Folders
   cannot be attached: compress them first.
+
+### Sync between your devices
+
+In Preferences > Devices, press "Start" on the first computer and copy the code it gives you; on
+the others, enter that code in the same place.
+
+- **Where it is left**: in a folder of your mail (nothing to set up), in a folder that Nextcloud,
+  Dropbox or Syncthing copies, or in your S3 storage. Choose the same one on every device.
+- **What is synced**: settings, signatures, aliases, templates, text blocks, rules, notification
+  rules, labels, virtual folders, snoozed messages, notes, contact groups, news subscriptions, what
+  the junk filter has learned, and the calendars, tasks and contacts that are not on any server. Each
+  group can be turned off.
+- **What is not**: passwords, encryption keys, accounts, the API, storage and backup settings,
+  scheduled messages, the automatic reply and webhooks (each device would send them).
+- **Privacy**: everything is encrypted before leaving the computer. Whoever has the code can read
+  it: if you lose a device, stop on all of them and start again.
+- **If you change the same thing on two devices**, the newest change wins; of a template's text,
+  both versions are kept, and also of a note's.
+- **Restoring a backup** turns the sync off on that computer, so that the others do not undo it.
+
+How it works: [docs/DEVICE_SYNC.md](docs/DEVICE_SYNC.md).
 
 ### S3 storage for attachments and links
 

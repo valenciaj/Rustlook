@@ -138,7 +138,8 @@ impl JmapClient {
 
     pub async fn list_folders(&mut self) -> Result<Vec<RemoteFolder>> {
         self.forget();
-        Ok(self.snapshot().await?.mailboxes.iter().map(|m| m.folder.clone()).collect())
+        let folders = self.snapshot().await?.mailboxes.iter().map(|m| m.folder.clone());
+        Ok(folders.filter(|f| f.name != crate::imap::DEVICE_SYNC_FOLDER).collect())
     }
 
     pub fn delimiter(&self) -> String {
@@ -280,6 +281,26 @@ impl JmapClient {
         // Numbered from the oldest to the newest, whatever order the answer comes in.
         self.numbers.uids(&ids)?;
         self.numbered(&self.entries(&ids).await?)
+    }
+
+    /// UID and subject of every message in the selected folder.
+    pub async fn subjects(&mut self, _: &FolderStatus) -> Result<Vec<(u32, String)>> {
+        let ids = self.query().await?;
+        let mut out = Vec::with_capacity(ids.len());
+        for chunk in ids.chunks(self.http.max_get) {
+            let args = json!({
+                "accountId": self.http.account,
+                "ids": chunk,
+                "properties": ["id", "subject"],
+            });
+            let [r] = self.http.call([("Email/get", args)]).await?;
+            let found = list(&r["list"]).iter();
+            let (ids, subjects): (Vec<String>, Vec<String>) = found
+                .filter_map(|m| Some((m["id"].as_str()?.into(), m["subject"].as_str()?.into())))
+                .unzip();
+            out.extend(self.numbers.uids(&ids)?.into_iter().zip(subjects));
+        }
+        Ok(out)
     }
 
     pub async fn uids(&mut self) -> Result<HashSet<u32>> {

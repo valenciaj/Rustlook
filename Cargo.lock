@@ -4066,6 +4066,7 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "directories",
+ "flate2",
  "futures-util",
  "hmac 0.12.1",
  "iana-time-zone",
@@ -4115,6 +4116,7 @@ dependencies = [
 name = "rustlook-store"
 version = "0.4.0"
 dependencies = [
+ "base64 0.22.1",
  "chrono",
  "rusqlite",
  "rustlook-core",

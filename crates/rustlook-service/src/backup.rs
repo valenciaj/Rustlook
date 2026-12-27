@@ -453,7 +453,11 @@ pub async fn apply_restore(
                 secrets.delete(&kind).await?;
             }
         }
-        config::save(config_file, &config::from_text(&restored.config).map_err(failed)?)?;
+        let mut config = config::from_text(&restored.config).map_err(failed)?;
+        // The other devices would undo what is being restored.
+        config.device_sync.enabled = false;
+        new.sync_reset()?;
+        config::save(config_file, &config)?;
         let now = Utc::now();
         new.stop_old_sends(now, now - restored.created_at > chrono::Duration::days(1))?;
         // Last: this is what says that all of the above is done.

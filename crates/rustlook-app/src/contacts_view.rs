@@ -594,6 +594,8 @@ pub fn build(service: &Arc<Service>, compose: impl Fn(Vec<Address>) + 'static) -
     {
         let v = view.clone();
         toasts.connect_map(move |_| v.refresh());
+        let v = view.clone();
+        crate::device_sync::on_change(&toasts, move || v.refresh());
     }
     toasts.upcast()
 }

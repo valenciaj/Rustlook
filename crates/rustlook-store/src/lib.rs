@@ -47,6 +47,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0037_webhooks.sql"),
     SIGNATURES_SQL,
     include_str!("../migrations/0039_jmap.sql"),
+    include_str!("../migrations/0040_device_sync.sql"),
 ];
 
 /// Creates the signatures.
@@ -1047,6 +1048,7 @@ pub use backup::{
 };
 mod contact_groups;
 mod dav;
+pub mod device_sync;
 mod duplicates;
 mod import;
 mod invitations;

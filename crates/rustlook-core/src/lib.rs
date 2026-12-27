@@ -5,6 +5,7 @@ pub mod aliases;
 pub mod attachment_reminder;
 pub mod config;
 pub mod contact_groups;
+pub mod device_sync;
 pub mod duplicates;
 pub mod feeds;
 pub mod invitation;

@@ -26,6 +26,7 @@ mod archive;
 mod backup;
 mod compose;
 mod crypto;
+mod device_sync;
 mod export;
 mod feeds;
 mod folders;
@@ -98,6 +99,7 @@ pub fn router(state: AppState) -> Router {
         .merge(spam::routes())
         .merge(phishing::routes())
         .merge(storage::routes())
+        .merge(device_sync::routes())
         .merge(archive::routes())
         .merge(export::routes())
         .merge(backup::routes())

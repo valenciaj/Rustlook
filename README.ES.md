@@ -23,7 +23,7 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas.
 - [macOS (experimental)](#macos-experimental)
 - [Windows (experimental)](#windows-experimental)
 - [Uso rápido](#uso-rápido)
-- [Guía de uso](#guía-de-uso): [Calendarios y contactos](#calendarios-y-contactos) · [Correo no deseado](#correo-no-deseado) · [Tareas](#tareas) · [Notas](#notas) · [Varios mensajes a la vez](#varios-mensajes-a-la-vez) · [Archivo](#archivo) · [Noticias (RSS y Atom)](#noticias-rss-y-atom) · [Atajos de teclado](#atajos-de-teclado) · [Firmar y cifrar (OpenPGP y S/MIME)](#firmar-y-cifrar-openpgp-y-smime) · [Conversaciones](#conversaciones) · [Etiquetas y carpetas virtuales](#etiquetas-y-carpetas-virtuales) · [Importar de Thunderbird y Outlook](#importar-de-thunderbird-y-outlook) · [Exportar y guardar mensajes](#exportar-y-guardar-mensajes) · [Enviar más tarde y seguimiento](#enviar-más-tarde-y-seguimiento) · [Confirmaciones de lectura](#confirmaciones-de-lectura) · [Posponer mensajes](#posponer-mensajes) · [Avisos](#avisos) · [Escribir con formato](#escribir-con-formato) · [Abrir adjuntos](#abrir-adjuntos) · [Arrastrar y soltar](#arrastrar-y-soltar) · [Almacenamiento S3 para adjuntos y enlaces](#almacenamiento-s3-para-adjuntos-y-enlaces) · [Copias de seguridad](#copias-de-seguridad) · [Cuentas JMAP](#cuentas-jmap) · [Cuentas de Google y Microsoft](#cuentas-de-google-y-microsoft)
+- [Guía de uso](#guía-de-uso): [Calendarios y contactos](#calendarios-y-contactos) · [Correo no deseado](#correo-no-deseado) · [Tareas](#tareas) · [Notas](#notas) · [Varios mensajes a la vez](#varios-mensajes-a-la-vez) · [Archivo](#archivo) · [Noticias (RSS y Atom)](#noticias-rss-y-atom) · [Atajos de teclado](#atajos-de-teclado) · [Firmar y cifrar (OpenPGP y S/MIME)](#firmar-y-cifrar-openpgp-y-smime) · [Conversaciones](#conversaciones) · [Etiquetas y carpetas virtuales](#etiquetas-y-carpetas-virtuales) · [Importar de Thunderbird y Outlook](#importar-de-thunderbird-y-outlook) · [Exportar y guardar mensajes](#exportar-y-guardar-mensajes) · [Enviar más tarde y seguimiento](#enviar-más-tarde-y-seguimiento) · [Confirmaciones de lectura](#confirmaciones-de-lectura) · [Posponer mensajes](#posponer-mensajes) · [Avisos](#avisos) · [Escribir con formato](#escribir-con-formato) · [Abrir adjuntos](#abrir-adjuntos) · [Arrastrar y soltar](#arrastrar-y-soltar) · [Sincronizar tus dispositivos](#sincronizar-tus-dispositivos) · [Almacenamiento S3 para adjuntos y enlaces](#almacenamiento-s3-para-adjuntos-y-enlaces) · [Copias de seguridad](#copias-de-seguridad) · [Cuentas JMAP](#cuentas-jmap) · [Cuentas de Google y Microsoft](#cuentas-de-google-y-microsoft)
 
 ## Qué hace
 
@@ -111,9 +111,9 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas.
 |---|---|
 | <img src="docs/screenshots/phishing-es.png" alt="Aviso en un mensaje cuyo enlace abre un sitio distinto del que muestra" width="390"> | <img src="docs/screenshots/encryption-es.png" alt="Clave OpenPGP y certificado S/MIME de una cuenta en Preferencias" width="390"> |
 
-| Copias de seguridad |
-|---|
-| <img src="docs/screenshots/backups-es.png" alt="Hacer, restaurar y programar copias en Preferencias" width="390"> |
+| Copias de seguridad | Sincronizar tus dispositivos |
+|---|---|
+| <img src="docs/screenshots/backups-es.png" alt="Hacer, restaurar y programar copias en Preferencias" width="390"> | <img src="docs/screenshots/devices-es.png" alt="Dónde dejar los datos y el código para unir otro dispositivo, en Preferencias" width="390"> |
 
 ### Calendario, contactos, tareas, notas y noticias
 
@@ -158,13 +158,16 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas.
 - **Todos los ajustes** están en Preferencias, y también en un fichero de texto.
 - **Funciona sin conexión** y sigue abierta en segundo plano al cerrar la ventana, para que
   lleguen los avisos (Menú > Salir la termina).
+- **Los mismos ajustes en todos tus dispositivos**: también firmas, plantillas, reglas, etiquetas,
+  notas y lo demás que solo está en el equipo, cifrado, por tu correo, una carpeta o tu S3.
 - **API REST** local para casi todo lo que hace la aplicación, documentada con OpenAPI 3.2 y con
   tokens para usarla desde otros equipos: mira la [guía](docs/API.ES.md).
 - **Webhooks** (ninguno por defecto): un JSON firmado a las direcciones que elijas cuando llega un
   correo, se completa una tarea, una cuenta deja de sincronizar… Mira la
   [guía](docs/API.ES.md#webhooks).
 - **Desde la terminal**: importar y exportar correo, gestionar los tokens de la API y ver la configuración.
-- **Idiomas**: castellano e inglés, según el idioma del sistema.
+- **Idiomas**: castellano e inglés, según el idioma del sistema. Puedes
+  [añadir el tuyo](CONTRIBUTING.ES.md#traducir).
 - **Linux, Windows y macOS**, con paquetes para las principales distribuciones de Linux.
 
 | Apariencia | Atajos de teclado |
@@ -654,6 +657,28 @@ tu sistema. El botón de al lado lo guarda.
   sus mensajes de la lista, y un mensaje seleccionado, toda la selección.
 - **Ficheros a un mensaje**: suéltalos en cualquier parte del mensaje que escribes para adjuntarlos.
   Las carpetas no se pueden adjuntar: comprímelas antes.
+
+### Sincronizar tus dispositivos
+
+En Preferencias > Dispositivos, pulsa «Empezar» en el primer ordenador y copia el código que te da;
+en los demás, escribe ese código en el mismo sitio.
+
+- **Dónde se guarda**: en una carpeta de tu correo (sin configurar nada), en una carpeta que copie
+  Nextcloud, Dropbox o Syncthing, o en tu almacenamiento S3. Elige el mismo en todos.
+- **Qué se sincroniza**: ajustes, firmas, alias, plantillas, bloques de texto, reglas, reglas de
+  avisos, etiquetas, carpetas virtuales, correos pospuestos, notas, grupos de contactos,
+  suscripciones a noticias, lo que ha aprendido el filtro de correo no deseado, y los calendarios, tareas y contactos que no están en ningún servidor. Cada grupo se puede apagar.
+- **Qué no**: contraseñas, claves de cifrado, cuentas, los ajustes de la API, del
+  almacenamiento y de las copias de seguridad, los correos programados, la respuesta automática y los
+  webhooks (los enviaría cada dispositivo).
+- **Privacidad**: todo se cifra antes de salir del ordenador. Quien tenga el código puede leerlo: si
+  pierdes un dispositivo, para en todos y vuelve a empezar.
+- **Si cambias lo mismo en dos dispositivos**, gana el cambio más reciente; del texto de una
+  plantilla o de una nota se guardan las dos versiones.
+- **Restaurar una copia de seguridad** apaga la sincronización en ese ordenador, para que los demás
+  no lo deshagan.
+
+Cómo funciona: [docs/DEVICE_SYNC.ES.md](docs/DEVICE_SYNC.ES.md).
 
 ### Almacenamiento S3 para adjuntos y enlaces
 
