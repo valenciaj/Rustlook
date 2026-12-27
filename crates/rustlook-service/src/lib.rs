@@ -32,6 +32,7 @@ pub mod invitations;
 pub mod labels;
 mod oauth;
 pub mod phishing;
+pub mod pim_files;
 pub mod reminders;
 pub mod reply;
 pub mod schedule;

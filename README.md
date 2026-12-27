@@ -58,6 +58,7 @@ Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.4.0.
   CardDAV, Google or Microsoft 365) and the ones that come in the message (`Face`, `X-Face` or an
   attached vCard). They are never looked up on the internet, and a sender that looks forged only
   gets initials.
+- **Import and export** contacts (`.vcf`) and calendars (`.ics`).
 - **Tasks**: list with due date, priority and notifications; tasks falling due appear in
   the agenda. They sync over CalDAV (VTODO).
 - **Two-way sync** of calendar and contacts with:
@@ -236,6 +237,18 @@ In Preferences > Calendars and contacts:
 
 They sync when Rustlook opens, every five minutes and with the button in the view. If
 something changes here and on the server at the same time, the server's version stays.
+
+#### Contacts and calendar files
+
+The ⋮ button of Contacts and of Calendar imports and exports files that other programs
+understand: `.vcf` (vCard) and `.ics` (iCalendar, with the tasks).
+
+- What was already there is not repeated, so the same file can be imported twice.
+- In a calendar or address book that syncs, what is imported is uploaded to the server.
+- Of the contacts, the name, emails, phones, organisation and notes are kept; not the photo,
+  the postal address or the birthday.
+- If a single day of a recurring event was moved or cancelled, that day is left as the rest of
+  the series. Rustlook says how many there are when it finishes.
 
 ### Junk mail
 

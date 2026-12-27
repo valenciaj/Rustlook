@@ -59,6 +59,7 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas. Última versión:
 - **Fotos de las personas** en la lista de mensajes y en el mensaje abierto: las de tus contactos (de
   CardDAV, Google o Microsoft 365) y las que vienen en el mensaje (`Face`, `X-Face` o una vCard
   adjunta). Nunca se buscan en internet, y un remitente que parece falso solo lleva sus iniciales.
+- **Importar y exportar** contactos (`.vcf`) y calendarios (`.ics`).
 - **Tareas**: lista con fecha límite, prioridad y avisos; las que vencen salen en la
   agenda. Se sincronizan por CalDAV (VTODO).
 - **Sincronización** de calendario y contactos en los dos sentidos con:
@@ -239,6 +240,18 @@ En Preferencias > Calendarios y contactos:
 
 Se sincroniza al abrir Rustlook, cada cinco minutos y con el botón de la vista. Si algo
 cambia aquí y en el servidor a la vez, se queda la versión del servidor.
+
+#### Ficheros de contactos y calendarios
+
+El botón ⋮ de Contactos y de Calendario importa y exporta ficheros que entienden otros
+programas: `.vcf` (vCard) e `.ics` (iCalendar, con las tareas).
+
+- Lo que ya estaba no se repite: se puede importar dos veces el mismo fichero.
+- En un calendario o libreta que se sincroniza, lo importado se sube al servidor.
+- De los contactos se guardan el nombre, los correos, los teléfonos, la organización y las
+  notas; no la foto, la dirección postal ni el cumpleaños.
+- Si se movió o canceló un solo día de un evento que se repite, ese día queda como el resto
+  de la serie. Rustlook dice cuántos hay al terminar.
 
 ### Correo no deseado
 

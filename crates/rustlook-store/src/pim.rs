@@ -56,10 +56,10 @@ fn split(s: String) -> Vec<String> {
 pub(crate) const UID_SQL: &str =
     "CASE WHEN ?1 = '' THEN lower(hex(randomblob(16))) || '@rustlook' ELSE ?1 END";
 
-const EVENT_SELECT: &str = "SELECT id, calendar_id, uid, summary, description, location,
+pub(crate) const EVENT_SELECT: &str = "SELECT id, calendar_id, uid, summary, description, location,
     start_at, end_at, all_day, rrule, reminder FROM events";
 
-fn row_to_event(r: &Row) -> rusqlite::Result<Result<Event>> {
+pub(crate) fn row_to_event(r: &Row) -> rusqlite::Result<Result<Event>> {
     let (start, end): (String, String) = (r.get(6)?, r.get(7)?);
     let (start, end) = match (parse_ts(start), parse_ts(end)) {
         (Ok(a), Ok(b)) => (a, b),
@@ -82,10 +82,11 @@ fn row_to_event(r: &Row) -> rusqlite::Result<Result<Event>> {
     }))
 }
 
-const CONTACT_SELECT: &str = "SELECT id, address_book_id, uid, full_name, emails, phones,
+pub(crate) const CONTACT_SELECT: &str =
+    "SELECT id, address_book_id, uid, full_name, emails, phones,
     organization, notes, categories, custom FROM contacts";
 
-fn row_to_contact(r: &Row) -> rusqlite::Result<Contact> {
+pub(crate) fn row_to_contact(r: &Row) -> rusqlite::Result<Contact> {
     Ok(Contact {
         id: r.get(0)?,
         contact: NewContact {

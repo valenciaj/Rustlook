@@ -547,6 +547,48 @@ async fn contact_groups_api() {
 }
 
 #[tokio::test]
+async fn calendar_and_contact_files() {
+    let app = router(state(false));
+    let raw = |method: &str, path: &str, body: &str| {
+        let req = Request::builder().method(method).uri(path).body(Body::from(body.to_string()));
+        let app = app.clone();
+        async move {
+            let res = app.oneshot(req.unwrap()).await.unwrap();
+            let status = res.status();
+            let bytes = axum::body::to_bytes(res.into_body(), usize::MAX).await.unwrap();
+            (status, String::from_utf8(bytes.to_vec()).unwrap())
+        }
+    };
+    let json = |s: &str| serde_json::from_str::<serde_json::Value>(s).unwrap();
+    let ics = "BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:a\nSUMMARY:Yoga\nDTSTART:20261201T180000Z\n\
+        END:VEVENT\nBEGIN:VTODO\nUID:t\nSUMMARY:Pan\nEND:VTODO\nEND:VCALENDAR\n";
+    let (s, r) = raw("POST", "/v1/calendars/1/ics", ics).await;
+    assert_eq!(s, StatusCode::OK, "{r}");
+    assert_eq!((json(&r)["events"].clone(), json(&r)["tasks"].clone()), (1.into(), 1.into()));
+    let (s, out) = raw("GET", "/v1/calendars/1/ics", "").await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(out.contains("SUMMARY:Yoga") && out.contains("BEGIN:VTODO"), "{out}");
+    assert_eq!(json(&raw("POST", "/v1/calendars/1/ics", &out).await.1)["duplicates"], 2);
+
+    // More than axum's own limit (2 MB), as with photos.
+    let photo = "A".repeat(3 * 1024 * 1024);
+    let vcf = format!("BEGIN:VCARD\nFN:Ana\nPHOTO;ENCODING=b:{photo}\nEND:VCARD\n");
+    let (s, r) = raw("POST", "/v1/address-books/1/vcf", &vcf).await;
+    assert_eq!((s, json(&r)["imported"].clone()), (StatusCode::OK, 1.into()), "{r}");
+    let (s, out) = raw("GET", "/v1/address-books/1/vcf", "").await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(out.contains("FN:Ana"));
+
+    for path in ["/v1/calendars/9/ics", "/v1/address-books/9/vcf"] {
+        assert_eq!(raw("GET", path, "").await.0, StatusCode::NOT_FOUND);
+    }
+    assert_eq!(raw("POST", "/v1/calendars/9/ics", ics).await.0, StatusCode::NOT_FOUND);
+    for path in ["/v1/calendars/1/ics", "/v1/address-books/1/vcf"] {
+        assert_eq!(raw("POST", path, "hola").await.0, StatusCode::UNPROCESSABLE_ENTITY);
+    }
+}
+
+#[tokio::test]
 async fn dav_accounts_api() {
     let app = router(state(false));
     let (s, list) = get(app.clone(), "/v1/dav-accounts", None).await;

@@ -5,6 +5,7 @@
 
 use crate::calendar_grid::{self, TimeGrid};
 use crate::calendar_layout::{self, Block};
+use crate::pim_files::{self, Kind};
 use crate::shortcuts::{self, Command};
 use adw::prelude::*;
 use chrono::{Datelike, Duration, Local, NaiveDate, NaiveTime, TimeZone, Utc, Weekday};
@@ -744,6 +745,11 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         let v = view.clone();
         crate::dav_sync::button(service, &toasts, move || v.refresh())
     };
+    let files = {
+        let v = view.clone();
+        pim_files::button(Kind::Calendar, service, &toasts, move || v.refresh())
+    };
+    side_header.pack_end(&files);
     side_header.pack_end(&sync);
     let content = adw::ToolbarView::new();
     content.add_top_bar(&content_header);

@@ -16,6 +16,17 @@ impl Property {
     }
 }
 
+/// Text of a file. Old programs do not write UTF-8.
+pub fn decode(bytes: &[u8]) -> String {
+    if let Some((encoding, bom)) = encoding_rs::Encoding::for_bom(bytes) {
+        return encoding.decode_without_bom_handling(&bytes[bom..]).0.into_owned();
+    }
+    match std::str::from_utf8(bytes) {
+        Ok(s) => s.to_string(),
+        Err(_) => encoding_rs::WINDOWS_1252.decode_without_bom_handling(bytes).0.into_owned(),
+    }
+}
+
 /// Unfolds the lines (those starting with a space or tab continue the previous one).
 pub fn unfold(text: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
@@ -55,9 +66,10 @@ pub fn parse_line(line: &str) -> Option<Property> {
     // Removes the vCard group ("item1.EMAIL").
     let name = name.rsplit('.').next().unwrap_or(name).to_ascii_uppercase();
     let params = parts
-        .filter_map(|p| {
-            let (k, v) = p.split_once('=')?;
-            Some((k.trim().to_ascii_uppercase(), v.trim().trim_matches('"').to_string()))
+        .map(|p| {
+            // vCard 2.1 leaves out the name ("TEL;WORK").
+            let (k, v) = p.split_once('=').unwrap_or((p, ""));
+            (k.trim().to_ascii_uppercase(), v.trim().trim_matches('"').to_string())
         })
         .collect();
     Some(Property { name, params, value: value.to_string() })
