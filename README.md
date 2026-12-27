@@ -49,6 +49,8 @@ Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.4.0.
   - Notices before each event, with the time you choose for each one.
 - **Meeting invitations**: answer them from the message, and invite others to your events.
 - **Contacts**: address book with search and autocompletion while typing recipients.
+  - Groups: type the name of a group as a recipient and the message goes to all its members.
+    They stay on this computer; they are not synced.
 - **Tasks**: list with due date, priority and notifications; tasks falling due appear in
   the agenda. They sync over CalDAV (VTODO).
 - **Two-way sync** of calendar and contacts with:

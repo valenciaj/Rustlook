@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Contacts view: searchable list on the left and editable card on the right.
+//! Contacts view: searchable list of groups and contacts on the left and editable card on the
+//! right.
 
+use crate::contact_groups::{self, GroupCard};
 use crate::shortcuts::{self, Command};
 use adw::prelude::*;
-use rustlook_core::{Contact, NewContact};
+use rustlook_core::{Address, Contact, ContactGroup, NewContact};
 use rustlook_i18n::tr;
 use rustlook_service::Service;
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -16,10 +18,14 @@ struct ContactsView {
     service: Arc<Service>,
     list: gtk::ListBox,
     search: gtk::SearchEntry,
+    /// The groups come first in the list, then the contacts.
+    groups: RefCell<Vec<ContactGroup>>,
     shown: RefCell<Vec<Contact>>,
     /// Contact open in the card (`None` = new).
     current: Cell<Option<i64>>,
     form: Form,
+    contact_page: adw::NavigationPage,
+    group_card: OnceCell<Rc<GroupCard>>,
     toasts: adw::ToastOverlay,
     split: adw::NavigationSplitView,
 }
@@ -43,9 +49,23 @@ impl ContactsView {
     fn refresh_list(self: &Rc<Self>) {
         let q = self.search.text().to_string();
         let contacts = self.service.store().search_contacts(&q, LIST_LIMIT).unwrap_or_default();
+        let typed = q.trim().to_lowercase();
+        let mut groups = self.service.store().contact_groups().unwrap_or_default();
+        groups.retain(|g| g.group.name.to_lowercase().contains(&typed));
         while let Some(row) = self.list.row_at_index(0) {
             self.list.remove(&row);
         }
+        for g in &groups {
+            let row = adw::ActionRow::builder()
+                .title(gtk::glib::markup_escape_text(&g.group.name).as_str())
+                .subtitle(contact_groups::count(g))
+                .build();
+            let avatar = adw::Avatar::new(32, Some(&g.group.name), false);
+            avatar.set_icon_name(Some("system-users-symbolic"));
+            row.add_prefix(&avatar);
+            self.list.append(&row);
+        }
+        *self.groups.borrow_mut() = groups;
         for c in &contacts {
             let k = &c.contact;
             let title =
@@ -58,6 +78,43 @@ impl ContactsView {
             self.list.append(&row);
         }
         *self.shown.borrow_mut() = contacts;
+        self.list.invalidate_headers();
+    }
+
+    /// "Groups" and "Contacts" above each part of the list, if there are groups.
+    fn header(&self, row: &gtk::ListBoxRow) {
+        let groups = self.groups.borrow().len() as i32;
+        let title = match row.index() {
+            _ if groups == 0 => None,
+            0 => Some(tr("Groups")),
+            i if i == groups => Some(tr("Contacts")),
+            _ => None,
+        };
+        let label = title.map(|t| {
+            gtk::Label::builder()
+                .label(t)
+                .xalign(0.0)
+                .margin_start(12)
+                .margin_top(6)
+                .margin_bottom(6)
+                .css_classes(["heading", "dim-label"])
+                .build()
+        });
+        row.set_header(label.as_ref());
+    }
+
+    fn show(&self, page: &adw::NavigationPage) {
+        // Setting the page that is already there is an error.
+        if self.split.content().as_ref() != Some(page) {
+            self.split.set_content(Some(page));
+        }
+        self.split.set_show_content(true);
+    }
+
+    fn open_group(&self, g: Option<&ContactGroup>) {
+        let Some(card) = self.group_card.get() else { return };
+        self.show(&card.page);
+        card.open(g);
     }
 
     fn open(&self, c: Option<&Contact>) {
@@ -72,7 +129,7 @@ impl ContactsView {
         f.notes.set_text(&k.notes);
         f.delete.set_visible(c.is_some());
         f.write.set_sensitive(!k.emails.is_empty());
-        self.split.set_show_content(true);
+        self.show(&self.contact_page);
     }
 
     fn save(self: &Rc<Self>) {
@@ -113,8 +170,8 @@ impl ContactsView {
     }
 }
 
-/// `compose` opens the composer with the given address.
-pub fn build(service: &Arc<Service>, compose: impl Fn(&str) + 'static) -> gtk::Widget {
+/// `compose` opens the composer with the given recipients.
+pub fn build(service: &Arc<Service>, compose: impl Fn(Vec<Address>) + 'static) -> gtk::Widget {
     let list = gtk::ListBox::builder().css_classes(["navigation-sidebar"]).build();
     let search = gtk::SearchEntry::builder()
         .placeholder_text(tr("Search contacts"))
@@ -126,6 +183,11 @@ pub fn build(service: &Arc<Service>, compose: impl Fn(&str) + 'static) -> gtk::W
     shortcuts::tooltip(&add, tr("New contact"), Command::New);
     let side_header = adw::HeaderBar::new();
     side_header.pack_end(&add);
+    let add_group = gtk::Button::builder()
+        .icon_name("system-users-symbolic")
+        .tooltip_text(tr("New group"))
+        .build();
+    side_header.pack_end(&add_group);
     let side_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
     side_box.append(&search);
     side_box.append(&gtk::ScrolledWindow::builder().child(&list).vexpand(true).build());
@@ -195,12 +257,41 @@ pub fn build(service: &Arc<Service>, compose: impl Fn(&str) + 'static) -> gtk::W
         service: service.clone(),
         list: list.clone(),
         search: search.clone(),
+        groups: RefCell::default(),
         shown: RefCell::default(),
         current: Cell::new(None),
         form,
+        contact_page: content_page,
+        group_card: OnceCell::new(),
         toasts: toasts.clone(),
         split,
     });
+    let compose: Rc<dyn Fn(Vec<Address>)> = Rc::new(compose);
+    {
+        let (v, v2) = (Rc::downgrade(&view), Rc::downgrade(&view));
+        let changed = move |saved: bool| {
+            let Some(v) = v.upgrade() else { return };
+            v.refresh_list();
+            if !saved {
+                v.open(None);
+            }
+            v.toast(if saved { tr("Group saved") } else { tr("Group deleted") });
+        };
+        let toast = move |m: &str| {
+            if let Some(v) = v2.upgrade() {
+                v.toast(m)
+            }
+        };
+        let _ = view.group_card.set(GroupCard::new(service, compose.clone(), changed, toast));
+    }
+    {
+        let v = Rc::downgrade(&view);
+        list.set_header_func(move |row, _| {
+            if let Some(v) = v.upgrade() {
+                v.header(row)
+            }
+        });
+    }
 
     {
         let v = view.clone();
@@ -210,7 +301,12 @@ pub fn build(service: &Arc<Service>, compose: impl Fn(&str) + 'static) -> gtk::W
         let v = view.clone();
         list.connect_row_selected(move |_, row| {
             let Some(row) = row else { return };
-            let c = v.shown.borrow().get(row.index() as usize).cloned();
+            let i = row.index() as usize;
+            let group = v.groups.borrow().get(i).cloned();
+            if group.is_some() {
+                return v.open_group(group.as_ref());
+            }
+            let c = v.shown.borrow().get(i - v.groups.borrow().len()).cloned();
             v.open(c.as_ref());
         });
     }
@@ -220,6 +316,13 @@ pub fn build(service: &Arc<Service>, compose: impl Fn(&str) + 'static) -> gtk::W
             v.list.unselect_all();
             v.open(None);
             v.form.name.grab_focus();
+        });
+    }
+    {
+        let v = view.clone();
+        add_group.connect_clicked(move |_| {
+            v.list.unselect_all();
+            v.open_group(None);
         });
     }
     {
@@ -245,7 +348,7 @@ pub fn build(service: &Arc<Service>, compose: impl Fn(&str) + 'static) -> gtk::W
         let v = view.clone();
         view.form.write.connect_clicked(move |_| {
             if let Some(first) = split_list(&v.form.emails.text()).first() {
-                compose(first);
+                compose(vec![Address { name: None, email: first.clone() }]);
             }
         });
     }
