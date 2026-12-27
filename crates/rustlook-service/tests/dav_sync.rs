@@ -297,7 +297,7 @@ async fn google_account_uses_its_token() {
 }
 
 /// Changes here are uploaded on their own, and those of another device are found with the
-/// sync-token.
+/// sync-token. With a user of its own (marta): the reports count everything in the account.
 #[tokio::test]
 async fn instant_and_incremental() {
     let Ok(base) = std::env::var("RUSTLOOK_TEST_DAV") else {
@@ -305,8 +305,8 @@ async fn instant_and_incremental() {
         return;
     };
     let tag = format!("{}{}", std::process::id(), Utc::now().timestamp_subsec_nanos());
-    let other = Client::new(&base, "ana", "secreto").unwrap();
-    let book_url = format!("{base}/ana/live{tag}/");
+    let other = Client::new(&base, "marta", "secreto").unwrap();
+    let book_url = format!("{base}/marta/live{tag}/");
     other.create_collection(&book_url, Kind::AddressBook, "Al momento").await.unwrap();
     let card = |name: &str| Card {
         uid: format!("{name}{tag}"),
@@ -320,7 +320,7 @@ async fn instant_and_incremental() {
     }
 
     let svc = Arc::new(Service::in_memory(Arc::new(MemorySecrets::default())).unwrap());
-    let (acc, _) = svc.add_dav_account("Ana", &base, "ana", "secreto").await.unwrap();
+    let (acc, _) = svc.add_dav_account("Marta", &base, "marta", "secreto").await.unwrap();
     let find = |svc: &Service| {
         let all = svc.store().dav_collections(DavCollection::AddressBook, acc.id).unwrap();
         all.into_iter().find(|(_, u)| *u == book_url).unwrap().0

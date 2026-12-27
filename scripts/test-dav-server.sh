@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Starts a test Radicale (CalDAV/CardDAV) on http://127.0.0.1:5232
-# with users ana and luis (password: secreto). Requires: pip install radicale
+# with users ana, luis and marta (password: secreto). Requires: pip install radicale
 # Usage:
 #   scripts/test-dav-server.sh
 #   RUSTLOOK_TEST_DAV=http://127.0.0.1:5232 cargo test --workspace
@@ -8,7 +8,7 @@ set -euo pipefail
 DIR=${RUSTLOOK_RADICALE_DIR:-/tmp/rustlook-radicale}
 rm -rf "$DIR"
 mkdir -p "$DIR/collections"
-printf 'ana:secreto\nluis:secreto\n' > "$DIR/users"
+printf 'ana:secreto\nluis:secreto\nmarta:secreto\n' > "$DIR/users"
 cat > "$DIR/config" <<CONF
 [server]
 hosts = 127.0.0.1:5232
@@ -26,4 +26,4 @@ for _ in $(seq 20); do
   curl -s -o /dev/null http://127.0.0.1:5232/ && break
   sleep 0.5
 done
-echo "Test Radicale on http://127.0.0.1:5232 (ana and luis, password secreto)"
+echo "Test Radicale on http://127.0.0.1:5232 (ana, luis and marta, password secreto)"
