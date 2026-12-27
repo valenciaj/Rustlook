@@ -54,13 +54,16 @@ pub struct ComposeOptions {
     hour: gtk::SpinButton,
     minute: gtk::SpinButton,
     follow: gtk::Switch,
+    /// Ask for a read receipt.
+    pub receipt: gtk::Switch,
     days: gtk::SpinButton,
     /// Notified when something changes (to swap "Send" for "Schedule").
     on_change: RefCell<Option<Box<dyn Fn()>>>,
 }
 
 impl ComposeOptions {
-    pub fn build(service: &Service) -> Rc<Self> {
+    /// `receipt`: whether the message already asks for a read receipt.
+    pub fn build(service: &Service, receipt: bool) -> Rc<Self> {
         let conf = service.settings();
         let later = gtk::Switch::builder().valign(gtk::Align::Center).build();
         let calendar = gtk::Calendar::new();
@@ -76,14 +79,12 @@ impl ComposeOptions {
             });
         }
         let follow = gtk::Switch::builder().valign(gtk::Align::Center).build();
+        let receipt = gtk::Switch::builder().valign(gtk::Align::Center).active(receipt).build();
         let days = gtk::SpinButton::with_range(1.0, 365.0, 1.0);
         days.set_value(f64::from(conf.follow_up.default_days));
         days.set_valign(gtk::Align::Center);
 
-        let button = gtk::MenuButton::builder()
-            .icon_name("alarm-symbolic")
-            .tooltip_text(tr("Send later and follow-up"))
-            .build();
+        let button = gtk::MenuButton::builder().icon_name("alarm-symbolic").build();
         let this = Rc::new(Self {
             button,
             later,
@@ -91,6 +92,7 @@ impl ComposeOptions {
             hour,
             minute,
             follow,
+            receipt,
             days,
             on_change: RefCell::new(None),
         });
@@ -166,6 +168,12 @@ impl ComposeOptions {
         days_row
             .append(&gtk::Label::builder().label(tr("days without a reply")).xalign(0.0).build());
         content.append(&days_row);
+        content.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+        content.append(&title_row(
+            "mail-read-symbolic",
+            tr("Ask for a read receipt"),
+            &this.receipt,
+        ));
         let popover = gtk::Popover::builder().child(&content).build();
         this.button.set_popover(Some(&popover));
 
@@ -194,7 +202,7 @@ impl ComposeOptions {
                 }
             });
         }
-        for sw in [&this.later, &this.follow] {
+        for sw in [&this.later, &this.follow, &this.receipt] {
             let t = Rc::downgrade(&this);
             sw.connect_active_notify(move |_| {
                 if let Some(t) = t.upgrade() {
@@ -213,20 +221,29 @@ impl ComposeOptions {
     }
 
     fn refresh(&self) {
-        let on = self.later.is_active() || self.follow.is_active();
+        let receipt = self.receipt.is_active();
+        let on = self.later.is_active() || self.follow.is_active() || receipt;
         if on {
             self.button.add_css_class("accent");
         } else {
             self.button.remove_css_class("accent");
         }
-        let tip = match (self.send_at(), self.follow_up_days()) {
+        let mut tip = match (self.send_at(), self.follow_up_days()) {
             (Some(at), Some(d)) => {
                 trf!("Will be sent {} · reminder after {d} days", d = d, when(at))
             }
             (Some(at), None) => trf!("Will be sent {}", when(at)),
             (None, Some(d)) => trf!("Reminder if nobody replies in {d} days", d = d),
-            (None, None) => tr("Send later and follow-up").into(),
+            (None, None) if receipt => String::new(),
+            (None, None) => tr("Send later, follow-up and read receipt").into(),
         };
+        if receipt {
+            tip = [tip.as_str(), tr("Asks for a read receipt")]
+                .into_iter()
+                .filter(|t| !t.is_empty())
+                .collect::<Vec<_>>()
+                .join(" · ");
+        }
         self.button.set_tooltip_text(Some(&tip));
         if let Some(f) = &*self.on_change.borrow() {
             f();
@@ -615,10 +632,8 @@ pub struct Prefs {
     morning: adw::SpinRow,
     afternoon: adw::SpinRow,
     attempts: adw::SpinRow,
-    notify_sent: adw::SwitchRow,
     days: adw::SpinRow,
     flag: adw::SwitchRow,
-    notify_due: adw::SwitchRow,
     keep: adw::SpinRow,
 }
 
@@ -629,10 +644,8 @@ impl Prefs {
         c.send_later.morning_hour = n(&self.morning);
         c.send_later.afternoon_hour = n(&self.afternoon);
         c.send_later.max_attempts = n(&self.attempts);
-        c.send_later.notify = self.notify_sent.is_active();
         c.follow_up.default_days = n(&self.days);
         c.follow_up.flag_when_due = self.flag.is_active();
-        c.follow_up.notify = self.notify_due.is_active();
         c.follow_up.keep_done_days = n(&self.keep);
     }
 }
@@ -690,12 +703,6 @@ pub fn page(dialog: &adw::PreferencesDialog, service: &Arc<Service>, c: &Config)
             s.max_attempts,
         )
         .with_icon("view-refresh-symbolic"),
-        notify_sent: switch(
-            tr("Notify when a scheduled message is sent"),
-            tr("Failures are always notified"),
-            s.notify,
-        )
-        .with_icon("preferences-system-notifications-symbolic"),
         days: spin(
             tr("Default days"),
             tr("What the composer suggests"),
@@ -706,8 +713,6 @@ pub fn page(dialog: &adw::PreferencesDialog, service: &Arc<Service>, c: &Config)
         .with_icon("x-office-calendar-symbolic"),
         flag: switch(tr("Star the sent message when due"), tr("Stars it in Sent"), f.flag_when_due)
             .with_icon("starred-symbolic"),
-        notify_due: switch(tr("Notify when due"), tr("Desktop notification"), f.notify)
-            .with_icon("preferences-system-notifications-symbolic"),
         keep: spin(
             tr("Keep finished ones (days)"),
             tr("Answered or dismissed follow-ups"),
@@ -728,7 +733,6 @@ pub fn page(dialog: &adw::PreferencesDialog, service: &Arc<Service>, c: &Config)
         p.morning.upcast_ref(),
         p.afternoon.upcast_ref(),
         p.attempts.upcast_ref(),
-        p.notify_sent.upcast_ref(),
     ] {
         g.add(r);
     }
@@ -739,12 +743,7 @@ pub fn page(dialog: &adw::PreferencesDialog, service: &Arc<Service>, c: &Config)
             "“Remind me if nobody replies”: goes away by itself when the reply arrives.",
         ))
         .build();
-    for r in [
-        p.days.upcast_ref::<gtk::Widget>(),
-        p.flag.upcast_ref(),
-        p.notify_due.upcast_ref(),
-        p.keep.upcast_ref(),
-    ] {
+    for r in [p.days.upcast_ref::<gtk::Widget>(), p.flag.upcast_ref(), p.keep.upcast_ref()] {
         g.add(r);
     }
     let open = adw::ActionRow::builder()

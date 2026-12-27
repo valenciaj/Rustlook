@@ -106,6 +106,7 @@ mod tests {
                 email: "ana@example.com".into(),
                 imap: server.clone(),
                 smtp: server,
+                jmap: None,
             };
             let a = s.create_account(&account).unwrap().id;
             s.upsert_folder(a, "INBOX", "INBOX", Some(FolderRole::Inbox)).unwrap()

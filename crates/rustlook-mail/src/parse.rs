@@ -3,7 +3,7 @@
 
 use chrono::{DateTime, TimeZone, Utc};
 use mail_parser::{MessageParser, MimeHeaders};
-use rustlook_core::{Address, AttachmentData, Flags, NewMessage};
+use rustlook_core::{Address, AttachmentData, Flags, NewMessage, Priority};
 
 pub fn parse_message(
     uid: u32,
@@ -70,7 +70,11 @@ pub fn parse_message(
                 };
                 AttachmentData { filename, content_type, content_id: cid, data }
             })
-            .filter(|a| !is_crypto_part(&a.content_type))
+            .filter(|a| {
+                !is_crypto_part(&a.content_type)
+                    // The part of a read receipt meant for programs.
+                    && a.content_type != "message/disposition-notification"
+            })
             .collect();
     // Encrypted: what is inside is only seen on opening it; these are not attachments.
     let attachments = match crate::secure::detect(raw) {
@@ -125,6 +129,41 @@ pub fn reply_to(raw: &[u8]) -> Vec<Address> {
     list
 }
 
+/// Priority the sender gave to the message. There are three headers for it, none of them
+/// universal: `X-Priority` (1-5), `Importance` (RFC 2156) and `Priority`.
+pub fn priority(raw: &[u8]) -> Priority {
+    let msg = MessageParser::default().parse_headers(raw);
+    let text = |name: &str| {
+        let value = msg.as_ref()?.header(name)?.as_text()?;
+        Some(value.trim().to_lowercase())
+    };
+    let given = [
+        text("X-Priority").map(|v| match v.as_bytes().first() {
+            Some(b'1' | b'2') => Priority::High,
+            Some(b'4' | b'5') => Priority::Low,
+            _ => Priority::Normal,
+        }),
+        text("Importance").map(|v| match v.as_str() {
+            "high" => Priority::High,
+            "low" => Priority::Low,
+            _ => Priority::Normal,
+        }),
+        text("Priority").map(|v| match v.as_str() {
+            "urgent" => Priority::High,
+            "non-urgent" => Priority::Low,
+            _ => Priority::Normal,
+        }),
+    ];
+    let has = |p| given.contains(&Some(p));
+    if has(Priority::High) {
+        Priority::High
+    } else if has(Priority::Low) {
+        Priority::Low
+    } else {
+        Priority::Normal
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -140,6 +179,23 @@ References: <root@example.org>\r\n <prev@example.org>\r\n\
 Content-Type: text/plain; charset=utf-8\r\n\
 \r\n\
 Hola, nos vemos ma\xc3\xb1ana.\r\n";
+
+    #[test]
+    fn priorities() {
+        for (header, expected) in [
+            ("X-Priority: 1 (Highest)", Priority::High),
+            ("X-Priority: 3\r\nImportance: High", Priority::High),
+            ("Priority: urgent", Priority::High),
+            ("importance: low", Priority::Low),
+            ("X-Priority: 5", Priority::Low),
+            ("X-Priority: 3 (Normal)", Priority::Normal),
+            ("X-Mailer: x", Priority::Normal),
+        ] {
+            let raw =
+                format!("From: ana@example.com\r\n{header}\r\nSubject: a\r\n\r\nPriority: x\r\n");
+            assert_eq!(priority(raw.as_bytes()), expected, "{header}");
+        }
+    }
 
     #[test]
     fn parses_headers_and_text() {
@@ -232,6 +288,10 @@ pub fn is_automated(raw: &[u8]) -> bool {
     if text("Precedence").is_some_and(|v| matches!(v.as_str(), "bulk" | "list" | "junk")) {
         return true;
     }
+    // Delivery reports and read receipts.
+    if text("Content-Type").is_some_and(|v| v.starts_with("multipart/report")) {
+        return true;
+    }
     if text("List-Id").is_some() || text("List-Unsubscribe").is_some() {
         return true;
     }
@@ -252,6 +312,7 @@ mod automated_tests {
         for h in [
             "Auto-Submitted: auto-replied",
             "Precedence: bulk",
+            "Content-Type: multipart/report; report-type=disposition-notification; boundary=x",
             "List-Id: <lista.example.com>",
             "List-Unsubscribe: <mailto:baja@example.com>",
             "Return-Path: <>",

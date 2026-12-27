@@ -33,6 +33,7 @@ async fn create_rename_delete_and_empty() {
         email: "marta@example.com".into(),
         imap: srv.clone(),
         smtp: srv,
+        jmap: None,
     };
     let acc = svc.add_account(&new, "secreto").await.unwrap();
     svc.sync_account(acc.id).await.unwrap();

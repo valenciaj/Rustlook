@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Terminal commands: API tokens and importing mail.
+//! Terminal commands: API tokens, and importing and exporting mail.
 
 use crate::{RUNTIME, open_service};
 use rustlook_i18n::{msg, tr, trf};
@@ -19,6 +19,10 @@ Commands:
                          Import mail into the account (its address). Type:
                          mbox (file or folder), thunderbird (profile) or
                          pst (Outlook, needs readpst: pst-utils package)
+  export <type> <account> <folder>
+                         Export all the mail of the account inside a folder
+                         of this computer. Type: mbox (one file per mail
+                         folder) or eml (one file per message)
   help                   Show this help
 "
 );
@@ -37,6 +41,7 @@ pub fn run(args: &[String]) -> Option<i32> {
         }
         ["config"] => show_config(),
         ["import" | "importar", kind, path, account] => import(kind, path, account),
+        ["export" | "exportar", format, account, dir] => export(format, account, dir),
         ["token", "new" | "nuevo", name] => token_new(name),
         ["token", "list" | "lista"] => token_list(),
         ["token", "delete" | "borrar", id] => match id.parse() {
@@ -104,6 +109,55 @@ fn token_delete(id: i64) -> Result<(), String> {
     Ok(())
 }
 
+/// The service, with the settings, and the id of the account with that address.
+fn open_account(email: &str) -> Result<(std::sync::Arc<rustlook_service::Service>, i64), String> {
+    let svc = RUNTIME.block_on(open_service())?;
+    let config = rustlook_service::config::default_config_path()
+        .and_then(|p| rustlook_service::config::load(&p))
+        .map_err(|e| e.to_string())?;
+    svc.set_settings(&config);
+    let accounts = svc.store().accounts().map_err(|e| e.to_string())?;
+    let account = accounts
+        .into_iter()
+        .find(|a| a.email.eq_ignore_ascii_case(email))
+        .ok_or_else(|| trf!("there is no account {account}", account = email))?;
+    Ok((svc, account.id))
+}
+
+fn export(format: &str, account: &str, dir: &str) -> Result<(), String> {
+    use rustlook_service::export::{ExportFormat, ExportSource};
+    let format = match format {
+        "mbox" => ExportFormat::Mbox,
+        "eml" => ExportFormat::Eml,
+        other => return Err(trf!("unknown type: {other} (mbox or eml)", other = other)),
+    };
+    let (svc, account) = open_account(account)?;
+    let progress = |p: rustlook_service::export::ExportProgress| {
+        eprint!("\r\x1b[K[{}/{}] {}", p.done, p.total, p.folder);
+        true
+    };
+    let source = ExportSource::Account(account);
+    let r = RUNTIME
+        .block_on(svc.export_mail(&source, format, std::path::Path::new(dir), &progress))
+        .map_err(|e| e.to_string());
+    eprintln!();
+    let r = r?;
+    if let Some(path) = &r.path {
+        println!(
+            "{}",
+            trf!("Exported {n} messages to {path}", n = r.exported, path = path.display())
+        );
+    }
+    if r.failed > 0 {
+        return Err(trf!(
+            "{n} messages could not be exported: {reason}",
+            n = r.failed,
+            reason = r.errors.join("; ")
+        ));
+    }
+    Ok(())
+}
+
 fn import(kind: &str, path: &str, account: &str) -> Result<(), String> {
     use rustlook_service::import::SourceKind;
     let kind = match kind {
@@ -114,18 +168,7 @@ fn import(kind: &str, path: &str, account: &str) -> Result<(), String> {
             return Err(trf!("unknown type: {other} (mbox, thunderbird or pst)", other = other));
         }
     };
-    let svc = RUNTIME.block_on(open_service())?;
-    let config = rustlook_service::config::default_config_path()
-        .and_then(|p| rustlook_service::config::load(&p))
-        .map_err(|e| e.to_string())?;
-    svc.set_settings(&config);
-    let acc = svc
-        .store()
-        .accounts()
-        .map_err(|e| e.to_string())?
-        .into_iter()
-        .find(|a| a.email.eq_ignore_ascii_case(account))
-        .ok_or_else(|| trf!("there is no account {account}", account = account))?;
+    let (svc, account) = open_account(account)?;
     let path = std::path::PathBuf::from(path);
     let progress = |p: rustlook_service::import::ImportProgress| {
         if !p.folder.is_empty() {
@@ -138,7 +181,7 @@ fn import(kind: &str, path: &str, account: &str) -> Result<(), String> {
         }
     };
     let r = RUNTIME
-        .block_on(svc.import_mail(acc.id, kind, &path, &progress))
+        .block_on(svc.import_mail(account, kind, &path, &progress))
         .map_err(|e| e.to_string());
     eprintln!();
     let r = r?;

@@ -88,6 +88,7 @@ async fn oauth_account_refreshes_syncs_and_sends() {
         imap,
         smtp,
         auth: AuthMethod::OAuth { provider: OAuthProvider::Google },
+        jmap: None,
     };
     // A password account does not get in this way.
     let pw = NewAccount { auth: AuthMethod::Password, ..new.clone() };
@@ -189,6 +190,7 @@ fn cloud_account(provider: OAuthProvider) -> NewAccount {
         imap: s("imap.example.com"),
         smtp: s("smtp.example.com"),
         auth: AuthMethod::OAuth { provider },
+        jmap: None,
     }
 }
 

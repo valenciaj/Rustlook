@@ -42,6 +42,8 @@ tags:
     description: Texts to reuse in new messages
   - name: rules
     description: What to do with new mail
+  - name: notifications
+    description: Exceptions to the notification switches
   - name: labels
     description: Coloured labels and virtual folders (saved searches)
   - name: archive
@@ -54,16 +56,22 @@ tags:
     description: OpenPGP keys and S/MIME certificates, signing and encryption
   - name: storage
     description: S3-compatible storage for attachments and files shared with a link
+  - name: backup
+    description: Encrypted backups of everything
   - name: import
-    description: Import mail from Thunderbird (mbox, profiles), Maildir and Outlook (PST)
+    description: Import mail from Thunderbird (mbox, profiles), Maildir and Outlook (PST), and export it to mbox or .eml
   - name: calendar
     description: Calendars, events, meetings and CalDAV/CardDAV accounts
   - name: tasks
     description: To-do tasks (VTODO), synced over CalDAV
+  - name: notes
+    description: Notes of different colours, in groups; they stay on this computer
   - name: contacts
     description: Address books and contacts
   - name: news
     description: RSS/Atom feeds (as in Thunderbird), with OPML import and export
+  - name: webhooks
+    description: Addresses that Rustlook tells when something happens
 security:
   - {}
   - bearerAuth: []
@@ -117,9 +125,9 @@ paths:
       summary: Changes some settings, now and in `config.toml`
       description: >-
         JSON Merge Patch (RFC 7396): only what is sent changes, `null` restores the default value
-        and lists are replaced whole. An unknown setting responds 422 and changes nothing. `api` and
-        `import.readpst` can only be changed on the computer running Rustlook. The look, the layout
-        and the keyboard shortcuts of an open window change when Rustlook restarts.
+        and lists are replaced whole. An unknown setting responds 422 and changes nothing. `api`,
+        `import.readpst` and `backup.folder` can only be changed on the computer running Rustlook.
+        The look, the layout and the keyboard shortcuts of an open window change when Rustlook restarts.
       requestBody:
         required: true
         content:
@@ -156,12 +164,45 @@ paths:
       tags: [settings]
       operationId: revokeToken
       summary: Revokes a token, which stops working right away
+      description: The webhooks that were created or changed with it are turned off.
       parameters: [{ $ref: '#/components/parameters/Id' }]
       responses:
         '204': { description: Revoked }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /v1/backups:
+    get:
+      tags: [backup]
+      operationId: listBackups
+      summary: Automatic backups of this computer, the newest first
+      description: >-
+        Those in the folder chosen in Preferences > Backups. Empty if none has been chosen.
+      responses:
+        '200':
+          description: Backups
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Backup' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [backup]
+      operationId: createBackup
+      summary: Makes a backup now in the chosen folder
+      description: >-
+        With the folder and the password set in Preferences > Backups (422 if either is missing), and
+        deleting the old ones as `backup.keep` says. It can take a while: the response arrives at the
+        end. Backups can only be restored from the window.
+      responses:
+        '201':
+          description: The backup
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Backup' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
   /v1/oauth/providers:
     get:
       tags: [accounts]
@@ -248,7 +289,7 @@ paths:
     post:
       tags: [accounts]
       operationId: createAccount
-      summary: Adds an IMAP/SMTP account
+      summary: Adds an IMAP/SMTP or JMAP account
       description: The password is stored in the system keyring and never returned.
       requestBody:
         required: true
@@ -377,7 +418,7 @@ paths:
     post:
       tags: [accounts]
       operationId: syncAccount
-      summary: Syncs the account with its IMAP server
+      summary: Syncs the account with its mail server
       parameters: [{ $ref: '#/components/parameters/Id' }]
       responses:
         '200':
@@ -667,7 +708,8 @@ paths:
     put:
       tags: [accounts]
       operationId: setSignature
-      summary: Changes the account's signature (null or empty removes it)
+      summary: Changes the text of the default signature (null or empty removes it)
+      description: The account's other signatures stay. If there was not a default one, it is created.
       parameters: [{ $ref: '#/components/parameters/Id' }]
       requestBody:
         required: true
@@ -687,6 +729,50 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /v1/accounts/{id}/signatures:
+    get:
+      tags: [accounts]
+      operationId: listSignatures
+      summary: Signatures of the account
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Signatures, in the user's order
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Signature' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [accounts]
+      operationId: setSignatures
+      summary: Replaces the account's signatures
+      description: >
+        Each one needs a name of its own and some text, and at most one can be the default.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              items: { $ref: '#/components/schemas/Signature' }
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Signature' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
   /v1/accounts/{id}/aliases:
     get:
       tags: [accounts]
@@ -846,6 +932,146 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /v1/notification-rules:
+    get:
+      tags: [notifications]
+      operationId: listNotificationRules
+      summary: Notification rules, in the order they are tried
+      responses:
+        '200':
+          description: Notification rules
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/NotificationRule' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [notifications]
+      operationId: addNotificationRule
+      summary: Adds a notification rule after the others
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewNotificationRule' }
+      responses:
+        '201':
+          description: Rule created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NotificationRule' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: The account, folder, calendar or feed does not exist
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /v1/notification-rules/{id}:
+    patch:
+      tags: [notifications]
+      operationId: updateNotificationRule
+      summary: Turns a notification rule on or off, or moves it
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                enabled: { type: boolean }
+                position:
+                  type: integer
+                  minimum: 0
+                  description: 'New place in the list. 0: the first one'
+      responses:
+        '204': { description: Updated }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [notifications]
+      operationId: deleteNotificationRule
+      summary: Deletes a notification rule
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '204': { description: Deleted }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/text-blocks:
+    get:
+      tags: [templates]
+      operationId: listTextBlocks
+      summary: Pieces of text to insert in any message
+      responses:
+        '200':
+          description: Blocks by name
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/TextBlock' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [templates]
+      operationId: saveTextBlock
+      summary: Creates a block or replaces the one with the same name
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewTextBlock' }
+      responses:
+        '200':
+          description: Block saved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TextBlock' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /v1/text-blocks/{id}:
+    put:
+      tags: [templates]
+      operationId: updateTextBlock
+      summary: Changes a block, its name included
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewTextBlock' }
+      responses:
+        '200':
+          description: Block saved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TextBlock' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+    delete:
+      tags: [templates]
+      operationId: deleteTextBlock
+      summary: Deletes a block
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '204': { description: Deleted }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /v1/templates:
     get:
       tags: [templates]
@@ -875,7 +1101,9 @@ paths:
               properties:
                 name: { type: string }
                 subject: { type: string, default: '' }
-                body: { type: string, default: '' }
+                body: { $ref: '#/components/schemas/SnippetBody' }
+                html: { $ref: '#/components/schemas/SnippetHtml' }
+                images: { $ref: '#/components/schemas/SnippetImages' }
       responses:
         '200':
           description: Template saved
@@ -1272,6 +1500,13 @@ paths:
           in: query
           description: Reply to all
           schema: { type: boolean, default: false }
+        - name: html
+          in: query
+          description: >-
+            Also fill in `body_html`, with the original quoted with its formatting and images. Your
+            text goes in both `body_text` and `body_html`, right after `<body>`. Not available for
+            encrypted messages.
+          schema: { type: boolean, default: false }
       responses:
         '200':
           description: Reply
@@ -1298,13 +1533,22 @@ paths:
       summary: A forward ready to edit and send, with the attachments
       description: >-
         Nothing is sent or saved.
-      parameters: [{ $ref: '#/components/parameters/Id' }]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - name: html
+          in: query
+          description: >-
+            Also fill in `body_html`, which keeps the formatting and images of the original. Your
+            text goes in both `body_text` and `body_html`, right after `<body>`. Not available for
+            encrypted messages.
+          schema: { type: boolean, default: false }
       responses:
         '200':
           description: Message without recipients
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PreparedMessage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -1435,6 +1679,22 @@ paths:
               schema:
                 type: array
                 items: { $ref: '#/components/schemas/Attachment' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/messages/{id}/avatar:
+    get:
+      tags: [messages]
+      operationId: getSenderAvatar
+      summary: Picture of the sender
+      description: >-
+        That of the contact with the address or, if there is none, the one that comes in the message
+        (`Face`, `X-Face` or a vCard attached), which the sender chooses. It is never looked up on
+        the internet. Responds 404 if there is no picture, and also if there is any doubt about who
+        sends the message.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { $ref: '#/components/responses/Picture' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -1676,23 +1936,66 @@ paths:
     get:
       tags: [messages]
       operationId: search
-      summary: Full-text search
+      summary: Full-text search and filters
       description: >
-        Searches subject, sender, recipients and body. Ignores accents and allows
-        prefixes. `from:`, `to:`, `subject:` and `body:` (or the Spanish `de:`,
+        Give some text, some filter or both: they are combined with AND. Without any of
+        them the answer is 400. The text is looked for in subject, sender, recipients and
+        body. Ignores accents and allows prefixes. `from:`, `to:`, `subject:` and `body:` (or the Spanish `de:`,
         `para:`, `asunto:` and `cuerpo:`) restrict a term to that field.
       parameters:
         - name: q
           in: query
-          required: true
           schema: { type: string }
+        - name: sender
+          in: query
+          description: Words of the sender's name or address
+          schema: { type: string }
+        - name: recipient
+          in: query
+          description: Words of the name or address of someone in To or Cc
+          schema: { type: string }
+        - name: date_from
+          in: query
+          description: From this day on, in the computer's time zone
+          schema: { type: string, format: date }
+        - name: date_to
+          in: query
+          description: Until this day, included
+          schema: { type: string, format: date }
+        - name: newer_than_days
+          in: query
+          schema: { type: integer, minimum: 0 }
+        - name: attachments_only
+          in: query
+          schema: { type: boolean, default: false }
+        - name: min_size
+          in: query
+          description: Smallest size of the whole message, in bytes
+          schema: { type: integer, format: int64, minimum: 0 }
+        - name: max_size
+          in: query
+          description: Largest size of the whole message, in bytes
+          schema: { type: integer, format: int64, minimum: 0 }
+        - name: label_id
+          in: query
+          schema: { type: integer, format: int64 }
         - name: account_id
           in: query
           schema: { type: integer, format: int64 }
+        - name: unread_only
+          in: query
+          schema: { type: boolean, default: false }
+        - name: flagged_only
+          in: query
+          schema: { type: boolean, default: false }
+        - name: include_trash
+          in: query
+          description: Include Trash and Junk
+          schema: { type: boolean, default: true }
         - $ref: '#/components/parameters/Limit'
       responses:
         '200':
-          description: Results sorted by relevance
+          description: Results sorted by relevance, or from newest to oldest if there is no text
           content:
             application/json:
               schema:
@@ -1701,6 +2004,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
   /v1/calendars:
     get:
       tags: [calendar]
@@ -1744,6 +2048,44 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /v1/calendars/{id}/ics:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [calendar]
+      operationId: exportCalendar
+      summary: Export a calendar, with its tasks, as iCalendar (.ics)
+      responses:
+        '200':
+          description: File
+          content:
+            text/calendar:
+              schema: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [calendar]
+      operationId: importCalendar
+      summary: Import events and tasks from an iCalendar file (.ics)
+      description: >
+        What the calendar already has (same UID, or everything equal) is skipped. In a calendar
+        that syncs, what is imported is uploaded to the server in the next sync.
+      requestBody:
+        required: true
+        content:
+          text/calendar:
+            schema: { type: string }
+      responses:
+        '200':
+          description: Result
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CalendarImport' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { description: More than 64 MiB }
+        '422': { $ref: '#/components/responses/Unprocessable' }
   /v1/agenda:
     get:
       tags: [calendar]
@@ -1920,6 +2262,7 @@ paths:
           in: query
           description: Include completed and cancelled ones. If not given, whatever tasks.show_completed says.
           schema: { type: boolean }
+        - { name: label, in: query, description: Only those with this label, schema: { type: string } }
       responses:
         '200':
           description: Tasks (open ones first)
@@ -1933,7 +2276,8 @@ paths:
       tags: [tasks]
       operationId: addTask
       summary: Creates a task
-      description: The calendar must accept tasks (`tasks` true in Calendar).
+      description: |
+        The calendar must accept tasks (`tasks` true in Calendar). With `parent_uid` it is a subtask.
       requestBody:
         required: true
         content:
@@ -1970,6 +2314,10 @@ paths:
       tags: [tasks]
       operationId: updateTask
       summary: Changes a task (empty UID = kept)
+      description: |
+        If it changes list, its subtasks go with it. Completing it completes its subtasks, and
+        reopening it reopens those it is inside of. Refused (422) if it is completed while waiting
+        for another.
       requestBody:
         required: true
         content:
@@ -1989,7 +2337,7 @@ paths:
     delete:
       tags: [tasks]
       operationId: deleteTask
-      summary: Deletes a task
+      summary: Deletes a task and its subtasks
       responses:
         '204': { description: Deleted }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -2020,6 +2368,258 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /v1/notes:
+    get:
+      tags: [notes]
+      operationId: listNotes
+      summary: Notes, the pinned ones first and then in the configured order (notes.sort)
+      parameters:
+        - name: q
+          in: query
+          description: Words of the title or the text, or their beginning. Case and accents do not matter.
+          schema: { type: string }
+        - name: group_id
+          in: query
+          description: Only the notes of this group
+          schema: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: Notes
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Note' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [notes]
+      operationId: addNote
+      summary: Creates a note
+      description: It needs a title or some text.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewNote' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Note' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /v1/notes/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [notes]
+      operationId: getNote
+      summary: A note
+      responses:
+        '200':
+          description: Note
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Note' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [notes]
+      operationId: updateNote
+      summary: Changes a note (empty colour = kept)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewNote' }
+      responses:
+        '200':
+          description: Note changed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Note' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+    delete:
+      tags: [notes]
+      operationId: deleteNote
+      summary: Deletes a note
+      responses:
+        '204': { description: Deleted }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/note-groups:
+    get:
+      tags: [notes]
+      operationId: listNoteGroups
+      summary: Groups of notes, by name
+      responses:
+        '200':
+          description: Groups
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/NoteGroup' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [notes]
+      operationId: addNoteGroup
+      summary: Creates a group
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewNoteGroup' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NoteGroup' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /v1/note-groups/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    put:
+      tags: [notes]
+      operationId: renameNoteGroup
+      summary: Renames a group
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewNoteGroup' }
+      responses:
+        '200':
+          description: Group renamed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NoteGroup' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+    delete:
+      tags: [notes]
+      operationId: deleteNoteGroup
+      summary: Deletes a group; its notes stay, in no group
+      responses:
+        '204': { description: Deleted }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/task-lists:
+    get:
+      tags: [tasks]
+      operationId: listTaskLists
+      summary: Task lists, with how many tasks they have
+      description: |
+        A list is a calendar that accepts tasks: its `id` is the `calendar_id` of its tasks.
+      responses:
+        '200':
+          description: Task lists
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/TaskList' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [tasks]
+      operationId: addTaskList
+      summary: Creates a task list, on this computer or in a CalDAV account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string }
+                dav_account_id:
+                  type: [integer, 'null']
+                  format: int64
+                  description: |
+                    CalDAV account in which it is created. Empty = only on this computer. Google and
+                    Microsoft accounts do not accept lists.
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaskList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '502': { description: The CalDAV server failed; nothing has changed }
+  /v1/task-lists/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [tasks]
+      operationId: getTaskList
+      summary: A task list
+      responses:
+        '200':
+          description: Task list
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaskList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [tasks]
+      operationId: renameTaskList
+      summary: Changes the name of a task list, also on its CalDAV server
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string }
+      responses:
+        '200':
+          description: List with its new name
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaskList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '502': { description: The CalDAV server failed; nothing has changed }
+    delete:
+      tags: [tasks]
+      operationId: deleteTaskList
+      summary: Deletes a task list and its tasks, also on its CalDAV server
+      description: Refused (422) if the list also accepts events (`events` true).
+      responses:
+        '204': { description: Deleted }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '502': { description: The CalDAV server failed; nothing has changed }
   /v1/address-books:
     get:
       tags: [contacts]
@@ -2033,11 +2633,50 @@ paths:
               schema: { type: array, items: { $ref: '#/components/schemas/AddressBook' } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+  /v1/address-books/{id}/vcf:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [contacts]
+      operationId: exportContacts
+      summary: Export the contacts of an address book as vCard 3.0 (.vcf)
+      responses:
+        '200':
+          description: File
+          content:
+            text/vcard:
+              schema: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [contacts]
+      operationId: importContacts
+      summary: Import contacts from a vCard file (.vcf), versions 2.1 to 4.0
+      description: >
+        Those the address book already has (same UID, or everything equal) are skipped. Name,
+        emails, phones, organization, notes, categories, custom fields and the picture are kept;
+        postal addresses, birthdays and pictures that are only a link are not.
+      requestBody:
+        required: true
+        content:
+          text/vcard:
+            schema: { type: string }
+      responses:
+        '200':
+          description: Result
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ContactsImport' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { description: More than 64 MiB }
+        '422': { $ref: '#/components/responses/Unprocessable' }
   /v1/contacts:
     get:
       tags: [contacts]
       operationId: searchContacts
-      summary: Searches contacts by name, email or organisation
+      summary: Searches contacts by name, email, organisation or category
       parameters:
         - { name: q, in: query, schema: { type: string, default: '' } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 50 } }
@@ -2115,6 +2754,110 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /v1/contacts/{id}/photo:
+    get:
+      tags: [contacts]
+      operationId: getContactPhoto
+      summary: Picture of a contact
+      description: It comes from the server the contact is synced with.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { $ref: '#/components/responses/Picture' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/contacts/duplicates:
+    get:
+      tags: [contacts]
+      operationId: listDuplicateContacts
+      summary: Contacts that look like the same person
+      description: >-
+        They share an address, a name of two or more words, or a phone.
+      responses:
+        '200':
+          description: Sets of contacts
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/DuplicateSet' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /v1/contacts/duplicates/dismiss:
+    post:
+      tags: [contacts]
+      operationId: dismissDuplicateContacts
+      summary: Says that these contacts are different people
+      description: >-
+        They are not proposed together again.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ContactIds' }
+      responses:
+        '204': { description: Noted }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /v1/contacts/merge/preview:
+    post:
+      tags: [contacts]
+      operationId: previewContactMerge
+      summary: What merging these contacts would give, without changing anything
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ContactIds' }
+      responses:
+        '200':
+          description: Result
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MergePreview' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /v1/contacts/merge:
+    post:
+      tags: [contacts]
+      operationId: mergeContacts
+      summary: Merges contacts into the first one and deletes the others
+      description: >-
+        It cannot be undone. Synced contacts are also deleted from their server at the next sync; ask
+        for the preview first.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ContactIds' }
+      responses:
+        '200':
+          description: The contact that is kept
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Contact' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /v1/contact-categories:
+    get:
+      tags: [contacts]
+      operationId: listContactCategories
+      summary: Categories in use
+      responses:
+        '200':
+          description: Categories, in alphabetical order
+          content:
+            application/json:
+              schema: { type: array, items: { type: string } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /v1/contact-groups:
     get:
       tags: [contacts]
@@ -2290,7 +3033,10 @@ paths:
       tags: [contacts]
       operationId: syncDavAccount
       summary: Syncs calendars and contacts both ways
-      description: If an item changed both here and on the server, the server wins.
+      description: >-
+        If an item changed both here and on the server, both changes are combined. If they
+        changed the same field, `calendar.conflicts` says which one is used and the other waits
+        in `/v1/sync-conflicts`.
       responses:
         '200':
           description: Result
@@ -2301,6 +3047,45 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '502': { $ref: '#/components/responses/DavServer' }
+  /v1/sync-conflicts:
+    get:
+      tags: [contacts]
+      operationId: listSyncConflicts
+      summary: Events, tasks and contacts where the same was changed here and on the server
+      description: >-
+        One version is already in use (see `calendar.conflicts`) and the other one is kept until
+        the clash is settled.
+      responses:
+        '200':
+          description: Clashes to review, oldest first
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/SyncConflict' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /v1/sync-conflicts/{id}/resolve:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [contacts]
+      operationId: resolveSyncConflict
+      summary: Settles a clash with one of the two versions
+      description: If the item changes, it is uploaded on the next sync.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [use]
+              properties:
+                use: { type: string, enum: [local, server], description: Version to use }
+      responses:
+        '204': { description: Settled }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
   /v1/spam:
     get:
       tags: [spam]
@@ -2430,6 +3215,54 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Unprocessable' }
         '502': { $ref: '#/components/responses/MailServer' }
+  /v1/messages/{id}/receipts:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [messages]
+      operationId: messageReceipts
+      summary: Read receipts of the message
+      description: >
+        For a received message, whether its sender asks for a read receipt (never in Junk, nor
+        with `receipts.answer` set to `never`). For a sent one, whether it asked for them and
+        which have arrived.
+      responses:
+        '200':
+          description: Receipts
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Receipts' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [messages]
+      operationId: answerReceiptRequest
+      summary: Sends the read receipt that the sender asks for, or declines to
+      description: >
+        Rustlook never sends a receipt by itself: ask the user first. It can only be decided
+        once for each message; if the receipt cannot be sent, it can be tried again. Responds
+        422 if the message does not ask for one or it was already decided.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [send]
+              properties:
+                send: { type: boolean, description: '`false`: do not send it, and do not ask again.' }
+      responses:
+        '200':
+          description: Decision noted and, with `send`, receipt sent
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Receipts' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '502': { $ref: '#/components/responses/MailServer' }
   /v1/import/thunderbird-profiles:
     get:
       tags: [import]
@@ -2514,6 +3347,45 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Unprocessable' }
         '502': { $ref: '#/components/responses/MailServer' }
+  /v1/export:
+    post:
+      tags: [import]
+      operationId: exportMail
+      summary: Exports mail to mbox or .eml files
+      description: >
+        Exports a whole account (account_id), a folder (folder_id) or some messages (ids): give one
+        of the three. Everything goes in a new file or folder inside path, on the computer running
+        Rustlook, and nothing that was there is overwritten. mbox makes one file per folder and
+        keeps read, answered, starred and labels, in a way that Thunderbird and /v1/import
+        understand; eml makes one file per message, exactly as it was received. What is not on
+        this computer is downloaded from the mail server. Encrypted messages stay encrypted. It
+        can take a while: the response arrives at the end. To get a single message without
+        writing files, use /v1/messages/{id}/source.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [format, path]
+              properties:
+                format: { type: string, enum: [mbox, eml] }
+                path: { type: string, description: Existing folder on the computer running Rustlook }
+                account_id: { type: integer, description: Every folder of this account }
+                folder_id: { type: integer, description: This folder }
+                subfolders: { type: boolean, default: false, description: 'With folder_id, also the folders inside it' }
+                ids: { type: array, items: { type: integer }, description: These messages }
+      responses:
+        '200':
+          description: Result. Messages that could not be exported are counted in failed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ExportReport' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
   /v1/feeds:
     get:
       tags: [news]
@@ -3460,6 +4332,136 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Unprocessable' }
+  /v1/webhooks:
+    get:
+      tags: [webhooks]
+      operationId: listWebhooks
+      summary: Webhooks, with how the last attempt went
+      responses:
+        '200':
+          description: List
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Webhook' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [webhooks]
+      operationId: addWebhook
+      summary: Creates a webhook
+      description: >-
+        The answer is the only one with the key to check the signatures; afterwards it can be
+        copied in Preferences. What is sent is described in `webhooks`, at the end of the paths.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewWebhook' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: '#/components/schemas/Webhook' }
+                  - type: object
+                    required: [secret]
+                    properties:
+                      secret: { type: string, description: 'Key to check the signatures, `whsec_…`' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /v1/webhooks/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [webhooks]
+      operationId: getWebhook
+      summary: A webhook
+      responses:
+        '200':
+          description: The webhook
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Webhook' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [webhooks]
+      operationId: updateWebhook
+      summary: Replaces the settings of a webhook
+      description: >-
+        If the events, the accounts or the detail change, or it is turned off, what was waiting to
+        be sent is discarded. Otherwise it is tried again now.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewWebhook' }
+      responses:
+        '200':
+          description: Changed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Webhook' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+    delete:
+      tags: [webhooks]
+      operationId: deleteWebhook
+      summary: Deletes a webhook and what it had to send
+      responses:
+        '204': { description: Deleted }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/webhooks/{id}/test:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [webhooks]
+      operationId: testWebhook
+      summary: Sends a `webhook.test` event now and says how it went
+      responses:
+        '200':
+          description: The result; a failure of the receiver is also a 200
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WebhookAttempt' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+webhooks:
+  event:
+    post:
+      summary: What Rustlook sends to each webhook
+      description: |
+        A `POST` for each event, in the format of [Standard Webhooks](https://www.standardwebhooks.com).
+        Any 2xx answer within 15 seconds counts as received; redirects are not followed. Otherwise
+        it is tried again after 1, 5 and 30 minutes, 2 and 5 hours, and twice after 10 hours; then
+        it is discarded. Nothing waits for more than 3 days. With a 410 the webhook is turned off.
+
+        The order is not guaranteed after a failure, and the same event may arrive twice: compare
+        `webhook-id`. The signature is `v1,` and the base64 of the HMAC-SHA256 of
+        `<webhook-id>.<webhook-timestamp>.<body>`, with the key that follows `whsec_` decoded from
+        base64.
+      security: []
+      parameters:
+        - { name: webhook-id, in: header, required: true, description: The same in every attempt, schema: { type: string } }
+        - { name: webhook-timestamp, in: header, required: true, description: Seconds since 1970, schema: { type: integer } }
+        - { name: webhook-signature, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WebhookPayload' }
+      responses:
+        2XX: { description: Received }
+        '410': { description: Do not call again }
 components:
   securitySchemes:
     bearerAuth:
@@ -3486,6 +4488,11 @@ components:
       in: query
       schema: { type: integer, minimum: 1, maximum: 500, default: 50 }
   responses:
+    Picture:
+      description: Image file
+      content:
+        'image/*':
+          schema: { type: string, contentMediaType: application/octet-stream }
     Archived:
       description: Messages archived
       content:
@@ -3560,6 +4567,107 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
   schemas:
+    WebhookEvent:
+      type: string
+      enum:
+        - mail.received
+        - mail.sent
+        - mail.send_failed
+        - mail.updated
+        - mail.returned
+        - mail.no_reply
+        - event.created
+        - event.updated
+        - event.deleted
+        - event.reminder
+        - task.created
+        - task.updated
+        - task.completed
+        - task.deleted
+        - task.due
+        - contact.created
+        - contact.updated
+        - contact.deleted
+        - news.received
+        - account.added
+        - account.removed
+        - sync.failed
+        - sync.recovered
+        - app.started
+        - app.stopped
+    NewWebhook:
+      type: object
+      required: [url, events]
+      properties:
+        name: { type: string, default: '' }
+        url: { type: string, format: uri, description: '`https://`, or `http://` inside the local network' }
+        enabled: { type: boolean, default: true }
+        events:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/WebhookEvent' }
+        accounts:
+          type: [object, 'null']
+          description: >-
+            Accounts it is limited to; `null` is all of them. With accounts chosen, what is kept
+            only on this computer (such as the local calendar) is not sent. `app.*` and `news.*`
+            belong to no account and are always sent.
+          properties:
+            mail:
+              type: array
+              description: Mail accounts, with the calendars and contacts linked to them
+              items: { type: integer, format: int64 }
+            dav:
+              type: array
+              description: CalDAV/CardDAV accounts
+              items: { type: integer, format: int64 }
+        detail:
+          type: string
+          enum: [minimal, summary, full]
+          default: minimal
+          description: >-
+            How much is told. `minimal`: identifiers, dates and flags. `summary`: also subjects,
+            names, addresses and places. `full`: also the text of messages, descriptions and notes.
+    WebhookAttempt:
+      type: object
+      required: [at, event, ok, status, error]
+      properties:
+        at: { type: string, format: date-time }
+        event: { type: string, description: Also `webhook.test` }
+        ok: { type: boolean }
+        status: { type: [integer, 'null'], description: HTTP status, if there was an answer }
+        error: { type: [string, 'null'] }
+    Webhook:
+      allOf:
+        - { $ref: '#/components/schemas/NewWebhook' }
+        - type: object
+          required: [id, pending, last_attempt]
+          properties:
+            id: { type: integer, format: int64 }
+            pending: { type: integer, description: Events waiting to be sent }
+            last_attempt:
+              oneOf:
+                - { $ref: '#/components/schemas/WebhookAttempt' }
+                - type: 'null'
+    WebhookPayload:
+      type: object
+      required: [type, timestamp, account, data]
+      properties:
+        type: { type: string, description: 'One of `WebhookEvent`, or `webhook.test`' }
+        timestamp: { type: string, format: date-time, description: When it happened }
+        account:
+          type: [object, 'null']
+          description: Whose it is; `null` if it belongs to no account
+          required: [kind, id]
+          properties:
+            kind: { type: string, enum: [mail, dav] }
+            id: { type: integer, format: int64 }
+            email: { type: string, description: 'Mail accounts, from `summary`' }
+            name: { type: string, description: 'CalDAV/CardDAV accounts, from `summary`' }
+        data:
+          type: object
+          description: Depends on the event and the detail; see the table in `docs/API.md`. What has no value is left out.
+          additionalProperties: {}
     Settings:
       type: object
       description: >
@@ -3601,7 +4709,7 @@ components:
               maximum: 1440
               default: 5
               description: 'Minutes between automatic syncs (0 = manual only).'
-            idle: { type: boolean, default: true, description: 'Instant new mail (IMAP IDLE).' }
+            idle: { type: boolean, default: true, description: 'Instant new mail (IMAP IDLE), and a look at the other folders every minute.' }
             page_size:
               type: integer
               minimum: 50
@@ -3683,6 +4791,10 @@ components:
               enum: [auto, html, plain]
               default: "auto"
               description: 'Format of the messages written. `auto`: HTML only if the message has any formatting. `html`: HTML always. `plain`: plain text always: the composer has no formatting bar.'
+            keep_original_format:
+              type: boolean
+              default: true
+              description: 'Keep the formatting of the original message when replying and forwarding. Not with `format = "plain"` nor for encrypted messages.'
         notifications:
           type: object
           description: 'New mail notifications.'
@@ -3691,7 +4803,7 @@ components:
             only_when_inactive:
               type: boolean
               default: true
-              description: 'Only if the window is not active.'
+              description: 'Mail and news: only if the window is not active, except the urgent ones.'
         calendar:
           type: object
           description: 'Calendar and contacts.'
@@ -3702,6 +4814,10 @@ components:
               maximum: 1440
               default: 5
               description: 'Minutes between CalDAV/CardDAV/Graph syncs (0 = manual only).'
+            instant:
+              type: boolean
+              default: true
+              description: Upload the changes at once and ask the servers every minute.
             agenda_days:
               type: integer
               minimum: 1
@@ -3741,6 +4857,11 @@ components:
               maximum: 23
               default: 9
               description: 'Hour (0-23) of the notice for those that last all day, on the day itself.'
+            conflicts:
+              type: string
+              enum: [newest, local, server]
+              default: "newest"
+              description: 'If the same was changed here and on the server, which one is used. The other is kept to be reviewed (`/v1/sync-conflicts`). `newest`: the last change. `local`: the one from this computer. `server`: the one from the server.'
         tasks:
           type: object
           description: 'Tasks.'
@@ -3972,6 +5093,10 @@ components:
               enum: [classic, wide, vertical]
               default: "vertical"
               description: 'Layout of the mail panes (as in Thunderbird). `classic`: folders on the left; list on top and message below. `wide`: folders and list on top; message below, full width. `vertical`: three columns: folders, list and message.'
+            avatars:
+              type: boolean
+              default: true
+              description: 'Pictures (or initials) of the people in the message list and in the open message.'
         feeds:
           type: object
           description: 'News (RSS/Atom).'
@@ -4037,6 +5162,20 @@ components:
               default: true
               description: 'Mark them as unread when they come back.'
             notify: { type: boolean, default: true, description: 'Desktop notification when they come back.' }
+        notes:
+          type: object
+          description: 'Notes.'
+          properties:
+            sort:
+              type: string
+              enum: [changed, created, title]
+              default: "changed"
+              description: 'Order of the notes, after the pinned ones. `changed`: last changed first. `created`: newest first. `title`: by title.'
+            color:
+              type: string
+              pattern: '^#[0-9a-fA-F]{6}$'
+              default: "#fff1a1"
+              description: 'Colour of new notes.'
         spelling:
           type: object
           description: 'Spelling checker of the composer.'
@@ -4053,6 +5192,38 @@ components:
               type: array
               items: { type: string }
               description: 'Words the user has added to the dictionary.'
+        receipts:
+          type: object
+          description: 'Read receipts.'
+          properties:
+            request:
+              type: boolean
+              default: false
+              description: 'New messages of the composer ask for one.'
+            answer:
+              type: string
+              enum: [ask, never]
+              default: "ask"
+              description: 'When a received message asks for one: ask the user each time, or never send them. None is ever sent without asking.'
+        backup:
+          type: object
+          description: 'Automatic backups. The password is not here but in the keyring.'
+          properties:
+            auto: { type: boolean, default: false, description: 'Make backups on its own, while Rustlook is open.' }
+            folder:
+              type: string
+              readOnly: true
+              default: ""
+              description: 'Folder where they are left. Empty: none has been chosen, so none are made. Read-only here.'
+            every_days: { type: integer, minimum: 1, maximum: 365, default: 1, description: 'Days between backups.' }
+            keep: { type: integer, minimum: 1, maximum: 100, default: 7, description: 'How many are kept: the oldest ones are deleted.' }
+    Backup:
+      type: object
+      required: [path, created_at, size]
+      properties:
+        path: { type: string, description: File on the computer running Rustlook }
+        created_at: { type: string, format: date-time }
+        size: { type: integer, description: Bytes }
     StorageMove:
       type: object
       required: [moved, missing]
@@ -4192,6 +5363,43 @@ components:
         to: { type: string, description: 'With `email`, like `subject` and `body`.' }
         subject: { type: string }
         body: { type: string }
+    Receipts:
+      type: object
+      required: [request, requested, received]
+      properties:
+        request:
+          description: 'The sender of this received message asks for a read receipt. null: it does not.'
+          oneOf:
+            - { $ref: '#/components/schemas/ReceiptRequest' }
+            - { type: 'null' }
+        requested: { type: boolean, description: 'This sent message asks for read receipts.' }
+        received:
+          type: array
+          description: Those that have arrived for this sent message, the oldest first
+          items: { $ref: '#/components/schemas/Receipt' }
+    ReceiptRequest:
+      type: object
+      required: [to, elsewhere, answer]
+      properties:
+        to:
+          type: array
+          description: Who would receive it
+          items: { $ref: '#/components/schemas/Address' }
+        elsewhere: { type: boolean, description: "Some of those addresses are not the sender's." }
+        answer:
+          type: [string, 'null']
+          enum: [sent, declined, null]
+          description: What was decided. null = nothing yet
+    Receipt:
+      type: object
+      required: [from, kind, at]
+      properties:
+        from: { $ref: '#/components/schemas/Address' }
+        kind:
+          type: string
+          enum: [displayed, deleted]
+          description: '`deleted`: perhaps without reading it.'
+        at: { type: string, format: date-time }
     BatchReport:
       type: object
       required: [done, failed, errors]
@@ -4222,11 +5430,34 @@ components:
         password: { type: string, format: password }
     DavSyncReport:
       type: object
-      required: [downloaded, uploaded, deleted]
+      required: [downloaded, uploaded, deleted, merged, conflicts]
       properties:
         downloaded: { type: integer }
         uploaded: { type: integer }
         deleted: { type: integer }
+        merged: { type: integer, description: Changed here and on the server and combined }
+        conflicts:
+          type: integer
+          description: Of those, how many had the same field changed (see `/v1/sync-conflicts`)
+    SyncConflict:
+      type: object
+      required: [id, kind, item_id, title, fields, kept_local, created_at]
+      properties:
+        id: { type: integer, format: int64 }
+        kind: { type: string, enum: [event, task, contact] }
+        item_id: { type: integer, format: int64, description: Id of the event, task or contact }
+        title: { type: string, description: Its title or name }
+        fields:
+          type: array
+          items:
+            type: object
+            required: [name, used, other]
+            properties:
+              name: { type: string, description: 'As in the item (`summary`, `start`…)' }
+              used: { description: Value in use }
+              other: { description: Value of the other version }
+        kept_local: { type: boolean, description: The version in use is the one from this computer }
+        created_at: { type: string, format: date-time }
     NewCalendar:
       type: object
       required: [name]
@@ -4245,6 +5476,15 @@ components:
             dav_account_id: { type: [integer, 'null'], format: int64, description: CalDAV account it comes from }
             events: { type: boolean, default: true, description: Accepts events }
             tasks: { type: boolean, default: true, description: Accepts tasks (Google and Microsoft do not) }
+    TaskList:
+      allOf:
+        - $ref: '#/components/schemas/Calendar'
+        - type: object
+          required: [open, total]
+          properties:
+            open: { type: integer, description: Tasks neither completed nor cancelled }
+            total: { type: integer }
+            progress: { type: integer, minimum: 0, maximum: 100, description: Average of its main tasks }
     NewEvent:
       type: object
       required: [calendar_id, summary, start, end]
@@ -4371,6 +5611,17 @@ components:
           type: [string, 'null']
           format: date-time
           description: When it was finished; set automatically when marked as completed
+        parent_uid:
+          type: [string, 'null']
+          description: UID of the task it is a subtask of, in the same list
+        depends_on:
+          type: array
+          items: { type: string }
+          description: UIDs of the tasks to finish before this one, in the same list
+        labels:
+          type: array
+          items: { type: string }
+          description: Names of labels; they take the colour of the mail label with the same name
     Task:
       allOf:
         - $ref: '#/components/schemas/NewTask'
@@ -4378,6 +5629,48 @@ components:
           required: [id]
           properties:
             id: { type: integer, format: int64 }
+            progress:
+              type: integer
+              minimum: 0
+              maximum: 100
+              description: Percentage done; that of its subtasks if it has any, otherwise `percent`
+            subtasks: { type: integer, description: 'Direct subtasks, without the cancelled ones' }
+            subtasks_done: { type: integer }
+            waiting_for:
+              type: array
+              items: { type: string }
+              description: UIDs of the open tasks among `depends_on`; until then it cannot be completed
+    NewNote:
+      type: object
+      description: A title or some text is needed.
+      properties:
+        title: { type: string, maxLength: 200 }
+        body: { type: string, description: Plain text }
+        color:
+          type: string
+          description: '`#rrggbb`. Empty: the one in `notes.color` for a new note; when changing it, the one it has.'
+        group_id: { type: [integer, 'null'], format: int64, description: Group it is in; null = none }
+        pinned: { type: boolean, default: false, description: Pinned notes go first }
+    Note:
+      allOf:
+        - $ref: '#/components/schemas/NewNote'
+        - type: object
+          required: [id, created_at, updated_at]
+          properties:
+            id: { type: integer, format: int64 }
+            created_at: { type: string, format: date-time }
+            updated_at: { type: string, format: date-time, description: Last change of the title or the text }
+    NewNoteGroup:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 64, description: Unique (case does not matter) }
+    NoteGroup:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
     AddressBook:
       type: object
       required: [id, name]
@@ -4399,6 +5692,16 @@ components:
         phones: { type: array, items: { type: string } }
         organization: { type: string }
         notes: { type: string }
+        categories:
+          type: array
+          items: { type: string }
+          description: Synced with CardDAV and Microsoft 365. Google does not support them
+        custom:
+          type: array
+          items: { $ref: '#/components/schemas/CustomField' }
+          description: >-
+            Synced only with CardDAV servers that keep unknown properties; elsewhere they stay on
+            this computer
     Contact:
       allOf:
         - $ref: '#/components/schemas/NewContact'
@@ -4406,6 +5709,40 @@ components:
           required: [id]
           properties:
             id: { type: integer, format: int64 }
+    CustomField:
+      type: object
+      required: [label]
+      properties:
+        label: { type: string }
+        value: { type: string, description: A field with an empty value is not kept }
+    ContactIds:
+      type: object
+      required: [contact_ids]
+      properties:
+        contact_ids:
+          type: array
+          items: { type: integer, format: int64 }
+          description: At least two. When merging, the first one is kept
+    DuplicateSet:
+      type: object
+      required: [contact_ids, reasons]
+      properties:
+        contact_ids: { type: array, items: { type: integer, format: int64 } }
+        reasons: { type: array, items: { type: string, enum: [email, name, phone] } }
+    MergePreview:
+      type: object
+      required: [contact, discarded, deleted_from, too_many_emails]
+      properties:
+        contact: { $ref: '#/components/schemas/NewContact' }
+        discarded:
+          type: array
+          items: { type: string }
+          description: Names and organisations of the others, which are not kept
+        deleted_from:
+          type: array
+          items: { type: string }
+          description: Synced address books from which contacts will be deleted
+        too_many_emails: { type: boolean, description: Microsoft 365 only keeps the first three }
     NewContactGroup:
       type: object
       required: [name]
@@ -4454,7 +5791,8 @@ components:
         username: { type: string }
     Account:
       type: object
-      required: [id, display_name, email, imap, smtp]
+      required: [id, display_name, email]
+      description: It has either `imap` and `smtp`, or `jmap`.
       properties:
         id: { type: integer, format: int64 }
         display_name: { type: string }
@@ -4463,9 +5801,10 @@ components:
         smtp: { $ref: '#/components/schemas/ServerConfig' }
         signature:
           type: [string, 'null']
-          description: Plain-text signature
+          description: Plain text of the default signature
         auth:
           $ref: '#/components/schemas/AuthMethod'
+        jmap: { $ref: '#/components/schemas/JmapServer' }
     AuthMethod:
       description: |
         Account authentication. OAuth accounts (Google, Microsoft) are added with
@@ -4481,14 +5820,37 @@ components:
           properties:
             type: { const: oauth }
             provider: { $ref: '#/components/schemas/OAuthProvider' }
+    JmapServer:
+      type: object
+      description: |
+        JMAP server (RFC 8620 and 8621), which receives and sends in place of IMAP and SMTP.
+      required: [url]
+      properties:
+        url:
+          type: string
+          description: |
+            Address of the server (`https://example.com`) or of its session. It must be `https`,
+            except on this computer.
+        username:
+          type: string
+          default: ''
+          description: Mandatory with a password
+        login:
+          type: string
+          enum: [password, token]
+          default: password
+          description: Whether `password` is the user's password or an API token
     NewAccount:
       type: object
-      required: [display_name, email, imap, smtp, password]
+      description: |
+        With `jmap`, `imap` and `smtp` are not needed. Without it, both are mandatory.
+      required: [display_name, email, password]
       properties:
         display_name: { type: string }
         email: { type: string, format: email }
         imap: { $ref: '#/components/schemas/ServerConfig' }
         smtp: { $ref: '#/components/schemas/ServerConfig' }
+        jmap: { $ref: '#/components/schemas/JmapServer' }
         password:
           type: string
           writeOnly: true
@@ -4531,22 +5893,109 @@ components:
           properties:
             id: { type: integer, format: int64 }
             enabled: { type: boolean }
+    NewNotificationRule:
+      type: object
+      description: >
+        Exception to the notification switches of the settings. The conditions given must all
+        hold, and the first active rule that matches decides, even if its switch is off.
+      required: [kind, action]
+      properties:
+        kind: { type: string, enum: [mail, event, task, news] }
+        action:
+          type: string
+          enum: [notify, urgent, mute]
+          description: '`urgent`: shown even with the window in front'
+        account_id:
+          type: [integer, 'null']
+          format: int64
+          description: Mail only. Account that receives it
+        folder_id:
+          type: [integer, 'null']
+          format: int64
+          description: Mail only. Without it, only mail in the inbox and in the folders without a role counts
+        sender: { type: string, default: '', description: Mail only. Text in the name or address of the sender (case-insensitive) }
+        priority:
+          type: [string, 'null']
+          enum: [high, normal, low, null]
+          description: Mail and tasks only
+        calendar_id:
+          type: [integer, 'null']
+          format: int64
+          description: Events and tasks only
+        feed_id:
+          type: [integer, 'null']
+          format: int64
+          description: News only
+    NotificationRule:
+      allOf:
+        - $ref: '#/components/schemas/NewNotificationRule'
+        - type: object
+          required: [id, enabled]
+          properties:
+            id: { type: integer, format: int64 }
+            enabled: { type: boolean }
+    SnippetBody:
+      type: string
+      description: Plain text. If it is empty, it is written from the HTML.
+      default: ''
+    SnippetHtml:
+      type: [string, 'null']
+      description: >
+        Version with formatting. Only what the composer can write is kept: styles, colours, lists,
+        quotes, tables, links and `cid:` images.
+    SnippetImages:
+      type: array
+      description: Images of the HTML, by their `content_id`. Those it does not show are left out.
+      items: { $ref: '#/components/schemas/AttachmentData' }
+    Signature:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+        body: { $ref: '#/components/schemas/SnippetBody' }
+        html: { $ref: '#/components/schemas/SnippetHtml' }
+        images: { $ref: '#/components/schemas/SnippetImages' }
+        default:
+          type: boolean
+          description: The one that new messages get
+          default: false
+    NewTextBlock:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+        body: { $ref: '#/components/schemas/SnippetBody' }
+        html: { $ref: '#/components/schemas/SnippetHtml' }
+        images: { $ref: '#/components/schemas/SnippetImages' }
+    TextBlock:
+      type: object
+      required: [id, name, body, html, images]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        body: { $ref: '#/components/schemas/SnippetBody' }
+        html: { $ref: '#/components/schemas/SnippetHtml' }
+        images: { $ref: '#/components/schemas/SnippetImages' }
     Template:
       type: object
-      required: [id, name, subject, body]
+      required: [id, name, subject, body, html, images]
       properties:
         id: { type: integer, format: int64 }
         name: { type: string }
         subject: { type: string }
-        body: { type: string }
+        body: { $ref: '#/components/schemas/SnippetBody' }
+        html: { $ref: '#/components/schemas/SnippetHtml' }
+        images: { $ref: '#/components/schemas/SnippetImages' }
     AccountUpdate:
       type: object
-      required: [display_name, email, imap, smtp]
+      description: It replaces all the data. `imap`, `smtp` and `jmap` as in `NewAccount`.
+      required: [display_name, email]
       properties:
         display_name: { type: string }
         email: { type: string, format: email }
         imap: { $ref: '#/components/schemas/ServerConfig' }
         smtp: { $ref: '#/components/schemas/ServerConfig' }
+        jmap: { $ref: '#/components/schemas/JmapServer' }
         password:
           type: [string, 'null']
           writeOnly: true
@@ -4736,6 +6185,16 @@ components:
           type: array
           items: { type: string }
           description: Folders left halfway because the server would not accept their messages, with the reason
+    ExportReport:
+      type: object
+      required: [path, folders, exported, failed, errors, cancelled]
+      properties:
+        path: { type: [string, 'null'], description: File or folder created; null if nothing was exported }
+        folders: { type: integer, description: Folders with at least one exported message }
+        exported: { type: integer }
+        failed: { type: integer, description: 'No longer there, or neither on this computer nor within reach on the server' }
+        errors: { type: array, items: { type: string }, description: 'Reasons of the failures, without repetitions' }
+        cancelled: { type: boolean, description: Always false here }
     Feed:
       type: object
       required: [id, url, title, description, paused, unread, total]
@@ -4772,6 +6231,24 @@ components:
         new_items: { type: integer }
         not_modified: { type: boolean, description: The server responded 304 }
         error: { type: [string, 'null'] }
+    ContactsImport:
+      type: object
+      required: [imported, duplicates, failed]
+      properties:
+        imported: { type: integer }
+        duplicates: { type: integer, description: Skipped because the address book already had them }
+        failed: { type: integer, description: Without a name or email, or groups of contacts }
+    CalendarImport:
+      type: object
+      required: [events, tasks, duplicates, failed, exceptions]
+      properties:
+        events: { type: integer, description: Events added }
+        tasks: { type: integer, description: Tasks added }
+        duplicates: { type: integer, description: Skipped because the calendar already had them }
+        failed: { type: integer, description: Unreadable, or not accepted by the calendar }
+        exceptions:
+          type: integer
+          description: Days of recurring events changed or cancelled on their own; they are left as the rest of the series
     OpmlImport:
       type: object
       required: [added, skipped, invalid]
@@ -4890,6 +6367,10 @@ components:
           description: >
             Address of the account to send from: its email or one of its aliases (any other
             responds 422). null = the account's email
+        request_receipt:
+          type: boolean
+          default: false
+          description: 'Ask the recipients for a read receipt. The `receipts.request` setting is not applied here.'
     SyncResult:
       type: object
       required: [folders, new_messages, updated_flags, deleted, archived]
@@ -4943,6 +6424,30 @@ components:
           type: boolean
           default: false
           description: Include Trash and Junk
+        sender:
+          type: string
+          description: Words of the sender's name or address
+        recipient:
+          type: string
+          description: Words of the name or address of someone in To or Cc
+        date_from:
+          type: [string, 'null']
+          format: date
+          description: From this day on, in the computer's time zone
+        date_to:
+          type: [string, 'null']
+          format: date
+          description: Until this day, included
+        min_size:
+          type: [integer, 'null']
+          format: int64
+          minimum: 0
+          description: Smallest size of the whole message, in bytes
+        max_size:
+          type: [integer, 'null']
+          format: int64
+          minimum: 0
+          description: Largest size of the whole message, in bytes
     NewSavedSearch:
       allOf:
         - $ref: '#/components/schemas/SearchCriteria'

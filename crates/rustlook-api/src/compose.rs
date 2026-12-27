@@ -95,6 +95,15 @@ fn account_of(st: &AppState, message: i64) -> Result<i64, ApiError> {
 struct ReplyQuery {
     #[serde(default)]
     all: bool,
+    /// Also an HTML version, with the original's formatting.
+    #[serde(default)]
+    html: bool,
+}
+
+#[derive(Deserialize)]
+struct ForwardQuery {
+    #[serde(default)]
+    html: bool,
 }
 
 async fn reply(
@@ -110,7 +119,7 @@ async fn reply(
         },
         None => st.service.store().message_body(id)?.and_then(|b| b.text),
     };
-    let r = st.service.prepare_reply(id, &text.unwrap_or_default(), q.all).await?;
+    let r = st.service.prepare_reply(id, &text.unwrap_or_default(), q.all, q.html).await?;
     let mut message = r.message;
     // A reply goes out from the address the original was sent to.
     if let (None, Some(original)) = (&message.from, &message.in_reply_to) {
@@ -122,9 +131,13 @@ async fn reply(
     }))
 }
 
-async fn forward(State(st): State<AppState>, Path(id): Path<i64>) -> ApiResult<Prepared> {
+async fn forward(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+    Query(q): Query<ForwardQuery>,
+) -> ApiResult<Prepared> {
     let account_id = account_of(&st, id)?;
-    Ok(Json(Prepared { account_id, message: st.service.prepare_forward(id).await? }))
+    Ok(Json(Prepared { account_id, message: st.service.prepare_forward(id, q.html).await? }))
 }
 
 async fn draft(State(st): State<AppState>, Path(id): Path<i64>) -> ApiResult<PreparedDraft> {

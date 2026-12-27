@@ -25,6 +25,7 @@ async fn ana() -> (Service, i64) {
         email: ANA.into(),
         imap: s.clone(),
         smtp: s,
+        jmap: None,
     };
     let id = svc.add_account(&new, "pw").await.unwrap().id;
     (svc, id)

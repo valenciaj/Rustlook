@@ -79,13 +79,7 @@ impl Service {
     ) -> Result<()> {
         let from = self.sender(account, out.from.as_deref())?;
         let message = smtp::build_auto_reply(&from, out)?;
-        let credential = self.account_credential(account).await?;
-        let tls = if self.insecure_tls {
-            Some(smtp::insecure_tls_for_tests(&account.smtp.host)?)
-        } else {
-            None
-        };
-        smtp::send(&account.smtp, &credential, &message, tls).await?;
+        self.transmit(account, &message, false).await?;
         Ok(())
     }
 }

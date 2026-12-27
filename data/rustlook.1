@@ -28,6 +28,10 @@ Shows the path and contents of the configuration.
 .BI "import " "type path account"
 Imports mail into the account (its address). The type is mbox, thunderbird or pst.
 .TP
+.BI "export " "type account folder"
+Exports all the mail of the account inside a folder of this computer. The type is mbox (one file
+per mail folder) or eml (one file per message).
+.TP
 .BI mailto: address
 Opens the application and writes a message to that address (RFC 6068). It is what browsers
 run for the email links when Rustlook is the default mail application.

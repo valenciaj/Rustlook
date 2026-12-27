@@ -15,20 +15,25 @@ pub fn default_config_path() -> Result<PathBuf> {
 /// Reads the configuration. If the file does not exist, returns the default one.
 pub fn load(path: &Path) -> Result<Config> {
     match std::fs::read_to_string(path) {
-        Ok(text) => toml::from_str::<Config>(&text)
-            .map(Config::clamped)
-            .map_err(|e| Error::Config(path.into(), e.to_string())),
+        Ok(text) => from_text(&text).map_err(|e| Error::Config(path.into(), e)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Config::default()),
         Err(e) => Err(e.into()),
     }
+}
+
+pub(crate) fn from_text(text: &str) -> std::result::Result<Config, String> {
+    toml::from_str::<Config>(text).map(Config::clamped).map_err(|e| e.to_string())
+}
+
+pub(crate) fn to_text(config: &Config) -> std::result::Result<String, String> {
+    toml::to_string_pretty(config).map_err(|e| e.to_string())
 }
 
 pub fn save(path: &Path, config: &Config) -> Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    let text =
-        toml::to_string_pretty(config).map_err(|e| Error::Config(path.into(), e.to_string()))?;
+    let text = to_text(config).map_err(|e| Error::Config(path.into(), e))?;
     std::fs::write(path, text)?;
     Ok(())
 }
@@ -37,6 +42,12 @@ impl Service {
     /// File in which [`change_settings`](Self::change_settings) saves the settings.
     pub fn set_config_file(&self, path: PathBuf) {
         *self.config_file.lock().unwrap_or_else(|e| e.into_inner()) = Some(path);
+    }
+
+    /// The settings in `config.toml`, or those in use if there is no file or it is broken.
+    pub(crate) fn saved_settings(&self) -> Config {
+        let file = self.config_file.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        file.and_then(|path| load(&path).ok()).unwrap_or_else(|| self.settings())
     }
 
     /// Changes the settings now and in `config.toml`. `change` is applied to each of them, so

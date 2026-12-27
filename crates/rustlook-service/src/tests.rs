@@ -3,7 +3,7 @@ use super::*;
 use rustlook_core::{Security, ServerConfig};
 use rustlook_secrets::{BoxFuture, MemorySecrets};
 
-fn new_account() -> NewAccount {
+pub(crate) fn new_account() -> NewAccount {
     let s = ServerConfig {
         host: "mail.example.com".into(),
         port: 993,
@@ -16,6 +16,7 @@ fn new_account() -> NewAccount {
         email: "ana@example.com".into(),
         imap: s.clone(),
         smtp: s,
+        jmap: None,
     }
 }
 

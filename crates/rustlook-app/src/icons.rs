@@ -4,6 +4,8 @@
 //! Names must exist in Adwaita, the only icon theme shipped with the macOS and Windows builds.
 
 use adw::prelude::*;
+use std::cell::RefCell;
+use std::rc::Rc;
 
 /// Puts an icon at the start of a settings row.
 pub trait RowIcon: Sized {
@@ -38,20 +40,60 @@ pub fn content(icon: &str, label: &str) -> gtk::Box {
     b
 }
 
+/// Item of a menu made with [`menu`], for the command palette.
+pub struct Entry {
+    pub icon: String,
+    pub label: String,
+    pub action: &'static str,
+    button: gtk::glib::WeakRef<gtk::Button>,
+}
+
+impl Entry {
+    pub fn activate(&self) -> bool {
+        self.button.upgrade().is_some_and(|b| b.activate_action(self.action, None).is_ok())
+    }
+}
+
+type Menu = (gtk::glib::WeakRef<gtk::Popover>, Vec<Rc<Entry>>);
+
+thread_local! {
+    static MENUS: RefCell<Vec<Menu>> = RefCell::default();
+}
+
+/// Items of the menus whose button is on screen and can be pressed.
+pub fn entries() -> Vec<Rc<Entry>> {
+    MENUS.with_borrow_mut(|menus| {
+        menus.retain(|(p, _)| p.upgrade().is_some());
+        menus
+            .iter()
+            .filter(|(p, _)| {
+                let button = p.upgrade().and_then(|p| p.parent());
+                button
+                    .is_some_and(|b| b.is::<gtk::MenuButton>() && b.is_mapped() && b.is_sensitive())
+            })
+            .flat_map(|(_, e)| e.iter().cloned())
+            .collect()
+    })
+}
+
 /// Readable shortcut of an application action ("Ctrl+,"), if it has one.
-fn shortcut(action: &str) -> Option<gtk::glib::GString> {
+fn shortcut(action: &str) -> Option<String> {
+    if let Some(label) = crate::shortcuts::action_label(action) {
+        return Some(label);
+    }
     let app = gtk::gio::Application::default().and_downcast::<gtk::Application>()?;
     let accel = app.accels_for_action(action).into_iter().next()?;
     let (key, mods) = gtk::accelerator_parse(accel)?;
-    Some(gtk::accelerator_get_label(key, mods))
+    Some(gtk::accelerator_get_label(key, mods).into())
 }
 
 /// Menu of `(icon, text, action)` items.
 ///
 /// GTK 4 does not draw the icons of a `gio::Menu`, so this builds the same thing out of buttons
-/// that carry the style of menu items.
+/// that carry the style of menu items. The command palette offers them too.
 pub fn menu(items: &[(&str, &str, &'static str)]) -> gtk::Popover {
     let (popover, list) = empty_menu();
+    let mut entries = Vec::new();
     for &(icon, label, action) in items {
         let child = content(icon, label);
         let accel = gtk::Label::builder().css_name("accelerator").build();
@@ -62,12 +104,20 @@ pub fn menu(items: &[(&str, &str, &'static str)]) -> gtk::Popover {
             accel.set_visible(text.is_some());
             accel.set_label(&text.unwrap_or_default());
         });
-        list.append(&menu_item(&popover, &child, move |b| {
+        let item = menu_item(&popover, &child, move |b| {
             if let Err(e) = b.activate_action(action, None) {
                 tracing::error!(action, error = %e, "menu action not found");
             }
+        });
+        list.append(&item);
+        entries.push(Rc::new(Entry {
+            icon: icon.into(),
+            label: label.into(),
+            action,
+            button: item.downgrade(),
         }));
     }
+    MENUS.with_borrow_mut(|m| m.push((popover.downgrade(), entries)));
     popover
 }
 

@@ -201,7 +201,6 @@ pub fn start_auto(service: &Arc<Service>) {
 pub struct Prefs {
     pub group: adw::PreferencesGroup,
     mark_unread: adw::SwitchRow,
-    notify: adw::SwitchRow,
 }
 
 impl Prefs {
@@ -223,16 +222,10 @@ impl Prefs {
             c.snooze.mark_unread,
             "mail-unread-symbolic",
         );
-        let notify = switch(
-            tr("Notify when they come back"),
-            c.snooze.notify,
-            "preferences-system-notifications-symbolic",
-        );
-        Self { group, mark_unread, notify }
+        Self { group, mark_unread }
     }
 
     pub fn apply(&self, c: &mut Config) {
         c.snooze.mark_unread = self.mark_unread.is_active();
-        c.snooze.notify = self.notify.is_active();
     }
 }

@@ -93,6 +93,10 @@ fn patched(current: &Config, patch: &Value) -> Result<Config, String> {
     if new.import.readpst != current.import.readpst {
         return Err("`import.readpst` can only be changed on the computer running Rustlook".into());
     }
+    // It would write there a file with every password, although encrypted.
+    if new.backup.folder != current.backup.folder {
+        return Err("`backup.folder` can only be changed on the computer running Rustlook".into());
+    }
     Ok(new)
 }
 

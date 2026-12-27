@@ -78,6 +78,10 @@ fn is_type(v: &Value, name: &str) -> bool {
 /// documented is an error.
 fn check(v: &Value, schema: &'static Value, way: Way, at: &str) -> Result<(), String> {
     let schema = resolve(schema);
+    // `{}` accepts anything.
+    if schema.as_object().is_some_and(Map::is_empty) {
+        return Ok(());
+    }
     if let Some(options) = schema["oneOf"].as_array() {
         let errors: Vec<String> =
             options.iter().filter_map(|o| check(v, o, way, at).err()).collect();
@@ -331,4 +335,28 @@ fn settings_and_their_defaults() {
     }
     let defaults = serde_json::to_value(rustlook_core::config::Config::default()).unwrap();
     same(&SPEC["components"]["schemas"]["Settings"], &defaults, "");
+}
+
+/// The list of events, and what is really sent.
+#[test]
+fn webhook_events() {
+    let schemas = &SPEC["components"]["schemas"];
+    let names = rustlook_core::WEBHOOK_GROUPS.iter().flat_map(|(_, e)| e.iter().map(|(n, _)| *n));
+    let names: Vec<&str> = names.collect();
+    assert_eq!(schemas["WebhookEvent"]["enum"], serde_json::json!(names));
+
+    let st = crate::tests::state(false);
+    for detail in ["minimal", "summary", "full"] {
+        let new = serde_json::json!({"url": "https://example.com", "events": names,
+                                     "detail": detail});
+        st.service.add_webhook(serde_json::from_value(new).unwrap(), None).unwrap();
+    }
+    let store = st.service.store();
+    let seen = rustlook_core::Flags { seen: true, ..Default::default() };
+    store.set_flags(1, seen).unwrap();
+    for w in store.webhooks().unwrap() {
+        let sent = store.next_delivery(w.id, chrono::Utc::now()).unwrap().unwrap();
+        let v: Value = serde_json::from_str(&sent.payload).unwrap();
+        check(&v, &schemas["WebhookPayload"], Way::Request, "payload").unwrap();
+    }
 }

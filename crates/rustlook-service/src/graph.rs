@@ -4,13 +4,16 @@
 //! Works the same as CalDAV/CardDAV: `href` is the Graph id and `etag` its
 //! `@odata.etag`. Contacts go to the main folder ("Contacts").
 
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
 use chrono::{DateTime, Datelike, Duration, NaiveDate, NaiveDateTime, Utc};
-use rustlook_core::{MAX_REMINDER_MINUTES, Reminder};
+use rustlook_core::{MAX_REMINDER_MINUTES, Reminder, photo};
 use rustlook_dav::ical::{IcalEvent, IcalTodo};
 use rustlook_dav::vcard::Card;
 use rustlook_dav::{Collection, Kind};
 use rustlook_i18n::tr;
 use serde_json::{Value, json};
+use std::collections::HashMap;
 
 /// Local id of the main contacts folder.
 pub const CONTACTS: &str = "contacts";
@@ -40,9 +43,9 @@ pub struct Graph {
 }
 
 const EVENT_FIELDS: &str = "id,iCalUId,subject,body,location,start,end,isAllDay,recurrence,type,\
-    isReminderOn,reminderMinutesBeforeStart";
-const CONTACT_FIELDS: &str =
-    "id,displayName,emailAddresses,businessPhones,homePhones,mobilePhone,companyName,personalNotes";
+    isReminderOn,reminderMinutesBeforeStart,lastModifiedDateTime";
+const CONTACT_FIELDS: &str = "id,displayName,emailAddresses,businessPhones,homePhones,\
+    mobilePhone,companyName,personalNotes,categories,lastModifiedDateTime";
 
 async fn check(resp: reqwest::Response) -> Result<Value> {
     let status = resp.status();
@@ -114,6 +117,8 @@ impl Graph {
                     events: true,
                     // Microsoft's tasks live in To Do, not in the calendar.
                     tasks: false,
+                    version: None,
+                    token: None,
                 })
             })
             .collect();
@@ -124,16 +129,43 @@ impl Graph {
             color: None,
             events: false,
             tasks: false,
+            version: None,
+            token: None,
         });
         Ok(out)
     }
 
-    /// Items of a collection: `(id, etag, data)`.
-    pub async fn list(
-        &self,
-        kind: Kind,
-        collection: &str,
-    ) -> Result<Vec<(String, String, Option<Item>)>> {
+    /// Id and etag of every item in a collection, without its content.
+    pub async fn versions(&self, kind: Kind, collection: &str) -> Result<Vec<Listed>> {
+        let path = match kind {
+            Kind::Calendar => format!("/me/calendars/{collection}/events?$select=id&$top=1000"),
+            Kind::AddressBook => "/me/contacts?$select=id&$top=1000".to_string(),
+        };
+        let items = self.all(&path).await?;
+        Ok(items
+            .iter()
+            .filter_map(|v| {
+                let etag = v["@odata.etag"].as_str().unwrap_or("");
+                Some((v["id"].as_str()?.to_string(), etag.to_string(), None, None))
+            })
+            .collect())
+    }
+
+    /// One item. `None` if it no longer exists.
+    pub async fn get(&self, kind: Kind, id: &str) -> Result<Option<Listed>> {
+        let path = match kind {
+            Kind::Calendar => format!("/me/events/{id}?$select={EVENT_FIELDS}"),
+            Kind::AddressBook => format!("/me/contacts/{id}?$select={CONTACT_FIELDS}"),
+        };
+        let resp = self.req(reqwest::Method::GET, &path).send().await?;
+        if resp.status() == reqwest::StatusCode::NOT_FOUND {
+            return Ok(None);
+        }
+        Ok(listed(kind, &check(resp).await?))
+    }
+
+    /// Items of a collection.
+    pub async fn list(&self, kind: Kind, collection: &str) -> Result<Vec<Listed>> {
         let items = match kind {
             Kind::Calendar => {
                 self.all(&format!(
@@ -145,18 +177,49 @@ impl Graph {
                 self.all(&format!("/me/contacts?$select={CONTACT_FIELDS}&$top=100")).await?
             }
         };
-        Ok(items
-            .iter()
-            .filter_map(|v| {
-                let id = v["id"].as_str()?.to_string();
-                let etag = v["@odata.etag"].as_str().unwrap_or("").to_string();
-                let item = match kind {
-                    Kind::Calendar => event_from_graph(v).map(Item::Event),
-                    Kind::AddressBook => Some(Item::Card(card_from_graph(v))),
-                };
-                Some((id, etag, item))
-            })
-            .collect())
+        Ok(items.iter().filter_map(|v| listed(kind, v)).collect())
+    }
+
+    /// Pictures of these contacts: `Some(None)` if they have none, and nothing about those that
+    /// could not be known.
+    pub async fn photos(&self, ids: &[String]) -> Result<HashMap<String, Option<Vec<u8>>>> {
+        let mut out = HashMap::new();
+        // Outlook serves at most four requests at once for the same mailbox.
+        for ids in ids.chunks(4) {
+            let requests: Vec<Value> = ids
+                .iter()
+                .enumerate()
+                .map(|(i, id)| {
+                    let url = format!("/me/contacts/{id}/photo/$value");
+                    json!({"id": i.to_string(), "method": "GET", "url": url})
+                })
+                .collect();
+            let body = json!({ "requests": requests });
+            let v =
+                check(self.req(reqwest::Method::POST, "/$batch").json(&body).send().await?).await?;
+            for r in v["responses"].as_array().into_iter().flatten() {
+                let id = r["id"].as_str().and_then(|i| ids.get(i.parse::<usize>().ok()?));
+                let Some(id) = id else { continue };
+                match r["status"].as_u64() {
+                    Some(200) => {
+                        let data = r["body"].as_str().and_then(|b| STANDARD.decode(b).ok());
+                        let data = data.filter(|d| photo::media_type(d).is_some());
+                        out.insert(id.clone(), data);
+                    }
+                    Some(404) => {
+                        out.insert(id.clone(), None);
+                    }
+                    status => tracing::warn!(?status, "could not read the picture of a contact"),
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    pub async fn put_photo(&self, id: &str, data: Vec<u8>) -> Result<()> {
+        let kind = photo::media_type(&data).unwrap_or("image/jpeg");
+        let req = self.req(reqwest::Method::PUT, &format!("/me/contacts/{id}/photo/$value"));
+        check(req.header("Content-Type", kind).body(data).send().await?).await.map(|_| ())
     }
 
     /// Creates (without `id`) or changes an item. Returns `(id, etag)`.
@@ -186,7 +249,12 @@ impl Graph {
                 }
             }
         };
-        let v = check(req.json(&body).send().await?).await?;
+        let resp = req.json(&body).send().await?;
+        // Deleted there: the listing will say so.
+        if id.is_some() && resp.status() == reqwest::StatusCode::NOT_FOUND {
+            return Err(Error::Conflict);
+        }
+        let v = check(resp).await?;
         let new_id = v["id"].as_str().map(str::to_string).or(id.map(str::to_string));
         let new_id = new_id.ok_or_else(|| Error::Other(tr("response without id").into()))?;
         Ok((new_id, v["@odata.etag"].as_str().map(str::to_string)))
@@ -207,6 +275,20 @@ impl Graph {
         }
         check(resp).await.map(|_| ())
     }
+}
+
+/// Resource of a collection: `(href, etag, data if already included, when it changed there)`.
+pub type Listed = (String, String, Option<Item>, Option<DateTime<Utc>>);
+
+fn listed(kind: Kind, v: &Value) -> Option<Listed> {
+    let id = v["id"].as_str()?.to_string();
+    let etag = v["@odata.etag"].as_str().unwrap_or("").to_string();
+    let item = match kind {
+        Kind::Calendar => event_from_graph(v).map(Item::Event),
+        Kind::AddressBook => Some(Item::Card(card_from_graph(v))),
+    };
+    let modified = v["lastModifiedDateTime"].as_str().and_then(|m| m.parse().ok());
+    Some((id, etag, item, modified))
 }
 
 /// Event or contact, already in the common format.
@@ -446,6 +528,11 @@ pub fn card_from_graph(v: &Value) -> Card {
         phones,
         organization: v["companyName"].as_str().unwrap_or("").to_string(),
         notes: v["personalNotes"].as_str().unwrap_or("").to_string(),
+        categories: Some(strs("categories")),
+        // Graph has no place for them: they stay on this computer.
+        custom: None,
+        // It is asked for apart: see `Graph::photos`.
+        photo: None,
     }
 }
 
@@ -454,7 +541,7 @@ pub fn card_to_graph(c: &Card) -> Value {
         Some((a, b)) => (a.to_string(), b.to_string()),
         None => (c.full_name.trim().to_string(), String::new()),
     };
-    json!({
+    let mut v = json!({
         "displayName": c.full_name,
         "givenName": first,
         "surname": rest,
@@ -465,7 +552,11 @@ pub fn card_to_graph(c: &Card) -> Value {
         "homePhones": c.phones.iter().skip(2).collect::<Vec<_>>(),
         "companyName": c.organization,
         "personalNotes": c.notes,
-    })
+    });
+    if let Some(l) = &c.categories {
+        v["categories"] = json!(l);
+    }
+    v
 }
 
 /// Text of a simple HTML body (Outlook stores the description as HTML).
@@ -565,6 +656,9 @@ mod tests {
             phones: vec!["+34 600".into(), "+34 700".into()],
             organization: "ACME".into(),
             notes: "n".into(),
+            categories: Some(vec!["Amigos".into()]),
+            custom: None,
+            photo: None,
         };
         let mut g = card_to_graph(&c);
         assert_eq!(g["givenName"], "Ana");

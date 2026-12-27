@@ -64,6 +64,7 @@ async fn sync_against_real_server() {
                 email: USER.into(),
                 imap: srv.clone(),
                 smtp: srv.clone(),
+                jmap: None,
             },
             PASS,
         )
@@ -96,6 +97,28 @@ async fn sync_against_real_server() {
     assert_eq!((r.new_messages, r.updated_flags, r.deleted), (1, 1, 1), "{r:?}");
     let f = svc.store().folder(f.id).unwrap();
     assert_eq!((f.total_count, f.unread_count), (3, 1));
+
+    // Only the flags change, and then only one is deleted.
+    c.store_flags(uids[0], Flags { flagged: true, ..Default::default() }).await.unwrap();
+    let r = svc.sync_with(acc.id, connect(&srv).await).await.unwrap();
+    assert_eq!((r.new_messages, r.updated_flags, r.deleted), (0, 1, 0), "{r:?}");
+    c.delete_messages(&[uids[1]]).await.unwrap();
+    let r = svc.sync_with(acc.id, connect(&srv).await).await.unwrap();
+    assert_eq!((r.new_messages, r.updated_flags, r.deleted), (0, 0, 1), "{r:?}");
+    assert!(svc.store().folder_sync_state(f.id).unwrap().modseq.is_some());
+
+    // One arrives and another is deleted: the same number of messages as before.
+    c.append(&folder, None, &mail(6, "Sexto")).await.unwrap();
+    c.delete_messages(&[uids[0]]).await.unwrap();
+    let r = svc.sync_with(acc.id, connect(&srv).await).await.unwrap();
+    assert_eq!((r.new_messages, r.deleted), (1, 1), "{r:?}");
+
+    // A change here that did not reach the server: the server's flags come back.
+    let id = svc.store().local_uids(f.id).unwrap()[0].0;
+    svc.store().set_flags(id, Flags { answered: true, ..Default::default() }).unwrap();
+    let r = svc.sync_with(acc.id, connect(&srv).await).await.unwrap();
+    assert_eq!(r.updated_flags, 1, "{r:?}");
+    assert!(!svc.store().message(id).unwrap().flags.answered);
 
     // New UIDVALIDITY (folder recreated): the local copy is rebuilt.
     c.select("INBOX").await.unwrap();
