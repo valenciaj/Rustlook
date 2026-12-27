@@ -52,7 +52,7 @@ The UI and the API share the same core and the same database. Sync runs in the b
 | `rustlook-sync` | Incremental sync engine (UIDVALIDITY/UIDNEXT, CONDSTORE if available) |
 | `rustlook-api` | REST server (axum), token auth, `openapi/rustlook.yaml` (OpenAPI 3.2.0) |
 | `rustlook-app` | GTK4/libadwaita desktop binary; starts the API if enabled |
-| `rustlook-i18n` | Translation of the user-facing texts (`po/es.po`) |
+| `rustlook-i18n` | Translation of the user-facing texts (`po/*.po`) |
 
 ## SQLite schema (Phase 1)
 

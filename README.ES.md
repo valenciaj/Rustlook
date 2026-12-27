@@ -87,7 +87,8 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas. Última versión:
 - **Webhooks** (ninguno por defecto): un JSON firmado a las direcciones que elijas cuando llega un
   correo, se completa una tarea, una cuenta deja de sincronizar... Tú eliges los eventos, las
   cuentas y cuánto se cuenta. Mira la [guía](docs/API.ES.md#webhooks).
-- **Idiomas**: castellano e inglés, según el idioma del sistema.
+- **Idiomas**: castellano e inglés, según el idioma del sistema. Puedes
+  [añadir el tuyo](CONTRIBUTING.ES.md#traducir).
 
 ## Instalar en Linux
 

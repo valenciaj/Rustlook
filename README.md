@@ -86,7 +86,8 @@ Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.4.0.
 - **Webhooks** (none by default): signed JSON to the addresses you choose when mail arrives, a task
   is completed, an account stops syncing... You choose the events, the accounts and how much is
   told. See the [guide](docs/API.md#webhooks).
-- **Languages**: English and Spanish, following the system language.
+- **Languages**: English and Spanish, following the system language. You can
+  [add yours](CONTRIBUTING.md#translating).
 
 ## Install on Linux
 
