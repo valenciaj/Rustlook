@@ -3,6 +3,7 @@
 //! folder…" in the main menu.
 
 use super::{Entry, MailView, display_name};
+use crate::dialogs::{ask, confirm, name_row};
 use crate::icons::RowIcon;
 use crate::run_bg;
 use adw::prelude::*;
@@ -16,7 +17,7 @@ use std::rc::Rc;
 const NEW_FOLDER: &str = "new-folder";
 
 /// Name for choosing among all the folders: with the ones it is inside of.
-fn full_name(f: &Folder) -> String {
+pub(super) fn full_name(f: &Folder) -> String {
     if f.role.is_some() { display_name(f) } else { readable_path(f) }
 }
 
@@ -85,6 +86,7 @@ impl MailView {
             items.push(("document-edit-symbolic", tr("Rename…"), "folder.rename"));
             items.push(("user-trash-symbolic", tr("Delete folder…"), "folder.delete"));
         }
+        items.push((crate::exporter::ICON, tr("Export…"), "folder.export"));
         if folder.role == Some(FolderRole::Trash) {
             items.push(("user-trash-symbolic", tr("Empty Trash…"), "folder.empty"));
         }
@@ -103,6 +105,7 @@ impl MailView {
         add("rename", Self::rename_folder_dialog);
         add("delete", Self::delete_folder_dialog);
         add("empty", Self::empty_trash_dialog);
+        add("export", |v, f| v.export_dialog(Some(Entry::Folder(f.id))));
 
         let menu = crate::icons::menu(&items);
         menu.insert_action_group("folder", Some(&actions));
@@ -196,7 +199,7 @@ impl MailView {
         let v = self.clone();
         let (n, p) = (name.clone(), place.clone());
         ask(
-            self,
+            &self.toasts,
             tr("New folder"),
             tr("Create"),
             &name,
@@ -220,12 +223,22 @@ impl MailView {
         let name = name_row(&folder.name);
         let v = self.clone();
         let n = name.clone();
-        ask(self, tr("Rename folder"), tr("Rename"), &name, &[name.upcast_ref()], move || {
-            let (svc, name) = (v.service.clone(), n.text().to_string());
-            v.change_folders(async move { svc.rename_folder(folder.id, &name).await }, |v, f| {
-                v.toast(&trf!("The folder is now called “{}”", f.name));
-            });
-        });
+        ask(
+            &self.toasts,
+            tr("Rename folder"),
+            tr("Rename"),
+            &name,
+            &[name.upcast_ref()],
+            move || {
+                let (svc, name) = (v.service.clone(), n.text().to_string());
+                v.change_folders(
+                    async move { svc.rename_folder(folder.id, &name).await },
+                    |v, f| {
+                        v.toast(&trf!("The folder is now called “{}”", f.name));
+                    },
+                );
+            },
+        );
     }
 
     fn delete_folder_dialog(self: &Rc<Self>, folder: Folder) {
@@ -244,7 +257,7 @@ impl MailView {
             };
             let heading = trf!("Delete the folder “{}”?", folder.name);
             let v2 = v.clone();
-            confirm(&v, &heading, &deletion_text(&what), tr("Delete"), move || {
+            confirm(&v.toasts, &heading, &deletion_text(&what), tr("Delete"), move || {
                 let svc = v2.service.clone();
                 let to_trash = what.messages > 0 && !what.forever;
                 let work = async move {
@@ -264,7 +277,7 @@ impl MailView {
     fn empty_trash_dialog(self: &Rc<Self>, folder: Folder) {
         let v = self.clone();
         let body = tr("Everything in it, including its subfolders, will be deleted permanently.");
-        confirm(self, tr("Empty the Trash?"), body, tr("Empty Trash"), move || {
+        confirm(&self.toasts, tr("Empty the Trash?"), body, tr("Empty Trash"), move || {
             let svc = v.service.clone();
             v.change_folders(async move { svc.empty_trash(folder.id).await }, |v, _| {
                 v.toast(tr("The Trash is empty"));
@@ -299,57 +312,4 @@ fn deletion_text(d: &FolderDeletion) -> String {
         n => lines.push(trf!("The {n} rules that move mail to it will be deleted too.", n = n)),
     }
     lines.join("\n")
-}
-
-fn name_row(text: &str) -> adw::EntryRow {
-    adw::EntryRow::builder()
-        .title(tr("Name"))
-        .text(text)
-        .activates_default(true)
-        .build()
-        .with_icon("document-edit-symbolic")
-}
-
-/// Dialog with some rows; it can only be accepted with a name.
-fn ask(
-    view: &MailView,
-    heading: &str,
-    accept: &str,
-    name: &adw::EntryRow,
-    rows: &[&gtk::Widget],
-    run: impl Fn() + 'static,
-) {
-    let list = gtk::ListBox::builder()
-        .css_classes(["boxed-list"])
-        .selection_mode(gtk::SelectionMode::None)
-        .build();
-    for r in rows {
-        list.append(*r);
-    }
-    let alert = adw::AlertDialog::builder().heading(heading).extra_child(&list).build();
-    alert.add_responses(&[("cancel", tr("Cancel")), ("ok", accept)]);
-    alert.set_response_appearance("ok", adw::ResponseAppearance::Suggested);
-    alert.set_default_response(Some("ok"));
-    alert.set_close_response("cancel");
-    let valid = |n: &adw::EntryRow| !n.text().trim().is_empty();
-    alert.set_response_enabled("ok", valid(name));
-    let weak = alert.downgrade();
-    name.connect_changed(move |n| {
-        if let Some(a) = weak.upgrade() {
-            a.set_response_enabled("ok", valid(n));
-        }
-    });
-    alert.connect_response(Some("ok"), move |_, _| run());
-    alert.present(Some(&view.toasts));
-    name.grab_focus();
-}
-
-fn confirm(view: &MailView, heading: &str, body: &str, accept: &str, run: impl Fn() + 'static) {
-    let alert = adw::AlertDialog::new(Some(heading), Some(body));
-    alert.add_responses(&[("cancel", tr("Cancel")), ("ok", accept)]);
-    alert.set_response_appearance("ok", adw::ResponseAppearance::Destructive);
-    alert.set_default_response(Some("cancel"));
-    alert.set_close_response("cancel");
-    alert.connect_response(Some("ok"), move |_, _| run());
-    alert.present(Some(&view.toasts));
 }

@@ -81,10 +81,6 @@ msgid "Signature"
 msgstr "Firma"
 
 #: rustlook-app/src/account_dialog.rs
-msgid "Added at the end of the messages you write from this account."
-msgstr "Se añade al final de los mensajes que escribas desde esta cuenta."
-
-#: rustlook-app/src/account_dialog.rs
 msgid "Auto-reply"
 msgstr "Respuesta automática"
 
@@ -524,6 +520,10 @@ msgid ""
 "                         Import mail into the account (its address). Type:\n"
 "                         mbox (file or folder), thunderbird (profile) or\n"
 "                         pst (Outlook, needs readpst: pst-utils package)\n"
+"  export <type> <account> <folder>\n"
+"                         Export all the mail of the account inside a folder\n"
+"                         of this computer. Type: mbox (one file per mail\n"
+"                         folder) or eml (one file per message)\n"
 "  help                   Show this help\n"
 msgstr ""
 "Uso: rustlook [orden]\n"
@@ -539,6 +539,10 @@ msgstr ""
 "                         Importa correo en la cuenta (su dirección). Tipo:\n"
 "                         mbox (fichero o carpeta), thunderbird (perfil) o\n"
 "                         pst (Outlook, necesita readpst: paquete pst-utils)\n"
+"  export <tipo> <cuenta> <carpeta>\n"
+"                         Exporta todo el correo de la cuenta dentro de una\n"
+"                         carpeta de este equipo. Tipo: mbox (un fichero por\n"
+"                         carpeta de correo) o eml (un fichero por mensaje)\n"
 "  help                   Muestra esta ayuda\n"
 
 #: rustlook-app/src/cli.rs
@@ -1106,14 +1110,6 @@ msgid "Mark news as read when opened"
 msgstr "Marcar como leída al abrir"
 
 #: rustlook-app/src/feeds_prefs.rs
-msgid "Notify about new items"
-msgstr "Avisar de noticias nuevas"
-
-#: rustlook-app/src/feeds_prefs.rs
-msgid "With the window in the background"
-msgstr "Con la ventana en segundo plano"
-
-#: rustlook-app/src/feeds_prefs.rs
 msgid "News"
 msgstr "Noticias"
 
@@ -1550,18 +1546,6 @@ msgid "Restore all"
 msgstr "Restaurar todo"
 
 #: rustlook-app/src/keyboard_prefs.rs
-msgid "Press a command to change its key."
-msgstr "Pulsa una orden para cambiar su tecla."
-
-#: rustlook-app/src/keyboard_prefs.rs
-msgid "Keys without Ctrl or Alt work with the focus on the message list."
-msgstr "Las teclas sin Ctrl ni Alt funcionan con el foco en la lista de mensajes."
-
-#: rustlook-app/src/keyboard_prefs.rs
-msgid "Keys without Ctrl or Alt work with the focus on the news list."
-msgstr "Las teclas sin Ctrl ni Alt funcionan con el foco en la lista de noticias."
-
-#: rustlook-app/src/keyboard_prefs.rs
 msgid "Restore all shortcuts?"
 msgstr "¿Restaurar todos los atajos?"
 
@@ -1616,10 +1600,6 @@ msgstr "Etiqueta nueva"
 #: rustlook-app/src/labels.rs
 msgid "There is already a label with that name."
 msgstr "Ya hay una etiqueta con ese nombre."
-
-#: rustlook-app/src/labels.rs
-msgid "Show only"
-msgstr "Mostrar solo"
 
 #: rustlook-app/src/labels.rs
 msgid "Empty: every message. Accepts from:, to:, subject: and body:."
@@ -1967,6 +1947,10 @@ msgstr "Añade una cuenta de Google, Microsoft o IMAP/SMTP para empezar."
 msgid "Tasks"
 msgstr "Tareas"
 
+#: rustlook-app/src/note_editor.rs
+msgid "Delete note"
+msgstr "Eliminar nota"
+
 #: rustlook-app/src/oauth_login.rs
 msgid "Open the sign-in page"
 msgstr "Abrir la página de inicio de sesión"
@@ -2160,8 +2144,16 @@ msgid "Instant new mail"
 msgstr "Correo nuevo al instante"
 
 #: rustlook-app/src/preferences.rs
-msgid "Keeps the inbox open (IMAP IDLE). Takes effect on restart."
-msgstr "Mantiene abierta la bandeja de entrada (IMAP IDLE). Se aplica al reiniciar."
+msgid "Keeps the inbox open (IMAP IDLE) and looks at the other folders every minute. Takes effect on restart."
+msgstr "Mantiene abierta la bandeja de entrada (IMAP IDLE) y mira las demás carpetas cada minuto. Se aplica al reiniciar."
+
+#: rustlook-app/src/preferences.rs
+msgid "Instant calendar and contacts"
+msgstr "Calendario y contactos al instante"
+
+#: rustlook-app/src/preferences.rs
+msgid "Uploads your changes at once and asks the servers every minute"
+msgstr "Sube tus cambios al momento y pregunta a los servidores cada minuto"
 
 #: rustlook-app/src/preferences.rs
 msgid "Messages per list"
@@ -2214,10 +2206,6 @@ msgstr "Identificar Rustlook en los correos enviados"
 #: rustlook-app/src/preferences.rs
 msgid "Recipients can see the program and its version in the message source"
 msgstr "Quien lo recibe puede ver el programa y su versión en el código fuente del mensaje"
-
-#: rustlook-app/src/preferences.rs
-msgid "Notify about new mail"
-msgstr "Avisar del correo nuevo"
 
 #: rustlook-app/src/preferences.rs
 msgid "Only with the window in the background"
@@ -2278,6 +2266,22 @@ msgstr "Si el servidor ya lo marca como spam (X-Spam-Flag)"
 #: rustlook-app/src/preferences.rs
 msgid "Mark it as read"
 msgstr "Marcarlo como leído"
+
+#: rustlook-app/src/avatars.rs
+msgid "Picture from your contacts"
+msgstr "Foto de tus contactos"
+
+#: rustlook-app/src/avatars.rs
+msgid "Picture sent in the message, chosen by the sender"
+msgstr "Foto que viene en el mensaje: la elige el remitente"
+
+#: rustlook-app/src/preferences.rs
+msgid "Pictures of people"
+msgstr "Fotos de las personas"
+
+#: rustlook-app/src/preferences.rs
+msgid "Those of your contacts and those that come in the message. They are not looked up on the internet."
+msgstr "Las de tus contactos y las que vienen en el mensaje. No se buscan en internet."
 
 #: rustlook-app/src/preferences.rs
 msgid "Pane layout"
@@ -2512,8 +2516,8 @@ msgid "on {wd} {} at {time}"
 msgstr "el {wd} {} a las {time}"
 
 #: rustlook-app/src/send_later.rs
-msgid "Send later and follow-up"
-msgstr "Enviar más tarde y seguimiento"
+msgid "Send later, follow-up and read receipt"
+msgstr "Enviar más tarde, seguimiento y confirmación de lectura"
 
 #: rustlook-app/src/send_later.rs
 msgid "Send later"
@@ -2672,10 +2676,6 @@ msgid "Retried after 1, 2, 4… minutes; then it notifies you"
 msgstr "Se reintenta a los 1, 2, 4… minutos; después avisa"
 
 #: rustlook-app/src/send_later.rs
-msgid "Notify when a scheduled message is sent"
-msgstr "Avisar cuando sale un programado"
-
-#: rustlook-app/src/send_later.rs
 msgid "Failures are always notified"
 msgstr "Los fallos se avisan siempre"
 
@@ -2694,14 +2694,6 @@ msgstr "Destacar el mensaje enviado al vencer"
 #: rustlook-app/src/send_later.rs
 msgid "Stars it in Sent"
 msgstr "Lo marca con estrella en Enviados"
-
-#: rustlook-app/src/send_later.rs
-msgid "Notify when due"
-msgstr "Avisar al vencer"
-
-#: rustlook-app/src/send_later.rs
-msgid "Desktop notification"
-msgstr "Notificación de escritorio"
 
 #: rustlook-app/src/send_later.rs
 msgid "Keep finished ones (days)"
@@ -2746,10 +2738,6 @@ msgstr "Ir a Tareas"
 #: rustlook-app/src/shortcuts.rs
 msgid "Go to News"
 msgstr "Ir a Noticias"
-
-#: rustlook-app/src/shortcuts.rs
-msgid "New (message, event, contact, task or feed)"
-msgstr "Nuevo (mensaje, evento, contacto, tarea o canal)"
 
 #: rustlook-app/src/shortcuts.rs
 msgid "Sync the current view"
@@ -2827,9 +2815,181 @@ msgstr "Cancelada"
 msgid "List"
 msgstr "Lista"
 
+#: rustlook-app/src/task_relations.rs
+msgid "Part of"
+msgstr "Parte de"
+
+#: rustlook-app/src/task_relations.rs
+msgid "Nothing: it is a main task"
+msgstr "Nada: es una tarea principal"
+
+#: rustlook-app/src/task_relations.rs
+msgid "Waits for"
+msgstr "Espera a"
+
+#: rustlook-app/src/task_relations.rs
+msgid "Another label"
+msgstr "Otra etiqueta"
+
+#: rustlook-app/src/task_relations.rs
+msgid "It can be done at any time"
+msgstr "Se puede hacer en cualquier momento"
+
+#: rustlook-app/src/task_relations.rs
+msgid "1 task to finish before"
+msgstr "1 tarea por terminar antes"
+
+#: rustlook-app/src/task_relations.rs
+msgid "{n} tasks to finish before"
+msgstr "{n} tareas por terminar antes"
+
 #: rustlook-app/src/task_dialog.rs
-msgid "Calendar where it is stored"
-msgstr "Calendario donde se guarda"
+msgid "Progress"
+msgstr "Progreso"
+
+#: rustlook-app/src/task_dialog.rs
+msgid "{} of {} subtasks · {} %"
+msgstr "{} de {} subtareas · {} %"
+
+#: rustlook-app/src/task_dialog.rs
+msgid "Its subtasks will be deleted too."
+msgstr "Sus subtareas también se eliminarán."
+
+#: rustlook-app/src/task_dialog.rs
+msgid "Delete the task?"
+msgstr "¿Eliminar la tarea?"
+
+#: rustlook-app/src/tasks_view.rs
+msgid "waits for “{}”"
+msgstr "espera a «{}»"
+
+#: rustlook-app/src/tasks_view.rs
+msgid "waits for “{}” and {} more"
+msgstr "espera a «{}» y {} más"
+
+#: rustlook-app/src/tasks_view.rs
+msgid "part of “{}”"
+msgstr "parte de «{}»"
+
+#: rustlook-app/src/tasks_view.rs
+msgid "Another task has to be finished first"
+msgstr "Antes hay que terminar otra tarea"
+
+#: rustlook-app/src/tasks_view.rs
+msgid "Add a subtask"
+msgstr "Añadir una subtarea"
+
+#: rustlook-app/src/tasks_view.rs
+msgid "Progress of the list"
+msgstr "Progreso de la lista"
+
+#: rustlook-store/src/tasks.rs
+msgid "the main task is not in the list"
+msgstr "la tarea principal no está en la lista"
+
+#: rustlook-store/src/tasks.rs
+msgid "a task cannot be inside itself"
+msgstr "una tarea no puede estar dentro de sí misma"
+
+#: rustlook-store/src/tasks.rs
+msgid "a task it depends on is not in the list"
+msgstr "una tarea de la que depende no está en la lista"
+
+#: rustlook-store/src/tasks.rs
+msgid "a subtask cannot wait for the task it is part of"
+msgstr "una subtarea no puede esperar a la tarea de la que es parte"
+
+#: rustlook-store/src/tasks.rs
+msgid "two tasks cannot wait for each other"
+msgstr "dos tareas no pueden esperarse entre sí"
+
+#: rustlook-store/src/tasks.rs
+msgid "first “{}” has to be finished"
+msgstr "antes hay que terminar «{}»"
+
+#: rustlook-app/src/task_lists.rs
+msgid "New list"
+msgstr "Nueva lista"
+
+#: rustlook-app/src/task_lists.rs
+msgid "Lists"
+msgstr "Listas"
+
+#: rustlook-app/src/task_lists.rs
+msgid "Delete list…"
+msgstr "Eliminar lista…"
+
+#: rustlook-app/src/task_lists.rs
+msgid "All tasks"
+msgstr "Todas las tareas"
+
+#: rustlook-app/src/task_lists.rs
+msgid "On this computer"
+msgstr "En este equipo"
+
+#: rustlook-app/src/task_lists.rs
+msgid "Store it"
+msgstr "Guardarla"
+
+#: rustlook-app/src/task_lists.rs
+msgid "Rename list"
+msgstr "Cambiar nombre de la lista"
+
+#: rustlook-app/src/task_lists.rs
+msgid "Delete the list “{}”?"
+msgstr "¿Eliminar la lista «{}»?"
+
+#: rustlook-app/src/task_lists.rs
+msgid "It has no tasks."
+msgstr "No tiene tareas."
+
+#: rustlook-app/src/task_lists.rs
+msgid "Its task will be deleted too."
+msgstr "Su tarea también se eliminará."
+
+#: rustlook-app/src/task_lists.rs
+msgid "Its {n} tasks, completed ones included, will be deleted too."
+msgstr "Sus {n} tareas, incluidas las hechas, también se eliminarán."
+
+#: rustlook-app/src/task_lists.rs
+msgid "It will also be deleted from the server."
+msgstr "También se eliminará del servidor."
+
+#: rustlook-app/src/task_lists.rs
+msgid "List deleted"
+msgstr "Lista eliminada"
+
+#: rustlook-app/src/tasks_view.rs
+msgid "List options"
+msgstr "Opciones de la lista"
+
+#: rustlook-app/src/tasks_view.rs
+msgid "cancelled"
+msgstr "cancelada"
+
+#: rustlook-store/src/task_lists.rs
+msgid "the list needs a name"
+msgstr "la lista necesita un nombre"
+
+#: rustlook-store/src/pim.rs
+msgid "that calendar does not accept events"
+msgstr "ese calendario no admite eventos"
+
+#: rustlook-service/src/task_lists.rs
+msgid "The server does not allow changing this list, or rejected the password."
+msgstr "El servidor no permite cambiar esta lista, o ha rechazado la contraseña."
+
+#: rustlook-service/src/task_lists.rs
+msgid "Google and Microsoft do not store tasks in the calendar."
+msgstr "Google y Microsoft no guardan tareas en el calendario."
+
+#: rustlook-service/src/task_lists.rs
+msgid "The server does not accept task lists."
+msgstr "El servidor no admite listas de tareas."
+
+#: rustlook-service/src/task_lists.rs
+msgid "This list is also a calendar with events, so it cannot be deleted from here."
+msgstr "Esta lista también es un calendario con eventos, así que no se puede eliminar desde aquí."
 
 #: rustlook-app/src/task_dialog.rs
 msgid "Priority"
@@ -2922,14 +3082,6 @@ msgstr "Ordenar"
 #: rustlook-app/src/task_prefs.rs
 msgid "Priority of new ones"
 msgstr "Prioridad de las nuevas"
-
-#: rustlook-app/src/task_prefs.rs
-msgid "Notify when a task is due"
-msgstr "Avisar cuando vence una tarea"
-
-#: rustlook-app/src/task_prefs.rs
-msgid "Calendar, notifications and clean-up"
-msgstr "Calendario, avisos y limpieza"
 
 #: rustlook-app/src/task_prefs.rs
 msgid "Tasks are stored in calendars and synced over CalDAV. Google and Microsoft do not support tasks in the calendar: those stay on this computer."
@@ -3659,7 +3811,7 @@ msgstr "ya existe: {0}"
 msgid "corrupt data in the database: {0}"
 msgstr "dato corrupto en la base de datos: {0}"
 
-#: rustlook-store/src/lib.rs
+#: rustlook-app/src/search_filters.rs
 msgid "account {}"
 msgstr "cuenta {}"
 
@@ -4291,10 +4443,6 @@ msgstr "Vuelven mientras Rustlook está abierto. Las horas de «mañana» y «ta
 msgid "Mark as unread when they come back"
 msgstr "Marcar como no leídos al volver"
 
-#: rustlook-app/src/snooze.rs
-msgid "Notify when they come back"
-msgstr "Avisar cuando vuelvan"
-
 #: rustlook-app/src/mail_view.rs
 msgid "Snoozed"
 msgstr "Pospuestos"
@@ -4724,8 +4872,8 @@ msgid "Save as PDF…"
 msgstr "Guardar como PDF…"
 
 #: rustlook-app/src/print.rs
-msgid "Print or save as PDF"
-msgstr "Imprimir o guardar como PDF"
+msgid "Print or save as…"
+msgstr "Imprimir o guardar como…"
 
 #: rustlook-app/src/print.rs
 msgid "Print"
@@ -4748,8 +4896,8 @@ msgid "Date"
 msgstr "Fecha"
 
 #: rustlook-app/src/print.rs
-msgid "Could not print the message: {e}"
-msgstr "No se pudo imprimir el mensaje: {e}"
+msgid "Could not print or save the message: {e}"
+msgstr "No se pudo imprimir o guardar el mensaje: {e}"
 
 #: rustlook-app/src/print.rs
 msgid "The system has no web view to print with"
@@ -5295,6 +5443,1414 @@ msgstr "el fichero está dañado o tiene otra clave"
 msgid "could not encrypt: {0}"
 msgstr "no se ha podido cifrar: {0}"
 
+#: rustlook-core/src/model.rs
+msgid "the address of the JMAP server must start with https://"
+msgstr "la dirección del servidor JMAP tiene que empezar por https://"
+
+#: rustlook-core/src/model.rs
+msgid "JMAP accounts use a password or a token"
+msgstr "las cuentas JMAP usan una contraseña o un token"
+
+#: rustlook-mail/src/lib.rs
+msgid "the JMAP server refused: {0}"
+msgstr "el servidor JMAP lo ha rechazado: {0}"
+
+#: rustlook-mail/src/jmap.rs
+msgid "there is no folder {}"
+msgstr "no existe la carpeta {}"
+
+#: rustlook-mail/src/jmap.rs
+msgid "no folder is open"
+msgstr "no hay ninguna carpeta abierta"
+
+#: rustlook-mail/src/jmap/http.rs
+msgid "the address is not secure (https): {0}"
+msgstr "la dirección no es segura (https): {0}"
+
+#: rustlook-mail/src/jmap/http.rs
+msgid "the message is larger than the server accepts"
+msgstr "el mensaje es más grande de lo que admite el servidor"
+
+#: rustlook-mail/src/jmap/http.rs
+msgid "the server sends you to {0}; if you trust it, enter that address"
+msgstr "el servidor te envía a {0}; si te fías, escribe esa dirección"
+
+#: rustlook-mail/src/jmap/http.rs
+msgid "there is no JMAP server at that address"
+msgstr "no hay ningún servidor JMAP en esa dirección"
+
+#: rustlook-mail/src/jmap/http.rs
+msgid "this JMAP server has no mail"
+msgstr "este servidor JMAP no tiene correo"
+
+#: rustlook-mail/src/jmap/send.rs
+msgid "the server does not let this account send ({0})"
+msgstr "el servidor no deja enviar con esta cuenta ({0})"
+
+#: rustlook-mail/src/jmap/send.rs
+msgid "the server does not let you send as {0}"
+msgstr "el servidor no te deja enviar como {0}"
+
+#: rustlook-mail/src/jmap/send.rs
+msgid "the account has no folder for drafts"
+msgstr "la cuenta no tiene carpeta de borradores"
+
+#: rustlook-app/src/accounts.rs
+msgid "{kind}: {} · user {}"
+msgstr "{kind}: {} · usuario {}"
+
+#: rustlook-app/src/account_dialog.rs
+msgid "API token"
+msgstr "Token de API"
+
+#: rustlook-app/src/account_dialog.rs
+msgid "Some providers, like Fastmail, ask for an API token created on their website"
+msgstr "Algunos proveedores, como Fastmail, piden un token de API creado en su web"
+
+#: rustlook-app/src/account_dialog.rs
+msgid "Protocol"
+msgstr "Protocolo"
+
+#: rustlook-app/src/account_dialog.rs
+msgid "Few servers have JMAP"
+msgstr "Pocos servidores tienen JMAP"
+
+#: rustlook-app/src/account_dialog.rs
+msgid "Server (JMAP)"
+msgstr "Servidor (JMAP)"
+
+#: rustlook-app/src/account_dialog.rs
+msgid "It receives and sends."
+msgstr "Recibe y envía."
+
+#: rustlook-app/src/account_dialog.rs
+msgid "New API token (empty = keep the current one)"
+msgstr "Token de API nuevo (vacío = dejar el actual)"
+
+#: rustlook-app/src/notifications.rs
+msgid "Add exception"
+msgstr "Añadir excepción"
+
+#: rustlook-core/src/merge.rs
+msgid "The most recent change"
+msgstr "El cambio más reciente"
+
+#: rustlook-core/src/merge.rs
+msgid "The one from this computer"
+msgstr "El de este ordenador"
+
+#: rustlook-core/src/merge.rs
+msgid "The one from the server"
+msgstr "El del servidor"
+
+#: rustlook-core/src/labels.rs
+msgid "the date is out of range"
+msgstr "la fecha está fuera de rango"
+
+#: rustlook-core/src/labels.rs
+msgid "the first date is after the last one"
+msgstr "la primera fecha es posterior a la última"
+
+#: rustlook-core/src/labels.rs
+msgid "the size cannot be negative"
+msgstr "el tamaño no puede ser negativo"
+
+#: rustlook-core/src/labels.rs
+msgid "the minimum size is larger than the maximum"
+msgstr "el tamaño mínimo es mayor que el máximo"
+
+#: rustlook-app/src/search_filters.rs
+msgid "From the day"
+msgstr "Desde el día"
+
+#: rustlook-app/src/search_filters.rs
+msgid "Until the day"
+msgstr "Hasta el día"
+
+#: rustlook-app/src/search_filters.rs
+msgid "Larger than (MB)"
+msgstr "Mayor que (MB)"
+
+#: rustlook-app/src/search_filters.rs
+msgid "Smaller than (MB)"
+msgstr "Menor que (MB)"
+
+#: rustlook-app/src/search_filters.rs
+msgid "without Trash or Junk"
+msgstr "sin Papelera ni Correo no deseado"
+
+#: rustlook-app/src/search_filters.rs
+msgid "Choose a day"
+msgstr "Elegir un día"
+
+#: rustlook-app/src/search_filters.rs
+msgid "Any day"
+msgstr "Cualquier día"
+
+#: rustlook-app/src/search_filters.rs
+msgid "Filters"
+msgstr "Filtros"
+
+#: rustlook-app/src/search_filters.rs
+msgid "Filter by sender, recipient, date, attachments, size, label or account"
+msgstr "Filtrar por remitente, destinatario, fecha, adjuntos, tamaño, etiqueta o cuenta"
+
+#: rustlook-app/src/search_filters.rs
+msgid "Remove the filters"
+msgstr "Quitar los filtros"
+
+#: rustlook-app/src/search_filters.rs
+msgid "from {}"
+msgstr "de {}"
+
+#: rustlook-app/src/search_filters.rs
+msgid "to {}"
+msgstr "para {}"
+
+#: rustlook-app/src/search_filters.rs
+msgid "since {}"
+msgstr "desde el {}"
+
+#: rustlook-app/src/search_filters.rs
+msgid "until {}"
+msgstr "hasta el {}"
+
+#: rustlook-app/src/search_filters.rs
+msgid "larger than {}"
+msgstr "más de {}"
+
+#: rustlook-app/src/search_filters.rs
+msgid "smaller than {}"
+msgstr "menos de {}"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "A single encrypted file with everything: mail, calendars, contacts, settings and passwords. It can be restored here or on another computer."
+msgstr "Un solo fichero cifrado con todo: correo, calendarios, contactos, ajustes y contraseñas. Se puede restaurar aquí o en otro equipo."
+
+#: rustlook-app/src/backup_ui.rs
+msgid "All files"
+msgstr "Todos los ficheros"
+
+#: rustlook-service/src/backup.rs
+msgid "Automatic backups"
+msgstr "Copias automáticas"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "Back up automatically"
+msgstr "Hacer copias automáticamente"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "Back up now"
+msgstr "Hacer copia ahora"
+
+#: rustlook-service/src/backup.rs
+msgid "Backup"
+msgstr "Copia de seguridad"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "Backups"
+msgstr "Copias"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "Backup made"
+msgstr "Copia hecha"
+
+#: rustlook-app/src/backup_ui.rs
+msgid "Backup of {date}, with {n} messages.\nAccounts: {accounts}\n\nIt replaces everything Rustlook has on this computer: mail, calendars, contacts, settings and passwords. Rustlook will restart. You can go back from Preferences > Backups."
+msgstr "Copia del {date}, con {n} mensajes.\nCuentas: {accounts}\n\nSustituye todo lo que Rustlook tiene en este equipo: correo, calendarios, contactos, ajustes y contraseñas. Rustlook se reiniciará. Podrás volver atrás en Preferencias > Copias."
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "Backups to keep"
+msgstr "Copias que se conservan"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "Best on another disk or in a folder that is synced to the cloud: they are encrypted."
+msgstr "Mejor en otro disco o en una carpeta que se sincronice con la nube: van cifradas."
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "Change…"
+msgstr "Cambiar…"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "Choose a folder and a password first"
+msgstr "Antes, elige una carpeta y una contraseña"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "Choose…"
+msgstr "Elegir…"
+
+#: rustlook-app/src/backup_ui.rs
+msgid "Continue"
+msgstr "Continuar"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "Delete it"
+msgstr "Borrarlo"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "Delete what there was before restoring?"
+msgstr "¿Borrar lo que había antes de restaurar?"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "Every (days)"
+msgstr "Cada (días)"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "Folder of the backups"
+msgstr "Carpeta de las copias"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "In a file, wherever you want"
+msgstr "En un fichero, donde quieras"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "It frees space, but the last restore can no longer be undone."
+msgstr "Libera espacio, pero la última restauración ya no se podrá deshacer."
+
+#: rustlook-app/src/backup_ui.rs
+msgid "It will be needed to restore it, here or on another computer. Keep it somewhere safe: without it, nobody can open the backup. At least {n} characters."
+msgstr "Hará falta para restaurarla, aquí o en otro equipo. Guárdala en un sitio seguro: sin ella, nadie puede abrir la copia. Al menos {n} caracteres."
+
+#: rustlook-app/src/backup_ui.rs
+msgid "Latest backup"
+msgstr "Última copia"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "Make a backup"
+msgstr "Hacer una copia"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "Make a backup…"
+msgstr "Hacer copia…"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "Making the backup…"
+msgstr "Haciendo la copia…"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "Making the backup… With a lot of mail it may take a few minutes."
+msgstr "Haciendo la copia… Con mucho correo puede tardar unos minutos."
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "None chosen"
+msgstr "Ninguna elegida"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "Not set"
+msgstr "Sin poner"
+
+#: rustlook-app/src/backup_ui.rs
+msgid "Password for the backup"
+msgstr "Contraseña para la copia"
+
+#: rustlook-app/src/backup_ui.rs
+msgid "Password of the backup"
+msgstr "Contraseña de la copia"
+
+#: rustlook-app/src/backup_ui.rs
+msgid "Repeat the password"
+msgstr "Repite la contraseña"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "Replaces everything there is now"
+msgstr "Sustituye todo lo que hay ahora"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "Restore a backup"
+msgstr "Restaurar una copia"
+
+#: rustlook-app/src/backup_ui.rs
+msgid "Restore a backup…"
+msgstr "Restaurar una copia…"
+
+#: rustlook-app/src/backup_ui.rs
+msgid "Restore this backup?"
+msgstr "¿Restaurar esta copia?"
+
+#: rustlook-app/src/backup_ui.rs
+msgid "Restoring the backup… With a lot of mail it may take a few minutes."
+msgstr "Restaurando la copia… Con mucho correo puede tardar unos minutos."
+
+#: rustlook-app/src/backup_ui.rs
+msgid "Rustlook backups"
+msgstr "Copias de Rustlook"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "Rustlook will restart with what there was before restoring. What has changed since then is kept, and you can come back to it in the same way."
+msgstr "Rustlook se reiniciará con lo que había antes de restaurar. Lo que ha cambiado desde entonces se conserva, y podrás volver a ello del mismo modo."
+
+#: rustlook-service/src/backup.rs
+msgid "Rustlook: password of the backups"
+msgstr "Rustlook: contraseña de las copias de seguridad"
+
+#: rustlook-app/src/backup_ui.rs
+msgid "Save the backup"
+msgstr "Guardar la copia"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "Stored in the keyring. Changing it does not change the backups already made"
+msgstr "Guardada en el llavero. Cambiarla no cambia las copias ya hechas"
+
+#: rustlook-app/src/backup_ui.rs
+msgid "The automatic backup could not be made"
+msgstr "No se ha podido hacer la copia automática"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "The backup could not be made"
+msgstr "No se ha podido hacer la copia"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "The backup could not be made: {e}"
+msgstr "No se ha podido hacer la copia: {e}"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "The backup could not be restored"
+msgstr "No se ha podido restaurar la copia"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "The oldest ones are deleted"
+msgstr "Las más antiguas se borran"
+
+#: rustlook-app/src/backup_ui.rs
+msgid "The one chosen when it was made."
+msgstr "La que se eligió al hacerla."
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "There are none yet"
+msgstr "Todavía no hay ninguna"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "Undo the last restore"
+msgstr "Deshacer la última restauración"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "Undo the last restore?"
+msgstr "¿Deshacer la última restauración?"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "Undo…"
+msgstr "Deshacer…"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "What there was before is still kept ({size})"
+msgstr "Lo que había antes sigue guardado ({size})"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "While Rustlook is open; otherwise, when it opens"
+msgstr "Con Rustlook abierto; si no, al abrirlo"
+
+#: rustlook-store/src/backup.rs
+msgid "a backup was restored; check Sent before retrying"
+msgstr "se restauró una copia de seguridad; mira en Enviados antes de reintentar"
+
+#: rustlook-store/src/backup.rs
+msgid "a password is needed"
+msgstr "hace falta una contraseña"
+
+#: rustlook-service/src/backup.rs
+msgid "choose the folder of the backups first"
+msgstr "elige antes la carpeta de las copias"
+
+#: rustlook-service/src/backup.rs
+msgid "could not read the backup: {e}"
+msgstr "no se ha podido leer la copia: {e}"
+
+#: rustlook-service/src/backup.rs
+msgid "could not write {0}: {1}"
+msgstr "no se ha podido escribir {0}: {1}"
+
+#: rustlook-service/src/backup.rs
+msgid "set the password of the backups first"
+msgstr "pon antes la contraseña de las copias"
+
+#: rustlook-service/src/backup.rs
+msgid "the backup is not in its folder"
+msgstr "la copia no está en su carpeta"
+
+#: rustlook-store/src/backup.rs
+msgid "the backup was made with a newer version of Rustlook; update Rustlook first"
+msgstr "la copia se hizo con una versión más nueva de Rustlook; actualiza antes Rustlook"
+
+#: rustlook-service/src/backup.rs
+msgid "the file is not a Rustlook backup"
+msgstr "el fichero no es una copia de Rustlook"
+
+#: rustlook-service/src/backup.rs
+msgid "the folder {0} is not available"
+msgstr "la carpeta {0} no está disponible"
+
+#: rustlook-service/src/backup.rs
+msgid "the password is wrong or the file is not a Rustlook backup"
+msgstr "la contraseña no es correcta o el fichero no es una copia de Rustlook"
+
+#: rustlook-service/src/backup.rs
+msgid "the password needs at least {n} characters"
+msgstr "la contraseña necesita al menos {n} caracteres"
+
+#: rustlook-app/src/backup_prefs.rs
+msgid "the path of the file is not valid"
+msgstr "la ruta del fichero no es válida"
+
+#: rustlook-app/src/quote_view.rs
+msgid "Original message"
+msgstr "Mensaje original"
+
+#: rustlook-app/src/quote_view.rs
+msgid "Edit the original (tables, colors and fonts are lost)"
+msgstr "Editar el original (se pierden tablas, colores y tipos de letra)"
+
+#: rustlook-app/src/quote_view.rs
+msgid "Remove the original"
+msgstr "Quitar el original"
+
+#: rustlook-app/src/preferences.rs
+msgid "Keep the original's formatting"
+msgstr "Conservar el formato del original"
+
+#: rustlook-app/src/preferences.rs
+msgid "When replying and forwarding, except in plain text"
+msgstr "Al responder y reenviar, salvo en texto plano"
+
+#: rustlook-app/src/rich_editor.rs
+msgid "Monospace"
+msgstr "Monoespaciado"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Quote"
+msgstr "Cita"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Style, size and colour"
+msgstr "Estilo, tamaño y color"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Alignment"
+msgstr "Alineación"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Table"
+msgstr "Tabla"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Insert horizontal line"
+msgstr "Insertar línea horizontal"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Normal"
+msgstr "Normal"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Heading"
+msgstr "Encabezado"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Subheading"
+msgstr "Subencabezado"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Small"
+msgstr "Pequeño"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Large"
+msgstr "Grande"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Huge"
+msgstr "Enorme"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Left"
+msgstr "Izquierda"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Centre"
+msgstr "Centro"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Right"
+msgstr "Derecha"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Style"
+msgstr "Estilo"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Size"
+msgstr "Tamaño"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Text colour"
+msgstr "Color del texto"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Automatic"
+msgstr "Automático"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Highlight"
+msgstr "Resaltado"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "No highlight"
+msgstr "Sin resaltar"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Other colour…"
+msgstr "Otro color…"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Red"
+msgstr "Rojo"
+
+#: rustlook-app/src/print.rs
+msgid "Save as message (.eml)…"
+msgstr "Guardar como mensaje (.eml)…"
+
+#: rustlook-app/src/print.rs
+msgid "Save as web page…"
+msgstr "Guardar como página web…"
+
+#: rustlook-app/src/print.rs
+msgid "Save as text…"
+msgstr "Guardar como texto…"
+
+#: rustlook-app/src/print.rs
+msgid "Save as"
+msgstr "Guardar como"
+
+#: rustlook-app/src/print.rs
+msgid "Email message"
+msgstr "Mensaje de correo"
+
+#: rustlook-app/src/print.rs
+msgid "Web page"
+msgstr "Página web"
+
+#: rustlook-app/src/print.rs
+msgid "Text"
+msgstr "Texto"
+
+#: rustlook-app/src/print.rs
+msgid "Message saved"
+msgstr "Mensaje guardado"
+
+#: rustlook-app/src/shortcuts.rs
+msgid "Export mail…"
+msgstr "Exportar correo…"
+
+#: rustlook-app/src/shortcuts.rs
+msgid "Save as message, or export the selected ones"
+msgstr "Guardar como mensaje, o exportar los seleccionados"
+
+#: rustlook-app/src/mail_view/export.rs
+msgid "All the mail of {account}"
+msgstr "Todo el correo de {account}"
+
+#: rustlook-app/src/mail_view/export.rs
+msgid "1 selected message"
+msgstr "1 mensaje seleccionado"
+
+#: rustlook-app/src/mail_view/export.rs
+msgid "{n} selected messages"
+msgstr "{n} mensajes seleccionados"
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "Export…"
+msgstr "Exportar…"
+
+#: rustlook-app/src/pim_files.rs
+msgid "Export"
+msgstr "Exportar"
+
+#: rustlook-app/src/pim_files.rs
+msgid "Import and export contacts"
+msgstr "Importar y exportar contactos"
+
+#: rustlook-app/src/pim_files.rs
+msgid "Import and export calendars"
+msgstr "Importar y exportar calendarios"
+
+#: rustlook-app/src/pim_files.rs
+msgid "Address book"
+msgstr "Libreta de direcciones"
+
+#: rustlook-app/src/pim_files.rs
+msgid "Import contacts"
+msgstr "Importar contactos"
+
+#: rustlook-app/src/pim_files.rs
+msgid "Contacts (vCard)"
+msgstr "Contactos (vCard)"
+
+#: rustlook-app/src/pim_files.rs
+msgid "Import calendar"
+msgstr "Importar calendario"
+
+#: rustlook-app/src/pim_files.rs
+msgid "Calendars (iCalendar)"
+msgstr "Calendarios (iCalendar)"
+
+#: rustlook-app/src/pim_files.rs
+msgid "Contacts in the file: {}."
+msgstr "Contactos en el fichero: {}."
+
+#: rustlook-app/src/pim_files.rs
+msgid "New calendar: {name}"
+msgstr "Calendario nuevo: {name}"
+
+#: rustlook-app/src/pim_files.rs
+msgid "Events in the file: {}. Tasks: {}."
+msgstr "Eventos en el fichero: {}. Tareas: {}."
+
+#: rustlook-app/src/pim_files.rs
+msgid "Choose what to save in the file."
+msgstr "Elige qué guardar en el fichero."
+
+#: rustlook-app/src/pim_files.rs
+msgid "Export contacts"
+msgstr "Exportar contactos"
+
+#: rustlook-app/src/pim_files.rs
+msgid "Export calendar"
+msgstr "Exportar calendario"
+
+#: rustlook-app/src/pim_files.rs
+msgid "Contacts exported"
+msgstr "Contactos exportados"
+
+#: rustlook-app/src/pim_files.rs
+msgid "Calendar exported"
+msgstr "Calendario exportado"
+
+#: rustlook-app/src/pim_files.rs
+msgid "Contacts imported: {}"
+msgstr "Contactos importados: {}"
+
+#: rustlook-app/src/pim_files.rs
+msgid "Events imported: {}. Tasks: {}"
+msgstr "Eventos importados: {}. Tareas: {}"
+
+#: rustlook-app/src/pim_files.rs
+msgid ". Changes to single days left out: {}"
+msgstr ". Cambios en días sueltos sin importar: {}"
+
+#: rustlook-app/src/pim_files.rs
+msgid ". Already there: {}"
+msgstr ". Ya estaban: {}"
+
+#: rustlook-app/src/pim_files.rs
+msgid ". Could not be imported: {}"
+msgstr ". No se han podido importar: {}"
+
+#: rustlook-service/src/pim_files.rs
+msgid "there are no contacts in the file"
+msgstr "no hay contactos en el fichero"
+
+#: rustlook-service/src/pim_files.rs
+msgid "there are no events or tasks in the file"
+msgstr "no hay eventos ni tareas en el fichero"
+
+#: rustlook-app/src/pim_files.rs
+msgid "All address books"
+msgstr "Todas las libretas"
+
+#: rustlook-app/src/pim_files.rs
+msgid "All calendars"
+msgstr "Todos los calendarios"
+
+#: rustlook-app/src/notifications.rs
+msgid "All feeds"
+msgstr "Todas las fuentes"
+
+#: rustlook-app/src/notifications.rs
+msgid "All of them"
+msgstr "Todas"
+
+#: rustlook-app/src/notifications.rs
+msgid "Calendar and clean-up"
+msgstr "Calendario y limpieza"
+
+#: rustlook-core/src/notify.rs
+msgid "Calendar events"
+msgstr "Eventos del calendario"
+
+#: rustlook-app/src/notifications.rs
+msgid "Choose an account first"
+msgstr "Elige antes una cuenta"
+
+#: rustlook-app/src/notifications.rs
+msgid "Delete exception"
+msgstr "Eliminar excepción"
+
+#: rustlook-app/src/notifications.rs
+msgid "Exception added"
+msgstr "Excepción añadida"
+
+#: rustlook-app/src/notifications.rs
+msgid "Exceptions"
+msgstr "Excepciones"
+
+#: rustlook-app/src/notifications.rs
+msgid "Feed"
+msgstr "Fuente"
+
+#: rustlook-app/src/notifications.rs
+msgid "For example: urgent if it is from your boss, nothing from a folder"
+msgstr "Por ejemplo: urgente si es de tu jefa, nada de una carpeta"
+
+#: rustlook-app/src/notifications.rs
+msgid "Mail and news, except the urgent ones"
+msgstr "Correo y noticias, salvo lo urgente"
+
+#: rustlook-app/src/notifications.rs
+msgid "Messages nobody has replied to"
+msgstr "Mensajes sin respuesta"
+
+#: rustlook-app/src/notifications.rs
+msgid "Move up"
+msgstr "Subir"
+
+#: rustlook-app/src/notifications.rs
+msgid "New exception"
+msgstr "Nueva excepción"
+
+#: rustlook-core/src/notify.rs
+msgid "New mail"
+msgstr "Correo nuevo"
+
+#: rustlook-app/src/notifications.rs
+msgid "No exceptions"
+msgstr "Sin excepciones"
+
+#: rustlook-core/src/notify.rs
+msgid "Notify"
+msgstr "Avisar"
+
+#: rustlook-app/src/notifications.rs
+msgid "Notify about"
+msgstr "Avisar de"
+
+#: rustlook-core/src/notify.rs
+msgid "Notify as urgent"
+msgstr "Avisar como urgente"
+
+#: rustlook-app/src/notifications.rs
+msgid "Scheduled messages sent"
+msgstr "Mensajes programados enviados"
+
+#: rustlook-app/src/notifications.rs
+msgid "Sender contains (empty: anyone)"
+msgstr "El remitente contiene (vacío: cualquiera)"
+
+#: rustlook-app/src/notifications.rs
+msgid "Snoozed messages that come back"
+msgstr "Mensajes pospuestos que vuelven"
+
+#: rustlook-core/src/notify.rs
+msgid "Tasks due"
+msgstr "Tareas que vencen"
+
+#: rustlook-app/src/notifications.rs
+msgid "They win over the switches above. If several match, the first one decides."
+msgstr "Mandan sobre los interruptores de arriba. Si se cumplen varias, decide la primera."
+
+#: rustlook-app/src/notifications.rs
+msgid "Those with “Remind me if nobody replies”"
+msgstr "Los que llevan «Recordarme si no contestan»"
+
+#: rustlook-app/src/notifications.rs
+msgid "Type"
+msgstr "Tipo"
+
+#: rustlook-app/src/notifications.rs
+msgid "Unread, in the inbox and in your own folders"
+msgstr "Sin leer, en la bandeja de entrada y en tus carpetas"
+
+#: rustlook-app/src/notifications.rs
+msgid "Urgent ones are shown even with the window in front"
+msgstr "Lo urgente se avisa también con la ventana delante"
+
+#: rustlook-app/src/notifications.rs
+msgid "calendar {name}"
+msgstr "calendario {name}"
+
+#: rustlook-app/src/notifications.rs
+msgid "folder {}"
+msgstr "carpeta {}"
+
+#: rustlook-app/src/notifications.rs
+msgid "sender “{}”"
+msgstr "remitente «{}»"
+
+#: rustlook-core/src/notify.rs
+msgid "that condition does not apply to this kind of notification"
+msgstr "esa condición no se aplica a este tipo de aviso"
+
+#: rustlook-app/src/notifications.rs
+msgid "{} priority"
+msgstr "prioridad {}"
+
+#: rustlook-app/src/exporter.rs
+msgid "Encrypted messages stay encrypted. The rest can be read by anyone who has the files."
+msgstr "Los mensajes cifrados siguen cifrados. El resto lo puede leer quien tenga los ficheros."
+
+#: rustlook-app/src/exporter.rs
+msgid "Include its subfolders"
+msgstr "Incluir sus subcarpetas"
+
+#: rustlook-app/src/exporter.rs
+msgid "Format"
+msgstr "Formato"
+
+#: rustlook-app/src/exporter.rs
+msgid "Choose where to save…"
+msgstr "Elegir dónde guardar…"
+
+#: rustlook-app/src/exporter.rs
+msgid "Export mail"
+msgstr "Exportar correo"
+
+#: rustlook-app/src/exporter.rs
+msgid "One file per folder, with read, starred and labels. Thunderbird can open it"
+msgstr "Un fichero por carpeta, con leídos, destacados y etiquetas. Thunderbird puede abrirlo"
+
+#: rustlook-app/src/exporter.rs
+msgid "One file per message, exactly as it was received"
+msgstr "Un fichero por mensaje, tal como se recibió"
+
+#: rustlook-app/src/exporter.rs
+msgid "Folder to export to"
+msgstr "Carpeta donde exportar"
+
+#: rustlook-app/src/exporter.rs
+msgid "Export here"
+msgstr "Exportar aquí"
+
+#: rustlook-app/src/exporter.rs
+msgid "{done} of {total} messages"
+msgstr "{done} de {total} mensajes"
+
+#: rustlook-app/src/exporter.rs
+msgid "Export cancelled: nothing was saved."
+msgstr "Exportación cancelada: no se ha guardado nada."
+
+#: rustlook-app/src/exporter.rs
+msgid "Show in folder"
+msgstr "Mostrar en la carpeta"
+
+#: rustlook-app/src/exporter.rs
+msgid "Exported 1 message to {path}"
+msgstr "1 mensaje exportado a {path}"
+
+#: rustlook-app/src/exporter.rs
+msgid "Exported {n} messages to {path}"
+msgstr "{n} mensajes exportados a {path}"
+
+#: rustlook-app/src/exporter.rs
+msgid "{n} messages could not be exported: {reason}"
+msgstr "{n} mensajes no se han podido exportar: {reason}"
+
+#: rustlook-app/src/cli.rs
+msgid "unknown type: {other} (mbox or eml)"
+msgstr "tipo desconocido: {other} (mbox o eml)"
+
+#: rustlook-service/src/export.rs
+msgid "could not write {path}: {e}"
+msgstr "no se ha podido escribir {path}: {e}"
+
+#: rustlook-service/src/export.rs
+msgid "the folder {} does not exist"
+msgstr "la carpeta {} no existe"
+
+#: rustlook-service/src/export.rs
+msgid "the message is no longer on the server"
+msgstr "el mensaje ya no está en el servidor"
+
+#: rustlook-service/src/export.rs
+msgid "there is no mail to export"
+msgstr "no hay correo que exportar"
+
+#: rustlook-service/src/export.rs
+msgid "Messages"
+msgstr "Mensajes"
+
+#: rustlook-app/src/receipts.rs
+msgid "Read by {name} on {at}"
+msgstr "Leído por {name} el {at}"
+
+#: rustlook-app/src/receipts.rs
+msgid "Deleted by {name} on {at}, perhaps without reading it"
+msgstr "Eliminado por {name} el {at}, quizá sin leerlo"
+
+#: rustlook-app/src/receipts.rs
+msgid "You asked for a read receipt. None has arrived yet."
+msgstr "Has pedido confirmación de lectura. Aún no ha llegado ninguna."
+
+#: rustlook-app/src/receipts.rs
+msgid "You sent the read receipt."
+msgstr "Has enviado la confirmación de lectura."
+
+#: rustlook-app/src/receipts.rs
+msgid "The sender asks for confirmation that you have read this message."
+msgstr "El remitente te pide que confirmes que has leído este mensaje."
+
+#: rustlook-app/src/receipts.rs
+msgid "It would go to another address: {}."
+msgstr "Se enviaría a otra dirección: {}."
+
+#: rustlook-app/src/receipts.rs
+msgid "Do not send"
+msgstr "No enviar"
+
+#: rustlook-app/src/receipts.rs
+msgid "Send receipt"
+msgstr "Enviar confirmación"
+
+#: rustlook-app/src/receipts.rs
+msgid "Could not send the read receipt: {e}"
+msgstr "No se ha podido enviar la confirmación de lectura: {e}"
+
+#: rustlook-app/src/receipts.rs
+msgid "Ask for one in new messages"
+msgstr "Pedirla en los mensajes nuevos"
+
+#: rustlook-app/src/receipts.rs
+msgid "It can be changed in each message, with the clock button"
+msgstr "Se puede cambiar en cada mensaje, con el botón del reloj"
+
+#: rustlook-app/src/receipts.rs
+msgid "Ask me each time"
+msgstr "Preguntarme cada vez"
+
+#: rustlook-app/src/receipts.rs
+msgid "Never send them"
+msgstr "No enviarla nunca"
+
+#: rustlook-app/src/receipts.rs
+msgid "When someone asks me for one"
+msgstr "Cuando alguien me la pide"
+
+#: rustlook-app/src/receipts.rs
+msgid "Read receipts"
+msgstr "Confirmaciones de lectura"
+
+#: rustlook-app/src/receipts.rs
+msgid "They tell the sender that a message has been read. Rustlook never sends one without asking you."
+msgstr "Avisan al remitente de que se ha leído un mensaje. Rustlook nunca envía una sin preguntarte."
+
+#: rustlook-app/src/send_later.rs
+msgid "Ask for a read receipt"
+msgstr "Pedir confirmación de lectura"
+
+#: rustlook-app/src/send_later.rs
+msgid "Asks for a read receipt"
+msgstr "Pide confirmación de lectura"
+
+#: rustlook-service/src/receipts.rs
+msgid "the message does not ask for a read receipt"
+msgstr "el mensaje no pide confirmación de lectura"
+
+#: rustlook-service/src/receipts.rs
+msgid "the read receipt of this message was already decided"
+msgstr "ya se decidió qué hacer con la confirmación de lectura de este mensaje"
+
+#: rustlook-service/src/receipts.rs
+msgid "Your message “{subject}”, sent to {address} on {date}, has been displayed.\n\nThis does not guarantee that it has been read or understood."
+msgstr "Tu mensaje «{subject}», enviado a {address} el {date}, se ha mostrado en pantalla.\n\nEsto no garantiza que se haya leído o entendido."
+
+#: rustlook-service/src/receipts.rs
+msgid "Read: {subject}"
+msgstr "Leído: {subject}"
+
+#: rustlook-core/src/contact_groups.rs
+msgid "the group needs a name"
+msgstr "el grupo necesita un nombre"
+
+#: rustlook-core/src/contact_groups.rs
+msgid "the name of a group cannot have commas, semicolons, quotes, @, < or >"
+msgstr "el nombre de un grupo no puede llevar comas, puntos y comas, comillas, @, < ni >"
+
+#: rustlook-core/src/contact_groups.rs
+msgid "the group {} is empty"
+msgstr "el grupo {} está vacío"
+
+#: rustlook-store/src/contact_groups.rs
+msgid "group {name}"
+msgstr "grupo {name}"
+
+#: rustlook-store/src/contact_groups.rs
+msgid "{name} has no email address"
+msgstr "{name} no tiene dirección de correo"
+
+#: rustlook-app/src/contact_groups.rs
+msgid "Group"
+msgstr "Grupo"
+
+#: rustlook-app/src/note_editor.rs
+msgid "No group"
+msgstr "Sin grupo"
+
+#: rustlook-app/src/note_editor.rs
+msgid "No notes"
+msgstr "No hay notas"
+
+#: rustlook-app/src/note_editor.rs
+msgid "No notes found"
+msgstr "No se han encontrado notas"
+
+#: rustlook-app/src/note_editor.rs
+msgid "Note"
+msgstr "Nota"
+
+#: rustlook-app/src/note_editor.rs
+msgid "Other"
+msgstr "Otro"
+
+#: rustlook-app/src/note_editor.rs
+msgid "Pin: goes first"
+msgstr "Fijar: sale la primera"
+
+#: rustlook-app/src/note_editor.rs
+msgid "Press + to write the first one."
+msgstr "Pulsa + para escribir la primera."
+
+#: rustlook-app/src/note_editor.rs
+msgid "Text of the note"
+msgstr "Texto de la nota"
+
+#: rustlook-app/src/note_editor.rs
+msgid "Try other words."
+msgstr "Prueba con otras palabras."
+
+#: rustlook-app/src/note_prefs.rs
+msgid "Colour of new ones"
+msgstr "Color de las nuevas"
+
+#: rustlook-app/src/note_prefs.rs
+msgid "Last changed first"
+msgstr "Las últimas modificadas primero"
+
+#: rustlook-app/src/note_prefs.rs
+msgid "Newest first"
+msgstr "Las más nuevas primero"
+
+#: rustlook-app/src/note_prefs.rs
+msgid "Notes stay on this computer, encrypted like the mail."
+msgstr "Las notas se quedan en este equipo, cifradas como el correo."
+
+#: rustlook-app/src/note_prefs.rs
+msgid "Pinned notes always go first"
+msgstr "Las fijadas siempre van primero"
+
+#: rustlook-app/src/notes_view.rs
+msgid "1 note"
+msgstr "1 nota"
+
+#: rustlook-app/src/contact_groups.rs
+msgid "New group"
+msgstr "Grupo nuevo"
+
+#: rustlook-app/src/notes_view.rs
+msgid "New note"
+msgstr "Nota nueva"
+
+#: rustlook-app/src/notes_view.rs
+msgid "New note in this group"
+msgstr "Nota nueva en este grupo"
+
+#: rustlook-app/src/notes_view.rs
+msgid "Note deleted"
+msgstr "Nota eliminada"
+
+#: rustlook-app/src/notes_view.rs
+msgid "Pinned"
+msgstr "Fijada"
+
+#: rustlook-app/src/notes_view.rs
+msgid "Rename group"
+msgstr "Cambiar nombre del grupo"
+
+#: rustlook-app/src/notes_view.rs
+msgid "Search notes"
+msgstr "Buscar notas"
+
+#: rustlook-app/src/notes_view.rs
+msgid "{n} notes"
+msgstr "{n} notas"
+
+#: rustlook-app/src/shortcuts.rs
+msgid "Go to Notes"
+msgstr "Ir a Notas"
+
+#: rustlook-app/src/shortcuts.rs
+msgid "New (message, event, contact, task, note or feed)"
+msgstr "Nuevo (mensaje, evento, contacto, tarea, nota o canal)"
+
+#: rustlook-core/src/notes.rs
+msgid "Blue"
+msgstr "Azul"
+
+#: rustlook-core/src/notes.rs
+msgid "Green"
+msgstr "Verde"
+
+#: rustlook-core/src/notes.rs
+msgid "Orange"
+msgstr "Naranja"
+
+#: rustlook-core/src/notes.rs
+msgid "Pink"
+msgstr "Rosa"
+
+#: rustlook-core/src/notes.rs
+msgid "Purple"
+msgstr "Morado"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Brown"
+msgstr "Marrón"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Grey"
+msgstr "Gris"
+
+#: rustlook-core/src/notes.rs
+msgid "White"
+msgstr "Blanco"
+
+#: rustlook-core/src/notes.rs
+msgid "Yellow"
+msgstr "Amarillo"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Insert table"
+msgstr "Insertar tabla"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "{rows} × {columns}"
+msgstr "{rows} × {columns}"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Insert row above"
+msgstr "Insertar fila encima"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Insert row below"
+msgstr "Insertar fila debajo"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Insert column to the left"
+msgstr "Insertar columna a la izquierda"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Insert column to the right"
+msgstr "Insertar columna a la derecha"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Remove header row"
+msgstr "Quitar la fila de títulos"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Use the first row as header"
+msgstr "Usar la primera fila como títulos"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Delete row"
+msgstr "Eliminar fila"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Delete column"
+msgstr "Eliminar columna"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Delete table"
+msgstr "Eliminar tabla"
+
+#: rustlook-app/src/rich_editor/content.rs
+msgid "A table cannot contain horizontal lines"
+msgstr "Una tabla no puede contener líneas horizontales"
+
+#: rustlook-app/src/piece_dialog.rs
+msgid "Give it a name"
+msgstr "Ponle un nombre"
+
+#: rustlook-app/src/signatures.rs
+msgid "Add signature"
+msgstr "Añadir firma"
+
+#: rustlook-app/src/signatures.rs
+msgid "Signatures"
+msgstr "Firmas"
+
+#: rustlook-app/src/signatures.rs
+msgid "The marked one is added to the messages you write from this account. When composing you can choose another one."
+msgstr "La marcada se añade a los mensajes que escribes desde esta cuenta. Al redactar puedes elegir otra."
+
+#: rustlook-app/src/signatures.rs
+msgid "Use by default"
+msgstr "Usar por defecto"
+
+#: rustlook-app/src/signatures.rs
+msgid "Remove signature"
+msgstr "Quitar firma"
+
+#: rustlook-app/src/signatures.rs
+msgid "No signature by default"
+msgstr "Sin firma por defecto"
+
+#: rustlook-app/src/signatures.rs
+msgid "Edit signature"
+msgstr "Editar firma"
+
+#: rustlook-app/src/signatures.rs
+msgid "New signature"
+msgstr "Firma nueva"
+
+#: rustlook-app/src/signatures.rs
+msgid "Create your signatures in Accounts → Edit"
+msgstr "Crea tus firmas en Cuentas → Editar"
+
+#: rustlook-app/src/signatures.rs
+msgid "No signature"
+msgstr "Sin firma"
+
+#: rustlook-app/src/snippets_menu.rs
+msgid "Reusable blocks"
+msgstr "Bloques reutilizables"
+
+#: rustlook-app/src/snippets_menu.rs
+msgid "No blocks yet"
+msgstr "Aún no hay bloques"
+
+#: rustlook-app/src/snippets_menu.rs
+msgid "Edit block"
+msgstr "Editar bloque"
+
+#: rustlook-app/src/snippets_menu.rs
+msgid "Delete block"
+msgstr "Eliminar bloque"
+
+#: rustlook-app/src/snippets_menu.rs
+msgid "Save the selection as a block"
+msgstr "Guardar la selección como bloque"
+
+#: rustlook-app/src/snippets_menu.rs
+msgid "New block"
+msgstr "Bloque nuevo"
+
+#: rustlook-store/src/lib.rs
+msgid "Main"
+msgstr "Principal"
+
+#: rustlook-core/src/snippets.rs
+msgid "the block needs a name"
+msgstr "el bloque necesita un nombre"
+
+#: rustlook-core/src/snippets.rs
+msgid "the block is empty"
+msgstr "el bloque está vacío"
+
+#: rustlook-core/src/snippets.rs
+msgid "the signature needs a name"
+msgstr "la firma necesita un nombre"
+
+#: rustlook-core/src/snippets.rs
+msgid "the signature “{}” is empty"
+msgstr "la firma «{}» está vacía"
+
+#: rustlook-core/src/snippets.rs
+msgid "there are two signatures called “{}”"
+msgstr "hay dos firmas que se llaman «{}»"
+
+#: rustlook-core/src/snippets.rs
+msgid "only one signature can be the default"
+msgstr "solo una firma puede ser la predeterminada"
+
+#: rustlook-core/src/notes.rs
+msgid "the name of a group must have between 1 and 64 characters"
+msgstr "el nombre de un grupo debe tener entre 1 y 64 caracteres"
+
+#: rustlook-core/src/notes.rs
+msgid "the note is empty"
+msgstr "la nota está vacía"
+
+#: rustlook-core/src/notes.rs
+msgid "the title of a note can have up to {} characters"
+msgstr "el título de una nota puede tener hasta {} caracteres"
+
+#: rustlook-store/src/notes.rs
+msgid "group {}"
+msgstr "grupo {}"
+
+#: rustlook-app/src/contact_groups.rs
+msgid "Add contacts or addresses"
+msgstr "Añadir contactos o direcciones"
+
+#: rustlook-app/src/contact_groups.rs
+msgid "Add to the group"
+msgstr "Añadir al grupo"
+
+#: rustlook-app/src/contact_groups.rs
+msgid "Nobody in the group yet"
+msgstr "Todavía no hay nadie en el grupo"
+
+#: rustlook-app/src/contact_groups.rs
+msgid "Type the group's name as a recipient to write to everyone in it. To hide the addresses from each other, put it in Bcc."
+msgstr "Escribe el nombre del grupo como destinatario para escribir a todos sus miembros. Para que no vean las direcciones de los demás, ponlo en CCO."
+
+#: rustlook-app/src/contact_groups.rs
+msgid "Members"
+msgstr "Miembros"
+
+#: rustlook-app/src/contact_groups.rs
+msgid "Delete group"
+msgstr "Eliminar grupo"
+
+#: rustlook-app/src/notes_view.rs
+msgid "Delete the group {}?"
+msgstr "¿Eliminar el grupo {}?"
+
+#: rustlook-app/src/notes_view.rs
+msgid "Drag notes here"
+msgstr "Arrastra notas aquí"
+
+#: rustlook-app/src/notes_view.rs
+msgid "Group options"
+msgstr "Opciones del grupo"
+
+#: rustlook-app/src/notes_view.rs
+msgid "Its notes are not deleted: they stay in no group."
+msgstr "Sus notas no se eliminan: se quedan sin grupo."
+
+#: rustlook-app/src/contact_groups.rs
+msgid "Write to the group"
+msgstr "Escribir al grupo"
+
+#: rustlook-app/src/contact_groups.rs
+msgid "Remove from the group"
+msgstr "Quitar del grupo"
+
+#: rustlook-app/src/contact_groups.rs
+msgid "1 member"
+msgstr "1 miembro"
+
+#: rustlook-app/src/contact_groups.rs
+msgid "{n} members"
+msgstr "{n} miembros"
+
+#: rustlook-app/src/contacts_view.rs
+msgid "Groups"
+msgstr "Grupos"
+
+#: rustlook-app/src/contacts_view.rs
+msgid "Group saved"
+msgstr "Grupo guardado"
+
+#: rustlook-app/src/contacts_view.rs
+msgid "Group deleted"
+msgstr "Grupo eliminado"
+
 #: rustlook-app/src/drop_files.rs
 msgid "Drop to attach"
 msgstr "Suelta para adjuntar"
@@ -5330,10 +6886,6 @@ msgstr "Otro dispositivo tiene un Rustlook más nuevo: actualiza este para leer 
 #: rustlook-app/src/device_sync.rs
 msgid "Calendars and tasks"
 msgstr "Calendarios y tareas"
-
-#: rustlook-app/src/device_sync.rs
-msgid "Choose…"
-msgstr "Elegir…"
 
 #: rustlook-app/src/device_sync.rs
 msgid "Code copied"
@@ -5448,10 +7000,15 @@ msgid "Scheduled messages and the automatic reply stay on each device, so that n
 msgstr "Los correos programados y la respuesta automática se quedan en cada dispositivo, para que nada se envíe dos veces."
 
 #: rustlook-app/src/device_sync.rs
-msgid "Signatures, aliases, templates, rules, labels, virtual folders and snoozed messages"
-msgstr "Firmas, alias, plantillas, reglas, etiquetas, carpetas virtuales y correos pospuestos"
+msgid "Signatures, aliases, templates, text blocks, rules, notification rules, labels, virtual folders and snoozed messages"
+msgstr "Firmas, alias, plantillas, bloques de texto, reglas, reglas de avisos, etiquetas, carpetas virtuales y correos pospuestos"
 
 #: rustlook-app/src/device_sync.rs
+msgid "With their groups"
+msgstr "Con sus grupos"
+
+#: rustlook-app/src/device_sync.rs
+msgctxt "syncing"
 msgid "Start"
 msgstr "Empezar"
 
@@ -5574,3 +7131,526 @@ msgstr "la carpeta para sincronizar los dispositivos no está"
 #: rustlook-service/src/device_sync.rs
 msgid "the mail account to sync the devices is not here"
 msgstr "la cuenta de correo para sincronizar los dispositivos no está aquí"
+#: rustlook-app/src/shortcuts.rs
+msgid "Command palette"
+msgstr "Paleta de comandos"
+
+#: rustlook-app/src/shortcuts.rs
+msgid "Keyboard shortcuts"
+msgstr "Atajos de teclado"
+
+#: rustlook-app/src/shortcuts.rs
+msgid "Go to Inbox"
+msgstr "Ir a la bandeja de entrada"
+
+#: rustlook-app/src/shortcuts.rs
+msgid "Go to Sent"
+msgstr "Ir a Enviados"
+
+#: rustlook-app/src/shortcuts.rs
+msgid "Go to Drafts"
+msgstr "Ir a Borradores"
+
+#: rustlook-app/src/shortcuts.rs
+msgid "Go to Archive"
+msgstr "Ir a Archivo"
+
+#: rustlook-app/src/shortcuts.rs
+msgid "Go to Junk"
+msgstr "Ir a Correo no deseado"
+
+#: rustlook-app/src/shortcuts.rs
+msgid "Go to Trash"
+msgstr "Ir a la papelera"
+
+#: rustlook-app/src/shortcuts.rs
+msgid "Next message"
+msgstr "Mensaje siguiente"
+
+#: rustlook-app/src/shortcuts.rs
+msgid "Previous message"
+msgstr "Mensaje anterior"
+
+#: rustlook-app/src/mail_view/goto.rs
+msgid "Go to {name}"
+msgstr "Ir a {name}"
+
+#: rustlook-app/src/mail_view/goto.rs
+msgid "Move to {name}"
+msgstr "Mover a {name}"
+
+#: rustlook-app/src/mail_view/goto.rs
+msgid "Add or remove the label {name}"
+msgstr "Poner o quitar la etiqueta {name}"
+
+#: rustlook-app/src/palette.rs
+msgid "Type a command or a folder"
+msgstr "Escribe una orden o una carpeta"
+
+#: rustlook-app/src/palette.rs
+msgid "“{name}” cannot be used right now"
+msgstr "«{name}» no se puede usar ahora"
+
+#: rustlook-app/src/keyboard_prefs.rs
+msgid "These use it, or start with it: {others}. If you replace it, they are left without a key."
+msgstr "La usan, o empiezan por ella: {others}. Si la reemplazas, se quedan sin tecla."
+
+#: rustlook-app/src/keyboard_prefs.rs
+msgid "Press a command to change its key, or two keys in a row, such as G and then I. Keys without Ctrl or Alt do not work while typing."
+msgstr "Pulsa una orden para cambiar su atajo: una tecla o dos seguidas, como G y luego I. Las teclas sin Ctrl ni Alt no actúan mientras escribes."
+
+#: rustlook-app/src/keyboard_prefs.rs
+msgid "Press the new key, or two in a row. Backspace leaves it without one and Esc cancels."
+msgstr "Pulsa la tecla nueva, o dos seguidas. Retroceso la deja sin tecla y Esc cancela."
+
+#: rustlook-app/src/keyboard_prefs.rs
+msgid "{key}… and another key, or wait to use it on its own."
+msgstr "{key}… y otra tecla, o espera para usarla sola."
+
+#: rustlook-core/src/webhooks.rs
+msgid "New message in the inbox"
+msgstr "Mensaje nuevo en la bandeja de entrada"
+
+#: rustlook-core/src/webhooks.rs
+msgid "A message could not be sent"
+msgstr "No se ha podido enviar un mensaje"
+
+#: rustlook-core/src/webhooks.rs
+msgid "Message read, starred or answered"
+msgstr "Mensaje leído, destacado o respondido"
+
+#: rustlook-core/src/webhooks.rs
+msgid "Snoozed message back"
+msgstr "Vuelve un mensaje pospuesto"
+
+#: rustlook-core/src/webhooks.rs
+msgid "Nobody replied in time"
+msgstr "Nadie ha respondido a tiempo"
+
+#: rustlook-core/src/webhooks.rs
+msgid "Event created"
+msgstr "Evento creado"
+
+#: rustlook-core/src/webhooks.rs
+msgid "Event changed"
+msgstr "Evento modificado"
+
+#: rustlook-core/src/webhooks.rs
+msgid "Event deleted"
+msgstr "Evento borrado"
+
+#: rustlook-core/src/webhooks.rs
+msgid "Notice before an event"
+msgstr "Aviso antes de un evento"
+
+#: rustlook-core/src/webhooks.rs
+msgid "Task created"
+msgstr "Tarea creada"
+
+#: rustlook-core/src/webhooks.rs
+msgid "Task changed"
+msgstr "Tarea modificada"
+
+#: rustlook-core/src/webhooks.rs
+msgid "Task completed"
+msgstr "Tarea completada"
+
+#: rustlook-core/src/webhooks.rs
+msgid "Task deleted"
+msgstr "Tarea borrada"
+
+#: rustlook-core/src/webhooks.rs
+msgid "Task falling due"
+msgstr "Tarea que vence"
+
+#: rustlook-core/src/webhooks.rs
+msgid "Contact created"
+msgstr "Contacto creado"
+
+#: rustlook-core/src/webhooks.rs
+msgid "Contact changed"
+msgstr "Contacto modificado"
+
+#: rustlook-core/src/webhooks.rs
+msgid "New item in a feed"
+msgstr "Noticia nueva en una fuente"
+
+#: rustlook-core/src/webhooks.rs
+msgid "Mail account added"
+msgstr "Cuenta de correo añadida"
+
+#: rustlook-core/src/webhooks.rs
+msgid "Mail account removed"
+msgstr "Cuenta de correo eliminada"
+
+#: rustlook-core/src/webhooks.rs
+msgid "An account stops syncing"
+msgstr "Una cuenta deja de sincronizar"
+
+#: rustlook-core/src/webhooks.rs
+msgid "An account syncs again"
+msgstr "Una cuenta vuelve a sincronizar"
+
+#: rustlook-core/src/webhooks.rs
+msgid "Application"
+msgstr "Aplicación"
+
+#: rustlook-core/src/webhooks.rs
+msgid "Rustlook starts"
+msgstr "Rustlook se abre"
+
+#: rustlook-core/src/webhooks.rs
+msgid "Rustlook quits"
+msgstr "Rustlook se cierra"
+
+#: rustlook-core/src/webhooks.rs
+msgid "Minimum"
+msgstr "Lo mínimo"
+
+#: rustlook-core/src/webhooks.rs
+msgid "Names and subjects"
+msgstr "Nombres y asuntos"
+
+#: rustlook-core/src/webhooks.rs
+msgid "Everything, with texts"
+msgstr "Todo, con textos"
+
+#: rustlook-core/src/webhooks.rs
+msgid "unknown event: {e}"
+msgstr "evento desconocido: {e}"
+
+#: rustlook-core/src/webhooks.rs
+msgid "choose at least one event"
+msgstr "elige al menos un evento"
+
+#: rustlook-core/src/webhooks.rs
+msgid "choose at least one account"
+msgstr "elige al menos una cuenta"
+
+#: rustlook-store/src/webhooks.rs
+msgid "the account {id} does not exist"
+msgstr "la cuenta {id} no existe"
+
+#: rustlook-service/src/webhooks.rs
+msgid "the address must start with https://"
+msgstr "la dirección debe empezar por https://"
+
+#: rustlook-service/src/webhooks.rs
+msgid "http:// is only for the local network; use https://"
+msgstr "http:// solo vale para la red local; usa https://"
+
+#: rustlook-service/src/webhooks.rs
+msgid "the server took too long to answer"
+msgstr "el servidor ha tardado demasiado en responder"
+
+#: rustlook-app/src/webhook_prefs.rs
+msgid "Webhooks"
+msgstr "Webhooks"
+
+#: rustlook-app/src/webhook_prefs.rs
+msgid "Add webhook"
+msgstr "Añadir webhook"
+
+#: rustlook-app/src/webhook_prefs.rs
+msgid "Rustlook sends a JSON to the addresses you choose when something happens. That data leaves this computer."
+msgstr "Rustlook envía un JSON a las direcciones que elijas cuando pasa algo. Esos datos salen de este equipo."
+
+#: rustlook-app/src/webhook_prefs.rs
+msgid "Off"
+msgstr "Desactivado"
+
+#: rustlook-app/src/webhook_prefs.rs
+msgid "Failed on {when}: {e}"
+msgstr "Falló el {when}: {e}"
+
+#: rustlook-app/src/webhook_prefs.rs
+msgid "Last sent: {when}"
+msgstr "Último envío: {when}"
+
+#: rustlook-app/src/webhook_prefs.rs
+msgid "waiting: {n}"
+msgstr "en espera: {n}"
+
+#: rustlook-app/src/webhook_prefs.rs
+msgid "Nothing sent yet"
+msgstr "Aún no se ha enviado nada"
+
+#: rustlook-app/src/webhook_prefs.rs
+msgid "Also what is kept only on this computer, such as the local calendar"
+msgstr "También lo que solo está en este equipo, como el calendario local"
+
+#: rustlook-app/src/webhook_prefs.rs
+msgid "{on} of {total}"
+msgstr "{on} de {total}"
+
+#: rustlook-app/src/webhook_prefs.rs
+msgid "What is sent"
+msgstr "Qué se envía"
+
+#: rustlook-app/src/webhook_prefs.rs
+msgid "Minimum: what happened and when, without names. Whoever runs that address can read it"
+msgstr "Lo mínimo: qué ha pasado y cuándo, sin nombres. Quien gestione esa dirección podrá leerlo"
+
+#: rustlook-app/src/webhook_prefs.rs
+msgid "Events"
+msgstr "Eventos"
+
+#: rustlook-app/src/webhook_prefs.rs
+msgid "Edit webhook"
+msgstr "Editar webhook"
+
+#: rustlook-app/src/webhook_prefs.rs
+msgid "New webhook"
+msgstr "Webhook nuevo"
+
+#: rustlook-app/src/webhook_prefs.rs
+msgid "Delete webhook"
+msgstr "Borrar webhook"
+
+#: rustlook-app/src/webhook_prefs.rs
+msgid "Created. Open it to test it or to copy its signing key"
+msgstr "Creado. Ábrelo para probarlo o copiar su clave de firma"
+
+#: rustlook-app/src/webhook_prefs.rs
+msgid "Checks"
+msgstr "Comprobaciones"
+
+#: rustlook-app/src/webhook_prefs.rs
+msgid "Send a test"
+msgstr "Enviar una prueba"
+
+#: rustlook-app/src/webhook_prefs.rs
+msgid "To the saved address"
+msgstr "A la dirección guardada"
+
+#: rustlook-app/src/webhook_prefs.rs
+msgid "Signing key"
+msgstr "Clave de firma"
+
+#: rustlook-app/src/webhook_prefs.rs
+msgid "With it, the receiver can check that the messages come from Rustlook"
+msgstr "Con ella, quien los recibe puede comprobar que los mensajes vienen de Rustlook"
+
+#: rustlook-app/src/webhook_prefs.rs
+msgid "Test received"
+msgstr "Prueba recibida"
+
+#: rustlook-app/src/webhook_prefs.rs
+msgid "The test failed: {e}"
+msgstr "La prueba ha fallado: {e}"
+
+#: rustlook-app/src/webhook_prefs.rs
+msgid "Key copied"
+msgstr "Clave copiada"
+
+#: rustlook-core/src/pim.rs
+msgid "a custom field needs a name"
+msgstr "un campo personalizado necesita un nombre"
+
+#: rustlook-store/src/duplicates.rs
+msgid "choose at least two contacts"
+msgstr "elige al menos dos contactos"
+
+#: rustlook-app/src/duplicates.rs
+msgid "Duplicate contacts"
+msgstr "Contactos duplicados"
+
+#: rustlook-app/src/duplicates.rs
+msgid "They are different people"
+msgstr "Son personas distintas"
+
+#: rustlook-app/src/duplicates.rs
+msgid "Skip"
+msgstr "Omitir"
+
+#: rustlook-app/src/duplicates.rs
+msgid "Merge"
+msgstr "Fusionar"
+
+#: rustlook-app/src/duplicates.rs
+msgid "{n} of {total}"
+msgstr "{n} de {total}"
+
+#: rustlook-app/src/duplicates.rs
+msgid "same email address"
+msgstr "misma dirección de correo"
+
+#: rustlook-app/src/duplicates.rs
+msgid "same name"
+msgstr "mismo nombre"
+
+#: rustlook-app/src/duplicates.rs
+msgid "same phone"
+msgstr "mismo teléfono"
+
+#: rustlook-app/src/duplicates.rs
+msgid "Are they the same person?"
+msgstr "¿Son la misma persona?"
+
+#: rustlook-app/src/duplicates.rs
+msgid "They have the {}. Untick anyone who is not, and choose which card to keep."
+msgstr "Coinciden en: {}. Desmarca a quien no lo sea y elige qué ficha se conserva."
+
+#: rustlook-app/src/duplicates.rs
+msgid "No name"
+msgstr "Sin nombre"
+
+#: rustlook-app/src/duplicates.rs
+msgid "Merge this one too"
+msgstr "Fusionar también esta"
+
+#: rustlook-app/src/duplicates.rs
+msgid "Keep"
+msgstr "Conservar"
+
+#: rustlook-app/src/duplicates.rs
+msgid "Result"
+msgstr "Resultado"
+
+#: rustlook-app/src/duplicates.rs
+msgid "Emails"
+msgstr "Correos"
+
+#: rustlook-app/src/duplicates.rs
+msgid "Phones"
+msgstr "Teléfonos"
+
+#: rustlook-app/src/duplicates.rs
+msgid "Categories"
+msgstr "Categorías"
+
+#: rustlook-app/src/duplicates.rs
+msgid "Not kept: {}."
+msgstr "No se conserva: {}."
+
+#: rustlook-app/src/duplicates.rs
+msgid "The other cards are also deleted from {}. What Rustlook does not show, such as their photo or postal address, is lost."
+msgstr "Las demás fichas se borran también de {}. Lo que Rustlook no muestra, como la foto o la dirección postal, se pierde."
+
+#: rustlook-app/src/duplicates.rs
+msgid "Microsoft 365 only keeps the first three addresses."
+msgstr "Microsoft 365 solo guarda las tres primeras direcciones."
+
+#: rustlook-app/src/duplicates.rs
+msgid "Merging cannot be undone."
+msgstr "La fusión no se puede deshacer."
+
+#: rustlook-app/src/contacts_view.rs
+msgid "Remove field"
+msgstr "Quitar campo"
+
+#: rustlook-app/src/contacts_view.rs
+msgid "All categories"
+msgstr "Todas las categorías"
+
+#: rustlook-app/src/contacts_view.rs
+msgid "There may be a duplicate contact"
+msgstr "Puede que haya un contacto duplicado"
+
+#: rustlook-app/src/contacts_view.rs
+msgid "There may be {n} duplicate contacts"
+msgstr "Puede que haya {n} contactos duplicados"
+
+#: rustlook-app/src/contacts_view.rs
+msgid "Show one category"
+msgstr "Mostrar una categoría"
+
+#: rustlook-app/src/contacts_view.rs
+msgid "Review"
+msgstr "Revisar"
+
+#: rustlook-app/src/conflicts.rs
+msgid "One item was changed both here and on the server"
+msgstr "Un elemento se ha cambiado a la vez aquí y en el servidor"
+
+#: rustlook-app/src/conflicts.rs
+msgid "{n} items were changed both here and on the server"
+msgstr "{n} elementos se han cambiado a la vez aquí y en el servidor"
+
+#: rustlook-app/src/conflicts.rs
+msgid "Changes to review"
+msgstr "Cambios por revisar"
+
+#: rustlook-app/src/conflicts.rs
+msgid "Now in use: the one from this computer"
+msgstr "En uso ahora: lo de este ordenador"
+
+#: rustlook-app/src/conflicts.rs
+msgid "Now in use: the one from the server"
+msgstr "En uso ahora: lo del servidor"
+
+#: rustlook-app/src/conflicts.rs
+msgid "This computer: {here}"
+msgstr "Este ordenador: {here}"
+
+#: rustlook-app/src/conflicts.rs
+msgid "Server: {server}"
+msgstr "Servidor: {server}"
+
+#: rustlook-app/src/conflicts.rs
+msgid "Use this computer's"
+msgstr "Usar lo de este ordenador"
+
+#: rustlook-app/src/conflicts.rs
+msgid "Use the server's"
+msgstr "Usar lo del servidor"
+
+#: rustlook-app/src/conflicts.rs
+msgid "Description"
+msgstr "Descripción"
+
+#: rustlook-app/src/conflicts.rs
+msgid "Location"
+msgstr "Lugar"
+
+#: rustlook-app/src/conflicts.rs
+msgid "Start"
+msgstr "Inicio"
+
+#: rustlook-app/src/conflicts.rs
+msgid "End"
+msgstr "Fin"
+
+#: rustlook-app/src/conflicts.rs
+msgid "Completed on"
+msgstr "Completada el"
+
+#: rustlook-app/src/conflicts.rs
+msgid "(empty)"
+msgstr "(vacío)"
+
+#: rustlook-app/src/conflicts.rs
+msgid "Yes"
+msgstr "Sí"
+
+#: rustlook-app/src/conflicts.rs
+msgid "No"
+msgstr "No"
+
+#: rustlook-app/src/conflicts.rs
+msgid "If the same was changed here and on the server"
+msgstr "Si se cambió lo mismo aquí y en el servidor"
+
+#: rustlook-app/src/conflicts.rs
+msgid "Which one is used. The other is kept for you to review"
+msgstr "Cuál se usa. El otro se guarda para que lo revises"
+
+#: rustlook-app/src/contacts_view.rs
+msgid "Categories (comma-separated)"
+msgstr "Categorías (separadas por comas)"
+
+#: rustlook-app/src/contacts_view.rs
+msgid "Custom fields"
+msgstr "Campos personalizados"
+
+#: rustlook-app/src/contacts_view.rs
+msgid "Name of a new field"
+msgstr "Nombre de un campo nuevo"
+
+#: rustlook-app/src/contacts_view.rs
+msgid "Add field"
+msgstr "Añadir campo"
+
+#: rustlook-app/src/backup_ui.rs
+msgid "If you sync your devices, it is left off on this one, so that they do not undo it. You can start it again in Preferences > Devices."
+msgstr "Si sincronizas tus dispositivos, en este se queda apagada para que no lo deshagan. Puedes volver a empezar en Preferencias > Dispositivos."

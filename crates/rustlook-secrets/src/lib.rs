@@ -66,15 +66,47 @@ pub enum SecretKind {
     StorageKey,
     /// Code shared by the user's devices, which encrypts what they sync.
     DeviceSyncCode,
+    /// Password of the automatic backups.
+    BackupPassword,
 }
 
 impl SecretKind {
+    /// Name and identifier (0 if there is only one of its kind), to store the secret in a backup.
+    pub fn parts(&self) -> (&'static str, i64) {
+        match *self {
+            SecretKind::DatabaseKey => ("database-key", 0),
+            SecretKind::AccountPassword { account_id } => ("account-password", account_id),
+            SecretKind::OAuthTokens { account_id } => ("oauth-tokens", account_id),
+            SecretKind::DavPassword { dav_account_id } => ("dav-password", dav_account_id),
+            SecretKind::CryptoSecret { key_id } => ("crypto-secret", key_id),
+            SecretKind::StorageKey => ("storage-key", 0),
+            SecretKind::BackupPassword => ("backup-password", 0),
+            SecretKind::DeviceSyncCode => ("device-sync-code", 0),
+        }
+    }
+
+    /// The opposite of [`parts`](Self::parts). `None` if this version does not know it, and for
+    /// the database key, which is not in the backups.
+    pub fn from_parts(name: &str, id: i64) -> Option<Self> {
+        Some(match name {
+            "account-password" => SecretKind::AccountPassword { account_id: id },
+            "oauth-tokens" => SecretKind::OAuthTokens { account_id: id },
+            "dav-password" => SecretKind::DavPassword { dav_account_id: id },
+            "crypto-secret" => SecretKind::CryptoSecret { key_id: id },
+            "storage-key" => SecretKind::StorageKey,
+            "backup-password" => SecretKind::BackupPassword,
+            "device-sync-code" => SecretKind::DeviceSyncCode,
+            _ => return None,
+        })
+    }
+
     /// Attributes used to look up the secret in the keyring.
     fn attributes(&self) -> Vec<(&'static str, String)> {
         let mut a = vec![("application", APP.to_string())];
         match self {
             SecretKind::DeviceSyncCode => a.push(("kind", "device-sync-code".into())),
             SecretKind::StorageKey => a.push(("kind", "storage-key".into())),
+            SecretKind::BackupPassword => a.push(("kind", "backup-password".into())),
             SecretKind::DatabaseKey => a.push(("kind", "database-key".into())),
             SecretKind::AccountPassword { account_id } => {
                 a.push(("kind", "account-password".into()));
@@ -164,6 +196,23 @@ mod tests {
         let a = SecretKind::AccountPassword { account_id: 7 }.attribute_map();
         assert_eq!(a["application"], "rustlook");
         assert_eq!(a["account-id"], "7");
+    }
+
+    #[test]
+    fn parts_roundtrip() {
+        for k in [
+            SecretKind::AccountPassword { account_id: 7 },
+            SecretKind::OAuthTokens { account_id: 7 },
+            SecretKind::DavPassword { dav_account_id: 7 },
+            SecretKind::CryptoSecret { key_id: 7 },
+            SecretKind::StorageKey,
+            SecretKind::BackupPassword,
+        ] {
+            let (name, id) = k.parts();
+            assert_eq!(SecretKind::from_parts(name, id), Some(k.clone()));
+            assert!(k.attributes().contains(&("kind", name.to_string())));
+        }
+        assert_eq!(SecretKind::from_parts("database-key", 0), None);
     }
 
     #[tokio::test]

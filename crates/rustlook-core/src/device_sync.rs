@@ -184,6 +184,7 @@ const SHORTCUTS: &str = "keyboard/shortcuts";
 /// credentials, and what was on screen last.
 const OWN: &[&str] = &[
     "api",
+    "backup",
     "oauth",
     "storage",
     "device_sync",
@@ -281,6 +282,7 @@ pub fn rebase_settings(
     let mut out = apply_settings(current, &changes);
     // These never come from another device, so nobody else has changed them.
     out.api = new.api.clone();
+    out.backup = new.backup.clone();
     out.oauth = new.oauth.clone();
     out.storage = new.storage.clone();
     out.import.readpst = new.import.readpst.clone();

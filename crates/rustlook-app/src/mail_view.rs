@@ -3,17 +3,22 @@
 //! (classic, wide or vertical, as in Thunderbird).
 
 mod drag;
+mod export;
 mod folders;
+mod goto;
 mod reply;
 mod selection;
 mod snooze;
 
+use crate::notifications;
 use crate::run_bg;
+use crate::search_filters::{self, FilterBar, FilterForm};
 use crate::shortcuts::{self, Command, Scope};
 use adw::prelude::*;
+use gtk::gio::NotificationPriority;
 use gtk::glib;
 use rustlook_core::config::Layout;
-use rustlook_core::{Account, Folder, FolderRole, Label, MessageSummary};
+use rustlook_core::{Account, Folder, FolderRole, Label, MessageSummary, SearchCriteria};
 use rustlook_i18n::{msg, tr, trf};
 
 /// Selectable sidebar entry.
@@ -30,6 +35,8 @@ enum Entry {
     Snoozed,
 }
 use rustlook_service::Service;
+use rustlook_service::idle::MailChange;
+use rustlook_service::notices::MailNotice;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -61,6 +68,8 @@ struct MailView {
     current: Cell<Option<Entry>>,
     /// IDLE connection; cut when the view closes (e.g. when editing the account).
     idle_tasks: RefCell<Vec<tokio::task::AbortHandle>>,
+    /// What was asked for during a sync, for when it ends.
+    sync_queue: RefCell<Vec<MailChange>>,
     sync_button: gtk::Button,
     spinner: gtk::Spinner,
     /// Reply, reply to all and forward.
@@ -79,6 +88,10 @@ struct MailView {
     /// Known labels (to draw the list without a query per row).
     labels: RefCell<Vec<Label>>,
     search: gtk::SearchEntry,
+    /// Filters of the search, next to its text.
+    filters: Rc<FilterForm>,
+    /// What is being filtered, under the search.
+    filter_bar: FilterBar,
     current_message: RefCell<Option<(MessageSummary, String)>>,
     /// Several messages at once.
     selection: selection::Selection,
@@ -114,11 +127,9 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
     shortcuts::tooltip(&unread_button, tr("Mark as unread"), Command::ToggleRead);
     let star_button = gtk::Button::builder().icon_name("non-starred-symbolic").build();
     shortcuts::tooltip(&star_button, tr("Star"), Command::ToggleStar);
-    let move_menu = gtk::MenuButton::builder()
-        .icon_name("folder-symbolic")
-        .tooltip_text(tr("Move to…"))
-        .build();
+    let move_menu = gtk::MenuButton::builder().icon_name("folder-symbolic").build();
     let label_menu = gtk::MenuButton::builder().icon_name("user-bookmarks-symbolic").build();
+    shortcuts::tooltip(&move_menu, tr("Move to…"), Command::MoveTo);
     shortcuts::tooltip_with(&label_menu, || {
         let key = |n| shortcuts::label(Command::Label(n));
         if (1..=9).all(|n| key(n) == Some(n.to_string())) {
@@ -144,12 +155,15 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         actions.append(w);
     }
     let menu = crate::icons::menu(&[
+        ("system-run-symbolic", tr("Command palette"), "app.palette"),
         ("system-users-symbolic", tr("Accounts"), "app.accounts"),
         ("view-list-bullet-symbolic", tr("Rules"), "app.rules"),
         ("folder-new-symbolic", tr("New folder…"), "app.new-folder"),
         ("document-open-symbolic", tr("Import mail…"), "app.import"),
+        (crate::exporter::ICON, tr("Export mail…"), "app.export"),
         ("alarm-symbolic", tr("Scheduled and follow-up"), "app.scheduled"),
         ("preferences-system-symbolic", tr("Preferences"), "app.preferences"),
+        ("input-keyboard-symbolic", tr("Keyboard shortcuts"), "app.shortcuts"),
         ("help-about-symbolic", tr("About Rustlook"), "app.about"),
         ("application-exit-symbolic", tr("Quit"), "app.quit"),
     ]);
@@ -178,10 +192,17 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         .tooltip_text(tr("Save as virtual folder"))
         .css_classes(["flat"])
         .build();
+    let filters = FilterForm::new(&accounts, &[]);
+    let filter_button = search_filters::button(&filters);
+    let filter_bar = FilterBar::new();
     let search_box = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     search_box.append(&search);
+    search_box.append(&filter_button);
     search_box.append(&save_search);
-    let search_bar = gtk::SearchBar::builder().child(&search_box).build();
+    let search_area = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    search_area.append(&search_box);
+    search_area.append(&filter_bar.area);
+    let search_bar = gtk::SearchBar::builder().child(&search_area).build();
     search_bar.connect_entry(&search);
     let search_toggle = gtk::ToggleButton::builder().icon_name("system-search-symbolic").build();
     shortcuts::tooltip(&search_toggle, tr("Search"), Command::Search);
@@ -246,8 +267,11 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         reader_labels: gtk::Box::new(gtk::Orientation::Horizontal, 6),
         labels: RefCell::default(),
         search,
+        filters,
+        filter_bar,
         current_message: RefCell::default(),
         idle_tasks: RefCell::default(),
+        sync_queue: RefCell::default(),
         selection,
     });
     *view.this.borrow_mut() = Rc::downgrade(&view);
@@ -255,6 +279,8 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
     view.setup_drag();
     view.setup_snooze();
     view.setup_folder_menu();
+    view.setup_export();
+    view.setup_palette();
 
     {
         let v = view.clone();
@@ -262,8 +288,12 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
             if let Some(row) = row {
                 let entry = v.entries.borrow().get(row.index() as usize).copied().flatten();
                 if let Some(entry) = entry {
-                    v.current.set(Some(entry));
-                    v.search.set_text("");
+                    // Reloading the sidebar (e.g. after a sync) selects the same row again:
+                    // the search stays.
+                    if v.current.replace(Some(entry)) != Some(entry) {
+                        v.search.set_text("");
+                        v.filters.clear();
+                    }
                     v.load_messages();
                 }
             }
@@ -336,11 +366,21 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
                 Command::Forward => return shortcuts::press(&v.reply_buttons[2]),
                 Command::Print => return v.print(crate::print::Output::Printer),
                 Command::SavePdf => return v.print(crate::print::Output::Pdf),
+                Command::SaveAs if selected => return v.export_selected(),
+                Command::SaveAs => {
+                    return v.print(crate::print::Output::File(crate::print::Format::Eml));
+                }
                 Command::SelectMode => {
                     v.selection.toggle().set_active(!v.selection.toggle().is_active());
                     return true;
                 }
                 Command::Snooze => return v.open_snooze_menu(),
+                Command::NextMessage => return v.step_message(1),
+                Command::PreviousMessage => return v.step_message(-1),
+                Command::MoveTo if open => return popup(v.selection.move_menu(), &v.move_menu),
+                Command::LabelMenu if open => {
+                    return popup(v.selection.label_menu(), &v.label_menu);
+                }
                 Command::Archive if selected => Some(Action::Archive),
                 Command::Delete if selected => Some(Action::Delete),
                 Command::ToggleRead if selected => Some(Action::ToggleSeen),
@@ -372,8 +412,32 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         view.search.connect_search_changed(move |_| v.load_messages());
         let v = view.clone();
         save_search.connect_clicked(move |b| {
-            let query = v.search.text().trim().to_string();
-            crate::labels::folder_editor(b, &v.service, None, &query, || {});
+            // Searches look in Trash too, but nobody expects that of a folder.
+            let c = SearchCriteria { include_trash: false, ..v.search_criteria() };
+            crate::labels::folder_editor(b, &v.service, None, c, || {});
+        });
+        let weak = Rc::downgrade(&view);
+        view.filters.connect_changed(move || {
+            if let Some(v) = weak.upgrade() {
+                v.load_messages();
+            }
+        });
+        let weak = Rc::downgrade(&view);
+        view.filter_bar.clear.connect_clicked(move |_| {
+            if let Some(v) = weak.upgrade() {
+                v.filters.clear();
+                v.load_messages();
+                v.search.grab_focus();
+            }
+        });
+        // Closing the search removes its text; the filters go with it.
+        let weak = Rc::downgrade(&view);
+        search_bar.connect_search_mode_enabled_notify(move |bar| {
+            let Some(v) = weak.upgrade() else { return };
+            if !bar.is_search_mode() && v.filters.active() {
+                v.filters.clear();
+                v.load_messages();
+            }
         });
     }
     // Preferences → Labels asks to reload when labels or virtual folders change.
@@ -413,10 +477,10 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         });
     }
 
-    // Instant new mail (IMAP IDLE); the periodic sync stays as a backup.
+    // Changes as they happen (IMAP IDLE); the periodic sync stays as a backup.
     {
-        let (tx, mut rx) = tokio::sync::mpsc::channel::<()>(1);
-        // Without IDLE in Preferences the inbox is not watched (the periodic sync remains).
+        let (tx, mut rx) = tokio::sync::mpsc::channel::<MailChange>(16);
+        // With it off in Preferences nothing is watched (the periodic sync remains).
         let ids: Vec<i64> = if view.service.settings().mail.idle {
             view.accounts.borrow().iter().map(|a| a.id).collect()
         } else {
@@ -424,17 +488,15 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         };
         for id in ids {
             let (svc, tx) = (view.service.clone(), tx.clone());
-            let task = crate::RUNTIME.spawn(async move { svc.watch_inbox(id, tx).await });
+            let task = crate::RUNTIME.spawn(async move { svc.watch_mail(id, tx).await });
             view.idle_tasks.borrow_mut().push(task.abort_handle());
         }
         drop(tx);
         let weak = Rc::downgrade(&view);
         glib::spawn_future_local(async move {
-            while rx.recv().await.is_some() {
+            while let Some(change) = rx.recv().await {
                 let Some(v) = weak.upgrade() else { break };
-                if v.sync_button.is_sensitive() {
-                    v.sync();
-                }
+                v.sync_only(vec![change]);
             }
         });
     }
@@ -444,6 +506,21 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
     view.load_folders();
     view.clone().sync();
     toasts.upcast()
+}
+
+/// Opens the menu of the selected messages, if there are any, or else that of the open one.
+fn popup(selected: &gtk::MenuButton, open: &gtk::MenuButton) -> bool {
+    let button = if selected.is_mapped() { selected } else { open };
+    if button.is_sensitive() {
+        button.popup();
+    }
+    button.is_sensitive()
+}
+
+/// Opens the folder with this role in the visible view.
+pub fn go_to(role: FolderRole) -> bool {
+    let views: Vec<_> = VIEWS.with(|l| l.borrow().iter().filter_map(|w| w.upgrade()).collect());
+    views.iter().any(|v| v.toasts.is_mapped() && v.go_to(role))
 }
 
 thread_local! {
@@ -461,6 +538,22 @@ pub fn refresh_layout() {
     for v in views {
         v.apply_layout();
     }
+}
+
+/// Adds a change to the pending ones, together with those of the same account.
+fn add_change(queue: &mut Vec<MailChange>, c: MailChange) {
+    let Some(q) = queue.iter_mut().find(|q| q.account_id == c.account_id) else {
+        return queue.push(c);
+    };
+    q.folders = match (q.folders.take(), c.folders) {
+        (Some(mut a), Some(b)) => {
+            a.extend(b);
+            a.sort();
+            a.dedup();
+            Some(a)
+        }
+        _ => None,
+    };
 }
 
 /// Takes the pages out of the previous layout's containers.
@@ -593,30 +686,21 @@ impl MailView {
         self.compose_with_id(draft, None, account);
     }
 
-    /// Desktop notification if the window is not in the foreground.
-    fn notify_new_mail(&self, title: &str) {
-        let n = self.service.settings().notifications;
-        if !n.enabled {
-            return;
+    /// Desktop notifications of the new mail: the urgent messages and, unless the window is in
+    /// front, the others.
+    fn notify_new_mail(&self, mut notices: Vec<MailNotice>) {
+        notices.sort_by_key(|n| std::cmp::Reverse(n.date));
+        let (urgent, normal): (Vec<_>, Vec<_>) = notices.into_iter().partition(|n| n.urgent);
+        let show = |id: &str, list: &[MailNotice], priority| {
+            let Some(latest) = list.first() else { return };
+            let from = latest.from.as_ref().map(|a| a.name.as_ref().unwrap_or(&a.email).as_str());
+            let body = format!("{}: {}", from.unwrap_or_default(), latest.subject);
+            notifications::show(id, &new_messages_text(list.len()), Some(&body), priority);
+        };
+        if !notifications::held_back(&self.service, &self.toasts) {
+            show("new-mail", &normal, NotificationPriority::Normal);
         }
-        let window = self.toasts.root().and_downcast::<gtk::Window>();
-        if n.only_when_inactive && window.as_ref().is_some_and(|w| w.is_active()) {
-            return;
-        }
-        let Some(app) = gtk::gio::Application::default() else { return };
-        let latest = self.service.store().messages_by_role(FolderRole::Inbox, 20, 0);
-        let is_new = |m: &MessageSummary| m.returned_at.is_none();
-        let body = latest.ok().and_then(|l| l.into_iter().find(is_new)).map(|m| {
-            let from = m.from.map(|a| a.name.unwrap_or(a.email)).unwrap_or_default();
-            format!("{from}: {}", m.subject)
-        });
-        let n = gtk::gio::Notification::new(title);
-        if let Some(body) = body {
-            n.set_body(Some(&body));
-        }
-        n.set_icon(&gtk::gio::ThemedIcon::new(crate::APP_ID));
-        n.set_default_action("app.activate");
-        app.send_notification(Some("new-mail"), &n);
+        show("new-mail-urgent", &urgent, NotificationPriority::Urgent);
     }
 
     /// Account of a folder (to reply or move from the right account).
@@ -672,32 +756,62 @@ impl MailView {
         }
     }
 
+    /// Syncs every folder of every account.
     fn sync(self: Rc<Self>) {
+        let all = |a: &rustlook_core::Account| MailChange { account_id: a.id, folders: None };
+        let all = self.accounts.borrow().iter().map(all).collect();
+        self.sync_only(all);
+    }
+
+    /// Syncs what has changed. If a sync is in progress, when it ends.
+    fn sync_only(self: Rc<Self>, changes: Vec<MailChange>) {
+        if !self.sync_button.is_sensitive() {
+            let mut queue = self.sync_queue.borrow_mut();
+            for c in changes {
+                add_change(&mut queue, c);
+            }
+            return;
+        }
         self.sync_button.set_sensitive(false);
         self.spinner.set_visible(true);
-        let accounts: Vec<(i64, String)> =
-            self.accounts.borrow().iter().map(|a| (a.id, a.email.clone())).collect();
+        let accounts: Vec<(MailChange, String)> = {
+            let known = self.accounts.borrow();
+            let email = |id| known.iter().find(|a| a.id == id).map(|a| a.email.clone());
+            changes.into_iter().filter_map(|c| email(c.account_id).map(|e| (c, e))).collect()
+        };
+        // The list of folders itself may have changed.
+        let whole = accounts.iter().any(|(c, _)| c.folders.is_none());
         let svc = self.service.clone();
         glib::spawn_future_local(async move {
             // One failing account does not prevent syncing the others.
             let res = run_bg(async move {
-                let (mut new_messages, mut archived, mut errors) = (0, 0, Vec::new());
-                for (id, email) in accounts {
-                    match svc.sync_account(id).await {
+                let (mut new_messages, mut archived) = (0, 0);
+                let (mut notices, mut errors) = (Vec::new(), Vec::new());
+                let mut changed = whole;
+                for (c, email) in accounts {
+                    match svc.sync_folders(c.account_id, c.folders.as_deref()).await {
                         Ok(r) => {
+                            changed |= r.changed();
                             new_messages += r.new_messages;
                             archived += r.archived;
+                            notices.extend(r.notices);
                         }
-                        Err(e) => errors.push(format!("{email}: {e}")),
+                        Err(e) => {
+                            // Something may have been downloaded before the error.
+                            changed = true;
+                            errors.push(format!("{email}: {e}"));
+                        }
                     }
                 }
-                (new_messages, archived, errors)
+                (new_messages, archived, changed, notices, errors)
             })
             .await;
             self.sync_button.set_sensitive(true);
             self.spinner.set_visible(false);
-            let (new_messages, archived, errors) = res;
-            self.load_folders();
+            let (new_messages, archived, changed, notices, errors) = res;
+            if changed {
+                self.load_folders();
+            }
             if archived > 0 {
                 self.load_messages();
                 self.toasts.add_toast(adw::Toast::new(&match archived {
@@ -706,13 +820,9 @@ impl MailView {
                 }));
             }
             if new_messages > 0 {
-                let msg = match new_messages {
-                    1 => tr("1 new message").to_string(),
-                    n => trf!("{n} new messages", n = n),
-                };
-                self.toasts.add_toast(adw::Toast::new(&msg));
-                self.notify_new_mail(&msg);
+                self.toasts.add_toast(adw::Toast::new(&new_messages_text(new_messages)));
             }
+            self.notify_new_mail(notices);
             for e in errors {
                 self.toasts.add_toast(
                     adw::Toast::builder()
@@ -720,6 +830,10 @@ impl MailView {
                         .timeout(8)
                         .build(),
                 );
+            }
+            let queue = self.sync_queue.take();
+            if !queue.is_empty() {
+                self.sync_only(queue);
             }
         });
     }
@@ -761,6 +875,7 @@ impl MailView {
                 entries.push(Some(Entry::Label(l.id)));
             }
         }
+        self.filters.set_choices(&accounts, &labels);
         *self.labels.borrow_mut() = labels;
         let settings = self.service.settings().labels;
         let virtual_folders = self.service.store().saved_searches().unwrap_or_default();
@@ -792,14 +907,25 @@ impl MailView {
         }
     }
 
+    /// What is being searched for: the text and the filters.
+    fn search_criteria(&self) -> SearchCriteria {
+        SearchCriteria { query: self.search.text().trim().into(), ..self.filters.criteria() }
+    }
+
     fn load_messages(&self) {
-        let query = self.search.text();
-        let query = query.trim();
+        let filtered = self.filters.active();
+        let criteria = self.search_criteria();
+        let searching = filtered || !criteria.query.is_empty();
+        self.filter_bar.show(filtered.then(|| self.filters.describe()));
         let page = i64::from(self.service.settings().mail.page_size);
         let store = self.service.store();
-        let (list, empty) = if !query.is_empty() {
+        let mut error = None;
+        let (list, empty) = if searching {
             self.list_page.set_title(tr("Results"));
-            let r = store.search(query, None, page).unwrap_or_default();
+            let r = store.search_with(&criteria, page).unwrap_or_else(|e| {
+                error = Some(e.to_string());
+                Vec::new()
+            });
             (r, tr("No results"))
         } else if let Some(Entry::Unified) = self.current.get() {
             self.list_page.set_title(tr(UNIFIED_TITLE));
@@ -835,7 +961,7 @@ impl MailView {
             (Vec::new(), tr("Empty folder"))
         };
         drop(store);
-        let kept = self.keep_selection(query);
+        let kept = self.keep_selection(searching.then_some(criteria));
         let focused = self.take_focus();
         self.messages.remove_all();
         let labels = self.labels.borrow();
@@ -843,14 +969,19 @@ impl MailView {
             if self.service.settings().labels.show_in_list { &labels } else { &[] };
         // Searches, drafts and snoozed messages are not grouped into conversations.
         let snoozed = self.current.get() == Some(Entry::Snoozed);
-        let threads = if query.is_empty() && !self.in_drafts() && !snoozed {
+        let threads = if !searching && !self.in_drafts() && !snoozed {
             crate::thread_view::group(&self.service, list)
         } else {
             crate::thread_view::group_none(list)
         };
         let mut expanders = Vec::new();
+        let mut avatars = Vec::new();
+        let with_avatars = self.service.settings().view.avatars;
         for t in &threads {
-            let row = message_row(&crate::thread_view::row_summary(t), shown);
+            let m = crate::thread_view::row_summary(t);
+            let avatar = with_avatars.then(|| crate::avatars::sender(&m));
+            let row = message_row(&m, shown, avatar.as_ref());
+            avatars.extend(avatar.map(|a| (m.id, a)));
             crate::thread_view::add_badge(&row, t);
             if let Some(b) = crate::thread_view::add_expander(&self.service, &row, t) {
                 let (weak, r) = (self.this.borrow().clone(), row.clone());
@@ -864,12 +995,14 @@ impl MailView {
             self.selection.add_check(&row);
             self.messages.append(&row);
         }
+        crate::avatars::show_senders(&self.service, avatars);
         let list = threads.iter().map(crate::thread_view::to_open).collect();
         *self.thread_rows.borrow_mut() = threads;
         drop(labels);
-        self.messages.set_placeholder(Some(
-            &adw::StatusPage::builder().title(empty).icon_name("folder-symbolic").build(),
-        ));
+        let empty = adw::StatusPage::builder().title(empty).icon_name("folder-symbolic").build();
+        // E.g. a range of dates the wrong way round.
+        empty.set_description(error.as_deref());
+        self.messages.set_placeholder(Some(&empty));
         *self.message_rows.borrow_mut() = list;
         let all = self.service.settings().threads.expanded;
         for (b, key) in expanders {
@@ -1015,10 +1148,11 @@ impl MailView {
             }
         };
         self.reader.append(&subject);
-        self.reader.append(&meta);
+        self.reader.append(&crate::avatars::header(&self.service, &m, &meta));
         self.show_reader_labels(&m.labels);
         self.reader.append(&self.reader_labels);
         self.reader.append(&crate::unsubscribe_bar::bar(&self.service, m.id, &self.toasts));
+        self.reader.append(&crate::receipts::slot(&self.service, m.id, &self.toasts));
         let listed = self
             .thread_rows
             .borrow()
@@ -1083,9 +1217,9 @@ impl MailView {
             }
             if let Some(row) = thread_row.filter(|_| thread_unread == 0) {
                 row.remove_css_class("unread");
-                if let Some(child) = row.child() {
-                    child.remove_css_class("unread");
-                    set_bold(&child, false);
+                if let Some(text) = crate::thread_view::row_text(&row) {
+                    text.remove_css_class("unread");
+                    set_bold(&text, false);
                 }
             }
             let flags = rustlook_core::Flags { seen: true, ..m.flags };
@@ -1172,7 +1306,7 @@ impl MailView {
         });
     }
 
-    /// Prints the open message or saves it as a PDF. Returns whether there is one.
+    /// Prints the open message or saves it. Returns whether there is one.
     fn print(&self, output: crate::print::Output) -> bool {
         let id = self.current_message.borrow().as_ref().map(|(m, _)| m.id);
         if let Some(id) = id {
@@ -1453,6 +1587,13 @@ fn snoozed_content(service: &Service) -> gtk::Box {
 }
 
 /// Non-selectable header (account email, "Labels"…).
+fn new_messages_text(n: usize) -> String {
+    match n {
+        1 => tr("1 new message").to_string(),
+        n => trf!("{n} new messages", n = n),
+    }
+}
+
 fn section_header(text: &str) -> gtk::ListBoxRow {
     let label = gtk::Label::builder()
         .label(text)
@@ -1526,7 +1667,7 @@ fn sidebar_content(icon: &str, name: &str, unread: i64) -> gtk::Box {
 }
 
 /// Translated name for special folders; the server's for the rest.
-fn display_name(f: &Folder) -> String {
+pub(crate) fn display_name(f: &Folder) -> String {
     match f.role {
         Some(FolderRole::Inbox) => tr("Inbox").into(),
         Some(FolderRole::Sent) => tr("Sent").into(),
@@ -1538,7 +1679,11 @@ fn display_name(f: &Folder) -> String {
     }
 }
 
-fn message_row(m: &MessageSummary, labels: &[Label]) -> gtk::ListBoxRow {
+fn message_row(
+    m: &MessageSummary,
+    labels: &[Label],
+    avatar: Option<&adw::Avatar>,
+) -> gtk::ListBoxRow {
     let sender = m
         .from
         .as_ref()
@@ -1573,7 +1718,14 @@ fn message_row(m: &MessageSummary, labels: &[Label]) -> gtk::ListBoxRow {
         b.append(&chips);
     }
     set_bold(b.upcast_ref(), !m.flags.seen);
-    gtk::ListBoxRow::builder().child(&b).build()
+    b.set_hexpand(true);
+    // The text is always the last one: see `thread_view::row_text`.
+    let content = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+    if let Some(a) = avatar {
+        content.append(a);
+    }
+    content.append(&b);
+    gtk::ListBoxRow::builder().child(&content).build()
 }
 
 fn label(text: &str, expand: bool, classes: &[&str]) -> gtk::Label {

@@ -9,7 +9,8 @@ use chrono::Utc;
 use rustlook_core::FolderRole;
 use rustlook_core::config::{DeviceSyncConfig, SyncPlace};
 use rustlook_i18n::tr;
-use rustlook_mail::imap::{DEVICE_SYNC_FOLDER, ImapClient};
+use rustlook_mail::MailClient;
+use rustlook_mail::imap::DEVICE_SYNC_FOLDER;
 use rustlook_s3::{Client, Meta};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -31,7 +32,7 @@ pub(crate) enum Place {
 }
 
 pub(crate) struct Mailbox {
-    client: ImapClient,
+    client: MailClient,
     path: String,
     /// In Gmail, where to move the old files to get rid of them.
     trash: Option<String>,
@@ -77,7 +78,7 @@ fn name_in(subject: &str) -> Option<&str> {
 }
 
 impl Mailbox {
-    async fn open(mut client: ImapClient, from: String) -> Result<Self> {
+    async fn open(mut client: MailClient, from: String) -> Result<Self> {
         let delimiter = client.delimiter().await?;
         let folders = client.list_folders().await?;
         let path = format!("{}{DEVICE_SYNC_FOLDER}", root_prefix(&folders, &delimiter));

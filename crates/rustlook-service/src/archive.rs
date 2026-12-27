@@ -11,7 +11,7 @@ use chrono::{DateTime, Datelike, Local, Utc};
 use rustlook_core::config::{ArchiveConfig, ArchiveGranularity};
 use rustlook_core::{Folder, FolderRole};
 use rustlook_i18n::tr;
-use rustlook_mail::imap::ImapClient;
+use rustlook_mail::MailClient;
 use rustlook_store::ArchiveCandidate;
 use std::collections::{BTreeMap, HashMap};
 
@@ -110,7 +110,7 @@ impl Service {
     async fn archive_with(
         &self,
         account_id: i64,
-        client: &mut ImapClient,
+        client: &mut MailClient,
         items: Vec<ArchiveCandidate>,
     ) -> Result<usize> {
         if items.is_empty() {
@@ -168,7 +168,7 @@ impl Service {
     async fn create_archive_folder(
         &self,
         account_id: i64,
-        client: &mut ImapClient,
+        client: &mut MailClient,
         base: &str,
         path: &str,
         delimiter: Option<&str>,
@@ -252,7 +252,7 @@ impl Service {
     pub(crate) async fn auto_archive_after_sync(
         &self,
         account_id: i64,
-        client: &mut ImapClient,
+        client: &mut MailClient,
     ) -> usize {
         if !self.settings().archive.auto {
             return 0;

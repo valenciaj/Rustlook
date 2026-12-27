@@ -8,7 +8,7 @@ use adw::prelude::*;
 use chrono::{DateTime, Local, Utc};
 use gtk::glib;
 use rustlook_core::config::{Config, DeviceSyncConfig, SyncPlace};
-use rustlook_i18n::{tr, trf};
+use rustlook_i18n::{tr, trc, trf};
 use rustlook_service::device_sync::{DeviceSyncReport, Start, SyncedDevice};
 use rustlook_service::{Error, Service};
 use std::cell::{Cell, RefCell};
@@ -304,7 +304,7 @@ impl Page {
             .subtitle(tr("What this device has is what the others will get"))
             .build()
             .with_icon("media-playback-start-symbolic");
-        let button = text_button(tr("Start"));
+        let button = text_button(trc("syncing", "Start"));
         button.add_css_class("suggested-action");
         start.add_suffix(&button);
         first.add(&start);
@@ -444,7 +444,7 @@ impl Page {
         );
         type Part =
             (&'static str, &'static str, &'static str, bool, fn(&mut DeviceSyncConfig, bool));
-        let parts: [Part; 6] = [
+        let parts: [Part; 7] = [
             (
                 tr("Settings"),
                 tr("Look, shortcuts, notifications, spelling words… Not the API nor the storage"),
@@ -454,8 +454,10 @@ impl Page {
             ),
             (
                 tr("Mail"),
-                tr("Signatures, aliases, templates, rules, labels, virtual folders and snoozed \
-                    messages"),
+                tr(
+                    "Signatures, aliases, templates, text blocks, rules, notification rules, labels, \
+                    virtual folders and snoozed messages",
+                ),
                 "mail-unread-symbolic",
                 c.mail,
                 |c, on| c.mail = on,
@@ -473,6 +475,13 @@ impl Page {
                 "x-office-address-book-symbolic",
                 c.contacts,
                 |c, on| c.contacts = on,
+            ),
+            (
+                tr("Notes"),
+                tr("With their groups"),
+                "accessories-text-editor-symbolic",
+                c.notes,
+                |c, on| c.notes = on,
             ),
             (
                 tr("News"),

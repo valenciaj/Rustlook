@@ -31,7 +31,7 @@ impl Service {
             let imap_host = accounts
                 .iter()
                 .find(|a| a.id == folder.account_id)
-                .map(|a| a.imap.host.clone())
+                .map(|a| a.mail_host())
                 .unwrap_or_default();
             let body = store.message_body(message_id)?;
             (m, body, store.message_raw(message_id)?, store.contact_emails()?, imap_host)

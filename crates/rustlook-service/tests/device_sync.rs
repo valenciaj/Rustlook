@@ -4,7 +4,9 @@
 //! `scripts/test-imap-server.sh` with `RUSTLOOK_TEST_IMAP`.
 
 use rustlook_core::config::{Config, DeviceSyncConfig, StorageConfig, SyncPlace, Theme};
-use rustlook_core::{NewAccount, NewRule, RuleAction, RuleField, Security, ServerConfig};
+use rustlook_core::{
+    NewAccount, NewRule, NewTemplate, RuleAction, RuleField, Security, ServerConfig,
+};
 use rustlook_secrets::MemorySecrets;
 use rustlook_service::device_sync::Start;
 use rustlook_service::{Error, Service};
@@ -19,6 +21,10 @@ fn conf(name: &str, place: SyncPlace) -> DeviceSyncConfig {
     DeviceSyncConfig { device_name: name.into(), place, ..Default::default() }
 }
 
+fn template(name: &str, body: &str) -> NewTemplate {
+    NewTemplate { name: name.into(), body: body.into(), ..Default::default() }
+}
+
 fn change(svc: &Service, f: impl Fn(&mut Config)) {
     let new = |c: &Config| {
         let mut c = c.clone();
@@ -30,12 +36,12 @@ fn change(svc: &Service, f: impl Fn(&mut Config)) {
 
 /// Everything that must happen in any place. It ends with nothing left there.
 async fn two_devices(a: &Service, b: &Service, place: impl Fn(&str) -> DeviceSyncConfig) {
-    a.store().save_template("Saludo", "", "Hola").unwrap();
+    a.store().save_template(&template("Saludo", "Hola")).unwrap();
     change(a, |c| c.appearance.theme = Theme::Dark);
     let code = a.start_device_sync(&place("Torre"), Start::First { replace: true }).await.unwrap();
     assert!(a.device_changes_pending().unwrap());
     let r = a.sync_devices().await.unwrap();
-    assert_eq!((r.changed, r.sent), (0, 6));
+    assert_eq!((r.changed, r.sent), (0, 8));
     assert!(!a.device_changes_pending().unwrap());
 
     // Neither starting over by mistake nor a code from somewhere else.
@@ -52,7 +58,7 @@ async fn two_devices(a: &Service, b: &Service, place: impl Fn(&str) -> DeviceSyn
     assert_eq!(same.unwrap(), code);
     assert!(b.sync_devices().await.unwrap().changed >= 2);
     assert_eq!(b.settings().appearance.theme, Theme::Dark);
-    assert_eq!(b.store().templates().unwrap()[0].body, "Hola");
+    assert_eq!(b.store().templates().unwrap()[0].content.body, "Hola");
     // Each one keeps its own name.
     assert_eq!(b.settings().device_sync.device_name, "Portátil");
     a.sync_devices().await.unwrap();
@@ -66,11 +72,11 @@ async fn two_devices(a: &Service, b: &Service, place: impl Fn(&str) -> DeviceSyn
     }
 
     // Back, and only the part that changed.
-    b.store().save_template("Saludo", "", "Buenas").unwrap();
+    b.store().save_template(&template("Saludo", "Buenas")).unwrap();
     assert!(b.device_changes_pending().unwrap());
     assert_eq!(b.sync_devices().await.unwrap().sent, 1);
     assert_eq!(a.sync_devices().await.unwrap().changed, 1);
-    assert_eq!(a.store().templates().unwrap()[0].body, "Buenas");
+    assert_eq!(a.store().templates().unwrap()[0].content.body, "Buenas");
 
     // Forgetting a device that is no longer used.
     let status = a.device_sync_status().unwrap();
@@ -116,7 +122,7 @@ async fn nothing_readable_leaves_the_device() {
     let dir = tempfile::tempdir().unwrap();
     let place = folder_place(dir.path());
     let a = device();
-    a.store().save_template("Secreto", "", "palabra-reconocible").unwrap();
+    a.store().save_template(&template("Secreto", "palabra-reconocible")).unwrap();
     a.start_device_sync(&place("Torre-reconocible"), Start::First { replace: false })
         .await
         .unwrap();
@@ -132,7 +138,7 @@ async fn damaged_files_and_copied_disks() {
     let dir = tempfile::tempdir().unwrap();
     let place = folder_place(dir.path());
     let (a, b) = (device(), device());
-    a.store().save_template("Saludo", "", "Hola").unwrap();
+    a.store().save_template(&template("Saludo", "Hola")).unwrap();
     let code = a.start_device_sync(&place("A"), Start::First { replace: false }).await.unwrap();
     a.sync_devices().await.unwrap();
     let mail = std::fs::read_dir(dir.path())
@@ -157,7 +163,7 @@ async fn damaged_files_and_copied_disks() {
     assert_eq!(id(&a), mine);
     b.store().set_sync_device(&mine).unwrap();
     // The original goes on writing, so what is there is no longer what the copy knew.
-    a.store().save_template("Otra", "", "Escrita tras copiar el disco").unwrap();
+    a.store().save_template(&template("Otra", "Escrita tras copiar el disco")).unwrap();
     assert_eq!(a.sync_devices().await.unwrap().sent, 1);
     b.sync_devices().await.unwrap();
     assert_ne!(id(&b), mine);
@@ -196,6 +202,7 @@ async fn in_the_mail() {
         username: email.into(),
     };
     let account = NewAccount {
+        jmap: None,
         display_name: "Marta".into(),
         email: email.into(),
         imap: server.clone(),

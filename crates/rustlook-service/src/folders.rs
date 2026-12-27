@@ -6,7 +6,8 @@ use crate::bulk::CHUNK;
 use crate::{Error, Result, Service};
 use rustlook_core::{Account, Folder, FolderRole};
 use rustlook_i18n::tr;
-use rustlook_mail::imap::{ImapClient, RemoteFolder};
+use rustlook_mail::MailClient;
+use rustlook_mail::imap::RemoteFolder;
 
 /// What deleting a folder takes with it, to ask before doing it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize)]
@@ -93,7 +94,7 @@ impl Service {
     async fn folder_connection(
         &self,
         account: &Account,
-    ) -> Result<(ImapClient, String, Vec<RemoteFolder>)> {
+    ) -> Result<(MailClient, String, Vec<RemoteFolder>)> {
         let mut client = self.imap_connect(account).await?;
         let delimiter = client.delimiter().await?;
         let remote = client.list_folders().await?;
@@ -191,7 +192,7 @@ impl Service {
     async fn store_listed(
         &self,
         account_id: i64,
-        client: &mut ImapClient,
+        client: &mut MailClient,
         path: &str,
     ) -> Result<Folder> {
         let remote = client.list_folders().await?;
@@ -249,7 +250,7 @@ impl Service {
     async fn delete_one(
         &self,
         account_id: i64,
-        client: &mut ImapClient,
+        client: &mut MailClient,
         f: &RemoteFolder,
         trash: Option<&str>,
     ) -> Result<()> {

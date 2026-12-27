@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Dialog to create or edit a task.
 
+use crate::dialogs::confirm;
+use crate::icons::RowIcon;
+use crate::task_relations::Relations;
 use adw::prelude::*;
 use chrono::{Local, NaiveDate, NaiveTime, TimeZone};
-use rustlook_core::{NewTask, Task, TaskStatus};
-use rustlook_i18n::{msg, tr};
+use rustlook_core::{NewTask, Task, TaskState, TaskStatus};
+use rustlook_i18n::{msg, tr, trf};
 use rustlook_service::Service;
 use std::sync::Arc;
 
@@ -19,6 +22,10 @@ const STATUSES: [(&str, TaskStatus); 4] = [
     (msg!("Cancelled"), TaskStatus::Cancelled),
 ];
 
+pub fn status_name(s: TaskStatus) -> &'static str {
+    STATUSES.iter().find(|x| x.1 == s).map(|x| tr(x.0)).unwrap_or_default()
+}
+
 /// Position in [`PRIORITIES`] of an iCalendar priority (1-4 high, 5 medium, 6-9 low).
 pub fn priority_index(p: u8) -> usize {
     match p {
@@ -29,15 +36,31 @@ pub fn priority_index(p: u8) -> usize {
     }
 }
 
-/// Opens the dialog. `existing` = edit; otherwise, creates one (with date `due` if given).
+/// "2 of 5 subtasks · 40 %".
+pub fn progress_text(s: &TaskState) -> String {
+    trf!("{} of {} subtasks · {} %", s.subtasks_done, s.subtasks, s.progress)
+}
+
+/// What a new task starts with.
+#[derive(Debug, Clone, Default)]
+pub struct Start {
+    pub due: Option<NaiveDate>,
+    pub list: Option<i64>,
+    /// UID of the task it is a subtask of.
+    pub parent_uid: Option<String>,
+    pub labels: Vec<String>,
+}
+
+/// Opens the dialog. `existing` = edit; otherwise, creates one from `start`.
 /// `on_saved` is called after saving or deleting.
 pub fn present(
     parent: &impl IsA<gtk::Widget>,
     service: &Arc<Service>,
     existing: Option<Task>,
-    due: Option<NaiveDate>,
+    start: Start,
     on_saved: impl Fn() + 'static,
 ) {
+    let Start { due, list, parent_uid, labels } = start;
     let calendars: Vec<_> = service
         .store()
         .calendars()
@@ -50,12 +73,12 @@ pub fn present(
     let title = adw::EntryRow::builder().title(tr("Title")).build();
     let calendar = adw::ComboRow::builder()
         .title(tr("List"))
-        .subtitle(tr("Calendar where it is stored"))
         .model(&gtk::StringList::new(
             &calendars.iter().map(|c| c.calendar.name.as_str()).collect::<Vec<_>>(),
         ))
         .visible(calendars.len() > 1)
-        .build();
+        .build()
+        .with_icon("view-list-symbolic");
     let priority = adw::ComboRow::builder()
         .title(tr("Priority"))
         .model(&gtk::StringList::new(&PRIORITIES.map(|p| tr(p.0))))
@@ -66,16 +89,32 @@ pub fn present(
         .build();
     let percent = adw::SpinRow::with_range(0.0, 100.0, 10.0);
     percent.set_title(tr("Done (%)"));
+    // With subtasks, they are the ones that count.
+    let state = existing.as_ref().map(|t| t.state.clone()).unwrap_or_default();
+    percent.set_visible(state.subtasks == 0);
+    let progress = adw::ActionRow::builder()
+        .title(tr("Progress"))
+        .subtitle(progress_text(&state))
+        .visible(state.subtasks > 0)
+        .build();
     for w in [
         title.upcast_ref::<gtk::Widget>(),
         calendar.upcast_ref(),
         priority.upcast_ref(),
         status.upcast_ref(),
         percent.upcast_ref(),
+        progress.upcast_ref(),
     ] {
         main.add(w);
     }
     page.add(&main);
+
+    let relations = Relations::new(service, existing.as_ref(), parent_uid, labels);
+    let group = adw::PreferencesGroup::new();
+    for w in relations.rows() {
+        group.add(w);
+    }
+    page.add(&group);
 
     let when = adw::PreferencesGroup::builder().title(tr("Due date")).build();
     let has_due = adw::SwitchRow::builder().title(tr("With due date")).build();
@@ -153,12 +192,27 @@ pub fn present(
             }
         }
         None => {
+            if let Some(i) = calendars.iter().position(|c| Some(c.id) == list) {
+                calendar.set_selected(i as u32);
+            }
             let p = service.settings().tasks.default_priority;
             priority.set_selected(priority_index(p) as u32);
             has_due.set_active(due.is_some());
             date.set_text(&due.unwrap_or_else(|| Local::now().date_naive()).to_string());
         }
     }
+
+    let ids: Vec<i64> = calendars.iter().map(|c| c.id).collect();
+    let show_list = {
+        let relations = relations.clone();
+        move |row: &adw::ComboRow| {
+            if let Some(id) = ids.get(row.selected() as usize) {
+                relations.show_list(*id);
+            }
+        }
+    };
+    show_list(&calendar);
+    calendar.connect_selected_notify(show_list);
 
     let error = gtk::Label::builder()
         .wrap(true)
@@ -195,14 +249,23 @@ pub fn present(
 
     let on_saved = std::rc::Rc::new(on_saved);
     {
-        let (svc, d, id, on_saved) =
-            (service.clone(), dialog.clone(), existing.as_ref().map(|t| t.id), on_saved.clone());
-        delete.connect_clicked(move |_| {
+        let (svc, d, on_saved) = (service.clone(), dialog.clone(), on_saved.clone());
+        let id = existing.as_ref().map(|t| t.id);
+        let run = move || {
             if let Some(id) = id {
                 let _ = svc.store().delete_task(id);
             }
             d.close();
             on_saved();
+        };
+        let subtasks = state.subtasks > 0;
+        delete.connect_clicked(move |b| {
+            if subtasks {
+                let body = tr("Its subtasks will be deleted too.");
+                confirm(b, tr("Delete the task?"), body, tr("Delete"), run.clone());
+            } else {
+                run();
+            }
         });
     }
     let focus = title.clone();
@@ -244,7 +307,7 @@ pub fn present(
         if st == TaskStatus::Completed && pct < 100 {
             st = TaskStatus::InProcess;
         }
-        let new = NewTask {
+        let mut new = NewTask {
             calendar_id: cal.id,
             summary: title.text().trim().to_string(),
             description: buffer.text(&buffer.start_iter(), &buffer.end_iter(), false).to_string(),
@@ -260,8 +323,9 @@ pub fn present(
             completed: if st == old.status { old.completed } else { None },
             ..old.clone()
         };
+        relations.apply(&mut new);
         let res = match existing.as_ref() {
-            Some(t) => svc.store().update_task(t.id, &new).map(|_| ()),
+            Some(t) => svc.store().save_task_form(t.id, &t.task, &new).map(|_| ()),
             None => svc.store().add_task(&new).map(|_| ()),
         };
         match res {

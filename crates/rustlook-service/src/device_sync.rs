@@ -17,7 +17,7 @@ use rustlook_crypto::sealed::SealKey;
 use rustlook_i18n::tr;
 use rustlook_secrets::SecretKind;
 use rustlook_store::device_sync::{
-    CALENDAR, CONTACTS, JUNK, MAIL, NEWS, Records, SETTINGS, SyncFile, SyncPart,
+    CALENDAR, CONTACTS, JUNK, MAIL, NEWS, NOTES, PHOTOS, Records, SETTINGS, SyncFile, SyncPart,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -178,6 +178,8 @@ fn parts(c: &DeviceSyncConfig) -> Vec<&'static str> {
         (c.mail, MAIL),
         (c.calendar, CALENDAR),
         (c.contacts, CONTACTS),
+        (c.contacts, PHOTOS),
+        (c.notes, NOTES),
         (c.news, NEWS),
         (c.junk, JUNK),
     ];

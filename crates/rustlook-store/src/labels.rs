@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Labels (IMAP keywords of each message) and virtual folders.
 
-use crate::{Error, MESSAGE_SELECT, Result, Store, row_to_summary, to_fts_query};
-use rusqlite::{OptionalExtension, Row, params};
+use crate::{Error, MESSAGE_SELECT, Result, Store, fts_terms, row_to_summary, to_fts_query};
+use chrono::{Local, NaiveDate, NaiveTime, Utc};
+use rusqlite::{OptionalExtension, Row, ToSql, params, params_from_iter};
 use rustlook_core::{
     Label, MessageSummary, NewLabel, NewSavedSearch, SavedSearch, SearchCriteria, keyword_for,
 };
@@ -10,7 +11,8 @@ use std::collections::{BTreeSet, HashMap};
 
 const LABEL_COLS: &str = "id, name, color, keyword, position";
 const SEARCH_COLS: &str = "id, name, query, account_id, label_id, unread_only, flagged_only,
-    attachments_only, newer_than_days, include_trash, position";
+    attachments_only, newer_than_days, include_trash, position, sender, recipient, date_from,
+    date_to, min_size, max_size";
 
 fn row_to_label(r: &Row) -> rusqlite::Result<Label> {
     Ok(Label {
@@ -35,6 +37,12 @@ fn row_to_search(r: &Row) -> rusqlite::Result<SavedSearch> {
             attachments_only: r.get(7)?,
             newer_than_days: r.get(8)?,
             include_trash: r.get(9)?,
+            sender: r.get(11)?,
+            recipient: r.get(12)?,
+            date_from: r.get(13)?,
+            date_to: r.get(14)?,
+            min_size: r.get(15)?,
+            max_size: r.get(16)?,
         },
         position: r.get(10)?,
     })
@@ -201,8 +209,9 @@ impl Store {
         let c = &s.criteria;
         self.conn.execute(
             "INSERT INTO saved_searches (name, query, account_id, label_id, unread_only,
-                flagged_only, attachments_only, newer_than_days, include_trash, position)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9,
+                flagged_only, attachments_only, newer_than_days, include_trash, sender,
+                recipient, date_from, date_to, min_size, max_size, position)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15,
                 (SELECT COALESCE(MAX(position), 0) + 1 FROM saved_searches))",
             params![
                 name,
@@ -213,7 +222,13 @@ impl Store {
                 c.flagged_only,
                 c.attachments_only,
                 c.newer_than_days,
-                c.include_trash
+                c.include_trash,
+                c.sender.trim(),
+                c.recipient.trim(),
+                c.date_from,
+                c.date_to,
+                c.min_size,
+                c.max_size
             ],
         )?;
         self.saved_search(self.conn.last_insert_rowid())
@@ -225,7 +240,8 @@ impl Store {
         let n = self.conn.execute(
             "UPDATE saved_searches SET name = ?2, query = ?3, account_id = ?4, label_id = ?5,
                 unread_only = ?6, flagged_only = ?7, attachments_only = ?8,
-                newer_than_days = ?9, include_trash = ?10
+                newer_than_days = ?9, include_trash = ?10, sender = ?11, recipient = ?12,
+                date_from = ?13, date_to = ?14, min_size = ?15, max_size = ?16
              WHERE id = ?1",
             params![
                 id,
@@ -237,7 +253,13 @@ impl Store {
                 c.flagged_only,
                 c.attachments_only,
                 c.newer_than_days,
-                c.include_trash
+                c.include_trash,
+                c.sender.trim(),
+                c.recipient.trim(),
+                c.date_from,
+                c.date_to,
+                c.min_size,
+                c.max_size
             ],
         )?;
         if n == 0 {
@@ -255,13 +277,24 @@ impl Store {
 
     /// Messages that match the criteria, from newest to oldest.
     pub fn find_messages(&self, c: &SearchCriteria, limit: i64) -> Result<Vec<MessageSummary>> {
-        let (sql, fts, since) = criteria_sql(c, MESSAGE_SELECT);
-        let mut st =
-            self.conn.prepare(&format!("{sql} ORDER BY m.date DESC, m.id DESC LIMIT ?9"))?;
-        let mut p = criteria_params(c, fts, since);
+        self.matching(c, "m.date DESC, m.id DESC", limit)
+    }
+
+    /// Like [`Self::find_messages`], but if there is free text the best matches go first.
+    pub fn search_with(&self, c: &SearchCriteria, limit: i64) -> Result<Vec<MessageSummary>> {
+        c.validate().map_err(invalid)?;
+        if to_fts_query(&c.query).is_empty() {
+            return self.find_messages(c, limit);
+        }
+        self.matching(c, "bm25(messages_fts), m.date DESC", limit)
+    }
+
+    fn matching(&self, c: &SearchCriteria, order: &str, limit: i64) -> Result<Vec<MessageSummary>> {
+        let (sql, mut p) = criteria_sql(c, MESSAGE_SELECT);
         p.push(Box::new(limit));
+        let mut st = self.conn.prepare(&format!("{sql} ORDER BY {order} LIMIT ?"))?;
         let rows: Vec<_> = st
-            .query_map(rusqlite::params_from_iter(p.iter()), row_to_summary)?
+            .query_map(params_from_iter(p.iter()), row_to_summary)?
             .collect::<rusqlite::Result<_>>()?;
         rows.into_iter().map(|s| self.with_addresses(s?)).collect()
     }
@@ -269,10 +302,8 @@ impl Store {
     /// Unread messages that match the criteria (for the sidebar counter).
     pub fn count_unread(&self, c: &SearchCriteria) -> Result<i64> {
         let c = SearchCriteria { unread_only: true, ..c.clone() };
-        let (sql, fts, since) = criteria_sql(&c, "SELECT COUNT(*) FROM messages m");
-        let mut st = self.conn.prepare(&sql)?;
-        let p = criteria_params(&c, fts, since);
-        Ok(st.query_row(rusqlite::params_from_iter(p.iter()), |r| r.get(0))?)
+        let (sql, p) = criteria_sql(&c, "SELECT COUNT(*) FROM messages m");
+        Ok(self.conn.query_row(&sql, params_from_iter(p.iter()), |r| r.get(0))?)
     }
 
     /// Messages with a label (in all accounts).
@@ -282,46 +313,72 @@ impl Store {
     }
 }
 
-/// Parameters ?1…?8 of `criteria_sql` (the limit, if any, is ?9).
-fn criteria_params(
-    c: &SearchCriteria,
-    fts: Option<String>,
-    since: Option<String>,
-) -> Vec<Box<dyn rusqlite::ToSql>> {
-    vec![
-        Box::new(c.account_id),
-        Box::new(c.label_id),
-        Box::new(c.unread_only),
-        Box::new(c.flagged_only),
-        Box::new(c.attachments_only),
-        Box::new(since),
-        Box::new(c.include_trash),
-        Box::new(fts),
-    ]
+/// Start of a local day, as dates are stored.
+fn day_start(day: NaiveDate) -> String {
+    let midnight = day.and_time(NaiveTime::MIN);
+    // Where the clocks change at midnight, that time may not exist.
+    let utc = match midnight.and_local_timezone(Local).earliest() {
+        Some(t) => t.to_utc(),
+        None => midnight.and_utc(),
+    };
+    utc.to_rfc3339()
 }
 
-/// SQL with the filters of a virtual folder appended to `select`. Also returns the FTS query
-/// (`None` if there is no text) and the minimum date.
-fn criteria_sql(c: &SearchCriteria, select: &str) -> (String, Option<String>, Option<String>) {
-    let fts = Some(to_fts_query(&c.query)).filter(|q| !q.is_empty());
+/// SQL with the criteria appended to `select`, and its parameters in order.
+fn criteria_sql(c: &SearchCriteria, select: &str) -> (String, Vec<Box<dyn ToSql>>) {
+    let mut sql = format!("{select} JOIN folders f ON f.id = m.folder_id");
+    let mut p: Vec<Box<dyn ToSql>> = Vec::new();
+    let fts = [
+        to_fts_query(&c.query),
+        fts_terms("sender", &c.sender),
+        fts_terms("recipients", &c.recipient),
+    ]
+    .join(" ");
+    if fts.trim().is_empty() {
+        sql += " WHERE 1";
+    } else {
+        sql += " JOIN messages_fts ON messages_fts.rowid = m.id WHERE messages_fts MATCH ?";
+        p.push(Box::new(fts));
+    }
+    let mut with = |condition: &str, value: Option<Box<dyn ToSql>>| {
+        if let Some(v) = value {
+            sql += " AND ";
+            sql += condition;
+            p.push(v);
+        }
+    };
+    fn boxed<T: ToSql + 'static>(v: Option<T>) -> Option<Box<dyn ToSql>> {
+        v.map(|v| Box::new(v) as _)
+    }
     let since = c
         .newer_than_days
-        .map(|d| (chrono::Utc::now() - chrono::Duration::days(i64::from(d))).to_rfc3339());
-    let fts_join =
-        if fts.is_some() { "JOIN messages_fts ON messages_fts.rowid = m.id" } else { "" };
-    let fts_where = if fts.is_some() { "AND messages_fts MATCH ?8" } else { "AND ?8 IS NULL" };
-    let sql = format!(
-        "{select} JOIN folders f ON f.id = m.folder_id {fts_join}
-         WHERE (?1 IS NULL OR f.account_id = ?1)
-           AND (?2 IS NULL OR EXISTS (SELECT 1 FROM message_keywords k
-                JOIN labels l ON l.keyword = k.keyword WHERE k.message_id = m.id AND l.id = ?2))
-           AND (?3 = 0 OR m.seen = 0)
-           AND (?4 = 0 OR m.flagged = 1)
-           AND (?5 = 0 OR EXISTS (SELECT 1 FROM attachments a
-                WHERE a.message_id = m.id AND a.content_id IS NULL))
-           AND (?6 IS NULL OR m.date >= ?6)
-           AND (?7 = 1 OR f.role IS NULL OR f.role NOT IN ('trash', 'junk'))
-           {fts_where}"
+        .and_then(|d| Utc::now().checked_sub_signed(chrono::Duration::days(i64::from(d))))
+        .map(|d| d.to_rfc3339());
+    with("f.account_id = ?", boxed(c.account_id));
+    with(
+        "EXISTS (SELECT 1 FROM message_keywords k JOIN labels l ON l.keyword = k.keyword
+            WHERE k.message_id = m.id AND l.id = ?)",
+        boxed(c.label_id),
     );
-    (sql, fts, since)
+    with("m.date >= ?", boxed(since));
+    with("m.date >= ?", boxed(c.date_from.map(day_start)));
+    with("m.date < ?", boxed(c.date_to.and_then(|d| d.succ_opt()).map(day_start)));
+    with("m.size >= ?", boxed(c.min_size));
+    with("m.size <= ?", boxed(c.max_size));
+    for (on, condition) in [
+        (c.unread_only, "m.seen = 0"),
+        (c.flagged_only, "m.flagged = 1"),
+        (
+            c.attachments_only,
+            "EXISTS (SELECT 1 FROM attachments a
+                WHERE a.message_id = m.id AND a.content_id IS NULL)",
+        ),
+        (!c.include_trash, "(f.role IS NULL OR f.role NOT IN ('trash', 'junk'))"),
+    ] {
+        if on {
+            sql += " AND ";
+            sql += condition;
+        }
+    }
+    (sql, p)
 }

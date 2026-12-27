@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Drafts of a reply, a reply to all and a forward.
 
-use crate::{Address, MessageSummary, OutgoingMessage, thread::strip_prefixes};
+use crate::{Address, MessageSummary, OutgoingMessage, quote, thread::strip_prefixes};
 use rustlook_i18n::{tr, trf};
 
 /// Reply to `m` quoting `body`. `reply_to` is the original's Reply-To header; `own`, the
@@ -44,31 +44,58 @@ pub fn reply(
     } else {
         format!("Re: {}", m.subject)
     };
-    let who = m
-        .from
-        .as_ref()
-        .map(|a| a.name.clone().unwrap_or_else(|| a.email.clone()))
-        .unwrap_or_default();
     let quoted = body.lines().map(|l| format!("> {l}")).collect::<Vec<_>>().join("\n");
     OutgoingMessage {
         to,
         cc,
         subject,
-        body_text: trf!(
-            "\n\nOn {date}, {who} wrote:\n{quoted}\n",
-            date = local_date(m),
-            who = who,
-            quoted = quoted
-        ),
+        body_text: citation(m, &quoted),
         in_reply_to: m.message_id.clone(),
         references: references(m),
         ..Default::default()
     }
 }
 
+/// HTML version of a [`reply`] whose quote keeps its formatting. `original` comes from
+/// [`quote::clean`].
+pub fn reply_html(m: &MessageSummary, original: &str) -> String {
+    quote::join(NOTHING, &quote::cited(citation(m, "").trim(), original))
+}
+
+/// Like [`reply_html`], for a [`forward`].
+pub fn forward_html(m: &MessageSummary, original: &str) -> String {
+    quote::join(NOTHING, &quote::forwarded(&forward_header(m), original))
+}
+
+/// What the user has written so far.
+const NOTHING: &str = "<html><body>\n</body></html>\n";
+
+fn citation(m: &MessageSummary, quoted: &str) -> String {
+    let who = m
+        .from
+        .as_ref()
+        .map(|a| a.name.clone().unwrap_or_else(|| a.email.clone()))
+        .unwrap_or_default();
+    trf!(
+        "\n\nOn {date}, {who} wrote:\n{quoted}\n",
+        date = local_date(m),
+        who = who,
+        quoted = quoted
+    )
+}
+
 /// Forward of `m`, without recipients or attachments. It has References but not In-Reply-To: it
 /// stays in the conversation without marking the original as answered.
 pub fn forward(m: &MessageSummary, body: &str) -> OutgoingMessage {
+    OutgoingMessage {
+        subject: format!("Fwd: {}", strip_prefixes(&m.subject)),
+        body_text: format!("\n\n{}\n\n{body}", forward_header(m)),
+        references: references(m),
+        ..Default::default()
+    }
+}
+
+fn forward_header(m: &MessageSummary) -> String {
     let mut header = vec![
         tr("---------- Forwarded message ----------").to_string(),
         trf!("From: {from}", from = join_addresses(m.from.as_slice())),
@@ -79,12 +106,7 @@ pub fn forward(m: &MessageSummary, body: &str) -> OutgoingMessage {
     if !m.cc.is_empty() {
         header.push(trf!("Cc: {cc}", cc = join_addresses(&m.cc)));
     }
-    OutgoingMessage {
-        subject: format!("Fwd: {}", strip_prefixes(&m.subject)),
-        body_text: format!("\n\n{}\n\n{body}", header.join("\n")),
-        references: references(m),
-        ..Default::default()
-    }
+    header.join("\n")
 }
 
 /// Addresses as written in a recipients field.
@@ -204,6 +226,22 @@ mod tests {
         assert_eq!(f.references, ["<a@x.es>", "<b@x.es>"]);
         for part in ["Luis <luis@x.es>", "ana@x.es", "eva@x.es", "RV: Informe", "\n\nuno\ndos"] {
             assert!(f.body_text.contains(part), "{part}: {}", f.body_text);
+        }
+    }
+
+    #[test]
+    fn the_plain_and_html_versions_match() {
+        let m = message("Luis <luis@x.es>", "ana@x.es", "eva@x.es");
+        let reply_text = reply(&m, "uno", &[], &[], false).body_text;
+        let forward_text = forward(&m, "uno").body_text;
+        for (text, html) in [
+            (reply_text, reply_html(&m, "<p><b>uno</b></p>")),
+            (forward_text, forward_html(&m, "<p><b>uno</b></p>")),
+        ] {
+            let (own, original) = quote::split(&html, |_| true).unwrap();
+            assert!(!crate::rich::RichText::from_html(&own).has_text(), "{own}");
+            assert!(original.contains("<b>uno</b>"), "{original}");
+            assert_eq!(quote::plain(&text, &original), text.trim_start());
         }
     }
 }

@@ -2,10 +2,20 @@
 use super::*;
 use chrono::TimeZone;
 use rustlook_core::{
-    AuthMethod, NewAccount, NewContact, NewEvent, NewRule, RuleAction, RuleField, Security,
-    ServerConfig,
+    AuthMethod, GroupMember, NewAccount, NewContact, NewContactGroup, NewEvent, NewNote,
+    NewNoteGroup, NewNotificationRule, NewRule, NewTemplate, RuleAction, RuleField, Security,
+    ServerConfig, Signature,
 };
 use std::cell::Cell;
+
+fn template(name: &str, subject: &str, body: &str) -> NewTemplate {
+    NewTemplate {
+        name: name.into(),
+        subject: subject.into(),
+        body: body.into(),
+        ..Default::default()
+    }
+}
 
 thread_local!(static CLOCK: Cell<i64> = const { Cell::new(1_800_000_000) });
 
@@ -67,6 +77,7 @@ impl Device {
             username: email.into(),
         };
         let account = NewAccount {
+            jmap: None,
             display_name: "x".into(),
             email: email.into(),
             imap: server.clone(),
@@ -77,14 +88,19 @@ impl Device {
     }
 
     fn templates(&self) -> Vec<(String, String)> {
-        let mut all: Vec<_> =
-            self.store.templates().unwrap().into_iter().map(|t| (t.name, t.body)).collect();
+        let mut all: Vec<_> = self
+            .store
+            .templates()
+            .unwrap()
+            .into_iter()
+            .map(|t| (t.content.name, t.content.body))
+            .collect();
         all.sort();
         all
     }
 
     fn template(&self, name: &str) -> i64 {
-        self.store.templates().unwrap().iter().find(|t| t.name == name).unwrap().id
+        self.store.templates().unwrap().iter().find(|t| t.content.name == name).unwrap().id
     }
 
     fn edit(&self, id: i64, name: &str, subject: &str, body: &str) {
@@ -138,15 +154,44 @@ fn settle(storage: &mut Storage, devices: &mut [&mut Device]) {
 #[test]
 fn no_column_is_forgotten() {
     let own: &[(&str, &[&str])] = &[
+        ("signatures", &["id"]),
         ("templates", &["id", "created_at"]),
+        ("text_blocks", &["id"]),
         ("labels", &["id"]),
         ("rules", &["id"]),
         ("saved_searches", &["id"]),
-        ("calendars", &["id", "account_id", "remote_id", "dav_account_id", "reminders_read"]),
-        ("events", &["id", "etag", "href", "dirty"]),
-        ("tasks", &["id", "etag", "href", "dirty"]),
-        ("address_books", &["id", "account_id", "remote_id", "dav_account_id"]),
-        ("contacts", &["id", "etag", "href", "dirty"]),
+        (
+            "calendars",
+            &[
+                "id",
+                "account_id",
+                "remote_id",
+                "dav_account_id",
+                "reminders_read",
+                "sync_version",
+                "sync_token",
+            ],
+        ),
+        ("events", &["id", "etag", "href", "dirty", "base", "changed_at"]),
+        ("tasks", &["id", "etag", "href", "dirty", "base", "changed_at"]),
+        (
+            "address_books",
+            &[
+                "id",
+                "account_id",
+                "remote_id",
+                "dav_account_id",
+                "sync_version",
+                "sync_token",
+                "photos_read",
+            ],
+        ),
+        ("contact_groups", &["id"]),
+        ("contact_group_members", &["position"]),
+        ("note_groups", &["id"]),
+        ("notes", &["id"]),
+        ("notification_rules", &["id"]),
+        ("contacts", &["id", "etag", "href", "dirty", "base", "changed_at"]),
         (
             "feeds",
             &[
@@ -185,7 +230,7 @@ fn changes_reach_the_other_device() {
         |d: &Device, acc| d.store.upsert_folder(acc, "Facturas", "Facturas", None).unwrap();
     let folder_a = folder(&a, acc_a);
     a.store.set_signature(acc_a, Some("Ana")).unwrap();
-    a.store.save_template("Saludo", "s", "Hola").unwrap();
+    a.store.save_template(&template("Saludo", "s", "Hola")).unwrap();
     a.settings.insert("theme".into(), json!("dark"));
     let label = a.store.labels().unwrap()[1].id;
     let rule = |action, target_folder_id, label_id| NewRule {
@@ -210,12 +255,14 @@ fn changes_reach_the_other_device() {
         phones: vec![],
         organization: String::new(),
         notes: String::new(),
+        categories: vec!["Casa".into()],
+        ..Default::default()
     };
     a.store.add_contact(&contact).unwrap();
 
     settle(&mut storage, &mut [&mut a, &mut b]);
     assert_eq!(b.settings["theme"], "dark");
-    assert_eq!(b.store.account(acc_b).unwrap().signature.as_deref(), Some("Ana"));
+    assert_eq!(b.store.signatures(acc_b).unwrap()[0].body, "Ana");
     assert_eq!(b.templates(), [("Saludo".to_string(), "Hola".to_string())]);
     // The folder is not on `b` yet: its rule waits.
     let rules = b.store.rules().unwrap();
@@ -246,22 +293,22 @@ fn changes_reach_the_other_device() {
     folder(&b, acc_b);
     settle(&mut storage, &mut [&mut b, &mut a]);
     assert_eq!(b.count("rules"), 1);
-    assert_eq!(b.store.account(acc_b).unwrap().signature.as_deref(), Some("Ana"));
+    assert_eq!(b.store.signatures(acc_b).unwrap()[0].body, "Ana");
 }
 
 #[test]
 fn a_device_that_joins_does_not_undo_the_others() {
     let (mut a, mut b, mut storage) = (Device::new("a"), Device::new("b"), Storage::new());
     a.settings.insert("theme".into(), json!("dark"));
-    a.store.save_template("Saludo", "", "Hola").unwrap();
+    a.store.save_template(&template("Saludo", "", "Hola")).unwrap();
     let later = a.store.labels().unwrap()[4].id;
     a.sync(&mut storage);
     a.store.delete_label(later).unwrap();
     a.sync(&mut storage);
 
     b.settings.insert("theme".into(), json!("light"));
-    b.store.save_template("Saludo", "", "Buenas").unwrap();
-    b.store.save_template("Mía", "", "b").unwrap();
+    b.store.save_template(&template("Saludo", "", "Buenas")).unwrap();
+    b.store.save_template(&template("Mía", "", "b")).unwrap();
     settle(&mut storage, &mut [&mut b, &mut a]);
     for d in [&a, &b] {
         assert_eq!(d.settings["theme"], "dark");
@@ -275,8 +322,8 @@ fn a_device_that_joins_does_not_undo_the_others() {
 #[test]
 fn changes_on_both_at_once() {
     let (mut a, mut b, mut storage) = (Device::new("a"), Device::new("b"), Storage::new());
-    a.store.save_template("T", "", "0").unwrap();
-    a.store.save_template("Otra", "", "0").unwrap();
+    a.store.save_template(&template("T", "", "0")).unwrap();
+    a.store.save_template(&template("Otra", "", "0")).unwrap();
     settle(&mut storage, &mut [&mut a, &mut b]);
 
     // The same text: the newest stays and the other is kept apart. Different fields: both.
@@ -293,15 +340,15 @@ fn changes_on_both_at_once() {
     for d in [&a, &b] {
         let expected = [("Otra", "1"), ("T2", "B"), ("T2 (2)", "A")];
         assert_eq!(d.templates(), expected.map(|(n, t)| (n.to_string(), t.to_string())));
-        let t = d.store.templates().unwrap().into_iter().find(|t| t.name == "T2").unwrap();
-        assert_eq!(t.subject, "asunto");
+        let t = d.store.templates().unwrap().into_iter().find(|t| t.content.name == "T2").unwrap();
+        assert_eq!(t.content.subject, "asunto");
     }
 
     // Names swapped, and a new one that takes a name in use on the other.
     a.store.delete_template(a.template("T2 (2)")).unwrap();
     a.edit(a.template("T2"), "T3", "", "B");
     a.capture(None);
-    b.store.save_template("T3", "", "nueva").unwrap();
+    b.store.save_template(&template("T3", "", "nueva")).unwrap();
     settle(&mut storage, &mut [&mut a, &mut b]);
     let names = |d: &Device| d.templates().into_iter().map(|t| t.1).collect::<HashSet<_>>();
     assert_eq!((names(&a), a.count("templates")), (names(&b), 3));
@@ -397,4 +444,197 @@ fn what_a_newer_version_sends_is_kept_and_passed_on() {
     assert_eq!(sent["hologram"], news["hologram"]);
     let fields = &sent["feed"][url].fields;
     assert_eq!((&fields["future"].value, &fields["folder"].value), (&json!(1), &json!("x")));
+}
+
+#[test]
+fn signatures_with_several_defaults() {
+    let (mut a, mut b, mut storage) = (Device::new("a"), Device::new("b"), Storage::new());
+    let (acc_a, acc_b) = (a.account("ana@example.com"), b.account("ana@example.com"));
+    let signature = |name: &str, default| Signature {
+        name: name.into(),
+        body: name.into(),
+        html: Some(format!("<p>{name}</p>")),
+        default,
+        ..Default::default()
+    };
+    let all = [signature("Uno", true), signature("Dos", false), signature("Tres", false)];
+    a.store.set_signatures(acc_a, &all).unwrap();
+    settle(&mut storage, &mut [&mut a, &mut b]);
+    let all = a.store.signatures(acc_a).unwrap();
+    assert!(all[2].html.is_some());
+    assert_eq!(b.store.signatures(acc_b).unwrap(), all);
+
+    // Another default on each at once: they agree on one.
+    let choose = |d: &Device, acc, name: &str| {
+        let mut all = d.store.signatures(acc).unwrap();
+        all.iter_mut().for_each(|s| s.default = s.name == name);
+        d.store.set_signatures(acc, &all).unwrap();
+    };
+    choose(&a, acc_a, "Dos");
+    choose(&b, acc_b, "Tres");
+    settle(&mut storage, &mut [&mut a, &mut b]);
+    for (d, acc) in [(&a, acc_a), (&b, acc_b)] {
+        let all = d.store.signatures(acc).unwrap();
+        let default: Vec<_> = all.iter().filter(|s| s.default).map(|s| s.name.as_str()).collect();
+        assert_eq!((all.len(), default), (3, vec!["Dos"]));
+    }
+}
+
+#[test]
+fn text_and_format_come_from_the_same_device() {
+    let (mut a, mut b, mut storage) = (Device::new("a"), Device::new("b"), Storage::new());
+    a.store.save_template(&template("T", "", "0")).unwrap();
+    settle(&mut storage, &mut [&mut a, &mut b]);
+    b.edit(b.template("T"), "T", "", "texto de b");
+    b.capture(None);
+    let html = Some("<b>0</b>".to_string());
+    a.store.save_template(&NewTemplate { html, ..template("T", "", "0") }).unwrap();
+    settle(&mut storage, &mut [&mut a, &mut b]);
+    for d in [&a, &b] {
+        let all = d.store.templates().unwrap();
+        let t = &all.iter().find(|t| t.content.name == "T").unwrap().content;
+        assert!(t.body == "0" && t.html.as_ref().unwrap().contains("<b>0</b>"));
+        assert!(d.templates().contains(&("T (2)".into(), "texto de b".into())));
+    }
+}
+
+#[test]
+fn notes_and_their_groups() {
+    let (mut a, mut b, mut storage) = (Device::new("a"), Device::new("b"), Storage::new());
+    let group =
+        |d: &Device| d.store.add_note_group(&NewNoteGroup { name: "Casa".into() }).unwrap().id;
+    let note = |d: &Device, group_id, title: &str, body: &str| {
+        let new =
+            NewNote { title: title.into(), body: body.into(), group_id, ..Default::default() };
+        d.store.add_note(&new).unwrap();
+    };
+    let notes = |d: &Device| {
+        let sql = "SELECT title || ':' || body || ':' || COALESCE(g.name, '') FROM notes
+                   LEFT JOIN note_groups g ON g.id = group_id ORDER BY 1";
+        let mut st = d.store.conn.prepare(sql).unwrap();
+        let rows = st.query_map([], |r| r.get::<_, String>(0)).unwrap();
+        rows.map(|r| r.unwrap()).collect::<Vec<_>>()
+    };
+    // The same group on both is one.
+    let (in_a, in_b) = (group(&a), group(&b));
+    note(&a, Some(in_a), "Compra", "pan");
+    note(&b, Some(in_b), "", "suelta");
+    settle(&mut storage, &mut [&mut a, &mut b]);
+    assert_eq!(b.count("note_groups"), 1);
+    for d in [&a, &b] {
+        assert_eq!(notes(d), [":suelta:Casa", "Compra:pan:Casa"]);
+    }
+    let write = |d: &Device, body: &str| {
+        d.store.conn.execute("UPDATE notes SET body = ?1 WHERE title = 'Compra'", [body]).unwrap();
+    };
+    write(&a, "pan y leche");
+    write(&b, "pan y huevos");
+    a.store.delete_note_group(in_a).unwrap();
+    settle(&mut storage, &mut [&mut a, &mut b]);
+    for d in [&a, &b] {
+        assert_eq!(notes(d), [":suelta:", "Compra (2):pan y leche:", "Compra:pan y huevos:"]);
+        assert_eq!(d.count("note_groups"), 0);
+    }
+}
+
+#[test]
+fn contact_groups_and_photos() {
+    let (mut a, mut b, mut storage) = (Device::new("a"), Device::new("b"), Storage::new());
+    let contact = |d: &Device, book, name: &str| {
+        let new = NewContact {
+            address_book_id: book,
+            uid: format!("uid-{name}"),
+            full_name: name.into(),
+            emails: vec![format!("{name}@example.com")],
+            ..Default::default()
+        };
+        d.store.add_contact(&new).unwrap().id
+    };
+    // The address book of a server, only on `a` for now.
+    let dav = |d: &Device| {
+        let c = &d.store.conn;
+        c.execute("INSERT INTO dav_accounts (name, url, username) VALUES ('n', 'u', 'ana')", [])
+            .unwrap();
+        let sql = "INSERT INTO address_books (name, dav_account_id) VALUES ('Nube', ?1)";
+        c.execute(sql, [c.last_insert_rowid()]).unwrap();
+        c.last_insert_rowid()
+    };
+    let luis = contact(&a, 1, "luis");
+    let eva = contact(&a, dav(&a), "eva");
+    a.store.set_contact_photo(luis, Some(&[0, 159, 255])).unwrap();
+    a.store.set_contact_photo(eva, Some(&[1])).unwrap();
+    let member =
+        |contact_id, email: &str| GroupMember { contact_id, name: None, email: email.into() };
+    let members = vec![
+        member(Some(luis), "luis@example.com"),
+        member(Some(eva), "eva@example.com"),
+        member(None, "pau@example.com"),
+    ];
+    let new = NewContactGroup { name: "Equipo".into(), members: members.clone() };
+    let group = a.store.add_contact_group(&new).unwrap().id;
+    settle(&mut storage, &mut [&mut a, &mut b]);
+    let emails = |d: &Device| {
+        let groups = d.store.contact_groups().unwrap();
+        let mut all: Vec<_> = groups[0].group.members.iter().map(|m| m.email.clone()).collect();
+        all.sort();
+        all.join(" ").replace("@example.com", "")
+    };
+    assert_eq!(emails(&b), "eva luis pau");
+    let in_b = b.store.contact_groups().unwrap()[0].group.members.clone();
+    let luis_b = in_b.iter().find_map(|m| m.contact_id).unwrap();
+    assert_eq!(b.store.contact_photo(luis_b).unwrap().as_deref(), Some(&[0, 159, 255][..]));
+    assert_eq!((b.count("contacts"), b.count("contact_photos")), (1, 1));
+
+    // Added on both at once: nobody is lost. Someone is taken out.
+    let mut more = members[..2].to_vec();
+    more.push(member(None, "de-a@example.com"));
+    a.store
+        .update_contact_group(group, &NewContactGroup { name: "Equipo".into(), members: more })
+        .unwrap();
+    let mut more = in_b.clone();
+    more.push(member(None, "de-b@example.com"));
+    let id = b.store.contact_groups().unwrap()[0].id;
+    b.store
+        .update_contact_group(id, &NewContactGroup { name: "Equipo".into(), members: more })
+        .unwrap();
+    settle(&mut storage, &mut [&mut a, &mut b]);
+    assert_eq!(
+        (emails(&a), emails(&b)),
+        ("de-a de-b eva luis".into(), "de-a de-b eva luis".into())
+    );
+
+    // Removing the account of a contact takes nobody out; deleting a contact does.
+    a.store.conn.execute("DELETE FROM dav_accounts", []).unwrap();
+    a.store.delete_contact(luis).unwrap();
+    settle(&mut storage, &mut [&mut a, &mut b]);
+    assert_eq!((emails(&a), emails(&b)), ("de-a de-b eva".into(), "de-a de-b eva".into()));
+    assert_eq!(b.count("contact_photos"), 0);
+    b.store.delete_contact_group(id).unwrap();
+    settle(&mut storage, &mut [&mut b, &mut a]);
+    assert_eq!((a.count("contact_groups"), a.count("contact_group_members")), (0, 0));
+}
+
+#[test]
+fn notification_rules_wait_for_what_they_name() {
+    let (mut a, mut b, mut storage) = (Device::new("a"), Device::new("b"), Storage::new());
+    let acc_a = a.account("ana@example.com");
+    let mail = |account_id| NewNotificationRule {
+        kind: rustlook_core::NotificationKind::Mail,
+        action: rustlook_core::NotificationAction::Mute,
+        account_id,
+        folder_id: None,
+        sender: "tienda".into(),
+        priority: None,
+        calendar_id: None,
+        feed_id: None,
+    };
+    a.store.add_notification_rule(&mail(Some(acc_a))).unwrap();
+    a.store.add_notification_rule(&mail(None)).unwrap();
+    settle(&mut storage, &mut [&mut a, &mut b]);
+    // Without its account, it would silence every other one.
+    assert_eq!(b.count("notification_rules"), 1);
+    let acc_b = b.account("ana@example.com");
+    settle(&mut storage, &mut [&mut b, &mut a]);
+    let rules = b.store.notification_rules().unwrap();
+    assert!(rules.iter().any(|r| r.rule == mail(Some(acc_b))) && rules.len() == 2);
 }

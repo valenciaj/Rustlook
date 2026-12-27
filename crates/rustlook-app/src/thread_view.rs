@@ -61,12 +61,18 @@ pub fn mark_seen(t: Option<&mut Thread>, id: i64) -> usize {
     t.unread
 }
 
+/// Column with the lines of a list row (sender and date, subject…), next to the avatar if it has
+/// one.
+pub fn row_text(row: &gtk::ListBoxRow) -> Option<gtk::Widget> {
+    row.child()?.last_child()
+}
+
 /// Number of messages next to the sender, if the thread has more than one.
 pub fn add_badge(row: &gtk::ListBoxRow, t: &Thread) {
     if t.len() < 2 {
         return;
     }
-    let Some(top) = row.child().and_then(|b| b.first_child()).and_downcast::<gtk::Box>() else {
+    let Some(top) = row_text(row).and_then(|b| b.first_child()).and_downcast::<gtk::Box>() else {
         return;
     };
     let badge = gtk::Label::builder()
@@ -216,7 +222,7 @@ pub fn add_expander(
     if !(s.enabled && s.nested) || t.len() < 2 {
         return None;
     }
-    let top = row.child().and_then(|b| b.first_child()).and_downcast::<gtk::Box>()?;
+    let top = row_text(row)?.first_child().and_downcast::<gtk::Box>()?;
     install_css();
     let button = gtk::ToggleButton::builder()
         .icon_name("pan-end-symbolic")

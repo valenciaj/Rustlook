@@ -35,6 +35,7 @@ async fn unsubscribes_by_email() {
         imap,
         smtp,
         auth: Default::default(),
+        jmap: None,
     };
     let acc = svc.add_account(&account, "secreto").await.unwrap();
 

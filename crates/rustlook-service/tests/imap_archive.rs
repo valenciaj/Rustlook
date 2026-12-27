@@ -34,6 +34,7 @@ async fn archive_by_date_and_auto() {
                 email: USER.into(),
                 imap: srv.clone(),
                 smtp: srv,
+                jmap: None,
             },
             "secreto",
         )

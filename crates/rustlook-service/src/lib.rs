@@ -5,7 +5,7 @@ use rustlook_core::{Account, AuthMethod, NewAccount, OAuthProvider};
 use rustlook_i18n::{tr, trf};
 use rustlook_secrets::{SecretKind, SecretStore};
 use rustlook_store::Store;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, RwLock};
 
@@ -13,25 +13,36 @@ pub mod actions;
 mod aliases;
 pub mod archive;
 mod autoreply;
+pub mod avatars;
+pub mod backup;
 pub mod bulk;
 pub mod calendar;
 pub mod checks;
 pub mod cloud;
 pub mod config;
+pub mod contacts;
 pub mod crypto;
 pub mod dav;
 mod device_place;
 pub mod device_sync;
 pub mod drafts;
+pub mod export;
 pub mod feeds;
+pub mod flags;
 pub mod folders;
 pub mod graph;
 pub mod idle;
 pub mod import;
 pub mod invitations;
+mod jmap;
 pub mod labels;
+pub mod live;
+pub mod notes;
+pub mod notices;
 mod oauth;
 pub mod phishing;
+pub mod pim_files;
+pub mod receipts;
 pub mod reminders;
 pub mod reply;
 pub mod schedule;
@@ -41,8 +52,10 @@ pub mod spam;
 pub mod storage;
 pub mod storage_move;
 pub mod sync;
+pub mod task_lists;
 pub mod tasks;
 pub mod unsubscribe;
+pub mod webhooks;
 
 const DB_FILE: &str = "rustlook.db";
 
@@ -117,6 +130,8 @@ pub struct Service {
     oauth_clients: RwLock<HashMap<OAuthProvider, rustlook_oauth::Client>>,
     oauth_refresh: tokio::sync::Mutex<()>,
     dav_sync: tokio::sync::Mutex<()>,
+    /// Something of a calendar or address book has changed here (see `live.rs`).
+    pim_changed: Arc<tokio::sync::Notify>,
     /// Taken while the list of folders changes, here or on the server.
     folder_list: tokio::sync::Mutex<()>,
     storage_sync: tokio::sync::Mutex<()>,
@@ -128,6 +143,11 @@ pub struct Service {
     /// `config.toml`, if the settings are kept in a file.
     config_file: Mutex<Option<PathBuf>>,
     spelling: checks::Spelling,
+    /// Taken while a backup is being made.
+    backup: tokio::sync::Mutex<()>,
+    /// Message-IDs that must not be notified (again): see `notices.rs`.
+    noticed: Mutex<HashSet<String>>,
+    webhooks: webhooks::State,
 }
 
 impl Service {
@@ -159,7 +179,17 @@ impl Service {
         Ok(Self::new(Store::open_in_memory()?, secrets))
     }
 
-    fn new(store: Store, secrets: Arc<dyn SecretStore>) -> Self {
+    fn new(mut store: Store, secrets: Arc<dyn SecretStore>) -> Self {
+        let pim_changed = Arc::new(tokio::sync::Notify::new());
+        store.on_pim_change({
+            let n = pim_changed.clone();
+            move || n.notify_one()
+        });
+        let webhooks = webhooks::State::default();
+        let wake = webhooks.wake.clone();
+        if let Err(e) = store.on_webhook_queued(move || wake.notify_one()) {
+            tracing::warn!(error = %e, "webhooks will only be sent once a minute");
+        }
         Self {
             store: Arc::new(Mutex::new(store)),
             secrets,
@@ -167,6 +197,7 @@ impl Service {
             oauth_clients: RwLock::default(),
             oauth_refresh: tokio::sync::Mutex::new(()),
             dav_sync: tokio::sync::Mutex::new(()),
+            pim_changed,
             folder_list: tokio::sync::Mutex::new(()),
             storage_sync: tokio::sync::Mutex::new(()),
             device_sync: tokio::sync::Mutex::new(()),
@@ -175,6 +206,9 @@ impl Service {
             cloud: RwLock::default(),
             config_file: Mutex::default(),
             spelling: checks::Spelling::default(),
+            backup: tokio::sync::Mutex::new(()),
+            noticed: Mutex::default(),
+            webhooks,
         }
     }
 
@@ -185,10 +219,18 @@ impl Service {
         self
     }
 
-    /// Connects over IMAP with the account (password or OAuth token from the keyring).
-    pub async fn imap_connect(&self, account: &Account) -> Result<rustlook_mail::imap::ImapClient> {
-        use rustlook_mail::imap::ImapClient;
+    /// Connects to the account's mail, over IMAP or JMAP, with its password or OAuth token from
+    /// the keyring.
+    pub async fn imap_connect(&self, account: &Account) -> Result<rustlook_mail::MailClient> {
+        use rustlook_mail::{imap::ImapClient, jmap::JmapClient};
         let credential = self.account_credential(account).await?;
+        if let Some(server) = &account.jmap {
+            let numbers =
+                jmap::AccountNumbers { store: self.store.clone(), account_id: account.id };
+            let client =
+                JmapClient::connect(server, &credential, Arc::new(numbers), self.insecure_tls);
+            return Ok(client.await?.into());
+        }
         let client = if self.insecure_tls {
             let tls = native_tls::TlsConnector::builder()
                 .danger_accept_invalid_certs(true)
@@ -199,7 +241,7 @@ impl Service {
         } else {
             ImapClient::connect(&account.imap, &credential).await?
         };
-        Ok(client)
+        Ok(client.into())
     }
 
     /// Current settings (those in `config.toml`).
@@ -266,29 +308,6 @@ impl Service {
         if let Err(e) = self.secrets.delete(&kind).await {
             tracing::warn!(error = %e, id, "could not delete the secret from the keyring");
         }
-        Ok(())
-    }
-
-    /// Changes the flags of a message locally and on the server.
-    pub async fn set_message_flags(
-        &self,
-        message_id: i64,
-        flags: rustlook_core::Flags,
-    ) -> Result<()> {
-        let (account, path, uid) = {
-            let store = self.store();
-            let m = store.message(message_id)?;
-            if m.flags == flags {
-                return Ok(());
-            }
-            store.set_flags(message_id, flags)?;
-            let f = store.folder(m.folder_id)?;
-            (store.account(f.account_id)?, f.path, m.uid)
-        };
-        let mut client = self.imap_connect(&account).await?;
-        client.select(&path).await?;
-        client.store_flags(uid, flags).await?;
-        let _ = client.logout().await;
         Ok(())
     }
 

@@ -10,7 +10,7 @@ use crate::shortcuts::{self, Command};
 use adw::prelude::*;
 use gtk::gdk::ModifierType as Mods;
 use gtk::glib;
-use rustlook_core::{FolderRole, MessageSummary, Thread};
+use rustlook_core::{FolderRole, MessageSummary, SearchCriteria, Thread};
 use rustlook_i18n::{tr, trf};
 use rustlook_service::bulk::{BulkAction, BulkReport};
 use std::cell::{Cell, RefCell};
@@ -21,7 +21,7 @@ use std::rc::Rc;
 const ADD: Mods = if cfg!(target_os = "macos") { Mods::META_MASK } else { Mods::CONTROL_MASK };
 
 /// What the list shows; the selection is only kept while it is the same.
-type Listed = (Option<Entry>, String);
+type Listed = (Option<Entry>, Option<SearchCriteria>);
 
 pub(super) struct Selection {
     /// The bar is showing: the actions are for the selected messages, not for the open one.
@@ -127,6 +127,14 @@ impl Selection {
         &self.snooze_menu
     }
 
+    pub(super) fn move_menu(&self) -> &gtk::MenuButton {
+        &self.move_menu
+    }
+
+    pub(super) fn label_menu(&self) -> &gtk::MenuButton {
+        &self.label_menu
+    }
+
     pub(super) fn bar(&self) -> &gtk::Revealer {
         &self.bar
     }
@@ -167,8 +175,11 @@ fn is_child(row: &gtk::ListBoxRow) -> bool {
 
 /// Box of the row where the checkbox goes, as its first child.
 fn check_place(row: &gtk::ListBoxRow) -> Option<gtk::Box> {
-    let content = row.child()?;
-    let place = if is_child(row) { content } else { content.first_child()? };
+    let place = if is_child(row) {
+        row.child()?
+    } else {
+        crate::thread_view::row_text(row)?.first_child()?
+    };
     place.downcast().ok()
 }
 
@@ -201,6 +212,8 @@ impl MailView {
         let delete = gtk::Button::builder().icon_name("user-trash-symbolic").build();
         shortcuts::tooltip(&delete, tr("Delete"), Command::Delete);
         shortcuts::tooltip(&s.snooze_menu, tr("Snooze"), Command::Snooze);
+        let export = gtk::Button::builder().icon_name(crate::exporter::ICON).build();
+        shortcuts::tooltip(&export, tr("Export…"), Command::SaveAs);
         for w in [
             archive.upcast_ref::<gtk::Widget>(),
             s.snooze_menu.upcast_ref(),
@@ -210,6 +223,7 @@ impl MailView {
             s.label_menu.upcast_ref(),
             s.read.upcast_ref(),
             s.star.upcast_ref(),
+            export.upcast_ref(),
         ] {
             // Clicks leave the focus on the list, where the keys work.
             w.set_focus_on_click(false);
@@ -237,6 +251,9 @@ impl MailView {
         on_click(&s.read, |v| v.act_selected(Action::ToggleSeen));
         on_click(&s.star, |v| v.act_selected(Action::ToggleFlag));
         on_click(&s.spam, |v| v.act_selected(Action::Spam(!v.selected_in_junk())));
+        on_click(&export, |v| {
+            v.export_selected();
+        });
         on_click(&close, |v| {
             v.unselect();
         });
@@ -575,9 +592,9 @@ impl MailView {
 
     /// Before rebuilding the list: what to select again. Nothing if it is going to show
     /// something else.
-    pub(super) fn keep_selection(&self, query: &str) -> Option<Kept> {
+    pub(super) fn keep_selection(&self, search: Option<SearchCriteria>) -> Option<Kept> {
         let s = &self.selection;
-        let listed = Some((self.current.get(), query.to_string()));
+        let listed = Some((self.current.get(), search));
         let same = s.listed.replace(listed.clone()) == listed;
         s.paused.set(true);
         if !same {

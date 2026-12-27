@@ -18,6 +18,11 @@ const REPEATS: [(&str, Option<&str>); 6] = [
     (msg!("Every year"), Some("FREQ=YEARLY")),
 ];
 
+/// Name of a recurrence; the rule itself if it is not one of the usual ones.
+pub fn repeat_name(rrule: &str) -> &str {
+    REPEATS.iter().find(|r| r.1 == Some(rrule)).map_or(rrule, |r| tr(r.0))
+}
+
 fn local(d: DateTime<Utc>) -> chrono::DateTime<Local> {
     d.with_timezone(&Local)
 }
@@ -271,7 +276,10 @@ pub fn present_at(
             reminder: notice.selected(),
         };
         let res = match saved.get() {
-            Some(id) => svc.store().update_event(id, &new),
+            Some(id) => match &existing {
+                Some(old) => svc.store().save_event_form(id, &old.event, &new),
+                None => svc.store().update_event(id, &new),
+            },
             None => svc.store().add_event(&new),
         };
         match res {

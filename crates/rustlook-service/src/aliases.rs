@@ -81,6 +81,7 @@ mod tests {
             imap: server.clone(),
             smtp: server,
             auth: Default::default(),
+            jmap: None,
         };
         let acc = svc.add_account(&new, "x").await.unwrap();
         let aliases =

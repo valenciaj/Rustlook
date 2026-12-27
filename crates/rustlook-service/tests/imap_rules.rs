@@ -29,6 +29,7 @@ async fn rules_apply_only_to_new_inbox_mail() {
                 email: "ana@example.com".into(),
                 imap: srv.clone(),
                 smtp: srv,
+                jmap: None,
             },
             "secreto",
         )

@@ -8,6 +8,8 @@
 //! `sync_records`.
 
 use crate::{Error, Result, Store, spam};
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use chrono::{DateTime, Utc};
 use rusqlite::types::{Value as Sql, ValueRef};
 use rusqlite::{Connection, OptionalExtension, params, params_from_iter};
@@ -24,19 +26,26 @@ pub const SETTINGS: &str = "settings";
 pub const MAIL: &str = "mail";
 pub const CALENDAR: &str = "calendar";
 pub const CONTACTS: &str = "contacts";
+/// Apart from the contacts, so as not to send them all again when one changes.
+pub const PHOTOS: &str = "photos";
+pub const NOTES: &str = "notes";
 pub const NEWS: &str = "news";
 pub const JUNK: &str = "junk";
-pub const PARTS: [&str; 6] = [SETTINGS, MAIL, CALENDAR, CONTACTS, NEWS, JUNK];
+pub const PARTS: [&str; 8] = [SETTINGS, MAIL, CALENDAR, CONTACTS, PHOTOS, NOTES, NEWS, JUNK];
 
 const SETTING: &str = "setting";
 /// Name of the only field of a setting.
 const VALUE: &str = "value";
+/// Name that stands for binary data, in base64.
+const BINARY: &str = "base64";
 /// Key of the calendar and the address book that every database is created with.
 const DEFAULT_KEY: &str = "default";
 
 enum Ref {
     Account,
     Folder,
+    /// A contact, also of an address book that syncs with a server. It may not be here.
+    Contact,
     /// An item of another synced kind.
     Item(&'static str),
 }
@@ -58,6 +67,12 @@ struct Table {
     key: Key,
     /// Column that cannot be repeated.
     unique: Option<&'static str>,
+    /// Column for new rows only, with its SQL: it is not synced.
+    insert: Option<(&'static str, &'static str)>,
+    /// The first row is the one that every database is created with.
+    first_is_default: bool,
+    /// Columns that only make sense from the same device: they all win or lose at once.
+    together: &'static [&'static str],
     /// Tables and columns of what it holds: it is not deleted while there is something inside.
     holds: &'static [(&'static str, &'static str)],
     /// If this text changes on two devices at once, both are kept. With the column of the title.
@@ -67,10 +82,9 @@ struct Table {
 enum Source {
     /// Given by the caller: they are not in the database.
     Settings,
-    Signature,
     Snooze,
     Spam,
-    Table(Table),
+    Table(&'static Table),
 }
 
 struct Kind {
@@ -86,25 +100,44 @@ const TABLE: Table = Table {
     refs: &[],
     key: Key::Natural(&[]),
     unique: None,
+    insert: None,
+    first_is_default: false,
+    together: &[],
     holds: &[],
     keep_both: None,
 };
 
-const fn table(name: &'static str, part: &'static str, t: Table) -> Kind {
+const fn table(name: &'static str, part: &'static str, t: &'static Table) -> Kind {
     Kind { name, part, source: Source::Table(t) }
 }
+
+/// A text with formatting.
+const RICH: &[&str] = &["body", "html", "images"];
 
 /// Kinds, with those that others refer to first.
 ///
 /// Left out on purpose: passwords and keys; scheduled messages and the auto-reply, which would
-/// be sent once per device; and what already syncs with a server.
+/// be sent once per device, and the webhooks, for the same reason; and what already syncs with a
+/// server.
 const KINDS: &[Kind] = &[
     Kind { name: SETTING, part: SETTINGS, source: Source::Settings },
-    Kind { name: "signature", part: MAIL, source: Source::Signature },
+    table(
+        "signature",
+        MAIL,
+        &Table {
+            name: "signatures",
+            columns: &["name", "body", "html", "images", "is_default", "position"],
+            refs: &[("account_id", Ref::Account)],
+            // Not by id: saving them writes all the rows again.
+            key: Key::Natural(&["account_id", "name"]),
+            together: RICH,
+            ..TABLE
+        },
+    ),
     table(
         "alias",
         MAIL,
-        Table {
+        &Table {
             name: "account_aliases",
             columns: &["email", "name", "position"],
             refs: &[("account_id", Ref::Account)],
@@ -115,11 +148,25 @@ const KINDS: &[Kind] = &[
     table(
         "template",
         MAIL,
-        Table {
+        &Table {
             name: "templates",
-            columns: &["name", "subject", "body"],
+            columns: &["name", "subject", "body", "html", "images"],
             key: Key::First(&["name"]),
             unique: Some("name"),
+            together: RICH,
+            keep_both: Some(("body", "name")),
+            ..TABLE
+        },
+    ),
+    table(
+        "text_block",
+        MAIL,
+        &Table {
+            name: "text_blocks",
+            columns: &["name", "body", "html", "images"],
+            key: Key::First(&["name"]),
+            unique: Some("name"),
+            together: RICH,
             keep_both: Some(("body", "name")),
             ..TABLE
         },
@@ -127,7 +174,7 @@ const KINDS: &[Kind] = &[
     table(
         "label",
         MAIL,
-        Table {
+        &Table {
             name: "labels",
             columns: &["name", "color", "keyword", "position"],
             key: Key::Natural(&["keyword"]),
@@ -138,7 +185,7 @@ const KINDS: &[Kind] = &[
     table(
         "rule",
         MAIL,
-        Table {
+        &Table {
             name: "rules",
             columns: &["name", "field", "contains", "action", "enabled"],
             refs: &[
@@ -161,7 +208,7 @@ const KINDS: &[Kind] = &[
     table(
         "saved_search",
         MAIL,
-        Table {
+        &Table {
             name: "saved_searches",
             columns: &[
                 "name",
@@ -172,6 +219,12 @@ const KINDS: &[Kind] = &[
                 "newer_than_days",
                 "include_trash",
                 "position",
+                "sender",
+                "recipient",
+                "date_from",
+                "date_to",
+                "min_size",
+                "max_size",
             ],
             refs: &[("account_id", Ref::Account), ("label_id", Ref::Item("label"))],
             key: Key::First(&["name", "query", "account_id", "label_id"]),
@@ -182,11 +235,12 @@ const KINDS: &[Kind] = &[
     table(
         "calendar",
         CALENDAR,
-        Table {
+        &Table {
             name: "calendars",
             filter: "t.dav_account_id IS NULL AND t.account_id IS NULL",
             columns: &["name", "color", "has_events", "has_tasks"],
             key: Key::First(&["name"]),
+            first_is_default: true,
             holds: &[("events", "calendar_id"), ("tasks", "calendar_id")],
             ..TABLE
         },
@@ -194,7 +248,7 @@ const KINDS: &[Kind] = &[
     table(
         "event",
         CALENDAR,
-        Table {
+        &Table {
             name: "events",
             filter: "t.calendar_id IN (SELECT id FROM calendars
                      WHERE dav_account_id IS NULL AND account_id IS NULL)",
@@ -217,7 +271,7 @@ const KINDS: &[Kind] = &[
     table(
         "task",
         CALENDAR,
-        Table {
+        &Table {
             name: "tasks",
             filter: "t.calendar_id IN (SELECT id FROM calendars
                      WHERE dav_account_id IS NULL AND account_id IS NULL)",
@@ -231,6 +285,9 @@ const KINDS: &[Kind] = &[
                 "status",
                 "percent",
                 "completed_at",
+                "parent_uid",
+                "depends_on",
+                "labels",
             ],
             refs: &[("calendar_id", Ref::Item("calendar"))],
             key: Key::First(&["uid"]),
@@ -240,11 +297,12 @@ const KINDS: &[Kind] = &[
     table(
         "address_book",
         CONTACTS,
-        Table {
+        &Table {
             name: "address_books",
             filter: "t.dav_account_id IS NULL AND t.account_id IS NULL",
             columns: &["name"],
             key: Key::First(&["name"]),
+            first_is_default: true,
             holds: &[("contacts", "address_book_id")],
             ..TABLE
         },
@@ -252,23 +310,116 @@ const KINDS: &[Kind] = &[
     table(
         "contact",
         CONTACTS,
-        Table {
+        &Table {
             name: "contacts",
             filter: "t.address_book_id IN (SELECT id FROM address_books
                      WHERE dav_account_id IS NULL AND account_id IS NULL)",
-            columns: &["uid", "full_name", "emails", "phones", "organization", "notes"],
+            columns: &[
+                "uid",
+                "full_name",
+                "emails",
+                "phones",
+                "organization",
+                "notes",
+                "categories",
+                "custom",
+            ],
             refs: &[("address_book_id", Ref::Item("address_book"))],
             key: Key::First(&["uid"]),
             ..TABLE
         },
     ),
     table(
+        "contact_photo",
+        PHOTOS,
+        &Table {
+            name: "contact_photos",
+            filter: "t.contact_id IN (SELECT c.id FROM contacts c
+                     JOIN address_books b ON b.id = c.address_book_id
+                     WHERE b.dav_account_id IS NULL AND b.account_id IS NULL)",
+            columns: &["data"],
+            refs: &[("contact_id", Ref::Item("contact"))],
+            key: Key::Natural(&["contact_id"]),
+            ..TABLE
+        },
+    ),
+    table(
+        "contact_group",
+        CONTACTS,
+        &Table { name: "contact_groups", columns: &["name"], key: Key::First(&["name"]), ..TABLE },
+    ),
+    table(
+        "contact_group_member",
+        CONTACTS,
+        &Table {
+            name: "contact_group_members",
+            columns: &["name", "email"],
+            refs: &[("group_id", Ref::Item("contact_group")), ("contact_id", Ref::Contact)],
+            key: Key::Natural(&["group_id", "email"]),
+            insert: Some((
+                "position",
+                "(SELECT COALESCE(MAX(position), -1) + 1 FROM contact_group_members)",
+            )),
+            ..TABLE
+        },
+    ),
+    table(
+        "note_group",
+        NOTES,
+        &Table {
+            name: "note_groups",
+            columns: &["name"],
+            key: Key::First(&["name"]),
+            unique: Some("name"),
+            holds: &[("notes", "group_id")],
+            ..TABLE
+        },
+    ),
+    table(
+        "note",
+        NOTES,
+        &Table {
+            name: "notes",
+            columns: &["title", "body", "color", "pinned", "created_at", "updated_at"],
+            refs: &[("group_id", Ref::Item("note_group"))],
+            key: Key::First(&["created_at", "title", "body"]),
+            keep_both: Some(("body", "title")),
+            ..TABLE
+        },
+    ),
+    table(
         "feed",
         NEWS,
-        Table {
+        &Table {
             name: "feeds",
             columns: &["url", "custom_title", "folder", "update_minutes", "paused"],
             key: Key::Natural(&["url"]),
+            ..TABLE
+        },
+    ),
+    // Last: it refers to calendars and feeds.
+    table(
+        "notification_rule",
+        MAIL,
+        &Table {
+            name: "notification_rules",
+            columns: &["position", "kind", "action", "sender", "priority", "enabled"],
+            refs: &[
+                ("account_id", Ref::Account),
+                ("folder_id", Ref::Folder),
+                ("calendar_id", Ref::Item("calendar")),
+                ("feed_id", Ref::Item("feed")),
+            ],
+            key: Key::First(&[
+                "kind",
+                "action",
+                "sender",
+                "priority",
+                "account_id",
+                "folder_id",
+                "calendar_id",
+                "feed_id",
+            ]),
             ..TABLE
         },
     ),
@@ -332,7 +483,8 @@ fn corrupt(e: serde_json::Error) -> Error {
 
 fn to_json(v: ValueRef) -> Value {
     match v {
-        ValueRef::Null | ValueRef::Blob(_) => Value::Null,
+        ValueRef::Null => Value::Null,
+        ValueRef::Blob(b) => json!({ BINARY: STANDARD.encode(b) }),
         ValueRef::Integer(n) => n.into(),
         ValueRef::Real(n) => n.into(),
         ValueRef::Text(t) => String::from_utf8_lossy(t).into(),
@@ -348,7 +500,10 @@ fn to_sql(v: &Value) -> Sql {
             None => n.as_f64().map_or(Sql::Null, Sql::Real),
         },
         Value::String(s) => s.clone().into(),
-        v => v.to_string().into(),
+        v => match v.get(BINARY).and_then(Value::as_str) {
+            Some(data) => STANDARD.decode(data).map_or(Sql::Null, Sql::Blob),
+            None => v.to_string().into(),
+        },
     }
 }
 
@@ -377,6 +532,18 @@ fn ref_to_value(c: &Connection, r: &Ref, id: i64) -> Result<Option<Value>> {
                 |r| Ok(json!([r.get::<_, String>(0)?, r.get::<_, String>(1)?])),
             )
             .optional()?,
+        // With the account it comes from, to tell a deleted contact from a removed account.
+        Ref::Contact => c
+            .prepare_cached(
+                "SELECT c.uid, COALESCE(d.url || ' ' || d.username, lower(a.email))
+                 FROM contacts c JOIN address_books b ON b.id = c.address_book_id
+                 LEFT JOIN dav_accounts d ON d.id = b.dav_account_id
+                 LEFT JOIN accounts a ON a.id = b.account_id WHERE c.id = ?1",
+            )?
+            .query_row([id], |r| {
+                Ok(json!([r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?]))
+            })
+            .optional()?,
         Ref::Item(kind) => c
             .prepare_cached("SELECT key FROM sync_records WHERE kind = ?1 AND local_id = ?2")?
             .query_row(params![kind, id], |r| Ok(Value::String(r.get(0)?)))
@@ -399,6 +566,10 @@ fn value_to_ref(c: &Connection, r: &Ref, v: &Value) -> Result<Option<i64>> {
             )
             .optional()?)
         }
+        Ref::Contact => Ok(c
+            .prepare_cached("SELECT id FROM contacts WHERE uid = ?1 ORDER BY id LIMIT 1")?
+            .query_row([v[0].as_str()], |r| r.get(0))
+            .optional()?),
         Ref::Item(kind) => Ok(c
             .prepare_cached(
                 "SELECT local_id FROM sync_records
@@ -455,8 +626,8 @@ impl Table {
         let columns = match &self.key {
             Key::Natural(c) | Key::First(c) => c,
         };
-        let base = match (id, self.holds.is_empty()) {
-            (1, false) => DEFAULT_KEY.to_string(),
+        let base = match (id, self.first_is_default) {
+            (1, true) => DEFAULT_KEY.to_string(),
             _ => short_hash(&joined(values, columns).to_lowercase()),
         };
         if !taken(&base) {
@@ -477,6 +648,8 @@ impl Table {
             args.push(match reference {
                 Some((_, r)) if !v.is_null() => match value_to_ref(c, r, v)? {
                     Some(id) => id.into(),
+                    // The address is enough.
+                    None if matches!(r, Ref::Contact) => Sql::Null,
                     None => return Ok(None),
                 },
                 _ => to_sql(v),
@@ -497,12 +670,16 @@ impl Table {
                     .join(", "),
                 columns.len() + 1
             ),
-            None => format!(
-                "INSERT INTO {} ({}) VALUES ({})",
-                self.name,
-                columns.join(", "),
-                (1..=columns.len()).map(|i| format!("?{i}")).collect::<Vec<_>>().join(", ")
-            ),
+            None => {
+                let mut names = columns.clone();
+                let mut values: Vec<_> = (1..=columns.len()).map(|i| format!("?{i}")).collect();
+                if let Some((column, sql)) = self.insert {
+                    names.push(column);
+                    values.push(sql.into());
+                }
+                let (names, values) = (names.join(", "), values.join(", "));
+                format!("INSERT INTO {} ({names}) VALUES ({values})", self.name)
+            }
         };
         args.extend(id.map(Sql::from));
         let mut st = c.prepare_cached(&sql)?;
@@ -544,6 +721,18 @@ impl Table {
     /// with it, but it must not disappear from the others.
     fn lost_account(&self, c: &Connection, shadow: &Values) -> Result<bool> {
         for (column, r) in self.refs {
+            if let (Ref::Contact, Some(from)) = (r, shadow.get(*column).and_then(|v| v[1].as_str()))
+            {
+                let here: bool = c.query_row(
+                    "SELECT EXISTS (SELECT 1 FROM dav_accounts WHERE url || ' ' || username = ?1)
+                     OR EXISTS (SELECT 1 FROM accounts WHERE lower(email) = ?1)",
+                    [from],
+                    |r| r.get(0),
+                )?;
+                if !here {
+                    return Ok(true);
+                }
+            }
             let email = match (r, shadow.get(*column)) {
                 (Ref::Account, Some(v)) => v.as_str(),
                 (Ref::Folder, Some(v)) => v[0].as_str(),
@@ -593,9 +782,6 @@ impl Source {
                 let one = |(k, v): (&String, &Value)| natural(k.clone(), value(VALUE, v.clone()));
                 return Ok(settings.iter().map(one).collect());
             }
-            Source::Signature => ("SELECT lower(email), signature FROM accounts", |r| {
-                Ok((r.get(0)?, vec![("signature", to_json(r.get_ref(1)?))]))
-            }),
             Source::Snooze => (
                 "SELECT lower(a.email) || char(10) || m.message_id, MAX(m.snoozed_until)
                      FROM messages m JOIN folders f ON f.id = m.folder_id
@@ -620,7 +806,6 @@ impl Source {
     /// What to do with something that was here and no longer is.
     fn gone(&self, c: &Connection, key: &str, shadow: &Values, now: DateTime<Utc>) -> Result<Gone> {
         let detached = match self {
-            Source::Signature => true,
             Source::Table(t) => t.lost_account(c, shadow)?,
             Source::Snooze if until(shadow).is_none_or(|t| t <= now) => return Ok(Gone::Forget),
             Source::Snooze => {
@@ -656,10 +841,6 @@ impl Source {
                 let here = t.read(c, Some(id))?.pop();
                 return Ok(here.and_then(|l| Some((l.id, l.values?))));
             }
-            Source::Signature => {
-                let sql = "UPDATE accounts SET signature = ?2 WHERE lower(email) = ?1";
-                c.execute(sql, params![key, text("signature")])? > 0
-            }
             Source::Snooze => {
                 let (email, message) = split_key(key);
                 let Some(account) = account_id(c, email)? else { return Ok(None) };
@@ -681,7 +862,7 @@ impl Source {
     fn delete(&self, c: &Connection, key: &str, id: Option<i64>) -> Result<bool> {
         match self {
             Source::Table(t) => return id.map_or(Ok(true), |id| t.delete(c, id)),
-            Source::Settings | Source::Signature => {}
+            Source::Settings => {}
             Source::Snooze => {
                 let (email, message) = split_key(key);
                 if let Some(account) = account_id(c, email)? {
@@ -845,9 +1026,15 @@ impl Store {
                         row.record.change(device, ms, true, new);
                     }
                     Some(shadow) => {
+                        let differs =
+                            |k: &str| shadow.get(k).is_some_and(|old| Some(old) != values.get(k));
+                        let together = match &kind.source {
+                            Source::Table(t) if t.together.iter().any(|k| differs(k)) => t.together,
+                            _ => &[],
+                        };
                         let changed = values
                             .iter()
-                            .filter(|(k, v)| shadow.get(*k).is_some_and(|old| old != *v))
+                            .filter(|(k, _)| differs(k) || together.contains(&k.as_str()))
                             .map(|(k, v)| (k.clone(), v.clone()))
                             .collect::<Vec<_>>();
                         // Columns that did not exist until this version.
@@ -994,6 +1181,14 @@ impl Store {
                 }
             }
         }
+        // Two devices may have chosen different ones at once. It is noted down as a change made
+        // here; the others choose the same one.
+        out.changed += tx.execute(
+            "UPDATE signatures SET is_default = 0 WHERE is_default AND EXISTS (
+                 SELECT 1 FROM signatures o WHERE o.account_id = signatures.account_id
+                 AND o.is_default AND o.name < signatures.name)",
+            [],
+        )?;
         tx.commit()?;
         Ok(out)
     }

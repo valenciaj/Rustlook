@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Narrow column of icons on the left to switch between Mail, Calendar, Contacts, Tasks
-//! and News, as in Outlook. The names are in the tooltips.
+//! Narrow column of icons on the left to switch between Mail, Calendar, Contacts, Tasks,
+//! Notes and News, as in Outlook. The names are in the tooltips.
 
 use crate::shortcuts::{self, Command};
 use adw::prelude::*;
@@ -12,6 +12,7 @@ const PAGES: &[(Command, &str)] = &[
     (Command::ViewCalendar, "calendar"),
     (Command::ViewContacts, "contacts"),
     (Command::ViewTasks, "tasks"),
+    (Command::ViewNotes, "notes"),
     (Command::ViewFeeds, "feeds"),
 ];
 
@@ -25,6 +26,7 @@ fn title(command: Command) -> &'static str {
         Command::ViewCalendar => tr("Calendar"),
         Command::ViewContacts => tr("Contacts"),
         Command::ViewTasks => tr("Tasks"),
+        Command::ViewNotes => tr("Notes"),
         Command::ViewFeeds => tr("News"),
         _ => tr("Mail"),
     }

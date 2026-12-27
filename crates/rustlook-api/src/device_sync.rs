@@ -48,7 +48,7 @@ mod tests {
         };
         st.service.start_device_sync(&conf, Start::First { replace: false }).await.unwrap();
         let (s, v) = send(app.clone(), "POST", "/v1/device-sync/run", None, None).await;
-        assert_eq!((s, v["sent"].as_i64()), (StatusCode::OK, Some(6)), "{v}");
+        assert_eq!((s, v["sent"].as_i64()), (StatusCode::OK, Some(8)), "{v}");
         let (s, v) = get(app.clone(), "/v1/device-sync", None).await;
         assert_eq!((s, v["devices"][0]["name"].as_str()), (StatusCode::OK, Some("Torre")));
         assert!(v["last_sync"].is_string());

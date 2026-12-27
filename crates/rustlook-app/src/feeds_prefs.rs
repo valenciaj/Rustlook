@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Preferences → News: every setting of `[feeds]` in config.toml.
+//! Preferences → News: the settings of `[feeds]` in config.toml (`notify` is in Notifications).
 
 use crate::icons::RowIcon;
 use adw::prelude::*;
@@ -15,7 +15,6 @@ pub struct FeedsPrefs {
     open_as: adw::ComboRow,
     images: adw::SwitchRow,
     mark_read: adw::SwitchRow,
-    notify: adw::SwitchRow,
 }
 
 fn spin(title: &str, subtitle: &str, max: f64, step: f64, value: u32) -> adw::SpinRow {
@@ -84,12 +83,6 @@ pub fn page(dialog: &adw::PreferencesDialog, c: &Config) -> FeedsPrefs {
         .with_icon("image-x-generic-symbolic"),
         mark_read: switch(tr("Mark news as read when opened"), "", f.mark_read_on_open)
             .with_icon("mail-read-symbolic"),
-        notify: switch(
-            tr("Notify about new items"),
-            tr("With the window in the background"),
-            f.notify,
-        )
-        .with_icon("preferences-system-notifications-symbolic"),
     };
     let page = adw::PreferencesPage::builder()
         .title(tr("News"))
@@ -102,7 +95,7 @@ pub fn page(dialog: &adw::PreferencesDialog, c: &Config) -> FeedsPrefs {
         }
         page.add(&g);
     };
-    group(tr("Checking"), &[p.update.upcast_ref(), p.on_start.upcast_ref(), p.notify.upcast_ref()]);
+    group(tr("Checking"), &[p.update.upcast_ref(), p.on_start.upcast_ref()]);
     group(
         tr("Reading"),
         &[p.open_as.upcast_ref(), p.images.upcast_ref(), p.mark_read.upcast_ref()],
@@ -131,6 +124,5 @@ impl FeedsPrefs {
             if self.open_as.selected() == 1 { FeedOpen::WebPage } else { FeedOpen::Summary };
         f.remote_images = self.images.is_active();
         f.mark_read_on_open = self.mark_read.is_active();
-        f.notify = self.notify.is_active();
     }
 }

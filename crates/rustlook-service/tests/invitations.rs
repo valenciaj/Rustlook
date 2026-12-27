@@ -65,6 +65,7 @@ async fn invite_and_answer() {
         imap,
         smtp,
         auth: Default::default(),
+        jmap: None,
     };
     let acc = svc.add_account(&new, "secreto").await.unwrap();
     let tag = std::process::id();
