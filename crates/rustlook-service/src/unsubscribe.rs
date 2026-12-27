@@ -97,7 +97,7 @@ fn mailto(url: &Url) -> Option<Unsubscribe> {
 
 /// Is it an address of this computer or the local network? A message must not be able to send
 /// requests there.
-fn is_local(url: &Url) -> bool {
+pub(crate) fn is_local(url: &Url) -> bool {
     let host = url.host_str().unwrap_or_default().trim_end_matches('.').to_ascii_lowercase();
     let ip = host.trim_start_matches('[').trim_end_matches(']').parse::<IpAddr>();
     match ip.map(|ip| ip.to_canonical()) {

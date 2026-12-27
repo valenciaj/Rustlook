@@ -49,6 +49,7 @@ mod storage;
 mod tasks;
 mod threads;
 mod unsubscribe;
+mod webhooks;
 
 pub const OPENAPI_YAML: &str = include_str!("../openapi/rustlook.yaml");
 
@@ -109,6 +110,7 @@ pub fn router(state: AppState) -> Router {
         .merge(unsubscribe::routes())
         .merge(receipts::routes())
         .merge(snooze::routes())
+        .merge(webhooks::routes())
         .route_layer(middleware::from_fn_with_state(state.clone(), auth));
 
     let app = Router::new()
@@ -161,17 +163,19 @@ pub async fn serve(config: &ApiConfig, service: Arc<Service>) -> std::io::Result
     axum::serve(listener, router(state)).await
 }
 
-async fn auth(State(st): State<AppState>, req: Request, next: Next) -> Response {
+/// Token a request comes with, if it is valid. Without one it is `None`, in local mode.
+#[derive(Clone, Copy)]
+pub(crate) struct TokenId(pub Option<i64>);
+
+async fn auth(State(st): State<AppState>, mut req: Request, next: Next) -> Response {
     let token = req
         .headers()
         .get(header::AUTHORIZATION)
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.strip_prefix("Bearer "));
-    let ok = match token {
-        Some(t) => st.service.store().verify_api_token(t).unwrap_or(false),
-        None => false,
-    };
-    if ok || (!st.require_token && local::is_local(req.uri(), req.headers())) {
+    let id = token.and_then(|t| st.service.store().verify_api_token(t).unwrap_or(None));
+    req.extensions_mut().insert(TokenId(id));
+    if id.is_some() || (!st.require_token && local::is_local(req.uri(), req.headers())) {
         next.run(req).await
     } else if !st.require_token {
         let error = "without a token, only programs on this computer can use the API";

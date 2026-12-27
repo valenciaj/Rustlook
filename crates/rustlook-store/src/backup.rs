@@ -265,6 +265,8 @@ impl Store {
                 &now.to_rfc3339_opts(SecondsFormat::Secs, true),
             ],
         )?;
+        // They were sent, or too long ago to matter.
+        self.conn.execute("DELETE FROM webhook_deliveries", [])?;
         if auto_replies {
             self.conn.execute("UPDATE autoreplies SET enabled = 0", [])?;
         }

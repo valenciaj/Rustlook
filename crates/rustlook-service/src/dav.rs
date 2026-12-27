@@ -197,6 +197,12 @@ impl Service {
     }
 
     pub async fn sync_dav(&self, id: i64) -> Result<DavSyncReport> {
+        let r = self.connect_and_sync_dav(id).await;
+        self.webhook_sync_result(rustlook_store::WebhookSource::Dav(id), &r);
+        r
+    }
+
+    async fn connect_and_sync_dav(&self, id: i64) -> Result<DavSyncReport> {
         let _guard = self.dav_sync.lock().await;
         let account = self.store().dav_account(id)?;
         let (remote, found) = self.connect_remote(&account).await?;

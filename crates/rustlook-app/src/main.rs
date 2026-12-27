@@ -85,6 +85,7 @@ mod tasks_view;
 mod thread_prefs;
 mod thread_view;
 mod unsubscribe_bar;
+mod webhook_prefs;
 
 use adw::prelude::*;
 use rustlook_core::config::Config;
@@ -231,6 +232,12 @@ async fn start(window: adw::ApplicationWindow) {
                 tracing::error!(error = %e, "the REST API could not start");
             }
         });
+    }
+
+    RUNTIME.spawn(service.clone().run_webhooks());
+    if let Some(app) = window.application() {
+        let svc = service.clone();
+        app.connect_shutdown(move |_| RUNTIME.block_on(svc.stop_webhooks()));
     }
 
     install_actions(&window, &service);

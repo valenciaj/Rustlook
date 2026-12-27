@@ -44,6 +44,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0030_sync_conflicts.sql"),
     include_str!("../migrations/0031_incremental_sync.sql"),
     include_str!("../migrations/0036_notification_rules.sql"),
+    include_str!("../migrations/0037_webhooks.sql"),
 ];
 
 /// Schema version that creates the address book (`0006_calendar_contacts.sql`).
@@ -115,6 +116,7 @@ impl Store {
         conn.pragma_update_and_check(None, "journal_mode", "WAL", |_| Ok(()))?;
         let mut store = Self { conn, on_pim_change: None };
         store.migrate()?;
+        store.watch_for_webhooks()?;
         Ok(store)
     }
 
@@ -845,21 +847,28 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// Revokes a token. The webhooks it set up stop too: it must not leave a way out for the data.
     pub fn delete_api_token(&self, id: i64) -> Result<()> {
-        match self.conn.execute("DELETE FROM api_tokens WHERE id = ?1", [id])? {
-            0 => Err(Error::NotFound),
-            _ => Ok(()),
+        let tx = self.conn.unchecked_transaction()?;
+        self.stop_token_webhooks(id)?;
+        if tx.execute("DELETE FROM api_tokens WHERE id = ?1", [id])? == 0 {
+            return Err(Error::NotFound);
         }
+        Ok(tx.commit()?)
     }
 
     /// Checks a token by looking up its hash (the secret is never stored in the clear).
-    pub fn verify_api_token(&self, token: &str) -> Result<bool> {
-        let n = self.conn.execute(
-            "UPDATE api_tokens SET last_used_at = strftime('%Y-%m-%dT%H:%M:%SZ','now')
-             WHERE token_sha256 = ?1",
-            [sha256_hex(token)],
-        )?;
-        Ok(n > 0)
+    /// Returns its id.
+    pub fn verify_api_token(&self, token: &str) -> Result<Option<i64>> {
+        Ok(self
+            .conn
+            .query_row(
+                "UPDATE api_tokens SET last_used_at = strftime('%Y-%m-%dT%H:%M:%SZ','now')
+                 WHERE token_sha256 = ?1 RETURNING id",
+                [sha256_hex(token)],
+                |r| r.get(0),
+            )
+            .optional()?)
     }
 }
 
@@ -1086,9 +1095,11 @@ mod storage;
 mod task_lists;
 mod tasks;
 mod threads;
+mod webhooks;
 pub use notes::NoteFilter;
 pub use task_lists::task_list_name;
 pub use tasks::TaskFilter;
+pub use webhooks::{WebhookData, WebhookDelivery, WebhookSource};
 
 #[cfg(test)]
 mod tests;

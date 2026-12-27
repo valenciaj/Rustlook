@@ -64,6 +64,7 @@ It is plain HTTP: outside a network you trust, put it behind a VPN or an HTTPS p
 | News | `/feeds`, `/feed-items` |
 | Attachments in S3 | `/storage`, `/shared-files` |
 | Importing and exporting mail | `/import`, `/export` |
+| Webhooks | `/webhooks` |
 
 Only in the application, because they need its window: printing and saving as PDF, showing
 notifications and choosing Rustlook as the default mail program.
@@ -124,6 +125,67 @@ curl "$API/v1/oauth/sign-in" -H 'Content-Type: application/json' \
   -d '{"provider": "google", "email": "you@gmail.com"}'
 curl "$API/v1/oauth/sign-in"
 ```
+
+## Webhooks
+
+Instead of asking the API again and again, Rustlook can tell you: when something happens it sends a
+`POST` with a JSON to the addresses you choose, in the background. Set them up in *Preferences >
+REST API > Webhooks* or with `/webhooks`:
+
+```sh
+curl "$API/v1/webhooks" -H 'Content-Type: application/json' -d '{
+  "url": "https://example.com/hook", "events": ["mail.received", "task.completed"],
+  "accounts": {"mail": [1]}, "detail": "summary"}'
+```
+
+What arrives:
+
+```json
+{
+  "type": "mail.received",
+  "timestamp": "2027-01-14T09:00:00.000Z",
+  "account": {"kind": "mail", "id": 1, "email": "ana@example.com"},
+  "data": {"id": 42, "subject": "Hello", "from": {"name": "Bea", "email": "bea@example.org"}, "…": "…"}
+}
+```
+
+`detail` decides how much is told. Each level adds to the previous one, and what has no value is left
+out:
+
+| Event | `minimal` (default) | `summary` | `full` |
+|---|---|---|---|
+| `mail.received`, `mail.updated`, `mail.returned` | `id`, `folder_id`, `message_id`, `date`, `flags` | `subject`, `from`, `to`, `cc`, `attachments` | `text` |
+| `mail.sent` | `message_id`, `date` | `subject`, `from`, `to`, `cc`, `attachments` | `text` |
+| `mail.send_failed` |  | `subject`, `to`, `cc`, `error` |  |
+| `mail.no_reply` | `message_id`, `sent_at`, `due_at` | `subject`, `to` |  |
+| `event.created`, `.updated`, `.deleted`, `.reminder` | `id`, `calendar_id`, `uid` | `summary`, `start`, `end`, `all_day`, `location`, `rrule` | `description` |
+| `task.created`, `.updated`, `.completed`, `.deleted`, `.due` | `id`, `calendar_id`, `uid` | `summary`, `due`, `all_day`, `priority`, `status`, `percent`, `completed` | `description` |
+| `contact.created`, `.updated`, `.deleted` | `id`, `address_book_id`, `uid` | `full_name`, `emails`, `organization` | `phones`, `notes` |
+| `news.received` | `id`, `feed_id`, `published` | `title`, `link`, `author`, `feed` | `content` |
+| `account.added`, `account.removed` | `id` | `email`, `display_name` |  |
+| `sync.failed`, `sync.recovered` |  | `error` |  |
+| `app.started`, `app.stopped` | `version` |  |  |
+
+- `mail.received` is new mail in the inbox, junk aside, including messages moved back to it.
+  `mail.updated` is a message read, starred or answered; `mail.returned`, one that was snoozed;
+  `mail.no_reply`, a follow-up reminder. Auto-replies do not cause `mail.sent`.
+- `event.reminder` and `task.due` come at the time of the notice. `event.reminder` needs the event
+  notices of Preferences, and also has `start` in `minimal`; `task.due` has `due`.
+- `sync.failed` comes when an account stops syncing, not on every failure.
+- The first sync of an account and the first check of a feed do not cause events, nor does
+  deleting a whole calendar or account cause one for each thing it had.
+- With `accounts`, what is kept only on this computer, such as the local calendar, is not sent.
+  Without it (or `null`), everything is.
+
+They follow [Standard Webhooks](https://www.standardwebhooks.com), which has libraries to check the
+signature (`webhook-signature`) with the key returned on creation, also in Preferences. Any 2xx answer
+is a success. Otherwise it is tried again after 1, 5 and 30 minutes, 2 and 5 hours, and twice after 10
+hours, and then discarded; nothing waits for more than 3 days. An event may arrive twice: compare
+`webhook-id`. Answer 410 to turn the webhook off. `/webhooks/{id}/test` sends a test.
+
+Addresses must be `https://`; `http://` only works inside the local network. Webhooks are sent while
+Rustlook is open; the rest goes out when it opens again. Revoking a token turns off the webhooks
+that were created or changed with it.
 
 ## Changing the API
 

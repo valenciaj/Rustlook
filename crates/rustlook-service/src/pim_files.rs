@@ -202,6 +202,11 @@ mod tests {
         Service::in_memory(std::sync::Arc::new(rustlook_secrets::MemorySecrets::default())).unwrap()
     }
 
+    /// REV says when the file was written, to the second.
+    fn without_dates(vcf: &str) -> Vec<&str> {
+        vcf.lines().filter(|l| !l.starts_with("REV:")).collect()
+    }
+
     #[test]
     fn contacts_there_and_back() {
         let svc = service();
@@ -227,7 +232,7 @@ mod tests {
         assert_eq!(import(&svc, book, vcf.as_bytes()), (0, 2, 0));
         let other = service();
         assert_eq!(import(&other, book, vcf.as_bytes()), (2, 0, 0));
-        assert_eq!(other.export_contacts(None).unwrap(), vcf);
+        assert_eq!(without_dates(&other.export_contacts(None).unwrap()), without_dates(&vcf));
 
         assert!(read_contacts(b"hola").is_err());
         let file = || read_contacts(vcf.as_bytes()).unwrap();
@@ -254,7 +259,7 @@ mod tests {
         let exported = svc.export_contacts(None).unwrap();
         let other = service();
         assert_eq!(import(&other, exported.as_bytes()), (2, 0, 0));
-        assert_eq!(other.export_contacts(None).unwrap(), exported);
+        assert_eq!(without_dates(&other.export_contacts(None).unwrap()), without_dates(&exported));
         let store = other.store();
         let all = store.contacts(None).unwrap();
         assert_eq!(all[0].contact.categories, ["Amigos", "Trabajo"]);

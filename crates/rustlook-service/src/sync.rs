@@ -55,6 +55,16 @@ impl Service {
         account_id: i64,
         only: Option<&[String]>,
     ) -> Result<SyncReport> {
+        let r = self.connect_and_sync(account_id, only).await;
+        self.webhook_sync_result(rustlook_store::WebhookSource::Mail(account_id), &r);
+        r
+    }
+
+    async fn connect_and_sync(
+        &self,
+        account_id: i64,
+        only: Option<&[String]>,
+    ) -> Result<SyncReport> {
         let account = self.store().account(account_id)?;
         let client = self.imap_connect(&account).await?;
         self.sync_folders_with(account_id, client, only).await
@@ -206,6 +216,7 @@ impl Service {
                 arrived.retain(|(id, _)| !spam.contains(id));
             }
             if !arrived.is_empty() {
+                self.webhook_received(&arrived);
                 let (applied, removed) =
                     self.apply_rules(account_id, &mut client, &arrived).await?;
                 report.rules_applied += applied;

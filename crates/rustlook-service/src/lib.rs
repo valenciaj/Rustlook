@@ -52,6 +52,7 @@ pub mod sync;
 pub mod task_lists;
 pub mod tasks;
 pub mod unsubscribe;
+pub mod webhooks;
 
 const DB_FILE: &str = "rustlook.db";
 
@@ -139,6 +140,7 @@ pub struct Service {
     backup: tokio::sync::Mutex<()>,
     /// Message-IDs that must not be notified (again): see `notices.rs`.
     noticed: Mutex<HashSet<String>>,
+    webhooks: webhooks::State,
 }
 
 impl Service {
@@ -176,6 +178,11 @@ impl Service {
             let n = pim_changed.clone();
             move || n.notify_one()
         });
+        let webhooks = webhooks::State::default();
+        let wake = webhooks.wake.clone();
+        if let Err(e) = store.on_webhook_queued(move || wake.notify_one()) {
+            tracing::warn!(error = %e, "webhooks will only be sent once a minute");
+        }
         Self {
             store: Arc::new(Mutex::new(store)),
             secrets,
@@ -193,6 +200,7 @@ impl Service {
             spelling: checks::Spelling::default(),
             backup: tokio::sync::Mutex::new(()),
             noticed: Mutex::default(),
+            webhooks,
         }
     }
 

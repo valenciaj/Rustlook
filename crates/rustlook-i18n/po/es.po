@@ -6555,6 +6555,242 @@ msgstr "No se ha podido adjuntar: {names}"
 msgid "{n} messages"
 msgstr "{n} mensajes"
 
+#: rustlook-core/src/webhooks.rs
+msgid "New message in the inbox"
+msgstr "Mensaje nuevo en la bandeja de entrada"
+
+#: rustlook-core/src/webhooks.rs
+msgid "A message could not be sent"
+msgstr "No se ha podido enviar un mensaje"
+
+#: rustlook-core/src/webhooks.rs
+msgid "Message read, starred or answered"
+msgstr "Mensaje leído, destacado o respondido"
+
+#: rustlook-core/src/webhooks.rs
+msgid "Snoozed message back"
+msgstr "Vuelve un mensaje pospuesto"
+
+#: rustlook-core/src/webhooks.rs
+msgid "Nobody replied in time"
+msgstr "Nadie ha respondido a tiempo"
+
+#: rustlook-core/src/webhooks.rs
+msgid "Event created"
+msgstr "Evento creado"
+
+#: rustlook-core/src/webhooks.rs
+msgid "Event changed"
+msgstr "Evento modificado"
+
+#: rustlook-core/src/webhooks.rs
+msgid "Event deleted"
+msgstr "Evento borrado"
+
+#: rustlook-core/src/webhooks.rs
+msgid "Notice before an event"
+msgstr "Aviso antes de un evento"
+
+#: rustlook-core/src/webhooks.rs
+msgid "Task created"
+msgstr "Tarea creada"
+
+#: rustlook-core/src/webhooks.rs
+msgid "Task changed"
+msgstr "Tarea modificada"
+
+#: rustlook-core/src/webhooks.rs
+msgid "Task completed"
+msgstr "Tarea completada"
+
+#: rustlook-core/src/webhooks.rs
+msgid "Task deleted"
+msgstr "Tarea borrada"
+
+#: rustlook-core/src/webhooks.rs
+msgid "Task falling due"
+msgstr "Tarea que vence"
+
+#: rustlook-core/src/webhooks.rs
+msgid "Contact created"
+msgstr "Contacto creado"
+
+#: rustlook-core/src/webhooks.rs
+msgid "Contact changed"
+msgstr "Contacto modificado"
+
+#: rustlook-core/src/webhooks.rs
+msgid "New item in a feed"
+msgstr "Noticia nueva en una fuente"
+
+#: rustlook-core/src/webhooks.rs
+msgid "Mail account added"
+msgstr "Cuenta de correo añadida"
+
+#: rustlook-core/src/webhooks.rs
+msgid "Mail account removed"
+msgstr "Cuenta de correo eliminada"
+
+#: rustlook-core/src/webhooks.rs
+msgid "An account stops syncing"
+msgstr "Una cuenta deja de sincronizar"
+
+#: rustlook-core/src/webhooks.rs
+msgid "An account syncs again"
+msgstr "Una cuenta vuelve a sincronizar"
+
+#: rustlook-core/src/webhooks.rs
+msgid "Application"
+msgstr "Aplicación"
+
+#: rustlook-core/src/webhooks.rs
+msgid "Rustlook starts"
+msgstr "Rustlook se abre"
+
+#: rustlook-core/src/webhooks.rs
+msgid "Rustlook quits"
+msgstr "Rustlook se cierra"
+
+#: rustlook-core/src/webhooks.rs
+msgid "Minimum"
+msgstr "Lo mínimo"
+
+#: rustlook-core/src/webhooks.rs
+msgid "Names and subjects"
+msgstr "Nombres y asuntos"
+
+#: rustlook-core/src/webhooks.rs
+msgid "Everything, with texts"
+msgstr "Todo, con textos"
+
+#: rustlook-core/src/webhooks.rs
+msgid "unknown event: {e}"
+msgstr "evento desconocido: {e}"
+
+#: rustlook-core/src/webhooks.rs
+msgid "choose at least one event"
+msgstr "elige al menos un evento"
+
+#: rustlook-core/src/webhooks.rs
+msgid "choose at least one account"
+msgstr "elige al menos una cuenta"
+
+#: rustlook-store/src/webhooks.rs
+msgid "the account {id} does not exist"
+msgstr "la cuenta {id} no existe"
+
+#: rustlook-service/src/webhooks.rs
+msgid "the address must start with https://"
+msgstr "la dirección debe empezar por https://"
+
+#: rustlook-service/src/webhooks.rs
+msgid "http:// is only for the local network; use https://"
+msgstr "http:// solo vale para la red local; usa https://"
+
+#: rustlook-service/src/webhooks.rs
+msgid "the server took too long to answer"
+msgstr "el servidor ha tardado demasiado en responder"
+
+#: rustlook-app/src/webhook_prefs.rs
+msgid "Webhooks"
+msgstr "Webhooks"
+
+#: rustlook-app/src/webhook_prefs.rs
+msgid "Add webhook"
+msgstr "Añadir webhook"
+
+#: rustlook-app/src/webhook_prefs.rs
+msgid "Rustlook sends a JSON to the addresses you choose when something happens. That data leaves this computer."
+msgstr "Rustlook envía un JSON a las direcciones que elijas cuando pasa algo. Esos datos salen de este equipo."
+
+#: rustlook-app/src/webhook_prefs.rs
+msgid "Off"
+msgstr "Desactivado"
+
+#: rustlook-app/src/webhook_prefs.rs
+msgid "Failed on {when}: {e}"
+msgstr "Falló el {when}: {e}"
+
+#: rustlook-app/src/webhook_prefs.rs
+msgid "Last sent: {when}"
+msgstr "Último envío: {when}"
+
+#: rustlook-app/src/webhook_prefs.rs
+msgid "waiting: {n}"
+msgstr "en espera: {n}"
+
+#: rustlook-app/src/webhook_prefs.rs
+msgid "Nothing sent yet"
+msgstr "Aún no se ha enviado nada"
+
+#: rustlook-app/src/webhook_prefs.rs
+msgid "Also what is kept only on this computer, such as the local calendar"
+msgstr "También lo que solo está en este equipo, como el calendario local"
+
+#: rustlook-app/src/webhook_prefs.rs
+msgid "{on} of {total}"
+msgstr "{on} de {total}"
+
+#: rustlook-app/src/webhook_prefs.rs
+msgid "What is sent"
+msgstr "Qué se envía"
+
+#: rustlook-app/src/webhook_prefs.rs
+msgid "Minimum: what happened and when, without names. Whoever runs that address can read it"
+msgstr "Lo mínimo: qué ha pasado y cuándo, sin nombres. Quien gestione esa dirección podrá leerlo"
+
+#: rustlook-app/src/webhook_prefs.rs
+msgid "Events"
+msgstr "Eventos"
+
+#: rustlook-app/src/webhook_prefs.rs
+msgid "Edit webhook"
+msgstr "Editar webhook"
+
+#: rustlook-app/src/webhook_prefs.rs
+msgid "New webhook"
+msgstr "Webhook nuevo"
+
+#: rustlook-app/src/webhook_prefs.rs
+msgid "Delete webhook"
+msgstr "Borrar webhook"
+
+#: rustlook-app/src/webhook_prefs.rs
+msgid "Created. Open it to test it or to copy its signing key"
+msgstr "Creado. Ábrelo para probarlo o copiar su clave de firma"
+
+#: rustlook-app/src/webhook_prefs.rs
+msgid "Checks"
+msgstr "Comprobaciones"
+
+#: rustlook-app/src/webhook_prefs.rs
+msgid "Send a test"
+msgstr "Enviar una prueba"
+
+#: rustlook-app/src/webhook_prefs.rs
+msgid "To the saved address"
+msgstr "A la dirección guardada"
+
+#: rustlook-app/src/webhook_prefs.rs
+msgid "Signing key"
+msgstr "Clave de firma"
+
+#: rustlook-app/src/webhook_prefs.rs
+msgid "With it, the receiver can check that the messages come from Rustlook"
+msgstr "Con ella, quien los recibe puede comprobar que los mensajes vienen de Rustlook"
+
+#: rustlook-app/src/webhook_prefs.rs
+msgid "Test received"
+msgstr "Prueba recibida"
+
+#: rustlook-app/src/webhook_prefs.rs
+msgid "The test failed: {e}"
+msgstr "La prueba ha fallado: {e}"
+
+#: rustlook-app/src/webhook_prefs.rs
+msgid "Key copied"
+msgstr "Clave copiada"
+
 #: rustlook-core/src/pim.rs
 msgid "a custom field needs a name"
 msgstr "un campo personalizado necesita un nombre"
