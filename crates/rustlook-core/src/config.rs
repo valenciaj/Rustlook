@@ -214,10 +214,18 @@ impl Density {
 }
 
 /// Look of the main window.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ViewConfig {
     pub layout: Layout,
+    /// Pictures (or initials) of the people in the list and in the open message.
+    pub avatars: bool,
+}
+
+impl Default for ViewConfig {
+    fn default() -> Self {
+        Self { layout: Layout::default(), avatars: true }
+    }
 }
 
 /// Layout of the mail panes (as in Thunderbird).
@@ -1057,6 +1065,7 @@ mod tests {
         let c: Config =
             serde_json::from_value(serde_json::json!({"view": {"layout": "wide"}})).unwrap();
         assert_eq!(c.view.layout, Layout::Wide);
+        assert!(c.view.avatars, "shown unless they are turned off");
         let d = serde_json::to_value(Config::default()).unwrap();
         assert_eq!(d["view"]["layout"], "vertical");
     }

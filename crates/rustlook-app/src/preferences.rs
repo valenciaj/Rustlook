@@ -527,6 +527,7 @@ struct General {
     spam_read: adw::SwitchRow,
     archive: crate::archive_prefs::ArchivePrefs,
     layout: adw::ComboRow,
+    avatars: adw::SwitchRow,
     attachment_reminder: crate::attachment_reminder::ReminderPrefs,
     receipts: crate::receipts::ReceiptPrefs,
     snooze: crate::snooze::Prefs,
@@ -747,6 +748,13 @@ impl General {
                 row.set_selected(pos as u32);
                 row
             },
+            avatars: switch(
+                tr("Pictures of people"),
+                tr("Those of your contacts and those that come in the message. They are not \
+                    looked up on the internet."),
+                c.view.avatars,
+            )
+            .with_icon("avatar-default-symbolic"),
             attachment_reminder: crate::attachment_reminder::ReminderPrefs::new(&c.compose),
             receipts: crate::receipts::ReceiptPrefs::new(c),
             snooze: crate::snooze::Prefs::new(c),
@@ -759,7 +767,7 @@ impl General {
             }
             page.add(&gr);
         };
-        group(tr("Layout"), &[g.layout.upcast_ref()]);
+        group(tr("Layout"), &[g.layout.upcast_ref(), g.avatars.upcast_ref()]);
         group(tr("System"), &[crate::default_mail::row().upcast_ref()]);
         group(
             tr("Mail"),
@@ -917,6 +925,7 @@ impl General {
         if let Some(l) = Layout::ALL.get(self.layout.selected() as usize) {
             c.view.layout = *l;
         }
+        c.view.avatars = self.avatars.is_active();
         self.spelling.apply(c);
     }
 }

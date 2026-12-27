@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Microsoft 365 calendar and contacts against a fake in-memory Graph.
 
+use axum::body::Bytes;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, patch, post};
+use axum::routing::{get, patch, post, put};
 use axum::{Form, Json, Router};
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
 use chrono::{Duration, TimeZone, Utc};
 use rustlook_core::{AuthMethod, NewAccount, NewEvent, OAuthProvider, Security, ServerConfig};
 use rustlook_oauth::{Client, Tokens};
@@ -20,6 +23,7 @@ use std::sync::{Arc, Mutex};
 struct Db {
     events: BTreeMap<String, Value>,
     contacts: BTreeMap<String, Value>,
+    photos: HashMap<String, Vec<u8>>,
     n: u64,
 }
 type St = Arc<Mutex<Db>>;
@@ -151,6 +155,44 @@ async fn fake_graph(st: St) -> String {
                 change(st, h, "contacts", id, None)
             }),
         )
+        .route(
+            "/v1.0/$batch",
+            post(|State(st): State<St>, h: HeaderMap, Json(b): Json<Value>| async move {
+                if !authed(&h) {
+                    return StatusCode::UNAUTHORIZED.into_response();
+                }
+                let requests = b["requests"].as_array().unwrap();
+                assert!(requests.len() <= 4);
+                let db = st.lock().unwrap();
+                let responses: Vec<Value> = requests
+                    .iter()
+                    .map(|r| {
+                        let id = r["url"].as_str().unwrap().strip_prefix("/me/contacts/").unwrap();
+                        let id = id.strip_suffix("/photo/$value").unwrap();
+                        match db.photos.get(id) {
+                            Some(p) => json!({"id": r["id"], "status": 200,
+                                "headers": {"Content-Type": "image/gif"},
+                                "body": STANDARD.encode(p)}),
+                            None => json!({"id": r["id"], "status": 404, "body": {"error": {}}}),
+                        }
+                    })
+                    .collect();
+                Json(json!({ "responses": responses })).into_response()
+            }),
+        )
+        .route(
+            "/v1.0/me/contacts/{id}/photo/$value",
+            put(
+                |State(st): State<St>, h: HeaderMap, Path(id): Path<String>, b: Bytes| async move {
+                    if !authed(&h) {
+                        return StatusCode::UNAUTHORIZED;
+                    }
+                    assert_eq!(h["content-type"], "image/gif");
+                    st.lock().unwrap().photos.insert(id, b.to_vec());
+                    StatusCode::OK
+                },
+            ),
+        )
         .with_state(st);
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = l.local_addr().unwrap();
@@ -208,6 +250,8 @@ fn tokens(refresh: &str) -> Tokens {
     }
 }
 
+const GIF: &[u8] = b"GIF89a\x01\0\x01\0\0\0\0;";
+
 #[tokio::test]
 async fn microsoft_calendar_and_contacts() {
     let st: St = Arc::default();
@@ -231,6 +275,7 @@ async fn microsoft_calendar_and_contacts() {
             "companyName": "Empresa", "personalNotes": ""});
         bump(&mut db, &mut c);
         db.contacts.insert("c-srv".into(), c);
+        db.photos.insert("c-srv".into(), GIF.to_vec());
     }
     let base = fake_graph(st.clone()).await;
     let scopes = Arc::new(Mutex::new(Vec::new()));
@@ -320,6 +365,29 @@ async fn microsoft_calendar_and_contacts() {
     svc.store().update_contact(luis, &c).unwrap();
     svc.sync_dav(dav.id).await.unwrap();
     assert_eq!(svc.store().contact(luis).unwrap().contact.full_name, "Luis (servidor)");
+
+    // Pictures: they come with the contact, go up with a new one, and go away if removed there.
+    assert_eq!(svc.store().contact_photo(luis).unwrap().as_deref(), Some(GIF));
+    let eva = {
+        let s = svc.store();
+        let mut c = s.contact(luis).unwrap().contact;
+        c.uid = String::new();
+        c.full_name = "Eva".into();
+        let id = s.add_contact(&c).unwrap().id;
+        s.set_contact_photo(id, Some(GIF)).unwrap();
+        id
+    };
+    {
+        let mut db = st.lock().unwrap();
+        db.photos.clear();
+        let mut v = db.contacts["c-srv"].clone();
+        bump(&mut db, &mut v);
+        db.contacts.insert("c-srv".into(), v);
+    }
+    svc.sync_dav(dav.id).await.unwrap();
+    assert_eq!(svc.store().contact_photo(luis).unwrap(), None);
+    assert_eq!(svc.store().contact_photo(eva).unwrap().as_deref(), Some(GIF));
+    assert_eq!(st.lock().unwrap().photos.values().collect::<Vec<_>>(), [GIF]);
 
     // Deleting here deletes it there; deleting there deletes it here.
     svc.store().delete_event(ev_id).unwrap();

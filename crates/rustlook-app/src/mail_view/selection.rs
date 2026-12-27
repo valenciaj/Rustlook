@@ -167,8 +167,11 @@ fn is_child(row: &gtk::ListBoxRow) -> bool {
 
 /// Box of the row where the checkbox goes, as its first child.
 fn check_place(row: &gtk::ListBoxRow) -> Option<gtk::Box> {
-    let content = row.child()?;
-    let place = if is_child(row) { content } else { content.first_child()? };
+    let place = if is_child(row) {
+        row.child()?
+    } else {
+        crate::thread_view::row_text(row)?.first_child()?
+    };
     place.downcast().ok()
 }
 

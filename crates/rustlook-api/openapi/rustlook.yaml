@@ -1490,6 +1490,22 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /v1/messages/{id}/avatar:
+    get:
+      tags: [messages]
+      operationId: getSenderAvatar
+      summary: Picture of the sender
+      description: >-
+        That of the contact with the address or, if there is none, the one that comes in the message
+        (`Face`, `X-Face` or a vCard attached), which the sender chooses. It is never looked up on
+        the internet. Responds 404 if there is no picture, and also if there is any doubt about who
+        sends the message.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { $ref: '#/components/responses/Picture' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /v1/attachments/{id}:
     get:
       tags: [messages]
@@ -1796,6 +1812,44 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /v1/calendars/{id}/ics:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [calendar]
+      operationId: exportCalendar
+      summary: Export a calendar, with its tasks, as iCalendar (.ics)
+      responses:
+        '200':
+          description: File
+          content:
+            text/calendar:
+              schema: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [calendar]
+      operationId: importCalendar
+      summary: Import events and tasks from an iCalendar file (.ics)
+      description: >
+        What the calendar already has (same UID, or everything equal) is skipped. In a calendar
+        that syncs, what is imported is uploaded to the server in the next sync.
+      requestBody:
+        required: true
+        content:
+          text/calendar:
+            schema: { type: string }
+      responses:
+        '200':
+          description: Result
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CalendarImport' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { description: More than 64 MiB }
+        '422': { $ref: '#/components/responses/Unprocessable' }
   /v1/agenda:
     get:
       tags: [calendar]
@@ -2238,11 +2292,50 @@ paths:
               schema: { type: array, items: { $ref: '#/components/schemas/AddressBook' } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+  /v1/address-books/{id}/vcf:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [contacts]
+      operationId: exportContacts
+      summary: Export the contacts of an address book as vCard 3.0 (.vcf)
+      responses:
+        '200':
+          description: File
+          content:
+            text/vcard:
+              schema: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [contacts]
+      operationId: importContacts
+      summary: Import contacts from a vCard file (.vcf), versions 2.1 to 4.0
+      description: >
+        Those the address book already has (same UID, or everything equal) are skipped. Name,
+        emails, phones, organization, notes, categories, custom fields and the picture are kept;
+        postal addresses, birthdays and pictures that are only a link are not.
+      requestBody:
+        required: true
+        content:
+          text/vcard:
+            schema: { type: string }
+      responses:
+        '200':
+          description: Result
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ContactsImport' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { description: More than 64 MiB }
+        '422': { $ref: '#/components/responses/Unprocessable' }
   /v1/contacts:
     get:
       tags: [contacts]
       operationId: searchContacts
-      summary: Searches contacts by name, email or organisation
+      summary: Searches contacts by name, email, organisation or category
       parameters:
         - { name: q, in: query, schema: { type: string, default: '' } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 50 } }
@@ -2320,6 +2413,110 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /v1/contacts/{id}/photo:
+    get:
+      tags: [contacts]
+      operationId: getContactPhoto
+      summary: Picture of a contact
+      description: It comes from the server the contact is synced with.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { $ref: '#/components/responses/Picture' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/contacts/duplicates:
+    get:
+      tags: [contacts]
+      operationId: listDuplicateContacts
+      summary: Contacts that look like the same person
+      description: >-
+        They share an address, a name of two or more words, or a phone.
+      responses:
+        '200':
+          description: Sets of contacts
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/DuplicateSet' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /v1/contacts/duplicates/dismiss:
+    post:
+      tags: [contacts]
+      operationId: dismissDuplicateContacts
+      summary: Says that these contacts are different people
+      description: >-
+        They are not proposed together again.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ContactIds' }
+      responses:
+        '204': { description: Noted }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /v1/contacts/merge/preview:
+    post:
+      tags: [contacts]
+      operationId: previewContactMerge
+      summary: What merging these contacts would give, without changing anything
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ContactIds' }
+      responses:
+        '200':
+          description: Result
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MergePreview' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /v1/contacts/merge:
+    post:
+      tags: [contacts]
+      operationId: mergeContacts
+      summary: Merges contacts into the first one and deletes the others
+      description: >-
+        It cannot be undone. Synced contacts are also deleted from their server at the next sync; ask
+        for the preview first.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ContactIds' }
+      responses:
+        '200':
+          description: The contact that is kept
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Contact' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /v1/contact-categories:
+    get:
+      tags: [contacts]
+      operationId: listContactCategories
+      summary: Categories in use
+      responses:
+        '200':
+          description: Categories, in alphabetical order
+          content:
+            application/json:
+              schema: { type: array, items: { type: string } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /v1/contact-groups:
     get:
       tags: [contacts]
@@ -3778,6 +3975,11 @@ components:
       in: query
       schema: { type: integer, minimum: 1, maximum: 500, default: 50 }
   responses:
+    Picture:
+      description: Image file
+      content:
+        'image/*':
+          schema: { type: string, contentMediaType: application/octet-stream }
     Archived:
       description: Messages archived
       content:
@@ -4268,6 +4470,10 @@ components:
               enum: [classic, wide, vertical]
               default: "vertical"
               description: 'Layout of the mail panes (as in Thunderbird). `classic`: folders on the left; list on top and message below. `wide`: folders and list on top; message below, full width. `vertical`: three columns: folders, list and message.'
+            avatars:
+              type: boolean
+              default: true
+              description: 'Pictures (or initials) of the people in the message list and in the open message.'
         feeds:
           type: object
           description: 'News (RSS/Atom).'
@@ -4809,6 +5015,16 @@ components:
         phones: { type: array, items: { type: string } }
         organization: { type: string }
         notes: { type: string }
+        categories:
+          type: array
+          items: { type: string }
+          description: Synced with CardDAV and Microsoft 365. Google does not support them
+        custom:
+          type: array
+          items: { $ref: '#/components/schemas/CustomField' }
+          description: >-
+            Synced only with CardDAV servers that keep unknown properties; elsewhere they stay on
+            this computer
     Contact:
       allOf:
         - $ref: '#/components/schemas/NewContact'
@@ -4816,6 +5032,40 @@ components:
           required: [id]
           properties:
             id: { type: integer, format: int64 }
+    CustomField:
+      type: object
+      required: [label]
+      properties:
+        label: { type: string }
+        value: { type: string, description: A field with an empty value is not kept }
+    ContactIds:
+      type: object
+      required: [contact_ids]
+      properties:
+        contact_ids:
+          type: array
+          items: { type: integer, format: int64 }
+          description: At least two. When merging, the first one is kept
+    DuplicateSet:
+      type: object
+      required: [contact_ids, reasons]
+      properties:
+        contact_ids: { type: array, items: { type: integer, format: int64 } }
+        reasons: { type: array, items: { type: string, enum: [email, name, phone] } }
+    MergePreview:
+      type: object
+      required: [contact, discarded, deleted_from, too_many_emails]
+      properties:
+        contact: { $ref: '#/components/schemas/NewContact' }
+        discarded:
+          type: array
+          items: { type: string }
+          description: Names and organisations of the others, which are not kept
+        deleted_from:
+          type: array
+          items: { type: string }
+          description: Synced address books from which contacts will be deleted
+        too_many_emails: { type: boolean, description: Microsoft 365 only keeps the first three }
     NewContactGroup:
       type: object
       required: [name]
@@ -5192,6 +5442,24 @@ components:
         new_items: { type: integer }
         not_modified: { type: boolean, description: The server responded 304 }
         error: { type: [string, 'null'] }
+    ContactsImport:
+      type: object
+      required: [imported, duplicates, failed]
+      properties:
+        imported: { type: integer }
+        duplicates: { type: integer, description: Skipped because the address book already had them }
+        failed: { type: integer, description: Without a name or email, or groups of contacts }
+    CalendarImport:
+      type: object
+      required: [events, tasks, duplicates, failed, exceptions]
+      properties:
+        events: { type: integer, description: Events added }
+        tasks: { type: integer, description: Tasks added }
+        duplicates: { type: integer, description: Skipped because the calendar already had them }
+        failed: { type: integer, description: Unreadable, or not accepted by the calendar }
+        exceptions:
+          type: integer
+          description: Days of recurring events changed or cancelled on their own; they are left as the rest of the series
     OpmlImport:
       type: object
       required: [added, skipped, invalid]

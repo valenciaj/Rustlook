@@ -2291,6 +2291,22 @@ msgstr "Si el servidor ya lo marca como spam (X-Spam-Flag)"
 msgid "Mark it as read"
 msgstr "Marcarlo como leído"
 
+#: rustlook-app/src/avatars.rs
+msgid "Picture from your contacts"
+msgstr "Foto de tus contactos"
+
+#: rustlook-app/src/avatars.rs
+msgid "Picture sent in the message, chosen by the sender"
+msgstr "Foto que viene en el mensaje: la elige el remitente"
+
+#: rustlook-app/src/preferences.rs
+msgid "Pictures of people"
+msgstr "Fotos de las personas"
+
+#: rustlook-app/src/preferences.rs
+msgid "Those of your contacts and those that come in the message. They are not looked up on the internet."
+msgstr "Las de tus contactos y las que vienen en el mensaje. No se buscan en internet."
+
 #: rustlook-app/src/preferences.rs
 msgid "Pane layout"
 msgstr "Distribución de los paneles"
@@ -5647,6 +5663,106 @@ msgstr "{n} mensajes seleccionados"
 msgid "Export…"
 msgstr "Exportar…"
 
+#: rustlook-app/src/pim_files.rs
+msgid "Export"
+msgstr "Exportar"
+
+#: rustlook-app/src/pim_files.rs
+msgid "Import and export contacts"
+msgstr "Importar y exportar contactos"
+
+#: rustlook-app/src/pim_files.rs
+msgid "Import and export calendars"
+msgstr "Importar y exportar calendarios"
+
+#: rustlook-app/src/pim_files.rs
+msgid "Address book"
+msgstr "Libreta de direcciones"
+
+#: rustlook-app/src/pim_files.rs
+msgid "Import contacts"
+msgstr "Importar contactos"
+
+#: rustlook-app/src/pim_files.rs
+msgid "Contacts (vCard)"
+msgstr "Contactos (vCard)"
+
+#: rustlook-app/src/pim_files.rs
+msgid "Import calendar"
+msgstr "Importar calendario"
+
+#: rustlook-app/src/pim_files.rs
+msgid "Calendars (iCalendar)"
+msgstr "Calendarios (iCalendar)"
+
+#: rustlook-app/src/pim_files.rs
+msgid "Contacts in the file: {}."
+msgstr "Contactos en el fichero: {}."
+
+#: rustlook-app/src/pim_files.rs
+msgid "New calendar: {name}"
+msgstr "Calendario nuevo: {name}"
+
+#: rustlook-app/src/pim_files.rs
+msgid "Events in the file: {}. Tasks: {}."
+msgstr "Eventos en el fichero: {}. Tareas: {}."
+
+#: rustlook-app/src/pim_files.rs
+msgid "Choose what to save in the file."
+msgstr "Elige qué guardar en el fichero."
+
+#: rustlook-app/src/pim_files.rs
+msgid "Export contacts"
+msgstr "Exportar contactos"
+
+#: rustlook-app/src/pim_files.rs
+msgid "Export calendar"
+msgstr "Exportar calendario"
+
+#: rustlook-app/src/pim_files.rs
+msgid "Contacts exported"
+msgstr "Contactos exportados"
+
+#: rustlook-app/src/pim_files.rs
+msgid "Calendar exported"
+msgstr "Calendario exportado"
+
+#: rustlook-app/src/pim_files.rs
+msgid "Contacts imported: {}"
+msgstr "Contactos importados: {}"
+
+#: rustlook-app/src/pim_files.rs
+msgid "Events imported: {}. Tasks: {}"
+msgstr "Eventos importados: {}. Tareas: {}"
+
+#: rustlook-app/src/pim_files.rs
+msgid ". Changes to single days left out: {}"
+msgstr ". Cambios en días sueltos sin importar: {}"
+
+#: rustlook-app/src/pim_files.rs
+msgid ". Already there: {}"
+msgstr ". Ya estaban: {}"
+
+#: rustlook-app/src/pim_files.rs
+msgid ". Could not be imported: {}"
+msgstr ". No se han podido importar: {}"
+
+#: rustlook-service/src/pim_files.rs
+msgid "there are no contacts in the file"
+msgstr "no hay contactos en el fichero"
+
+#: rustlook-service/src/pim_files.rs
+msgid "there are no events or tasks in the file"
+msgstr "no hay eventos ni tareas en el fichero"
+
+#: rustlook-app/src/pim_files.rs
+msgid "All address books"
+msgstr "Todas las libretas"
+
+#: rustlook-app/src/pim_files.rs
+msgid "All calendars"
+msgstr "Todos los calendarios"
+
 #: rustlook-app/src/exporter.rs
 msgid "Encrypted messages stay encrypted. The rest can be read by anyone who has the files."
 msgstr "Los mensajes cifrados siguen cifrados. El resto lo puede leer quien tenga los ficheros."
@@ -6070,3 +6186,135 @@ msgstr "No se ha podido adjuntar: {names}"
 #: rustlook-app/src/mail_view/drag.rs
 msgid "{n} messages"
 msgstr "{n} mensajes"
+
+#: rustlook-core/src/pim.rs
+msgid "a custom field needs a name"
+msgstr "un campo personalizado necesita un nombre"
+
+#: rustlook-store/src/duplicates.rs
+msgid "choose at least two contacts"
+msgstr "elige al menos dos contactos"
+
+#: rustlook-app/src/duplicates.rs
+msgid "Duplicate contacts"
+msgstr "Contactos duplicados"
+
+#: rustlook-app/src/duplicates.rs
+msgid "They are different people"
+msgstr "Son personas distintas"
+
+#: rustlook-app/src/duplicates.rs
+msgid "Skip"
+msgstr "Omitir"
+
+#: rustlook-app/src/duplicates.rs
+msgid "Merge"
+msgstr "Fusionar"
+
+#: rustlook-app/src/duplicates.rs
+msgid "{n} of {total}"
+msgstr "{n} de {total}"
+
+#: rustlook-app/src/duplicates.rs
+msgid "same email address"
+msgstr "misma dirección de correo"
+
+#: rustlook-app/src/duplicates.rs
+msgid "same name"
+msgstr "mismo nombre"
+
+#: rustlook-app/src/duplicates.rs
+msgid "same phone"
+msgstr "mismo teléfono"
+
+#: rustlook-app/src/duplicates.rs
+msgid "Are they the same person?"
+msgstr "¿Son la misma persona?"
+
+#: rustlook-app/src/duplicates.rs
+msgid "They have the {}. Untick anyone who is not, and choose which card to keep."
+msgstr "Coinciden en: {}. Desmarca a quien no lo sea y elige qué ficha se conserva."
+
+#: rustlook-app/src/duplicates.rs
+msgid "No name"
+msgstr "Sin nombre"
+
+#: rustlook-app/src/duplicates.rs
+msgid "Merge this one too"
+msgstr "Fusionar también esta"
+
+#: rustlook-app/src/duplicates.rs
+msgid "Keep"
+msgstr "Conservar"
+
+#: rustlook-app/src/duplicates.rs
+msgid "Result"
+msgstr "Resultado"
+
+#: rustlook-app/src/duplicates.rs
+msgid "Emails"
+msgstr "Correos"
+
+#: rustlook-app/src/duplicates.rs
+msgid "Phones"
+msgstr "Teléfonos"
+
+#: rustlook-app/src/duplicates.rs
+msgid "Categories"
+msgstr "Categorías"
+
+#: rustlook-app/src/duplicates.rs
+msgid "Not kept: {}."
+msgstr "No se conserva: {}."
+
+#: rustlook-app/src/duplicates.rs
+msgid "The other cards are also deleted from {}. What Rustlook does not show, such as their photo or postal address, is lost."
+msgstr "Las demás fichas se borran también de {}. Lo que Rustlook no muestra, como la foto o la dirección postal, se pierde."
+
+#: rustlook-app/src/duplicates.rs
+msgid "Microsoft 365 only keeps the first three addresses."
+msgstr "Microsoft 365 solo guarda las tres primeras direcciones."
+
+#: rustlook-app/src/duplicates.rs
+msgid "Merging cannot be undone."
+msgstr "La fusión no se puede deshacer."
+
+#: rustlook-app/src/contacts_view.rs
+msgid "Remove field"
+msgstr "Quitar campo"
+
+#: rustlook-app/src/contacts_view.rs
+msgid "All categories"
+msgstr "Todas las categorías"
+
+#: rustlook-app/src/contacts_view.rs
+msgid "There may be a duplicate contact"
+msgstr "Puede que haya un contacto duplicado"
+
+#: rustlook-app/src/contacts_view.rs
+msgid "There may be {n} duplicate contacts"
+msgstr "Puede que haya {n} contactos duplicados"
+
+#: rustlook-app/src/contacts_view.rs
+msgid "Show one category"
+msgstr "Mostrar una categoría"
+
+#: rustlook-app/src/contacts_view.rs
+msgid "Review"
+msgstr "Revisar"
+
+#: rustlook-app/src/contacts_view.rs
+msgid "Categories (comma-separated)"
+msgstr "Categorías (separadas por comas)"
+
+#: rustlook-app/src/contacts_view.rs
+msgid "Custom fields"
+msgstr "Campos personalizados"
+
+#: rustlook-app/src/contacts_view.rs
+msgid "Name of a new field"
+msgstr "Nombre de un campo nuevo"
+
+#: rustlook-app/src/contacts_view.rs
+msgid "Add field"
+msgstr "Añadir campo"

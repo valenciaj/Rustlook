@@ -4,7 +4,9 @@
 use crate::{Error, Result, Store, reminders};
 use chrono::{DateTime, SecondsFormat, Utc};
 use rusqlite::{OptionalExtension, Row, params};
-use rustlook_core::{AddressBook, Calendar, Contact, Event, NewCalendar, NewContact, NewEvent};
+use rustlook_core::{
+    AddressBook, Calendar, Contact, CustomField, Event, NewCalendar, NewContact, NewEvent,
+};
 use rustlook_i18n::{tr, trf};
 
 pub(crate) fn ts(d: DateTime<Utc>) -> String {
@@ -21,6 +23,27 @@ pub(crate) fn invalid(e: rustlook_core::Error) -> Error {
     }
 }
 
+/// One per line, without repeating any.
+pub(crate) fn categories_to_db(v: &[String]) -> String {
+    let mut seen = std::collections::HashSet::new();
+    let flat = v.iter().map(|c| c.replace(['\r', '\n'], " ").trim().to_string());
+    let once: Vec<String> = flat.filter(|c| seen.insert(c.to_lowercase())).collect();
+    lines(&once)
+}
+
+/// JSON, without the empty ones.
+pub(crate) fn custom_to_db(v: &[CustomField]) -> String {
+    let v: Vec<CustomField> = v
+        .iter()
+        .map(|f| CustomField {
+            label: f.label.replace(['\r', '\n'], " ").trim().into(),
+            value: f.value.trim().into(),
+        })
+        .filter(|f| !f.value.is_empty())
+        .collect();
+    serde_json::to_string(&v).unwrap_or_else(|_| "[]".into())
+}
+
 fn lines(v: &[String]) -> String {
     v.iter().map(|s| s.trim()).filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n")
 }
@@ -33,10 +56,10 @@ fn split(s: String) -> Vec<String> {
 pub(crate) const UID_SQL: &str =
     "CASE WHEN ?1 = '' THEN lower(hex(randomblob(16))) || '@rustlook' ELSE ?1 END";
 
-const EVENT_SELECT: &str = "SELECT id, calendar_id, uid, summary, description, location,
+pub(crate) const EVENT_SELECT: &str = "SELECT id, calendar_id, uid, summary, description, location,
     start_at, end_at, all_day, rrule, reminder FROM events";
 
-fn row_to_event(r: &Row) -> rusqlite::Result<Result<Event>> {
+pub(crate) fn row_to_event(r: &Row) -> rusqlite::Result<Result<Event>> {
     let (start, end): (String, String) = (r.get(6)?, r.get(7)?);
     let (start, end) = match (parse_ts(start), parse_ts(end)) {
         (Ok(a), Ok(b)) => (a, b),
@@ -59,10 +82,11 @@ fn row_to_event(r: &Row) -> rusqlite::Result<Result<Event>> {
     }))
 }
 
-const CONTACT_SELECT: &str = "SELECT id, address_book_id, uid, full_name, emails, phones,
-    organization, notes FROM contacts";
+pub(crate) const CONTACT_SELECT: &str =
+    "SELECT id, address_book_id, uid, full_name, emails, phones,
+    organization, notes, categories, custom FROM contacts";
 
-fn row_to_contact(r: &Row) -> rusqlite::Result<Contact> {
+pub(crate) fn row_to_contact(r: &Row) -> rusqlite::Result<Contact> {
     Ok(Contact {
         id: r.get(0)?,
         contact: NewContact {
@@ -73,6 +97,8 @@ fn row_to_contact(r: &Row) -> rusqlite::Result<Contact> {
             phones: split(r.get(5)?),
             organization: r.get(6)?,
             notes: r.get(7)?,
+            categories: split(r.get::<_, Option<String>>(8)?.unwrap_or_default()),
+            custom: serde_json::from_str(&r.get::<_, String>(9)?).unwrap_or_default(),
         },
     })
 }
@@ -297,7 +323,8 @@ impl Store {
             .execute(
                 &format!(
                     "INSERT INTO contacts (uid, address_book_id, full_name, emails, phones,
-                     organization, notes, dirty) VALUES ({UID_SQL}, ?2, ?3, ?4, ?5, ?6, ?7, 1)"
+                     organization, notes, categories, custom, dirty)
+                     VALUES ({UID_SQL}, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 1)"
                 ),
                 params![
                     c.uid.trim(),
@@ -307,6 +334,8 @@ impl Store {
                     lines(&c.phones),
                     c.organization.trim(),
                     c.notes,
+                    categories_to_db(&c.categories),
+                    custom_to_db(&c.custom),
                 ],
             )
             .map_err(|e| conflict(e, &trf!("contact {}", c.uid)))?;
@@ -325,7 +354,9 @@ impl Store {
         self.conn
             .execute(
                 "UPDATE contacts SET address_book_id = ?2, uid = ?3, full_name = ?4, emails = ?5,
-                 phones = ?6, organization = ?7, notes = ?8, dirty = 1 WHERE id = ?1",
+                 phones = ?6, organization = ?7, notes = ?8,
+                 categories = CASE WHEN ?9 = '' THEN substr(categories, 1, 0) ELSE ?9 END,
+                 custom = ?10, dirty = 1 WHERE id = ?1",
                 params![
                     id,
                     c.address_book_id,
@@ -335,6 +366,8 @@ impl Store {
                     lines(&c.phones),
                     c.organization.trim(),
                     c.notes,
+                    categories_to_db(&c.categories),
+                    custom_to_db(&c.custom),
                 ],
             )
             .map_err(|e| conflict(e, &trf!("contact {uid}", uid = uid)))?;
@@ -373,7 +406,7 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// Contacts whose name, email or organisation contain `query` (case-insensitive). Empty: all.
+    /// Contacts whose name, email, organisation or categories contain `query` (case-insensitive). Empty: all.
     /// Sorted by name; at most `limit`.
     pub fn search_contacts(&self, query: &str, limit: usize) -> Result<Vec<Contact>> {
         let pattern = format!(
@@ -382,7 +415,7 @@ impl Store {
         );
         let mut st = self.conn.prepare(&format!(
             "{CONTACT_SELECT} WHERE full_name LIKE ?1 ESCAPE '\\' OR emails LIKE ?1 ESCAPE '\\'
-               OR organization LIKE ?1 ESCAPE '\\'
+               OR organization LIKE ?1 ESCAPE '\\' OR categories LIKE ?1 ESCAPE '\\'
              ORDER BY full_name COLLATE NOCASE, id LIMIT ?2"
         ))?;
         let rows = st.query_map(params![pattern, limit as i64], row_to_contact)?;

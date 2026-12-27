@@ -37,6 +37,8 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0025_contact_groups.sql"),
     include_str!("../migrations/0026_receipts.sql"),
     include_str!("../migrations/0029_notes.sql"),
+    include_str!("../migrations/0034_contact_details.sql"),
+    include_str!("../migrations/0038_contact_photos.sql"),
 ];
 
 /// Schema version that creates the address book (`0006_calendar_contacts.sql`).
@@ -999,18 +1001,22 @@ pub use backup::{
 };
 mod contact_groups;
 mod dav;
+mod duplicates;
 mod import;
 mod invitations;
 pub use crypto::NewCryptoKey;
 pub use dav::{DavCollection, SyncItem, Tombstone};
 pub use feeds::{FeedMeta, NewFeedItem};
 pub use invitations::InvitationRecord;
+pub use pim_files::BulkAdded;
 mod crypto;
 mod feeds;
 mod folders;
 mod labels;
 mod notes;
+mod photos;
 mod pim;
+mod pim_files;
 mod receipts;
 mod reminders;
 mod schedule;

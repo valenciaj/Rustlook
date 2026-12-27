@@ -432,10 +432,82 @@ async fn calendar_and_contacts() {
         "emails": ["pepe@example.org"]});
     let (s, contact) = send(app.clone(), "POST", "/v1/contacts", None, Some(c)).await;
     assert_eq!(s, StatusCode::CREATED);
+    let photo = format!("/v1/contacts/{}/photo", contact["id"]);
+    assert_eq!(get(app.clone(), &photo, None).await.0, StatusCode::NOT_FOUND);
     let (_, found) = get(app.clone(), "/v1/contacts?q=pepe", None).await;
     assert_eq!(found[0]["id"], contact["id"]);
     let (_, none) = get(app.clone(), "/v1/contacts?q=zzz", None).await;
     assert!(none.as_array().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn pictures_of_contacts_and_senders() {
+    const GIF: &[u8] = b"GIF89a\x01\0\x01\0\0\0\0;";
+    let st = state(false);
+    let id = {
+        let s = st.service.store();
+        let c = rustlook_core::NewContact {
+            address_book_id: s.address_books().unwrap()[0].id,
+            full_name: "Equis".into(),
+            // The sender of the message there is.
+            emails: vec!["x@example.org".into()],
+            ..Default::default()
+        };
+        let id = s.add_contact(&c).unwrap().id;
+        s.set_contact_photo(id, Some(GIF)).unwrap();
+        id
+    };
+    let app = router(st);
+    for path in [format!("/v1/contacts/{id}/photo"), "/v1/messages/1/avatar".into()] {
+        let req = Request::builder().uri(&path).body(Body::empty()).unwrap();
+        let res = app.clone().oneshot(req).await.unwrap();
+        assert_eq!(res.status(), StatusCode::OK, "{path}");
+        assert_eq!(res.headers()["content-type"], "image/gif");
+        let data = axum::body::to_bytes(res.into_body(), usize::MAX).await.unwrap();
+        assert_eq!(&data[..], GIF);
+    }
+    let (s, _) = get(app, "/v1/messages/999/avatar", None).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn categories_and_merging_contacts() {
+    use serde_json::json;
+    let app = router(state(false));
+    let (_, books) = get(app.clone(), "/v1/address-books", None).await;
+    let mut ids = vec![];
+    for (name, category) in [("Eva Ruiz", "Trabajo"), ("Eva", "Amigos"), ("Leo", "Amigos")] {
+        let c = json!({"address_book_id": books[0]["id"], "full_name": name, "emails": ["e@x.es"],
+            "categories": [category], "custom": [{"label": "Talla", "value": "M"}]});
+        let (s, c) = send(app.clone(), "POST", "/v1/contacts", None, Some(c)).await;
+        assert_eq!(s, StatusCode::CREATED);
+        assert_eq!(c["custom"][0]["label"], "Talla");
+        ids.push(c["id"].clone());
+    }
+    let (_, categories) = get(app.clone(), "/v1/contact-categories", None).await;
+    assert_eq!(categories, json!(["Amigos", "Trabajo"]));
+    let post = async |path: &str, ids: serde_json::Value| {
+        send(app.clone(), "POST", path, None, Some(json!({"contact_ids": ids}))).await
+    };
+    // Leo shares the address, but is someone else.
+    for id in &ids[..2] {
+        let (s, _) = post("/v1/contacts/duplicates/dismiss", json!([ids[2], id])).await;
+        assert_eq!(s, StatusCode::NO_CONTENT);
+    }
+    let (_, sets) = get(app.clone(), "/v1/contacts/duplicates", None).await;
+    let mut pair = sets[0]["contact_ids"].as_array().unwrap().clone();
+    pair.sort_by_key(|v| v.as_i64());
+    assert_eq!((pair.as_slice(), &sets[0]["reasons"]), (&ids[..2], &json!(["email"])));
+
+    let (s, p) = post("/v1/contacts/merge/preview", json!(ids[..2])).await;
+    assert_eq!((s, &p["discarded"]), (StatusCode::OK, &json!(["Eva"])));
+    assert_eq!((&p["deleted_from"], &p["too_many_emails"]), (&json!([]), &json!(false)));
+    let (s, merged) = post("/v1/contacts/merge", json!(ids[..2])).await;
+    assert_eq!((s, &merged["id"]), (StatusCode::OK, &ids[0]));
+    assert_eq!(merged["categories"], json!(["Trabajo", "Amigos"]));
+    assert_eq!(post("/v1/contacts/merge", json!(ids[..2])).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(post("/v1/contacts/merge", json!([])).await.0, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(post("/v1/contacts/merge", json!("x")).await.0, StatusCode::BAD_REQUEST);
 }
 
 #[tokio::test]
@@ -472,6 +544,48 @@ async fn contact_groups_api() {
     assert_eq!(s, StatusCode::NO_CONTENT);
     let (s, _) = get(app, &url, None).await;
     assert_eq!(s, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn calendar_and_contact_files() {
+    let app = router(state(false));
+    let raw = |method: &str, path: &str, body: &str| {
+        let req = Request::builder().method(method).uri(path).body(Body::from(body.to_string()));
+        let app = app.clone();
+        async move {
+            let res = app.oneshot(req.unwrap()).await.unwrap();
+            let status = res.status();
+            let bytes = axum::body::to_bytes(res.into_body(), usize::MAX).await.unwrap();
+            (status, String::from_utf8(bytes.to_vec()).unwrap())
+        }
+    };
+    let json = |s: &str| serde_json::from_str::<serde_json::Value>(s).unwrap();
+    let ics = "BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:a\nSUMMARY:Yoga\nDTSTART:20261201T180000Z\n\
+        END:VEVENT\nBEGIN:VTODO\nUID:t\nSUMMARY:Pan\nEND:VTODO\nEND:VCALENDAR\n";
+    let (s, r) = raw("POST", "/v1/calendars/1/ics", ics).await;
+    assert_eq!(s, StatusCode::OK, "{r}");
+    assert_eq!((json(&r)["events"].clone(), json(&r)["tasks"].clone()), (1.into(), 1.into()));
+    let (s, out) = raw("GET", "/v1/calendars/1/ics", "").await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(out.contains("SUMMARY:Yoga") && out.contains("BEGIN:VTODO"), "{out}");
+    assert_eq!(json(&raw("POST", "/v1/calendars/1/ics", &out).await.1)["duplicates"], 2);
+
+    // More than axum's own limit (2 MB), as with photos.
+    let photo = "A".repeat(3 * 1024 * 1024);
+    let vcf = format!("BEGIN:VCARD\nFN:Ana\nPHOTO;ENCODING=b:{photo}\nEND:VCARD\n");
+    let (s, r) = raw("POST", "/v1/address-books/1/vcf", &vcf).await;
+    assert_eq!((s, json(&r)["imported"].clone()), (StatusCode::OK, 1.into()), "{r}");
+    let (s, out) = raw("GET", "/v1/address-books/1/vcf", "").await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(out.contains("FN:Ana"));
+
+    for path in ["/v1/calendars/9/ics", "/v1/address-books/9/vcf"] {
+        assert_eq!(raw("GET", path, "").await.0, StatusCode::NOT_FOUND);
+    }
+    assert_eq!(raw("POST", "/v1/calendars/9/ics", ics).await.0, StatusCode::NOT_FOUND);
+    for path in ["/v1/calendars/1/ics", "/v1/address-books/1/vcf"] {
+        assert_eq!(raw("POST", path, "hola").await.0, StatusCode::UNPROCESSABLE_ENTITY);
+    }
 }
 
 #[tokio::test]

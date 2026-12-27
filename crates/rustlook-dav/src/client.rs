@@ -3,6 +3,7 @@
 //! their ETag, download them in bulk, upload and delete.
 
 use reqwest::{Method, StatusCode, header};
+use rustlook_core::photo;
 use rustlook_i18n::{tr, trf};
 use url::Url;
 
@@ -79,6 +80,30 @@ pub struct Client {
     http: reqwest::Client,
     base: Url,
     auth: Auth,
+}
+
+/// Where a picture is.
+#[derive(Debug, PartialEq, Eq)]
+enum Place {
+    /// In the server of the account: it is asked for with the password or token.
+    Server,
+    /// Where Google keeps those of its contacts, which need no token.
+    Provider,
+    Elsewhere,
+}
+
+fn photo_place(server: &Url, photo: &Url) -> Place {
+    let is = |u: &Url, domain: &str| {
+        u.scheme() == "https" && u.host_str().is_some_and(|h| h.ends_with(domain))
+    };
+    let google = is(server, ".googleapis.com") || is(server, ".googleusercontent.com");
+    if photo.origin() == server.origin() {
+        Place::Server
+    } else if google && is(photo, ".googleusercontent.com") {
+        Place::Provider
+    } else {
+        Place::Elsewhere
+    }
 }
 
 fn method(m: &str) -> Method {
@@ -349,6 +374,31 @@ impl Client {
         Ok(out)
     }
 
+    /// Downloads the picture that a card of this server only links to. `None` if it is not a usable
+    /// image or its address is somewhere else: asking an unknown site for it would tell it that
+    /// this contact is here.
+    pub async fn photo(&self, link: &str) -> Result<Option<Vec<u8>>> {
+        let url = self.abs(link)?;
+        let req = match photo_place(&self.base, &url) {
+            Place::Server => self.authed(self.http.get(url)),
+            Place::Provider => self.http.get(url),
+            Place::Elsewhere => return Ok(None),
+        };
+        let mut resp = req.send().await?;
+        if matches!(resp.status(), StatusCode::NOT_FOUND | StatusCode::GONE) {
+            return Ok(None);
+        }
+        check(resp.status())?;
+        let mut data = Vec::new();
+        while let Some(part) = resp.chunk().await? {
+            data.extend_from_slice(&part);
+            if data.len() > photo::MAX_BYTES {
+                return Ok(None);
+            }
+        }
+        Ok(photo::media_type(&data).map(|_| data))
+    }
+
     /// Uploads a resource. `etag`: `Some` to change an existing one (If-Match), `None` to create
     /// it (If-None-Match: *). Returns the new ETag if the server gives it.
     pub async fn put(
@@ -409,4 +459,25 @@ impl Client {
 
 fn xml_escape(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pictures_are_only_asked_for_where_they_belong() {
+        let place = |server: &str, photo: &str| {
+            photo_place(&Url::parse(server).unwrap(), &Url::parse(photo).unwrap())
+        };
+        let (own, google) =
+            ("https://dav.example.org/ana/", "https://apidata.googleusercontent.com/caldav/v2/");
+        assert_eq!(place(own, "https://dav.example.org/photos/1.jpg"), Place::Server);
+        assert_eq!(place(own, "http://dav.example.org/photos/1.jpg"), Place::Elsewhere);
+        assert_eq!(place(own, "https://tracker.example.com/1.jpg"), Place::Elsewhere);
+        assert_eq!(place(own, "https://lh3.googleusercontent.com/a"), Place::Elsewhere);
+        assert_eq!(place(google, "https://lh3.googleusercontent.com/a"), Place::Provider);
+        assert_eq!(place(google, "https://evilgoogleusercontent.com/a"), Place::Elsewhere);
+        assert_eq!(place(google, "http://lh3.googleusercontent.com/a"), Place::Elsewhere);
+    }
 }
