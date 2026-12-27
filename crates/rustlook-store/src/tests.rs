@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::*;
 use chrono::TimeZone;
-use rustlook_core::{NewLabel, NewSavedSearch, SearchCriteria};
+use rustlook_core::{
+    NewLabel, NewSavedSearch, NewTemplate, NewTextBlock, SearchCriteria, Signature,
+};
 
 fn new_account() -> NewAccount {
     let server = |host: &str, port, security| ServerConfig {
@@ -268,15 +270,110 @@ fn signature_and_templates() {
     assert_eq!(s.account(id).unwrap().signature, None);
     assert!(matches!(s.set_signature(999, None), Err(Error::NotFound)));
 
-    let t = s.save_template("Factura", "Factura {mes}", "Adjunto la factura.").unwrap();
-    s.save_template("Agradecimiento", "", "Gracias.").unwrap();
-    let again = s.save_template("Factura", "Factura nueva", "Otra.").unwrap();
+    let template = |name: &str, subject: &str, body: &str| NewTemplate {
+        name: name.into(),
+        subject: subject.into(),
+        body: body.into(),
+        ..Default::default()
+    };
+    let t = s.save_template(&template("Factura", "Factura {mes}", "Adjunto la factura.")).unwrap();
+    s.save_template(&template("Agradecimiento", "", "Gracias.")).unwrap();
+    let html = Some("<table><tr><td>Otra</td></tr></table>".to_string());
+    let rich = NewTemplate { html, ..template("Factura", "Factura nueva", "") };
+    let again = s.save_template(&rich).unwrap();
     assert_eq!(again.id, t.id);
-    let names: Vec<_> = s.templates().unwrap().into_iter().map(|t| t.name).collect();
+    let all = s.templates().unwrap();
+    let names: Vec<_> = all.iter().map(|t| t.content.name.as_str()).collect();
     assert_eq!(names, ["Agradecimiento", "Factura"]);
-    assert!(matches!(s.save_template(" ", "", ""), Err(Error::Invalid(_))));
+    assert_eq!((&all[1], all[1].content.body.as_str()), (&again, "| Otra |"));
+    assert!(matches!(s.save_template(&template(" ", "", "")), Err(Error::Invalid(_))));
     s.delete_template(t.id).unwrap();
     assert_eq!(s.templates().unwrap().len(), 1);
+}
+
+#[test]
+fn several_signatures() {
+    let (s, _) = setup();
+    let id = s.accounts().unwrap()[0].id;
+    let logo = rustlook_core::AttachmentData {
+        filename: Some("logo.png".into()),
+        content_type: "image/png".into(),
+        content_id: Some("logo@example.com".into()),
+        data: vec![0, 1, 2],
+    };
+    let work = Signature {
+        name: "Trabajo".into(),
+        html: Some("<b>Ana</b><img src=\"cid:logo@example.com\" alt=\"logo\">".into()),
+        images: vec![logo],
+        default: true,
+        ..Default::default()
+    };
+    let personal = Signature { name: "Personal".into(), body: "Ana".into(), ..Default::default() };
+    s.set_signatures(id, &[work, personal.clone()]).unwrap();
+    let all = s.signatures(id).unwrap();
+    assert_eq!((all[0].body.as_str(), all[0].images.len()), ("Ana[logo]", 1));
+    assert_eq!(all[1], personal);
+    // The account shows the default one, and changing it does not touch the others.
+    assert_eq!(s.account(id).unwrap().signature.as_deref(), Some("Ana[logo]"));
+    s.set_signature(id, Some("Otra")).unwrap();
+    let all = s.signatures(id).unwrap();
+    assert_eq!((all[0].name.as_str(), all[0].body.as_str()), ("Trabajo", "Otra"));
+    assert_eq!((&all[0].html, &all[1]), (&None, &personal));
+    s.set_signature(id, None).unwrap();
+    assert_eq!(s.signatures(id).unwrap(), std::slice::from_ref(&personal));
+    assert_eq!(s.account(id).unwrap().signature, None);
+    // A wrong list changes nothing.
+    assert!(s.set_signatures(id, &[personal.clone(), personal.clone()]).is_err());
+    assert_eq!(s.signatures(id).unwrap(), [personal]);
+    assert!(matches!(s.signatures(999), Err(Error::NotFound)));
+}
+
+#[test]
+fn old_signature_becomes_the_default_one() {
+    let conn = Connection::open_in_memory().unwrap();
+    let before = MIGRATIONS.iter().position(|m| *m == SIGNATURES_SQL).unwrap();
+    for sql in &MIGRATIONS[..before] {
+        conn.execute_batch(sql).unwrap();
+    }
+    conn.pragma_update(None, "user_version", before as i64).unwrap();
+    conn.execute_batch(
+        "INSERT INTO accounts (display_name, email, imap_host, imap_port, imap_security,
+           imap_username, smtp_host, smtp_port, smtp_security, smtp_username, signature)
+         VALUES ('Ana', 'ana@example.com', 'i', 993, 'tls', 'ana', 's', 465, 'tls', 'ana', 'Ana M.'),
+                ('Luis', 'luis@example.com', 'i', 993, 'tls', 'luis', 's', 465, 'tls', 'luis', NULL);
+         INSERT INTO templates (name, body) VALUES ('Vieja', 'Hola');",
+    )
+    .unwrap();
+    let s = Store::init(conn).unwrap();
+    let accounts = s.accounts().unwrap();
+    assert_eq!(accounts[0].signature.as_deref(), Some("Ana M."));
+    let all = s.signatures(accounts[0].id).unwrap();
+    assert!(all.len() == 1 && all[0].default && !all[0].name.is_empty());
+    assert!(s.signatures(accounts[1].id).unwrap().is_empty());
+    assert_eq!(s.templates().unwrap()[0].content.body, "Hola");
+}
+
+#[test]
+fn text_blocks() {
+    let s = Store::open_in_memory().unwrap();
+    let block = |name: &str, body: &str| NewTextBlock {
+        name: name.into(),
+        body: body.into(),
+        ..Default::default()
+    };
+    let b = s.save_text_block(&block(" Horario ", "De 9 a 18")).unwrap();
+    s.save_text_block(&block("banco", "ES00")).unwrap();
+    // Same name: it is replaced.
+    assert_eq!(s.save_text_block(&block("Horario", "De 8 a 15")).unwrap().id, b.id);
+    let all = s.text_blocks().unwrap();
+    assert_eq!((all.len(), all[1].content.body.as_str()), (2, "De 8 a 15"));
+    let changed = s.update_text_block(b.id, &block("Verano", "De 8 a 15")).unwrap();
+    assert_eq!(s.text_blocks().unwrap()[1], changed);
+    assert!(matches!(s.update_text_block(b.id, &block("banco", "x")), Err(Error::Conflict(_))));
+    assert!(matches!(s.update_text_block(99, &block("x", "x")), Err(Error::NotFound)));
+    assert!(matches!(s.save_text_block(&block("vacío", " ")), Err(Error::Invalid(_))));
+    s.delete_text_block(b.id).unwrap();
+    assert!(matches!(s.delete_text_block(b.id), Err(Error::NotFound)));
 }
 
 mod pim {

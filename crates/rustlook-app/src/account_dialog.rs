@@ -7,6 +7,7 @@ use crate::{run_bg, show_main};
 use adw::prelude::*;
 use rustlook_core::{
     Account, Address, AuthMethod, AutoReply, NewAccount, OAuthProvider, Security, ServerConfig,
+    Signature,
 };
 use rustlook_i18n::{tr, trf};
 use rustlook_service::Service;
@@ -144,23 +145,11 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>, existing
     );
     page.add(&aliases.group);
 
-    let sig_group = adw::PreferencesGroup::builder()
-        .title(tr("Signature"))
-        .description(tr("Added at the end of the messages you write from this account."))
-        .build();
-    let sig_buffer = gtk::TextBuffer::new(None);
-    let sig_view = gtk::TextView::builder()
-        .buffer(&sig_buffer)
-        .wrap_mode(gtk::WrapMode::WordChar)
-        .top_margin(8)
-        .bottom_margin(8)
-        .left_margin(8)
-        .right_margin(8)
-        .height_request(80)
-        .css_classes(["card"])
-        .build();
-    sig_group.add(&sig_view);
-    page.add(&sig_group);
+    let signatures = crate::signatures::List::new(
+        service,
+        existing.as_ref().and_then(|a| service.store().signatures(a.id).ok()).unwrap_or_default(),
+    );
+    page.add(&signatures.group);
 
     // ---------- Auto-reply ----------
     let ar_group = adw::PreferencesGroup::builder()
@@ -211,7 +200,6 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>, existing
     page.add(&ar_group);
 
     if let Some(a) = &existing {
-        sig_buffer.set_text(a.signature.as_deref().unwrap_or_default());
         if let Ok(ar) = service.store().autoreply(a.id) {
             ar_enabled.set_active(ar.enabled);
             ar_subject.set_text(&ar.subject);
@@ -280,21 +268,18 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>, existing
         .child(&view)
         .build();
 
-    // Signature, auto-reply and aliases as they are in the form.
+    // Signatures, auto-reply and aliases as they are in the form.
     let extras = {
-        let (sig_buffer, ar_until, ar_enabled, ar_subject, ar_buffer) = (
-            sig_buffer.clone(),
+        let (signatures, ar_until, ar_enabled, ar_subject, ar_buffer) = (
+            signatures.clone(),
             ar_until.clone(),
             ar_enabled.clone(),
             ar_subject.clone(),
             ar_buffer.clone(),
         );
         let (aliases, email) = (aliases.clone(), email.clone());
-        move || -> Result<(String, AutoReply, Vec<Address>), String> {
+        move || -> Result<(Vec<Signature>, AutoReply, Vec<Address>), String> {
             let aliases = aliases.read(email.text().trim()).map_err(|e| e.to_string())?;
-            let signature = sig_buffer
-                .text(&sig_buffer.start_iter(), &sig_buffer.end_iter(), false)
-                .to_string();
             let until = match ar_until.text().trim() {
                 "" => None,
                 t => Some(
@@ -310,7 +295,7 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>, existing
                     .to_string(),
                 until,
             };
-            Ok((signature, autoreply, aliases))
+            Ok((signatures.read(), autoreply, aliases))
         }
     };
 
@@ -330,7 +315,7 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>, existing
                 "" => email_text.split('@').next().unwrap_or_default().to_string(),
                 n => n.to_string(),
             };
-            let (signature, autoreply, aliases) = match extras() {
+            let (signatures, autoreply, aliases) = match extras() {
                 Ok(x) => x,
                 Err(e) => {
                     error.set_label(&e);
@@ -359,7 +344,7 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>, existing
                         let account =
                             s.add_oauth_account(&new, &tokens).await.map_err(|e| e.to_string())?;
                         s.store()
-                            .set_signature(account.id, Some(&signature))
+                            .set_signatures(account.id, &signatures)
                             .map_err(|e| e.to_string())?;
                         s.store().set_aliases(account.id, &aliases).map_err(|e| e.to_string())?;
                         s.set_autoreply(account.id, &autoreply).await.map_err(|e| e.to_string())
@@ -429,7 +414,7 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>, existing
             smtp: smtp.config(&user),
         };
         let pw = password.text().to_string();
-        let (signature, autoreply, aliases) = match extras() {
+        let (signatures, autoreply, aliases) = match extras() {
             Ok(x) => x,
             Err(e) => {
                 error.set_label(&e);
@@ -448,7 +433,7 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>, existing
                     None => s.add_account(&new, &pw).await,
                 }
                 .map_err(|e| e.to_string())?;
-                s.store().set_signature(account.id, Some(&signature)).map_err(|e| e.to_string())?;
+                s.store().set_signatures(account.id, &signatures).map_err(|e| e.to_string())?;
                 s.store().set_aliases(account.id, &aliases).map_err(|e| e.to_string())?;
                 s.set_autoreply(account.id, &autoreply).await.map_err(|e| e.to_string())
             })

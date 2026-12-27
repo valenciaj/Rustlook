@@ -140,7 +140,7 @@ pub struct Account {
     pub email: String,
     pub imap: ServerConfig,
     pub smtp: ServerConfig,
-    /// Signature added when composing (plain text).
+    /// Plain text of the default signature.
     #[serde(default)]
     pub signature: Option<String>,
     #[serde(default)]
@@ -631,15 +631,6 @@ mod tests {
         a.imap.host = " ".into();
         assert!(a.validate().is_err());
     }
-}
-
-/// Reusable message template.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Template {
-    pub id: i64,
-    pub name: String,
-    pub subject: String,
-    pub body: String,
 }
 
 /// Message field a rule looks at.

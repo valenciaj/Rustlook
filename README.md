@@ -22,9 +22,9 @@ Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.4.0.
   - Attachments open with a double click in your default program, with a warning for dangerous files.
   - Reply (to the Reply-To address if there is one), reply to all and forward with attachments.
   - Print messages or save them as PDF.
-  - Signatures, templates and rules.
+  - Several signatures per account, reusable blocks, templates and rules.
   - Spelling checker while you write, with several languages at once and your own dictionary.
-  - Write with formatting: bold, lists, links and embedded images.
+  - Write with formatting: titles, sizes, colours, lists, quotes, tables, links and embedded images.
   - Replies and forwards keep the formatting of the original: tables, colors and images.
   - Aliases: several sender addresses per account; replies go out from the one that was written to.
   - Auto-reply, applied on the server for Google and Microsoft.
@@ -373,6 +373,25 @@ Meanwhile it is in "Snoozed", in the sidebar, where you can change the date or b
 and searches and labels still find it. Snoozing only happens in this Rustlook: on the server the
 message does not move, so other programs still show it. Messages come back while Rustlook is
 open; if it was closed, when it opens. In the API: `PUT /v1/messages/{id}/snooze`.
+
+### Writing with formatting
+
+The bar above the text has everything:
+
+- **Style, size and colour**: titles, four sizes, monospace, text colour and highlight.
+- **Quote**: press Enter on an empty line to leave it. **Alignment** and **horizontal line**.
+- **Table**: choose its size. Tab goes to the next cell and, in the last one, adds a row. With the
+  cursor in a table, the same button adds and removes rows and columns.
+
+At the top of the window:
+
+- **Reusable blocks**: pieces of text with their formatting (rates, directions, bank details…) to
+  insert where the cursor is. Select some text to save it as a block.
+- **Templates**: whole messages, with their subject and formatting.
+- **Signature**: changes the signature of this message. Signatures are created in *Accounts →
+  Edit*, as many as you want, and one of them can be the default.
+
+A message with formatting also carries a plain text version, where tables are drawn with characters.
 
 ### Opening attachments
 

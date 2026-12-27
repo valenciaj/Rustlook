@@ -16,6 +16,7 @@ pub mod reminder;
 pub mod reply;
 pub mod rich;
 pub mod schedule;
+pub mod snippets;
 pub mod thread;
 
 pub use aliases::*;
@@ -28,6 +29,7 @@ pub use pim::*;
 pub use reminder::*;
 use rustlook_i18n::trf;
 pub use schedule::*;
+pub use snippets::*;
 pub use thread::Thread;
 
 /// Common core error.

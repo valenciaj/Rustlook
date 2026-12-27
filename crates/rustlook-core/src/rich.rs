@@ -1,5 +1,39 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Text with simple formatting: what the composer writes, its HTML and its plain text version.
+//! Text with formatting: what the composer writes, its HTML and its plain text version.
+
+/// Size of a piece of text, relative to the normal one.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Size {
+    Small,
+    #[default]
+    Normal,
+    Large,
+    Huge,
+}
+
+impl Size {
+    pub const ALL: [Self; 4] = [Self::Small, Self::Normal, Self::Large, Self::Huge];
+
+    /// Its value in the CSS `font-size` property.
+    pub fn css(self) -> &'static str {
+        match self {
+            Self::Small => "small",
+            Self::Normal => "medium",
+            Self::Large => "x-large",
+            Self::Huge => "xx-large",
+        }
+    }
+
+    /// How many times bigger than the normal text it is shown.
+    pub fn scale(self) -> f64 {
+        match self {
+            Self::Small => 0.8,
+            Self::Normal => 1.0,
+            Self::Large => 1.5,
+            Self::Huge => 2.0,
+        }
+    }
+}
 
 /// Bold, italic, link… of a piece of text.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -8,7 +42,30 @@ pub struct Style {
     pub italic: bool,
     pub underline: bool,
     pub strike: bool,
+    pub mono: bool,
+    pub size: Size,
+    /// Colour of the letters, as `#rrggbb`.
+    pub color: Option<String>,
+    /// Colour behind the letters, as `#rrggbb`.
+    pub highlight: Option<String>,
     pub link: Option<String>,
+}
+
+impl Style {
+    /// What does not have its own HTML tag.
+    fn css(&self) -> String {
+        let mut css = Vec::new();
+        if let Some(c) = self.color.as_deref().and_then(parse_color) {
+            css.push(format!("color:{c}"));
+        }
+        if let Some(c) = self.highlight.as_deref().and_then(parse_color) {
+            css.push(format!("background-color:{c}"));
+        }
+        if self.size != Size::Normal {
+            css.push(format!("font-size:{}", self.size.css()));
+        }
+        css.join(";")
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -41,14 +98,149 @@ impl ListKind {
     }
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Align {
+    #[default]
+    Left,
+    Center,
+    Right,
+}
+
+impl Align {
+    pub const ALL: [Self; 3] = [Self::Left, Self::Center, Self::Right];
+
+    fn css(self) -> &'static str {
+        match self {
+            Self::Left => "left",
+            Self::Center => "center",
+            Self::Right => "right",
+        }
+    }
+}
+
+/// Formatting of a whole line.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct LineStyle {
+    pub align: Align,
+    /// 1 to 3, or 0 for normal text.
+    pub heading: u8,
+    /// Quote made by the user. Those of the message being answered are lines that start with `>`.
+    pub quote: bool,
+}
+
+/// What a paragraph is, besides text.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum Block {
+    /// The text in the spans.
+    #[default]
+    Text,
+    /// Horizontal line.
+    Rule,
+    Table(Table),
+}
+
+/// Its cells do not contain other tables or horizontal lines.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Table {
+    /// All the rows have the same number of cells.
+    pub rows: Vec<Vec<Cell>>,
+    /// The first row has the titles of the columns.
+    pub header: bool,
+}
+
+pub type Cell = Vec<Paragraph>;
+
+impl Table {
+    pub fn new(rows: usize, columns: usize) -> Self {
+        Self { rows: vec![vec![vec![Paragraph::default()]; columns]; rows], header: false }
+    }
+
+    pub fn columns(&self) -> usize {
+        self.rows.iter().map(Vec::len).max().unwrap_or(0)
+    }
+
+    /// Completes the short rows and the empty cells.
+    fn squared(mut self) -> Self {
+        let columns = self.columns();
+        for row in &mut self.rows {
+            row.resize(columns, Cell::new());
+            for cell in row.iter_mut().filter(|c| c.is_empty()) {
+                cell.push(Paragraph::default());
+            }
+        }
+        self
+    }
+
+    fn to_plain(&self) -> String {
+        let text = |c: &Cell| {
+            let text = RichText { paragraphs: c.clone() }.to_plain();
+            text.split_whitespace().collect::<Vec<_>>().join(" ")
+        };
+        let rows: Vec<Vec<String>> =
+            self.rows.iter().map(|r| r.iter().map(text).collect()).collect();
+        let width = |c: usize| {
+            rows.iter().filter_map(|r| r.get(c)).map(|t| t.chars().count()).max().unwrap_or(0)
+        };
+        let widths: Vec<usize> = (0..self.columns()).map(width).collect();
+        let mut lines = Vec::new();
+        for (i, row) in rows.iter().enumerate() {
+            let cells: Vec<String> =
+                row.iter().zip(&widths).map(|(t, w)| format!("{t:<w$}", w = *w)).collect();
+            lines.push(format!("| {} |", cells.join(" | ")));
+            if i == 0 && self.header {
+                let line: Vec<String> = widths.iter().map(|w| "-".repeat(*w)).collect();
+                lines.push(format!("|-{}-|", line.join("-|-")));
+            }
+        }
+        lines.join("\n")
+    }
+
+    fn to_html(&self) -> String {
+        let mut out = String::from("<table style=\"border-collapse:collapse;margin:8px 0\">\n");
+        for (i, row) in self.rows.iter().enumerate() {
+            out.push_str("<tr>\n");
+            for cell in row {
+                let (tag, extra) = if i == 0 && self.header {
+                    ("th", "background-color:#f0f0f0;color:#1e1e1e;text-align:left;")
+                } else {
+                    ("td", "")
+                };
+                out.push_str(&format!(
+                    "<{tag} style=\"{extra}border:1px solid #c0c0c0;padding:4px 8px;\
+                     vertical-align:top\">\n{}</{tag}>\n",
+                    body_html(cell)
+                ));
+            }
+            out.push_str("</tr>\n");
+        }
+        out + "</table>\n"
+    }
+}
+
 /// One line. Quoted lines start with `>`, as in plain text mail.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Paragraph {
     pub list: Option<ListKind>,
+    pub line: LineStyle,
     pub spans: Vec<Span>,
+    pub block: Block,
 }
 
 impl Paragraph {
+    pub fn of_block(block: Block) -> Self {
+        Self { block, ..Default::default() }
+    }
+
+    fn is_formatted(&self) -> bool {
+        self.list.is_some()
+            || self.line != LineStyle::default()
+            || self.block != Block::Text
+            || self.spans.iter().any(|s| match s {
+                Span::Text { style, .. } => *style != Style::default(),
+                Span::Image { .. } => true,
+            })
+    }
+
     /// Adds text, joined to the previous piece if the style is the same.
     pub fn push_text(&mut self, new: &str, new_style: &Style) {
         if new.is_empty() {
@@ -68,6 +260,7 @@ impl Paragraph {
         let mut out = self.clone();
         let mut level = 0;
         if self.list.is_none()
+            && !self.line.quote
             && let Some(Span::Text { text, .. }) = out.spans.first_mut()
         {
             let mut rest = text.as_str();
@@ -98,19 +291,19 @@ impl RichText {
 
     /// Does it have anything that plain text cannot show?
     pub fn is_formatted(&self) -> bool {
-        self.paragraphs.iter().any(|p| {
-            p.list.is_some()
-                || p.spans.iter().any(|s| match s {
-                    Span::Text { style, .. } => *style != Style::default(),
-                    Span::Image { .. } => true,
-                })
-        })
+        self.paragraphs.iter().any(Paragraph::is_formatted)
     }
 
     /// Is there anything written, apart from spaces?
     pub fn has_text(&self) -> bool {
         let written = |s: &Span| matches!(s, Span::Text { text, .. } if !text.trim().is_empty());
-        self.paragraphs.iter().any(|p| p.spans.iter().any(written))
+        fn any(paragraphs: &[Paragraph], written: &impl Fn(&Span) -> bool) -> bool {
+            paragraphs.iter().any(|p| match &p.block {
+                Block::Table(t) => t.rows.iter().flatten().any(|c| any(c, written)),
+                _ => p.spans.iter().any(written),
+            })
+        }
+        any(&self.paragraphs, &written)
     }
 
     pub fn to_plain(&self) -> String {
@@ -119,6 +312,11 @@ impl RichText {
         for p in &self.paragraphs {
             number = if p.list == Some(ListKind::Numbered) { number + 1 } else { 0 };
             let mut line = p.list.map(|k| k.marker(number)).unwrap_or_default();
+            match &p.block {
+                Block::Text => {}
+                Block::Rule => line.push_str(&"-".repeat(40)),
+                Block::Table(t) => line.push_str(&t.to_plain()),
+            }
             for (i, s) in p.spans.iter().enumerate() {
                 match s {
                     Span::Image { name, .. } => line.push_str(&format!("[{name}]")),
@@ -135,44 +333,26 @@ impl RichText {
                     }
                 }
             }
+            if p.line.quote {
+                line = format!("> {}", line.replace('\n', "\n> "));
+            }
             lines.push(line);
         }
         lines.join("\n")
     }
 
+    /// The same without anything that is not allowed inside a table: other tables and
+    /// horizontal lines are left as text.
+    pub fn for_cell(self) -> Self {
+        let line = |p: Paragraph| match p.block {
+            Block::Text => vec![p],
+            _ => Self::from_plain(&Self { paragraphs: vec![p] }.to_plain()).paragraphs,
+        };
+        Self { paragraphs: self.paragraphs.into_iter().flat_map(line).collect() }
+    }
+
     pub fn to_html(&self) -> String {
-        let mut out = String::from("<html><body>\n");
-        let mut level = 0;
-        let mut list = None;
-        for p in &self.paragraphs {
-            let (quote, p) = p.unquoted();
-            if list != p.list || level != quote {
-                close_list(&mut out, list);
-                while level > quote {
-                    out.push_str("</blockquote>\n");
-                    level -= 1;
-                }
-                while level < quote {
-                    out.push_str(
-                        "<blockquote type=\"cite\" style=\"margin:0 0 0 .8ex;\
-                         border-left:1px solid #ccc;padding-left:1ex\">\n",
-                    );
-                    level += 1;
-                }
-                out.push_str(match p.list {
-                    Some(ListKind::Bullet) => "<ul>\n",
-                    Some(ListKind::Numbered) => "<ol>\n",
-                    None => "",
-                });
-                list = p.list;
-            }
-            let tag = if list.is_some() { "li" } else { "div" };
-            out.push_str(&format!("<{tag}>{}</{tag}>\n", line_html(&p.spans)));
-        }
-        close_list(&mut out, list);
-        out.push_str(&"</blockquote>\n".repeat(level));
-        out.push_str("</body></html>\n");
-        out
+        format!("<html><body>\n{}</body></html>\n", body_html(&self.paragraphs))
     }
 
     /// Reads HTML keeping what the composer can show; the rest is left as text.
@@ -181,6 +361,79 @@ impl RichText {
         r.read(html);
         r.finish()
     }
+}
+
+/// Class of the quotes made by the user, to know them from those of the message being answered.
+const QUOTE_CLASS: &str = "user-quote";
+
+fn body_html(paragraphs: &[Paragraph]) -> String {
+    let mut out = String::new();
+    let mut level = 0;
+    let mut quoted = false;
+    let mut list = None;
+    for p in paragraphs {
+        let (quote, p) = p.unquoted();
+        if list != p.list || level != quote || quoted != p.line.quote {
+            close_list(&mut out, list);
+            while level > quote {
+                out.push_str("</blockquote>\n");
+                level -= 1;
+            }
+            if quoted && !p.line.quote {
+                out.push_str("</blockquote>\n");
+            }
+            if p.line.quote && !quoted {
+                out.push_str(&format!(
+                    "<blockquote class=\"{QUOTE_CLASS}\" style=\"margin:8px 0;padding:4px 12px;\
+                     border-left:3px solid #9a9996\">\n"
+                ));
+            }
+            quoted = p.line.quote;
+            while level < quote {
+                out.push_str(
+                    "<blockquote type=\"cite\" style=\"margin:0 0 0 .8ex;\
+                     border-left:1px solid #ccc;padding-left:1ex\">\n",
+                );
+                level += 1;
+            }
+            out.push_str(match p.list {
+                Some(ListKind::Bullet) => "<ul>\n",
+                Some(ListKind::Numbered) => "<ol>\n",
+                None => "",
+            });
+            list = p.list;
+        }
+        match &p.block {
+            Block::Text => {}
+            Block::Rule => {
+                out.push_str("<hr style=\"border:0;border-top:1px solid #c0c0c0\">\n");
+                continue;
+            }
+            Block::Table(t) => {
+                out.push_str(&t.to_html());
+                continue;
+            }
+        }
+        let align = match p.line.align {
+            Align::Left => String::new(),
+            a => format!(" style=\"text-align:{}\"", a.css()),
+        };
+        let text = line_html(&p.spans);
+        let heading = p.line.heading.min(3);
+        out.push_str(&match (list.is_some(), heading) {
+            (true, 0) => format!("<li{align}>{text}</li>\n"),
+            (true, h) => format!("<li{align}><h{h} style=\"margin:0\">{text}</h{h}></li>\n"),
+            (false, 0) => format!("<div{align}>{text}</div>\n"),
+            (false, h) => {
+                let align = align.replace("style=\"", "style=\"margin:0;");
+                let style = if align.is_empty() { " style=\"margin:0\"" } else { &align };
+                format!("<h{h}{style}>{text}</h{h}>\n")
+            }
+        });
+    }
+    close_list(&mut out, list);
+    out.push_str(&"</blockquote>\n".repeat(level + usize::from(quoted)));
+    out
 }
 
 fn close_list(out: &mut String, list: Option<ListKind>) {
@@ -226,15 +479,23 @@ fn line_html(spans: &[Span]) -> String {
         }
         let tags = [(style.bold, "b"), (style.italic, "i"), (style.underline, "u")];
         let tags = tags.into_iter().chain([(style.strike, "s")]);
+        let tags = tags.chain([(style.mono, "code")]);
         let tags: Vec<&str> = tags.filter(|t| t.0).map(|t| t.1).collect();
         for t in &tags {
             out.push_str(&format!("<{t}>"));
+        }
+        let css = style.css();
+        if !css.is_empty() {
+            out.push_str(&format!("<span style=\"{css}\">"));
         }
         match &style.link {
             Some(url) => {
                 out.push_str(&format!("<a href=\"{}\">{}</a>", escape(url), escape(&spaced)))
             }
             None => out.push_str(&with_links(&spaced)),
+        }
+        if !css.is_empty() {
+            out.push_str("</span>");
         }
         for t in tags.iter().rev() {
             out.push_str(&format!("</{t}>"));
@@ -291,6 +552,65 @@ pub fn normalize_url(input: &str) -> Option<String> {
     Some(if host.contains('@') { format!("mailto:{url}") } else { format!("https://{url}") })
 }
 
+/// Value of a property in a `style` attribute.
+fn css_value(css: &str, wanted: &str) -> Option<String> {
+    let value = |d: &str| {
+        let (name, value) = d.split_once(':')?;
+        let value = value.trim().trim_end_matches("!important").trim_end().to_ascii_lowercase();
+        name.trim().eq_ignore_ascii_case(wanted).then_some(value)
+    };
+    // The last one wins.
+    css.split(';').rev().find_map(value)
+}
+
+/// `#rrggbb` from the ways of writing a colour seen in mail. `None` if it is not one of them.
+pub fn parse_color(value: &str) -> Option<String> {
+    let v = value.trim().to_ascii_lowercase();
+    if let Some(hex) = v.strip_prefix('#') {
+        if !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return None;
+        }
+        return match hex.len() {
+            6 => Some(v),
+            3 => Some(format!("#{}", hex.chars().flat_map(|c| [c, c]).collect::<String>())),
+            _ => None,
+        };
+    }
+    if let Some(rgb) = v.strip_prefix("rgb(").and_then(|r| r.strip_suffix(')')) {
+        let parts = rgb.split(',').map(|n| n.trim().parse::<u8>().ok());
+        return match parts.collect::<Option<Vec<_>>>()?.as_slice() {
+            [r, g, b] => Some(format!("#{r:02x}{g:02x}{b:02x}")),
+            _ => None,
+        };
+    }
+    const NAMES: &[(&str, &str)] = &[
+        ("black", "#000000"),
+        ("white", "#ffffff"),
+        ("gray", "#808080"),
+        ("grey", "#808080"),
+        ("red", "#ff0000"),
+        ("green", "#008000"),
+        ("blue", "#0000ff"),
+        ("yellow", "#ffff00"),
+        ("orange", "#ffa500"),
+        ("purple", "#800080"),
+    ];
+    NAMES.iter().find(|(n, _)| *n == v).map(|(_, c)| (*c).to_string())
+}
+
+/// A table being read, and the lines before it.
+#[derive(Default)]
+struct OpenTable {
+    before: Vec<Paragraph>,
+    table: Table,
+    in_cell: bool,
+    /// Tables inside this one, which are left as text.
+    inner: usize,
+    lists: Vec<ListKind>,
+    aligns: Vec<(String, Option<Align>)>,
+    own_quote: usize,
+}
+
 /// Reads HTML into lines.
 #[derive(Default)]
 struct Reader {
@@ -306,8 +626,19 @@ struct Reader {
     italic: usize,
     underline: usize,
     strike: usize,
+    mono: usize,
+    /// Colour and size of each open `<span>` or `<font>`.
+    fonts: Vec<(Option<String>, Option<String>, Option<Size>)>,
     links: Vec<Option<String>>,
     pre: usize,
+    /// Heading level of the open `<h1>`…
+    heading: u8,
+    /// Open tags that can align their text.
+    aligns: Vec<(String, Option<Align>)>,
+    /// Open `<blockquote>`s: is it one made by the user?
+    quotes: Vec<bool>,
+    own_quote: usize,
+    table: Option<OpenTable>,
 }
 
 impl Reader {
@@ -346,7 +677,34 @@ impl Reader {
 
     fn tag(&mut self, name: &str, closing: bool, attrs: &str) {
         let count = |n: &mut usize| *n = if closing { n.saturating_sub(1) } else { *n + 1 };
+        if self.table_tag(name, closing, attrs) {
+            return;
+        }
+        if matches!(name, "div" | "p" | "center" | "li" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6") {
+            // The text before it is another line, with the alignment it had.
+            if !self.line.spans.is_empty() {
+                self.end_line();
+            }
+            if !closing {
+                let align = if name == "center" { Some(Align::Center) } else { align_of(attrs) };
+                self.aligns.push((name.into(), align));
+            }
+        }
         match name {
+            "code" | "tt" | "kbd" | "samp" => count(&mut self.mono),
+            "span" | "font" if closing => {
+                self.fonts.pop();
+            }
+            "span" | "font" => {
+                let css = attr(attrs, "style").unwrap_or_default();
+                let color = css_value(&css, "color").or_else(|| attr(attrs, "color"));
+                let back = css_value(&css, "background-color")
+                    .or_else(|| css_value(&css, "background"))
+                    .and_then(|c| parse_color(&c));
+                let size = css_value(&css, "font-size")
+                    .and_then(|v| Size::ALL.into_iter().find(|s| s.css() == v));
+                self.fonts.push((color.and_then(|c| parse_color(&c)), back, size));
+            }
             "b" | "strong" => count(&mut self.bold),
             "i" | "em" => count(&mut self.italic),
             "u" | "ins" => count(&mut self.underline),
@@ -396,7 +754,26 @@ impl Reader {
             }
             "blockquote" => {
                 self.end_line();
-                count(&mut self.quote);
+                let own = if closing {
+                    self.quotes.pop().unwrap_or_default()
+                } else {
+                    let own = attr(attrs, "class")
+                        .is_some_and(|c| c.split_whitespace().any(|c| c == QUOTE_CLASS));
+                    self.quotes.push(own);
+                    own
+                };
+                count(if own { &mut self.own_quote } else { &mut self.quote });
+            }
+            "hr" if !closing && self.quote == 0 && self.table.is_none() => {
+                self.end_line();
+                let mut p = Paragraph::of_block(Block::Rule);
+                p.line.quote = self.own_quote > 0;
+                self.done.push(p);
+            }
+            "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
+                self.end_line();
+                let level = name.as_bytes()[1] - b'0';
+                self.heading = if closing { 0 } else { level.min(3) };
             }
             "pre" => {
                 self.end_line();
@@ -411,9 +788,100 @@ impl Reader {
                 }
             }
             "td" | "th" if closing => self.text(" "),
-            "div" | "tr" | "table" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "hr" | "body"
-            | "section" | "article" | "header" | "footer" => self.end_line(),
+            "div" | "tr" | "table" | "hr" | "body" | "section" | "article" | "header"
+            | "footer" | "center" => self.end_line(),
             _ => {}
+        }
+        if closing && let Some(i) = self.aligns.iter().rposition(|(n, _)| n == name) {
+            self.aligns.truncate(i);
+        }
+    }
+
+    /// Attends the tags of a table. Those in the message being answered stay as text, because
+    /// its lines start with `>`.
+    fn table_tag(&mut self, name: &str, closing: bool, attrs: &str) -> bool {
+        if name == "table" && !closing && self.table.is_none() && self.quote == 0 {
+            self.end_line();
+            self.table = Some(OpenTable {
+                before: std::mem::take(&mut self.done),
+                lists: std::mem::take(&mut self.lists),
+                aligns: std::mem::take(&mut self.aligns),
+                own_quote: std::mem::take(&mut self.own_quote),
+                ..Default::default()
+            });
+            return true;
+        }
+        let Some(open) = &mut self.table else { return false };
+        match name {
+            "table" if !closing => {
+                open.inner += 1;
+                return false;
+            }
+            "table" if open.inner > 0 => {
+                open.inner -= 1;
+                return false;
+            }
+            _ if open.inner > 0 => return false,
+            "table" => self.end_table(),
+            "tr" | "td" | "th" => {
+                self.end_cell();
+                let Some(open) = &mut self.table else { return true };
+                if name == "tr" {
+                    if !closing {
+                        open.table.rows.push(Vec::new());
+                    }
+                    return true;
+                }
+                if closing {
+                    return true;
+                }
+                if open.table.rows.is_empty() {
+                    open.table.rows.push(Vec::new());
+                }
+                if name == "th" && open.table.rows.len() == 1 {
+                    open.table.header = true;
+                }
+                open.in_cell = true;
+                self.heading = 0;
+                self.item = None;
+                self.aligns = vec![(name.into(), align_of(attrs))];
+            }
+            "tbody" | "thead" | "tfoot" => {}
+            _ => return false,
+        }
+        true
+    }
+
+    fn end_cell(&mut self) {
+        self.end_line();
+        let Some(open) = &mut self.table else { return };
+        self.lists.clear();
+        self.aligns.clear();
+        if open.in_cell {
+            let cell = std::mem::take(&mut self.done);
+            if let Some(row) = open.table.rows.last_mut() {
+                row.push(cell);
+            }
+            open.in_cell = false;
+        } else {
+            // Text outside the cells, like the title: it goes before the table.
+            open.before.append(&mut self.done);
+        }
+    }
+
+    fn end_table(&mut self) {
+        self.end_cell();
+        let Some(open) = self.table.take() else { return };
+        self.done = open.before;
+        self.lists = open.lists;
+        self.aligns = open.aligns;
+        self.own_quote = open.own_quote;
+        let mut table = open.table;
+        table.rows.retain(|r| !r.is_empty());
+        if !table.rows.is_empty() {
+            let mut p = Paragraph::of_block(Block::Table(table.squared()));
+            p.line.quote = self.own_quote > 0;
+            self.done.push(p);
         }
     }
 
@@ -423,6 +891,13 @@ impl Reader {
             return;
         }
         let item = self.item.take();
+        if self.quote == 0 {
+            self.line.line = LineStyle {
+                align: self.aligns.iter().rev().find_map(|(_, a)| *a).unwrap_or_default(),
+                heading: self.heading,
+                quote: self.own_quote > 0,
+            };
+        }
         if self.quote > 0 {
             // Quoted lines are plain: the marker is written as text.
             let marker = item.map(|k| match k {
@@ -467,6 +942,10 @@ impl Reader {
             italic: self.italic > 0,
             underline: self.underline > 0,
             strike: self.strike > 0,
+            mono: self.mono > 0,
+            size: self.fonts.iter().rev().find_map(|f| f.2).unwrap_or_default(),
+            color: self.fonts.iter().rev().find_map(|f| f.0.clone()),
+            highlight: self.fonts.iter().rev().find_map(|f| f.1.clone()),
             link: self.links.last().cloned().flatten(),
         };
         if self.pre > 0 {
@@ -505,11 +984,19 @@ impl Reader {
 
     fn finish(mut self) -> RichText {
         self.end_line();
+        self.end_table();
         if self.done.is_empty() {
             self.done.push(Paragraph::default());
         }
         RichText { paragraphs: self.done }
     }
+}
+
+/// Alignment in the attributes of a tag, if it is one of those of [`Align`].
+fn align_of(attrs: &str) -> Option<Align> {
+    let css = attr(attrs, "style").and_then(|s| css_value(&s, "text-align"));
+    let value = css.or_else(|| attr(attrs, "align"))?;
+    Align::ALL.into_iter().find(|a| value.eq_ignore_ascii_case(a.css()))
 }
 
 /// Where a tag that starts at the beginning of `s` ends, skipping any `>` between quotes.
@@ -652,7 +1139,7 @@ mod tests {
             ..Default::default()
         };
         let mut r = RichText::from_plain("Hola  <Ana> & cía:\n");
-        let p = |list, spans| Paragraph { list, spans };
+        let p = |list, spans| Paragraph { list, spans, ..Default::default() };
         r.paragraphs.extend([
             p(Some(ListKind::Bullet), vec![text("uno ", bold.clone()), text("dos", link)]),
             p(Some(ListKind::Bullet), vec![]),
@@ -703,6 +1190,118 @@ mod tests {
         assert_eq!(RichText::from_plain(t).to_plain(), t);
         assert!(!RichText::from_plain(t).is_formatted());
         assert!(sample().is_formatted());
+    }
+
+    fn line(align: Align, heading: u8, quote: bool, t: &str, style: Style) -> Paragraph {
+        Paragraph {
+            line: LineStyle { align, heading, quote },
+            spans: vec![text(t, style)],
+            ..Default::default()
+        }
+    }
+
+    fn cell(t: &str) -> Cell {
+        RichText::from_plain(t).paragraphs
+    }
+
+    /// Everything the formatting bar can do.
+    fn advanced() -> RichText {
+        let n = Style::default;
+        let mut item = line(Align::Left, 0, true, "punto", n());
+        item.list = Some(ListKind::Bullet);
+        let colors = Style {
+            color: Some("#c01c28".into()),
+            highlight: Some("#f9f06b".into()),
+            size: Size::Large,
+            bold: true,
+            ..n()
+        };
+        let mut table = Table::new(3, 2);
+        table.header = true;
+        table.rows[0] = vec![cell("Concepto"), cell("Precio")];
+        table.rows[1] =
+            vec![cell("Diseño\ny pruebas"), vec![line(Align::Right, 0, false, "20 €", n())]];
+        table.rows[2][0][0].list = Some(ListKind::Numbered);
+        table.rows[2][0][0].push_text("uno", &colors);
+        RichText {
+            paragraphs: vec![
+                line(Align::Center, 1, false, "Título", n()),
+                line(Align::Left, 3, false, "Sección", n()),
+                line(Align::Right, 0, false, "derecha", colors),
+                line(Align::Left, 0, true, "Cita del usuario", Style { mono: true, ..n() }),
+                line(Align::Center, 0, true, "> centrada", n()),
+                item,
+                Paragraph::of_block(Block::Table(table)),
+                Paragraph::of_block(Block::Rule),
+                line(Align::Left, 0, false, "fin", Style { size: Size::Small, ..n() }),
+                line(Align::Left, 0, false, "> del original", n()),
+            ],
+        }
+    }
+
+    #[test]
+    fn advanced_roundtrip() {
+        let r = advanced();
+        let html = r.to_html();
+        assert_eq!(RichText::from_html(&html), r, "{html}");
+        assert!(html.contains("<h1 style=\"margin:0;text-align:center\">Título</h1>"), "{html}");
+        for p in &r.paragraphs[..9] {
+            assert!(p.is_formatted(), "{p:?}");
+        }
+    }
+
+    #[test]
+    fn advanced_plain() {
+        assert_eq!(
+            advanced().to_plain(),
+            "Título\nSección\nderecha\n> Cita del usuario\n> > centrada\n> • punto\n\
+             | Concepto         | Precio |\n\
+             |------------------|--------|\n\
+             | Diseño y pruebas | 20 €   |\n\
+             | 1. uno           |        |\n\
+             ----------------------------------------\nfin\n> del original"
+        );
+        let cell = advanced().for_cell();
+        assert!(cell.paragraphs.iter().all(|p| p.block == Block::Text));
+        assert_eq!(cell.to_plain(), advanced().to_plain());
+    }
+
+    #[test]
+    fn tables_of_other_programs() {
+        // Without closing tags, with a title, short rows and another table inside.
+        let r = RichText::from_html(
+            "<p align=right>a</p><ul><li>uno<table><caption>Precios</caption><tr><th>A<th>B<tr>\
+             <td>1<table><tr><td>x</td><td>y</td></tr></table></table></li><li>dos</li></ul>",
+        );
+        assert_eq!(r.paragraphs[0].line.align, Align::Right);
+        let table = r.paragraphs.iter().find_map(|p| match &p.block {
+            Block::Table(t) => Some(t),
+            _ => None,
+        });
+        let table = table.unwrap();
+        assert!(table.header);
+        assert_eq!((table.rows.len(), table.rows[1].len()), (2, 2));
+        let plain = r.to_plain();
+        assert!(
+            plain.contains("Precios\n| A     | B |\n") && plain.contains("| 1 x y |   |"),
+            "{plain}"
+        );
+        assert!(plain.ends_with("• dos"), "{plain}");
+        // Colours are checked: nothing else gets into the HTML.
+        let r = RichText::from_html(
+            "<span style='color: RGB(1, 2,3); background:url(x)'>a</span><font color=red>b</font>\
+             <span style=\"color:#12;font-size:99px\">c</span>",
+        );
+        let html = r.to_html();
+        assert!(html.contains("color:#010203\">a") && html.contains("color:#ff0000\">b"), "{html}");
+        assert!(!html.contains("url") && !html.contains("99px"), "{html}");
+        for s in
+            ["<table>", "<table><tr><td>a", "</table></td>", "<td>x", "<table>a</table>", "<h1>"]
+        {
+            RichText::from_html(s);
+        }
+        assert_eq!(RichText::from_html("<table><tr><td>a").to_plain(), "| a |");
+        assert_eq!(RichText::from_html("<table>a</table>").to_plain(), "a");
     }
 
     #[test]

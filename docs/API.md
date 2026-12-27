@@ -53,11 +53,11 @@ It is plain HTTP: outside a network you trust, put it behind a VPN or an HTTPS p
 | Area | Paths (under `/v1`) |
 |---|---|
 | Settings, tokens | `/settings`, `/tokens` |
-| Accounts | `/accounts`, `/oauth/sign-in`, and by account: `/sync`, `/aliases`, `/signature`, `/autoreply`, `/crypto` |
+| Accounts | `/accounts`, `/oauth/sign-in`, and by account: `/sync`, `/aliases`, `/signature`, `/signatures`, `/autoreply`, `/crypto` |
 | Folders, counts | `/accounts/{id}/folders`, `/folders/{id}`, `/unread`, `/unified/{role}/messages` |
 | Reading | `/folders/{id}/messages`, `/folders/{id}/threads`, `/search`, `/messages/{id}`, and by message: `/body`, `/attachments`, `/source`, `/opened`, `/thread`, `/phishing` |
 | Organising | `/messages/batch`, `/messages/{id}/flags`, `/move`, `/archive`, `/spam`, `/labels`, `/snooze`, `/unsubscribe`; `/labels`, `/virtual-folders`, `/rules`, `/archive`, `/spam` |
-| Writing | `/messages/{id}/reply`, `/forward`, `/draft`; `/accounts/{id}/send`, `/drafts`, `/scheduled`, `/senders`, `/check-message`; `/mailto`, `/templates`, `/spelling`, `/follow-ups` |
+| Writing | `/messages/{id}/reply`, `/forward`, `/draft`; `/accounts/{id}/send`, `/drafts`, `/scheduled`, `/senders`, `/check-message`; `/mailto`, `/templates`, `/text-blocks`, `/spelling`, `/follow-ups` |
 | Encryption | `/crypto/keys` |
 | Calendar | `/calendars`, `/agenda`, `/events`, `/events/{id}/meeting`, `/messages/{id}/invitation`, `/dav-accounts` |
 | Tasks, contacts | `/tasks`, `/address-books`, `/contacts` |

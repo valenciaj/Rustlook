@@ -81,10 +81,6 @@ msgid "Signature"
 msgstr "Firma"
 
 #: rustlook-app/src/account_dialog.rs
-msgid "Added at the end of the messages you write from this account."
-msgstr "Se añade al final de los mensajes que escribas desde esta cuenta."
-
-#: rustlook-app/src/account_dialog.rs
 msgid "Auto-reply"
 msgstr "Respuesta automática"
 
@@ -5314,3 +5310,267 @@ msgstr "Conservar el formato del original"
 #: rustlook-app/src/preferences.rs
 msgid "When replying and forwarding, except in plain text"
 msgstr "Al responder y reenviar, salvo en texto plano"
+
+#: rustlook-app/src/rich_editor.rs
+msgid "Monospace"
+msgstr "Monoespaciado"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Quote"
+msgstr "Cita"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Style, size and colour"
+msgstr "Estilo, tamaño y color"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Alignment"
+msgstr "Alineación"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Table"
+msgstr "Tabla"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Insert horizontal line"
+msgstr "Insertar línea horizontal"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Normal"
+msgstr "Normal"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Heading"
+msgstr "Encabezado"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Subheading"
+msgstr "Subencabezado"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Small"
+msgstr "Pequeño"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Large"
+msgstr "Grande"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Huge"
+msgstr "Enorme"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Left"
+msgstr "Izquierda"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Centre"
+msgstr "Centro"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Right"
+msgstr "Derecha"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Style"
+msgstr "Estilo"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Size"
+msgstr "Tamaño"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Text colour"
+msgstr "Color del texto"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Automatic"
+msgstr "Automático"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Highlight"
+msgstr "Resaltado"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "No highlight"
+msgstr "Sin resaltar"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Other colour…"
+msgstr "Otro color…"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Red"
+msgstr "Rojo"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Orange"
+msgstr "Naranja"
+
+#: rustlook-app/examples/native_web.rs
+msgid "Green"
+msgstr "Verde"
+
+#: rustlook-app/examples/native_web.rs
+msgid "Blue"
+msgstr "Azul"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Purple"
+msgstr "Morado"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Brown"
+msgstr "Marrón"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Grey"
+msgstr "Gris"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Yellow"
+msgstr "Amarillo"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Insert table"
+msgstr "Insertar tabla"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "{rows} × {columns}"
+msgstr "{rows} × {columns}"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Insert row above"
+msgstr "Insertar fila encima"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Insert row below"
+msgstr "Insertar fila debajo"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Insert column to the left"
+msgstr "Insertar columna a la izquierda"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Insert column to the right"
+msgstr "Insertar columna a la derecha"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Remove header row"
+msgstr "Quitar la fila de títulos"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Use the first row as header"
+msgstr "Usar la primera fila como títulos"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Delete row"
+msgstr "Eliminar fila"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Delete column"
+msgstr "Eliminar columna"
+
+#: rustlook-app/src/rich_editor/bar.rs
+msgid "Delete table"
+msgstr "Eliminar tabla"
+
+#: rustlook-app/src/rich_editor/content.rs
+msgid "A table cannot contain horizontal lines"
+msgstr "Una tabla no puede contener líneas horizontales"
+
+#: rustlook-app/src/piece_dialog.rs
+msgid "Give it a name"
+msgstr "Ponle un nombre"
+
+#: rustlook-app/src/signatures.rs
+msgid "Add signature"
+msgstr "Añadir firma"
+
+#: rustlook-app/src/signatures.rs
+msgid "Signatures"
+msgstr "Firmas"
+
+#: rustlook-app/src/signatures.rs
+msgid "The marked one is added to the messages you write from this account. When composing you can choose another one."
+msgstr "La marcada se añade a los mensajes que escribes desde esta cuenta. Al redactar puedes elegir otra."
+
+#: rustlook-app/src/signatures.rs
+msgid "Use by default"
+msgstr "Usar por defecto"
+
+#: rustlook-app/src/signatures.rs
+msgid "Remove signature"
+msgstr "Quitar firma"
+
+#: rustlook-app/src/signatures.rs
+msgid "No signature by default"
+msgstr "Sin firma por defecto"
+
+#: rustlook-app/src/signatures.rs
+msgid "Edit signature"
+msgstr "Editar firma"
+
+#: rustlook-app/src/signatures.rs
+msgid "New signature"
+msgstr "Firma nueva"
+
+#: rustlook-app/src/signatures.rs
+msgid "Create your signatures in Accounts → Edit"
+msgstr "Crea tus firmas en Cuentas → Editar"
+
+#: rustlook-app/src/signatures.rs
+msgid "No signature"
+msgstr "Sin firma"
+
+#: rustlook-app/src/snippets_menu.rs
+msgid "Reusable blocks"
+msgstr "Bloques reutilizables"
+
+#: rustlook-app/src/snippets_menu.rs
+msgid "No blocks yet"
+msgstr "Aún no hay bloques"
+
+#: rustlook-app/src/snippets_menu.rs
+msgid "Edit block"
+msgstr "Editar bloque"
+
+#: rustlook-app/src/snippets_menu.rs
+msgid "Delete block"
+msgstr "Eliminar bloque"
+
+#: rustlook-app/src/snippets_menu.rs
+msgid "Save the selection as a block"
+msgstr "Guardar la selección como bloque"
+
+#: rustlook-app/src/snippets_menu.rs
+msgid "New block"
+msgstr "Bloque nuevo"
+
+#: rustlook-store/src/lib.rs
+msgid "Main"
+msgstr "Principal"
+
+#: rustlook-core/src/snippets.rs
+msgid "the block needs a name"
+msgstr "el bloque necesita un nombre"
+
+#: rustlook-core/src/snippets.rs
+msgid "the block is empty"
+msgstr "el bloque está vacío"
+
+#: rustlook-core/src/snippets.rs
+msgid "the signature needs a name"
+msgstr "la firma necesita un nombre"
+
+#: rustlook-core/src/snippets.rs
+msgid "the signature “{}” is empty"
+msgstr "la firma «{}» está vacía"
+
+#: rustlook-core/src/snippets.rs
+msgid "there are two signatures called “{}”"
+msgstr "hay dos firmas que se llaman «{}»"
+
+#: rustlook-core/src/snippets.rs
+msgid "only one signature can be the default"
+msgstr "solo una firma puede ser la predeterminada"

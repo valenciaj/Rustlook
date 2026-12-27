@@ -22,9 +22,9 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas. Última versión:
   - Los adjuntos se abren con doble clic en tu programa por defecto, con aviso si son peligrosos.
   - Responder (a la dirección Reply-To si la hay), responder a todos y reenviar con adjuntos.
   - Imprimir mensajes o guardarlos como PDF.
-  - Firmas, plantillas y reglas.
+  - Varias firmas por cuenta, bloques reutilizables, plantillas y reglas.
   - Corrector ortográfico al escribir, con varios idiomas a la vez y tu propio diccionario.
-  - Escribir con formato: negrita, listas, enlaces e imágenes en el texto.
+  - Escribir con formato: títulos, tamaños, colores, listas, citas, tablas, enlaces e imágenes.
   - Al responder y reenviar se conserva el formato del original: tablas, colores e imágenes.
   - Alias: varias direcciones de envío por cuenta; las respuestas salen desde la que recibió el correo.
   - Respuesta automática, que en Google y Microsoft se aplica en el servidor.
@@ -383,6 +383,26 @@ que vuelva, y las búsquedas y etiquetas lo siguen encontrando. Solo se pospone 
 en el servidor el mensaje no se mueve, así que otros programas lo siguen mostrando. Los mensajes
 vuelven mientras Rustlook está abierto; si estaba cerrado, al abrirlo. En la API:
 `PUT /v1/messages/{id}/snooze`.
+
+### Escribir con formato
+
+La barra de encima del texto lo tiene todo:
+
+- **Estilo, tamaño y color**: títulos, cuatro tamaños, monoespaciado, color del texto y resaltado.
+- **Cita**: pulsa Intro en una línea vacía para salir. **Alineación** y **línea horizontal**.
+- **Tabla**: elige su tamaño. Tabulador pasa a la celda siguiente y, en la última, añade una fila.
+  Con el cursor en una tabla, el mismo botón añade y quita filas y columnas.
+
+Arriba en la ventana:
+
+- **Bloques reutilizables**: trozos de texto con su formato (tarifas, cómo llegar, datos
+  bancarios…) que se insertan donde está el cursor. Selecciona texto para guardarlo como bloque.
+- **Plantillas**: mensajes enteros, con su asunto y su formato.
+- **Firma**: cambia la firma de este mensaje. Las firmas se crean en *Cuentas → Editar*, todas las
+  que quieras, y una puede ser la predeterminada.
+
+Un mensaje con formato lleva también una versión en texto plano, con las tablas dibujadas con
+caracteres.
 
 ### Abrir adjuntos
 

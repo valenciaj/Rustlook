@@ -36,6 +36,7 @@ mod phishing;
 mod pim;
 mod schedule;
 mod settings;
+mod snippets;
 mod snooze;
 mod spam;
 #[cfg(test)]
@@ -62,12 +63,9 @@ pub fn router(state: AppState) -> Router {
         .route("/accounts/{id}/sync", axum::routing::post(sync_account))
         .route("/accounts/{id}/send", axum::routing::post(send_message))
         .route("/accounts/{id}/drafts", axum::routing::post(save_draft).delete(discard_draft))
-        .route("/accounts/{id}/signature", axum::routing::put(put_signature))
         .route("/accounts/{id}/autoreply", get(get_autoreply).put(put_autoreply))
         .route("/rules", get(list_rules).post(add_rule))
         .route("/rules/{id}", axum::routing::patch(patch_rule).delete(delete_rule))
-        .route("/templates", get(list_templates).post(save_template))
-        .route("/templates/{id}", axum::routing::delete(delete_template))
         .route("/unified/{role}/messages", get(unified_messages))
         .route("/folders/{id}", get(get_folder))
         .route("/folders/{id}/messages", get(list_messages))
@@ -80,6 +78,7 @@ pub fn router(state: AppState) -> Router {
         .route("/attachments/{id}", get(download_attachment))
         .route("/search", get(search))
         .merge(aliases::routes())
+        .merge(snippets::routes())
         .merge(compose::routes())
         .merge(oauth::routes())
         .merge(settings::routes())
@@ -401,23 +400,6 @@ async fn list_messages(
     })
 }
 
-#[derive(Deserialize)]
-struct SignatureBody {
-    signature: Option<String>,
-}
-
-async fn put_signature(
-    State(st): State<AppState>,
-    Path(id): Path<i64>,
-    body: Result<Json<SignatureBody>, JsonRejection>,
-) -> ApiResult<rustlook_core::Account> {
-    let Json(b) = body.map_err(|e| ApiError(StatusCode::BAD_REQUEST, e.body_text()))?;
-    with_store(&st, |s| {
-        s.set_signature(id, b.signature.as_deref())?;
-        s.account(id)
-    })
-}
-
 async fn get_autoreply(
     State(st): State<AppState>,
     Path(id): Path<i64>,
@@ -469,35 +451,6 @@ async fn delete_rule(
     Path(id): Path<i64>,
 ) -> Result<StatusCode, ApiError> {
     st.service.store().delete_rule(id)?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-async fn list_templates(State(st): State<AppState>) -> ApiResult<Vec<rustlook_core::Template>> {
-    with_store(&st, |s| s.templates())
-}
-
-#[derive(Deserialize)]
-struct NewTemplate {
-    name: String,
-    #[serde(default)]
-    subject: String,
-    #[serde(default)]
-    body: String,
-}
-
-async fn save_template(
-    State(st): State<AppState>,
-    body: Result<Json<NewTemplate>, JsonRejection>,
-) -> ApiResult<rustlook_core::Template> {
-    let Json(t) = body.map_err(|e| ApiError(StatusCode::BAD_REQUEST, e.body_text()))?;
-    with_store(&st, |s| s.save_template(&t.name, &t.subject, &t.body))
-}
-
-async fn delete_template(
-    State(st): State<AppState>,
-    Path(id): Path<i64>,
-) -> Result<StatusCode, ApiError> {
-    st.service.store().delete_template(id)?;
     Ok(StatusCode::NO_CONTENT)
 }
 
