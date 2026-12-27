@@ -52,7 +52,7 @@ It is plain HTTP: outside a network you trust, put it behind a VPN or an HTTPS p
 
 | Area | Paths (under `/v1`) |
 |---|---|
-| Settings, tokens | `/settings`, `/tokens` |
+| Settings, tokens, backups | `/settings`, `/tokens`, `/backups` |
 | Accounts | `/accounts`, `/oauth/sign-in`, and by account: `/sync`, `/aliases`, `/signature`, `/autoreply`, `/crypto` |
 | Folders, counts | `/accounts/{id}/folders`, `/folders/{id}`, `/unread`, `/unified/{role}/messages` |
 | Reading | `/folders/{id}/messages`, `/folders/{id}/threads`, `/search`, `/messages/{id}`, and by message: `/body`, `/attachments`, `/source`, `/opened`, `/thread`, `/phishing`, `/receipts` |
@@ -68,8 +68,9 @@ It is plain HTTP: outside a network you trust, put it behind a VPN or an HTTPS p
 Only in the application, because they need its window: printing and saving as PDF, notifications
 and choosing Rustlook as the default mail program.
 
-For safety, three things can only be done on the computer itself: creating tokens, changing the
-`api` settings and choosing the program that converts PST files (`import.readpst`).
+For safety, some things can only be done on the computer itself: creating tokens, changing the `api`
+settings, choosing the program that converts PST files (`import.readpst`) or the folder of the
+backups (`backup.folder`), and restoring a backup.
 
 ## Examples
 

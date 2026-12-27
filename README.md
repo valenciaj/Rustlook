@@ -61,6 +61,8 @@ Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.4.0.
   - CalDAV/CardDAV (Nextcloud, Radicale, Fastmail, iCloud…);
   - Google Calendar and Contacts;
   - Microsoft 365.
+- **Backups** of everything in one encrypted file, by hand or automatic, to restore here or on
+  another computer.
 - **Stays open in the background** when the window is closed, so that notifications arrive
   (Menu > Quit ends it).
 - **Privacy**: data encrypted on the computer (SQLCipher); passwords and tokens in the
@@ -219,6 +221,11 @@ notify = true
 [receipts]
 request = false      # ask for a read receipt in new messages
 answer = "ask"       # when someone asks for one: ask (you decide each time) or never
+[backup]
+auto = false
+folder = ""          # where they are left; empty: none are made
+every_days = 1
+keep = 7             # the oldest ones are deleted
 [keyboard.shortcuts]   # only the ones you change; "" leaves a command without a key
 mail-reply = "r"
 ```
@@ -471,6 +478,27 @@ can be turned off with "Encrypt before uploading".
 even if the message is encrypted with OpenPGP or S/MIME. The composer says so, and if the message
 will be encrypted it suggests attaching the file instead. In the API: `/v1/storage` (also `/restore`
 and `/move`) and `/v1/shared-files`.
+
+### Backups
+
+In Preferences > Backups, "Make a backup…" saves in a single file everything Rustlook has: mail,
+calendars, contacts, settings, passwords and encryption keys. The file is encrypted with the
+password you choose. **Keep that password**: without it nobody can open the backup.
+
+- **Restore** it from the same page or, on a new computer, from the welcome screen. It replaces
+  everything there is, and Rustlook restarts. If the database cannot be opened (for example, because
+  the keyring was lost), the error screen has the same button.
+- **Undo**: what there was before the last restore is kept, and takes up space, until you delete it
+  from that page.
+- **Automatic**: choose a folder and a password, and how often. They are made while Rustlook is open
+  and the oldest ones are deleted. Several computers can share the folder.
+- **Nothing is sent twice**: scheduled messages whose time has passed do not go out after restoring;
+  they are left in Menu > Scheduled and follow-up for you to decide. If the backup is more than a day
+  old, the auto-reply of IMAP accounts is turned off.
+- Attachments kept only in an S3 bucket are not in the backup, but the key to open them is.
+- A backup from a newer version cannot be restored in an older one.
+
+In the API: `/v1/backups` makes and lists the automatic ones.
 
 ### Google and Microsoft accounts
 

@@ -62,6 +62,8 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas. Última versión:
   - CalDAV/CardDAV (Nextcloud, Radicale, Fastmail, iCloud…);
   - Google Calendar y Contactos;
   - Microsoft 365.
+- **Copias de seguridad** de todo en un solo fichero cifrado, a mano o automáticas, para
+  restaurar aquí o en otro equipo.
 - **Sigue abierto en segundo plano** al cerrar la ventana, para que lleguen los avisos
   (Menú > Salir lo termina).
 - **Privacidad**: datos cifrados en el equipo (SQLCipher); contraseñas y tokens en el
@@ -222,6 +224,11 @@ notify = true
 [receipts]
 request = false      # pedir confirmación de lectura en los mensajes nuevos
 answer = "ask"       # si te la piden: ask (decides cada vez) o never (nunca)
+[backup]
+auto = false
+folder = ""          # donde se dejan; vacía: no se hacen
+every_days = 1
+keep = 7             # las más antiguas se borran
 [keyboard.shortcuts]   # solo los que cambies; "" deja la orden sin tecla
 mail-reply = "r"
 ```
@@ -481,6 +488,27 @@ en el servidor de correo si estaban allí. Se puede apagar con «Cifrar antes de
 enlace, puede leerlos, aunque el mensaje vaya cifrado con OpenPGP o S/MIME. El redactor lo avisa y,
 si el mensaje va a ir cifrado, propone adjuntar el fichero. En la API: `/v1/storage` (también
 `/restore` y `/move`) y `/v1/shared-files`.
+
+### Copias de seguridad
+
+En Preferencias > Copias, «Hacer copia…» guarda en un solo fichero todo lo que tiene Rustlook:
+correo, calendarios, contactos, ajustes, contraseñas y claves de cifrado. El fichero va cifrado con
+la contraseña que elijas. **Guarda esa contraseña**: sin ella nadie puede abrir la copia.
+
+- **Restaurar**: desde la misma página o, en un equipo nuevo, desde la pantalla de bienvenida.
+  Sustituye todo lo que haya, y Rustlook se reinicia. Si no se puede abrir la base de datos (por
+  ejemplo, porque se perdió el llavero), la pantalla del error tiene el mismo botón.
+- **Deshacer**: lo que había antes de la última restauración se conserva, y ocupa sitio, hasta que
+  lo borres desde esa página.
+- **Automáticas**: elige una carpeta y una contraseña, y cada cuánto. Se hacen con Rustlook abierto
+  y las más antiguas se borran. Varios equipos pueden compartir la carpeta.
+- **Nada se envía dos veces**: los mensajes programados cuya hora ya pasó no salen al restaurar; se
+  quedan en Menú > Programados y seguimiento para que decidas. Si la copia tiene más de un día, la
+  respuesta automática de las cuentas IMAP se apaga.
+- Los adjuntos que están solo en un bucket S3 no van en la copia, pero sí la clave para abrirlos.
+- Una copia de una versión más nueva no se puede restaurar en una más antigua.
+
+En la API: `/v1/backups` hace y lista las automáticas.
 
 ### Cuentas de Google y Microsoft
 

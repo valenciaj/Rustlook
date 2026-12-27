@@ -3,7 +3,7 @@ use super::*;
 use chrono::TimeZone;
 use rustlook_core::{NewLabel, NewSavedSearch, SearchCriteria};
 
-fn new_account() -> NewAccount {
+pub(crate) fn new_account() -> NewAccount {
     let server = |host: &str, port, security| ServerConfig {
         host: host.into(),
         port,
@@ -19,7 +19,7 @@ fn new_account() -> NewAccount {
     }
 }
 
-fn msg(uid: u32, subject: &str, body: &str, day: u32) -> NewMessage {
+pub(crate) fn msg(uid: u32, subject: &str, body: &str, day: u32) -> NewMessage {
     NewMessage {
         uid,
         message_id: Some(format!("<{uid}@example.com>")),

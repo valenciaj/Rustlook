@@ -190,6 +190,7 @@ pub fn present_at(window: &adw::ApplicationWindow, service: &Arc<Service>, open:
     }
     let sending = crate::send_later::page(&dialog, service, &loaded);
     let storage = crate::storage_prefs::StoragePrefs::build(&dialog, service, &loaded);
+    let backup = crate::backup_prefs::BackupPrefs::build(&dialog, service, &loaded);
 
     // Save on close, only if something changed.
     {
@@ -220,6 +221,7 @@ pub fn present_at(window: &adw::ApplicationWindow, service: &Arc<Service>, open:
             feeds.apply(&mut c);
             sending.apply(&mut c);
             storage.apply(&mut c);
+            backup.apply(&mut c);
             storage.save_secret();
             if c == loaded {
                 return;

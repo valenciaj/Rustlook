@@ -15,6 +15,8 @@ mod archive_prefs;
 mod attachment_reminder;
 mod attachments;
 mod background;
+mod backup_prefs;
+mod backup_ui;
 mod calendar_grid;
 mod calendar_layout;
 mod calendar_view;
@@ -153,9 +155,13 @@ fn main() -> gtk::glib::ExitCode {
     if let Some(link) = link {
         mailto::send(&app, link);
         // Without the link, which GTK would take for a file.
-        return app.run_with_args(&args[..1]);
+        let code = app.run_with_args(&args[..1]);
+        backup_ui::reopen_if_asked();
+        return code;
     }
-    app.run()
+    let code = app.run();
+    backup_ui::reopen_if_asked();
+    code
 }
 
 pub async fn open_service() -> Result<Arc<Service>, String> {
@@ -169,12 +175,20 @@ pub async fn open_service() -> Result<Arc<Service>, String> {
 }
 
 async fn start(window: adw::ApplicationWindow) {
+    let failed = |title: &str, e: &str| {
+        let page = adw::StatusPage::builder()
+            .title(title)
+            .description(gtk::glib::markup_escape_text(e))
+            .child(&backup_ui::restore_button())
+            .build();
+        window.set_content(Some(&with_header(&page)));
+    };
+    if let Err(e) = backup_ui::finish_restore().await {
+        return failed(tr("The backup could not be restored"), &e);
+    }
     let service = match open_service().await {
         Ok(s) => s,
-        Err(e) => {
-            window.set_content(Some(&status_page(tr("Could not open Rustlook"), &e)));
-            return;
-        }
+        Err(e) => return failed(tr("Could not open Rustlook"), &e),
     };
 
     let full = match rustlook_service::config::default_config_path()
@@ -210,6 +224,7 @@ async fn start(window: adw::ApplicationWindow) {
     install_actions(&window, &service);
     background::install(&window, &service);
     shortcuts::install(&window);
+    backup_ui::start_auto(&service);
     show_main(&window, &service);
 }
 
@@ -277,11 +292,14 @@ pub fn show_main(window: &adw::ApplicationWindow, service: &Arc<Service>) {
             .halign(gtk::Align::Center)
             .css_classes(["pill", "suggested-action"])
             .build();
+        let buttons = gtk::Box::new(gtk::Orientation::Vertical, 12);
+        buttons.append(&button);
+        buttons.append(&backup_ui::restore_button());
         let page = adw::StatusPage::builder()
             .icon_name("mail-unread-symbolic")
             .title(tr("Welcome to Rustlook"))
             .description(tr("Add a Google, Microsoft or IMAP/SMTP account to get started."))
-            .child(&button)
+            .child(&buttons)
             .build();
         let (w, s) = (window.clone(), service.clone());
         button.connect_clicked(move |_| account_dialog::present(&w, &s, None));

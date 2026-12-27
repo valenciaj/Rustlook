@@ -53,7 +53,7 @@ Es HTTP sin cifrar: fuera de una red de confianza, ponla detrás de una VPN o de
 
 | Área | Rutas (bajo `/v1`) |
 |---|---|
-| Ajustes, tokens | `/settings`, `/tokens` |
+| Ajustes, tokens, copias de seguridad | `/settings`, `/tokens`, `/backups` |
 | Cuentas | `/accounts`, `/oauth/sign-in`, y por cuenta: `/sync`, `/aliases`, `/signature`, `/autoreply`, `/crypto` |
 | Carpetas, contadores | `/accounts/{id}/folders`, `/folders/{id}`, `/unread`, `/unified/{role}/messages` |
 | Leer | `/folders/{id}/messages`, `/folders/{id}/threads`, `/search`, `/messages/{id}`, y por mensaje: `/body`, `/attachments`, `/source`, `/opened`, `/thread`, `/phishing`, `/receipts` |
@@ -69,8 +69,9 @@ Es HTTP sin cifrar: fuera de una red de confianza, ponla detrás de una VPN o de
 Solo en la aplicación, porque necesitan su ventana: imprimir y guardar en PDF, las notificaciones y
 elegir Rustlook como programa de correo por defecto.
 
-Por seguridad, tres cosas solo se pueden hacer en el propio ordenador: crear tokens, cambiar los
-ajustes `api` y elegir el programa que convierte ficheros PST (`import.readpst`).
+Por seguridad, algunas cosas solo se pueden hacer en el propio ordenador: crear tokens, cambiar los
+ajustes `api`, elegir el programa que convierte ficheros PST (`import.readpst`) o la carpeta de las
+copias de seguridad (`backup.folder`), y restaurar una copia.
 
 ## Ejemplos
 

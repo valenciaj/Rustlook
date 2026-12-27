@@ -992,6 +992,10 @@ fn sha256_hex(s: &str) -> String {
 mod aliases;
 mod archive;
 pub use archive::ArchiveCandidate;
+mod backup;
+pub use backup::{
+    BackupExtras, BackupSecret, BackupSummary, back_up_file, read_backup, unpack_backup,
+};
 mod contact_groups;
 mod dav;
 mod import;

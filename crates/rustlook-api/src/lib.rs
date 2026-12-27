@@ -23,6 +23,7 @@ use std::sync::Arc;
 
 mod aliases;
 mod archive;
+mod backup;
 mod compose;
 mod crypto;
 mod export;
@@ -95,6 +96,7 @@ pub fn router(state: AppState) -> Router {
         .merge(storage::routes())
         .merge(archive::routes())
         .merge(export::routes())
+        .merge(backup::routes())
         .merge(feeds::routes())
         .merge(folders::routes())
         .merge(import::routes())
