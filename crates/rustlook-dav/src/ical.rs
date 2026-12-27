@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! iCalendar events (RFC 5545): what Rustlook stores of a VEVENT.
 
-use crate::text::{Property, escape, fold, parse_line, unescape, unfold};
+use crate::text::{Property, escape, fold, parse_line, split_escaped, unescape, unfold};
 use chrono::{DateTime, Duration, Local, NaiveDate, NaiveDateTime, TimeZone, Utc};
 use rustlook_core::{MAX_REMINDER_MINUTES, Reminder, TaskStatus};
 
@@ -189,6 +189,11 @@ pub struct IcalTodo {
     pub status: TaskStatus,
     pub percent: u8,
     pub completed: Option<DateTime<Utc>>,
+    /// UID of the task it is a subtask of.
+    pub parent_uid: Option<String>,
+    /// UIDs of the tasks to finish before (RFC 9253).
+    pub depends_on: Vec<String>,
+    pub labels: Vec<String>,
 }
 
 /// Reads the main VTODO of an iCalendar object.
@@ -204,6 +209,27 @@ pub fn parse_todo(ics: &str) -> Option<IcalTodo> {
     if completed.is_some() && get("STATUS").is_none() {
         status = TaskStatus::Completed;
     }
+    let (mut parent_uid, mut depends_on, mut labels) = (None, Vec::new(), Vec::new());
+    for p in &props {
+        match p.name.as_str() {
+            // Without RELTYPE, it is the parent.
+            "RELATED-TO" => {
+                let uid = unescape(p.value.trim());
+                match p.param("RELTYPE").map(str::to_ascii_uppercase).as_deref() {
+                    None | Some("PARENT") => parent_uid = Some(uid).filter(|u| !u.is_empty()),
+                    Some("DEPENDS-ON") => depends_on.push(uid),
+                    _ => {}
+                }
+            }
+            "CATEGORIES" => labels.extend(
+                split_escaped(&p.value, ',')
+                    .iter()
+                    .map(|c| unescape(c).trim().to_string())
+                    .filter(|c| !c.is_empty()),
+            ),
+            _ => {}
+        }
+    }
     Some(IcalTodo {
         uid: text("UID"),
         summary: text("SUMMARY"),
@@ -214,6 +240,9 @@ pub fn parse_todo(ics: &str) -> Option<IcalTodo> {
         status,
         percent: num("PERCENT-COMPLETE").unwrap_or(0).min(100),
         completed,
+        parent_uid,
+        depends_on,
+        labels,
     })
 }
 
@@ -246,6 +275,16 @@ pub fn todo_to_ics(t: &IcalTodo) -> String {
     }
     if let Some(c) = t.completed {
         put(format!("COMPLETED:{}", utc(&c)));
+    }
+    if let Some(p) = &t.parent_uid {
+        put(format!("RELATED-TO;RELTYPE=PARENT:{}", escape(p)));
+    }
+    for d in &t.depends_on {
+        put(format!("RELATED-TO;RELTYPE=DEPENDS-ON:{}", escape(d)));
+    }
+    if !t.labels.is_empty() {
+        let labels: Vec<_> = t.labels.iter().map(|l| escape(l)).collect();
+        put(format!("CATEGORIES:{}", labels.join(",")));
     }
     put("END:VTODO".into());
     put("END:VCALENDAR".into());
@@ -419,6 +458,20 @@ mod tests {
         assert_eq!(t.status, TaskStatus::Completed);
         assert!(!t.all_day);
         assert_eq!(t.completed, Some(Utc.with_ymd_and_hms(2026, 12, 2, 8, 0, 0).unwrap()));
+        assert_eq!(parse_todo(&todo_to_ics(&t)).unwrap(), t);
+    }
+
+    #[test]
+    fn todo_relations_and_labels() {
+        let ics = "BEGIN:VCALENDAR\r\nBEGIN:VTODO\r\nUID:c\r\nSUMMARY:Pintar\r\n\
+            RELATED-TO:p\r\nRELATED-TO;RELTYPE=DEPENDS-ON:a\r\n\
+            RELATED-TO;RELTYPE=\"DEPENDS-ON\":b\r\nRELATED-TO;RELTYPE=SIBLING:x\r\n\
+            CATEGORIES:Casa,Fin\\, de semana\r\nCATEGORIES:Obra\r\n\
+            END:VTODO\r\nEND:VCALENDAR\r\n";
+        let t = parse_todo(ics).unwrap();
+        assert_eq!(t.parent_uid.as_deref(), Some("p"));
+        assert_eq!(t.depends_on, ["a", "b"]);
+        assert_eq!(t.labels, ["Casa", "Fin, de semana", "Obra"]);
         assert_eq!(parse_todo(&todo_to_ics(&t)).unwrap(), t);
     }
 

@@ -49,8 +49,9 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas. Última versión:
   - Avisos antes de cada evento, con la antelación que elijas en cada uno.
 - **Invitaciones a reuniones**: respóndelas desde el mensaje e invita a otros a tus eventos.
 - **Contactos**: libreta con búsqueda y autocompletado al escribir destinatarios.
-- **Tareas**: tus propias listas, con fecha límite, prioridad y avisos; las que vencen salen en la
-  agenda. Se sincronizan por CalDAV (VTODO).
+- **Tareas**: tus propias listas, con subtareas, dependencias, etiquetas, progreso,
+  fecha límite, prioridad y avisos; las que vencen salen en la agenda. Se sincronizan por CalDAV
+  (VTODO).
 - **Sincronización** de calendario y contactos en los dos sentidos con:
   - CalDAV/CardDAV (Nextcloud, Radicale, Fastmail, iCloud…);
   - Google Calendar y Contactos;
@@ -248,7 +249,19 @@ Desde el calendario, el botón ✓ crea una tarea para el día elegido.
 - **Listas**: *Nueva lista*, a la izquierda, crea una (Trabajo, Compra…) en este equipo o en
   una cuenta CalDAV. Elígela para ver solo sus tareas y añadirle otras; *Todas las tareas*
   las muestra juntas. El botón ⋮, o clic derecho en la lista, le cambia el nombre o la elimina.
-- **Mover** una tarea a otra lista: ábrela y cambia *Lista*.
+- **Mover** una tarea a otra lista: ábrela y cambia *Lista*. Sus subtareas van con ella.
+- **Subtareas**: el botón + de una tarea añade una dentro, o elige *Parte de* en el detalle.
+  Terminar la tarea principal termina sus subtareas; eliminarla las elimina.
+- **Dependencias**: *Espera a*, en el detalle, elige las tareas de la lista que hay que terminar
+  antes. Hasta entonces, la tarea no se puede marcar como hecha.
+- **Etiquetas**: las mismas que en el correo, con sus colores, u otras nuevas. Elige una a la
+  izquierda para ver sus tareas de todas las listas.
+- **Progreso**: una tarea con subtareas muestra la media de las suyas, y cada lista, como
+  proyecto, la de sus tareas principales. En las demás, pon el porcentaje en el detalle.
+
+Con CalDAV, las subtareas, las etiquetas y el progreso también se ven en otros programas que los
+admitan, como Nextcloud Tasks. Las dependencias siguen una norma más nueva (RFC 9253) que pocos
+admiten.
 
 Una lista que también es un calendario, como *Personal*, no se puede eliminar desde aquí.
 

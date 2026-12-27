@@ -373,6 +373,9 @@ impl Service {
                         status: t.status,
                         percent: t.percent,
                         completed: t.completed,
+                        parent_uid: t.parent_uid,
+                        depends_on: t.depends_on,
+                        labels: t.labels,
                     },
                 ),
                 Item::Card(c) => self.store().upsert_remote_contact(
@@ -452,6 +455,9 @@ impl Service {
                     status: t.status,
                     percent: t.percent,
                     completed: t.completed,
+                    parent_uid: t.parent_uid,
+                    depends_on: t.depends_on,
+                    labels: t.labels,
                 })
             }
             DavCollection::Calendar => {

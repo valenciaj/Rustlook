@@ -4,13 +4,17 @@
 //! notifications and the clean-up of completed ones.
 
 use crate::shortcuts::{self, Command};
+use crate::task_dialog::{Start, progress_text};
+use crate::task_lists::LabelColors;
 use adw::prelude::*;
 use chrono::{DateTime, Local, Utc};
 use gtk::glib;
 use rustlook_core::{NewTask, Task, TaskList, TaskStatus};
 use rustlook_i18n::{tr, trf};
 use rustlook_service::Service;
+use rustlook_service::tasks::task_tree;
 use std::cell::{Cell, OnceCell, RefCell};
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -20,7 +24,7 @@ pub(crate) struct TasksView {
     pub(crate) sidebar: gtk::ListBox,
     /// What each sidebar row shows (`None` = heading).
     pub(crate) rows: RefCell<Vec<Option<Source>>>,
-    pub(crate) source: Cell<Source>,
+    pub(crate) source: RefCell<Source>,
     pub(crate) list_menu: gtk::MenuButton,
     /// "Delete" in that menu.
     pub(crate) list_delete: OnceCell<gtk::Button>,
@@ -28,13 +32,27 @@ pub(crate) struct TasksView {
     list: gtk::ListBox,
     title: adw::WindowTitle,
     show_closed: gtk::ToggleButton,
+    /// Of the chosen list.
+    progress: gtk::ProgressBar,
+}
+
+impl TasksView {
+    /// A new task starts in what is being shown.
+    fn start(&self) -> Start {
+        let labels = match &*self.source.borrow() {
+            Source::Label(l) => vec![l.clone()],
+            _ => Vec::new(),
+        };
+        Start { list: self.chosen_list(), labels, ..Default::default() }
+    }
 }
 
 /// Which tasks are shown.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Source {
     All,
     List(i64),
+    Label(String),
 }
 
 /// Due date text and whether it is already overdue.
@@ -67,24 +85,40 @@ pub fn due_text(t: &NewTask, now: DateTime<Utc>) -> Option<(String, bool)> {
 impl TasksView {
     pub(crate) fn refresh(self: &Rc<Self>) {
         let lists = self.service.task_lists().unwrap_or_default();
+        let all = self.service.tasks(None, Some(true)).unwrap_or_default();
         // First, since the chosen list may be gone.
-        self.refresh_lists(&lists);
-        let chosen = lists.iter().find(|l| Some(l.calendar.id) == self.chosen_list());
-        let name = chosen.map_or(tr("Tasks"), |l| &l.calendar.calendar.name);
-        self.title.set_title(name);
+        self.refresh_lists(&lists, &all);
+        let source = self.source.borrow().clone();
+        let list = lists.iter().find(|l| Some(l.calendar.id) == self.chosen_list());
+        self.title.set_title(match &source {
+            Source::Label(l) => l,
+            _ => list.map_or(tr("Tasks"), |l| &l.calendar.calendar.name),
+        });
+        let progress = list.filter(|l| l.total > 0).map(|l| l.progress);
+        self.progress.set_visible(progress.is_some());
+        self.progress.set_fraction(f64::from(progress.unwrap_or(0)) / 100.0);
         while let Some(row) = self.list.row_at_index(0) {
             self.list.remove(&row);
         }
-        let tasks = self
-            .service
-            .tasks(self.chosen_list(), Some(self.show_closed.is_active()))
-            .unwrap_or_default();
+        let shown = |t: &&Task| {
+            (self.show_closed.is_active() || t.task.status.is_open())
+                && match &source {
+                    Source::All => true,
+                    Source::List(id) => t.task.calendar_id == *id,
+                    Source::Label(l) => t.task.has_label(l),
+                }
+        };
+        let tasks: Vec<Task> = all.iter().filter(shown).cloned().collect();
         let open = tasks.iter().filter(|t| t.task.status.is_open()).count();
-        self.title.set_subtitle(&match open {
+        let mut subtitle = match open {
             0 => tr("Nothing pending").to_string(),
             1 => tr("1 pending").to_string(),
             n => trf!("{n} pending", n = n),
-        });
+        };
+        if let Some(p) = progress {
+            subtitle += &format!(" · {p} %");
+        }
+        self.title.set_subtitle(&subtitle);
         if tasks.is_empty() {
             let row = adw::ActionRow::builder()
                 .title(tr("No tasks"))
@@ -94,40 +128,88 @@ impl TasksView {
             self.list.append(&row);
             return;
         }
-        let now = Utc::now();
-        for t in tasks {
-            self.list.append(&task_row(self, t, &lists, now));
+        let context = Context {
+            lists,
+            names: all.iter().map(|t| (key(t), t.task.summary.clone())).collect(),
+            colors: LabelColors::new(&self.service),
+            source,
+            now: Utc::now(),
+        };
+        for (depth, t) in task_tree(tasks) {
+            self.list.append(&task_row(self, t, depth, &context));
         }
+    }
+
+    fn set_done(self: &Rc<Self>, id: i64, done: bool) {
+        let status = if done { TaskStatus::Completed } else { TaskStatus::NeedsAction };
+        let res = self.service.store().set_task_status(id, status);
+        if let Err(e) = res {
+            self.toast(&e.to_string());
+        }
+        // Let the change be seen for a moment before reordering.
+        let v = self.clone();
+        glib::timeout_add_local_once(std::time::Duration::from_millis(300), move || v.refresh());
     }
 }
 
-fn task_row(
-    view: &Rc<TasksView>,
-    t: Task,
-    lists: &[TaskList],
+type Key = (i64, String);
+
+fn key(t: &Task) -> Key {
+    (t.task.calendar_id, t.task.uid.clone())
+}
+
+/// What the rows need to know of the rest.
+struct Context {
+    lists: Vec<TaskList>,
+    /// Titles of all the tasks.
+    names: HashMap<Key, String>,
+    colors: LabelColors,
+    source: Source,
     now: DateTime<Utc>,
-) -> adw::ActionRow {
+}
+
+/// Second line of a row, and whether it is overdue.
+fn details(t: &Task, depth: usize, c: &Context) -> (String, bool) {
     let task = &t.task;
+    let name = |uid: &String| c.names.get(&(task.calendar_id, uid.clone()));
     let mut parts = Vec::new();
     let mut overdue = false;
-    if let Some((txt, late)) = due_text(task, now) {
+    if let Some((txt, late)) = due_text(task, c.now) {
         parts.push(txt);
         overdue = late;
     }
+    match t.state.waiting_for.iter().filter_map(name).collect::<Vec<_>>()[..] {
+        [] => {}
+        [one] => parts.push(trf!("waits for “{}”", one)),
+        [first, ref rest @ ..] => parts.push(trf!("waits for “{}” and {} more", first, rest.len())),
+    }
     match task.status {
-        TaskStatus::InProcess => parts.push(trf!("in progress, {} %", task.percent)),
         TaskStatus::Cancelled => parts.push(tr("cancelled").into()),
+        _ if t.state.subtasks > 0 => parts.push(progress_text(&t.state)),
+        TaskStatus::InProcess => parts.push(trf!("in progress, {} %", task.percent)),
         _ => {}
     }
-    if view.source.get() == Source::All
-        && lists.len() > 1
-        && let Some(l) = lists.iter().find(|l| l.calendar.id == task.calendar_id)
+    // Its main task is not above it.
+    if depth == 0
+        && let Some(parent) = task.parent_uid.as_ref().and_then(name)
+    {
+        parts.push(trf!("part of “{}”", parent));
+    }
+    if !matches!(c.source, Source::List(_))
+        && c.lists.len() > 1
+        && let Some(l) = c.lists.iter().find(|l| l.calendar.id == task.calendar_id)
     {
         parts.push(l.calendar.calendar.name.clone());
     }
+    (parts.join(" · "), overdue)
+}
+
+fn task_row(view: &Rc<TasksView>, t: Task, depth: usize, c: &Context) -> adw::ActionRow {
+    let task = &t.task;
+    let (subtitle, overdue) = details(&t, depth, c);
     let row = adw::ActionRow::builder()
         .title(glib::markup_escape_text(&task.summary).as_str())
-        .subtitle(glib::markup_escape_text(&parts.join(" · ")).as_str())
+        .subtitle(glib::markup_escape_text(&subtitle).as_str())
         .activatable(true)
         .build();
     if overdue {
@@ -136,12 +218,52 @@ fn task_row(
     if !task.status.is_open() {
         row.add_css_class("dim-label");
     }
+    let waiting = !t.state.waiting_for.is_empty();
     let check = gtk::CheckButton::builder()
         .active(task.status == TaskStatus::Completed)
         .valign(gtk::Align::Center)
-        .tooltip_text(tr("Done"))
+        .sensitive(!waiting)
+        .tooltip_text(if waiting {
+            tr("Another task has to be finished first")
+        } else {
+            tr("Done")
+        })
         .build();
     row.add_prefix(&check);
+    if depth > 0 {
+        // Up to a limit, so that there is room for the title.
+        let indent = 32 * depth.min(6) as i32;
+        row.add_prefix(&gtk::Box::builder().width_request(indent).build());
+    }
+    if !task.labels.is_empty() {
+        let chips: Vec<String> = task
+            .labels
+            .iter()
+            .map(|l| {
+                let dot = crate::labels::dot_markup(c.colors.of(l));
+                format!("{dot} {}", glib::markup_escape_text(l))
+            })
+            .collect();
+        row.add_suffix(
+            &gtk::Label::builder()
+                .use_markup(true)
+                .label(chips.join("  "))
+                .ellipsize(gtk::pango::EllipsizeMode::End)
+                .max_width_chars(28)
+                .css_classes(["caption"])
+                .build(),
+        );
+    }
+    if task.status.is_open() && (t.state.subtasks > 0 || t.state.progress > 0) {
+        row.add_suffix(
+            &gtk::ProgressBar::builder()
+                .fraction(f64::from(t.state.progress) / 100.0)
+                .width_request(64)
+                .valign(gtk::Align::Center)
+                .tooltip_text(format!("{} %", t.state.progress))
+                .build(),
+        );
+    }
     if (1..=4).contains(&task.priority) {
         row.add_suffix(
             &gtk::Image::builder()
@@ -150,26 +272,35 @@ fn task_row(
                 .build(),
         );
     }
+    if task.status.is_open() {
+        let add = gtk::Button::builder()
+            .icon_name("list-add-symbolic")
+            .tooltip_text(tr("Add a subtask"))
+            .valign(gtk::Align::Center)
+            .css_classes(["flat"])
+            .build();
+        let v = view.clone();
+        let start = Start {
+            list: Some(task.calendar_id),
+            parent_uid: Some(task.uid.clone()),
+            ..Default::default()
+        };
+        add.connect_clicked(move |b| {
+            let v2 = v.clone();
+            crate::task_dialog::present(b, &v.service, None, start.clone(), move || v2.refresh());
+        });
+        row.add_suffix(&add);
+    }
     {
         let (v, id) = (view.clone(), t.id);
-        check.connect_toggled(move |c| {
-            let status =
-                if c.is_active() { TaskStatus::Completed } else { TaskStatus::NeedsAction };
-            if let Err(e) = v.service.store().set_task_status(id, status) {
-                tracing::warn!(task = id, "could not change the task: {e}");
-            }
-            // Let the change be seen for a moment before reordering.
-            let v = v.clone();
-            glib::timeout_add_local_once(std::time::Duration::from_millis(300), move || {
-                v.refresh()
-            });
-        });
+        check.connect_toggled(move |c| v.set_done(id, c.is_active()));
     }
     {
         let v = view.clone();
         row.connect_activated(move |r| {
             let v2 = v.clone();
-            crate::task_dialog::present(r, &v.service, Some(t.clone()), None, None, move || {
+            let start = Start::default();
+            crate::task_dialog::present(r, &v.service, Some(t.clone()), start, move || {
                 v2.refresh()
             });
         });
@@ -189,6 +320,8 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         .tooltip_text(tr("Show completed"))
         .active(service.settings().tasks.show_completed)
         .build();
+    let progress =
+        gtk::ProgressBar::builder().visible(false).tooltip_text(tr("Progress of the list")).build();
     let toasts = adw::ToastOverlay::new();
     let sidebar = gtk::ListBox::builder().css_classes(["navigation-sidebar"]).build();
     let list_menu = gtk::MenuButton::builder()
@@ -201,13 +334,14 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         toasts: toasts.clone(),
         sidebar,
         rows: RefCell::default(),
-        source: Cell::new(Source::All),
+        source: RefCell::new(Source::All),
         list_menu: list_menu.clone(),
         list_delete: OnceCell::new(),
         split: split.clone(),
         list: list.clone(),
         title: title.clone(),
         show_closed: show_closed.clone(),
+        progress: progress.clone(),
     });
 
     // Quick add: title and Enter (no date, in the chosen list or in the first one).
@@ -232,6 +366,7 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
             let new = NewTask {
                 calendar_id,
                 summary,
+                labels: v.start().labels,
                 priority: v.service.settings().tasks.default_priority,
                 ..Default::default()
             };
@@ -255,8 +390,7 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         let v = view.clone();
         add.connect_clicked(move |b| {
             let v2 = v.clone();
-            let list = v.chosen_list();
-            crate::task_dialog::present(b, &v.service, None, None, list, move || v2.refresh());
+            crate::task_dialog::present(b, &v.service, None, v.start(), move || v2.refresh());
         });
     }
     {
@@ -286,6 +420,7 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         .margin_bottom(12)
         .build();
     body.append(&quick_box);
+    body.append(&progress);
     body.append(&list);
     let content = adw::ToolbarView::new();
     content.add_top_bar(&header);

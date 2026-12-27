@@ -7,8 +7,10 @@ use crate::run_bg;
 use crate::tasks_view::{Source, TasksView};
 use adw::prelude::*;
 use gtk::{gdk, glib};
-use rustlook_core::TaskList;
+use rustlook_core::{Task, TaskList};
 use rustlook_i18n::{tr, trf};
+use rustlook_service::Service;
+use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
 fn label(text: &str, classes: &[&str]) -> gtk::Label {
@@ -21,9 +23,9 @@ fn label(text: &str, classes: &[&str]) -> gtk::Label {
         .build()
 }
 
-fn row(icon: &str, name: &str, open: u32) -> gtk::ListBoxRow {
+fn row(icon: &impl IsA<gtk::Widget>, name: &str, open: u32) -> gtk::ListBoxRow {
     let b = gtk::Box::builder().spacing(8).margin_top(4).margin_bottom(4).build();
-    b.append(&gtk::Image::from_icon_name(icon));
+    b.append(icon);
     b.append(&label(name, &[]));
     if open > 0 {
         b.append(&gtk::Label::builder().label(open.to_string()).css_classes(["dim-label"]).build());
@@ -38,6 +40,33 @@ fn heading(name: &str) -> gtk::ListBoxRow {
         .activatable(false)
         .margin_top(8)
         .build()
+}
+
+/// Colours of the labels: those of the mail labels with the same name.
+pub(crate) struct LabelColors(HashMap<String, String>);
+
+impl LabelColors {
+    pub(crate) fn new(service: &Service) -> Self {
+        let labels = service.store().labels().unwrap_or_default();
+        Self(labels.into_iter().map(|l| (l.name.to_lowercase(), l.color)).collect())
+    }
+
+    pub(crate) fn of(&self, name: &str) -> &str {
+        self.0.get(&name.to_lowercase()).map_or("#9a9996", String::as_str)
+    }
+}
+
+/// Labels of the tasks, by name, with how many open ones they have.
+fn used_labels(tasks: &[Task]) -> Vec<(String, u32)> {
+    // Capital letters do not tell labels apart: the first one found gives the name.
+    let mut found: BTreeMap<String, (String, u32)> = BTreeMap::new();
+    for t in tasks {
+        for l in &t.task.labels {
+            let entry = found.entry(l.to_lowercase()).or_insert_with(|| (l.clone(), 0));
+            entry.1 += u32::from(t.task.status.is_open());
+        }
+    }
+    found.into_values().collect()
 }
 
 /// Page with the lists, the sync button and "New list".
@@ -67,9 +96,12 @@ pub(crate) fn sidebar(view: &Rc<TasksView>, sync: &gtk::Button) -> adw::Navigati
     let v = view.clone();
     view.sidebar.connect_row_selected(move |_, row| {
         let Some(row) = row else { return };
-        let source = v.rows.borrow().get(row.index() as usize).copied().flatten();
+        let source = v.rows.borrow().get(row.index() as usize).cloned().flatten();
         let Some(source) = source else { return };
-        if v.source.replace(source) != source {
+        // Apart: `refresh` reads it again.
+        let changed = *v.source.borrow() != source;
+        if changed {
+            v.source.replace(source);
             v.refresh();
         }
     });
@@ -92,7 +124,7 @@ fn context_menu(view: &Rc<TasksView>, scroll: &gtk::ScrolledWindow) {
             let (Some(v), Some(scroll), Some(row)) = (weak.upgrade(), scroll.upgrade(), row) else {
                 return false;
             };
-            let source = v.rows.borrow().get(row.index() as usize).copied().flatten();
+            let source = v.rows.borrow().get(row.index() as usize).cloned().flatten();
             let Some(Source::List(_)) = source else { return false };
             // From here on `row` may be gone: choosing the list draws the sidebar again.
             let (x, y) = at.unwrap_or((0.0, row.height().into()));
@@ -172,11 +204,11 @@ fn deletable(list: &TaskList) -> bool {
 }
 
 impl TasksView {
-    /// The chosen list, unless all the tasks are shown.
+    /// The chosen list, unless the tasks of several are shown.
     pub(crate) fn chosen_list(&self) -> Option<i64> {
-        match self.source.get() {
-            Source::All => None,
+        match *self.source.borrow() {
             Source::List(id) => Some(id),
+            _ => None,
         }
     }
 
@@ -184,10 +216,16 @@ impl TasksView {
         self.service.store().task_list(self.chosen_list()?).ok()
     }
 
-    pub(crate) fn refresh_lists(&self, lists: &[TaskList]) {
+    pub(crate) fn refresh_lists(&self, lists: &[TaskList], tasks: &[Task]) {
         let chosen = lists.iter().find(|l| Some(l.calendar.id) == self.chosen_list());
-        if chosen.is_none() {
-            self.source.set(Source::All);
+        let labels = used_labels(tasks);
+        let gone = match &*self.source.borrow() {
+            Source::All => false,
+            Source::List(_) => chosen.is_none(),
+            Source::Label(l) => !labels.iter().any(|(name, _)| name == l),
+        };
+        if gone {
+            self.source.replace(Source::All);
         }
         self.list_menu.set_visible(chosen.is_some());
         if let Some(b) = self.list_delete.get() {
@@ -202,7 +240,11 @@ impl TasksView {
         }
         let mut rows = vec![Some(Source::All)];
         let open = lists.iter().map(|l| l.open).sum();
-        self.sidebar.append(&row("object-select-symbolic", tr("All tasks"), open));
+        self.sidebar.append(&row(
+            &gtk::Image::from_icon_name("object-select-symbolic"),
+            tr("All tasks"),
+            open,
+        ));
         // By place, with headings only if there are several.
         let mut places = vec![(None, tr("On this computer").to_string())];
         for a in self.service.dav_accounts().unwrap_or_default() {
@@ -216,11 +258,26 @@ impl TasksView {
             }
             for l in lists.iter().filter(|l| l.calendar.dav_account_id == *id) {
                 let name = &l.calendar.calendar.name;
-                self.sidebar.append(&row("view-list-symbolic", name, l.open));
+                self.sidebar.append(&row(
+                    &gtk::Image::from_icon_name("view-list-symbolic"),
+                    name,
+                    l.open,
+                ));
                 rows.push(Some(Source::List(l.calendar.id)));
             }
         }
-        let chosen = rows.iter().position(|r| *r == Some(self.source.get())).unwrap_or(0);
+        if !labels.is_empty() {
+            self.sidebar.append(&heading(tr("Labels")));
+            rows.push(None);
+            let colors = LabelColors::new(&self.service);
+            for (name, open) in labels {
+                let dot = crate::labels::dot(colors.of(&name));
+                self.sidebar.append(&row(&dot, &name, open));
+                rows.push(Some(Source::Label(name)));
+            }
+        }
+        let chosen = rows.iter().position(|r| r.as_ref() == Some(&*self.source.borrow()));
+        let chosen = chosen.unwrap_or(0);
         *self.rows.borrow_mut() = rows;
         if let Some(r) = self.sidebar.row_at_index(chosen as i32) {
             self.sidebar.select_row(Some(&r));
@@ -230,7 +287,7 @@ impl TasksView {
         }
     }
 
-    fn toast(&self, text: &str) {
+    pub(crate) fn toast(&self, text: &str) {
         // Names of lists are not markup.
         self.toasts.add_toast(adw::Toast::builder().title(text).use_markup(false).build());
     }
@@ -275,10 +332,10 @@ impl TasksView {
         let (v, n, p) = (self.clone(), name.clone(), place.clone());
         let rows = [name.upcast_ref::<gtk::Widget>(), place.upcast_ref()];
         ask(&self.toasts, tr("New list"), tr("Create"), &name, &rows, move || {
-            let account = places.get(p.selected() as usize).copied().flatten();
+            let account = places.get(p.selected() as usize).cloned().flatten();
             let (svc, name) = (v.service.clone(), n.text().to_string());
             v.change_lists(async move { svc.create_task_list(&name, account).await }, |v, l| {
-                v.source.set(Source::List(l.calendar.id));
+                v.source.replace(Source::List(l.calendar.id));
                 v.split.set_show_content(true);
             });
         });

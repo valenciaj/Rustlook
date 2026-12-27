@@ -21,11 +21,11 @@ pub(crate) fn invalid(e: rustlook_core::Error) -> Error {
     }
 }
 
-fn lines(v: &[String]) -> String {
+pub(crate) fn lines(v: &[String]) -> String {
     v.iter().map(|s| s.trim()).filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n")
 }
 
-fn split(s: String) -> Vec<String> {
+pub(crate) fn split(s: String) -> Vec<String> {
     s.lines().map(str::to_string).collect()
 }
 

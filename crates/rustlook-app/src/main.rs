@@ -64,6 +64,7 @@ mod storage_ui;
 mod task_dialog;
 mod task_lists;
 mod task_prefs;
+mod task_relations;
 mod tasks_view;
 mod thread_prefs;
 mod thread_view;
