@@ -36,6 +36,8 @@ serde.workspace = true
 tokio.workspace = true
 chrono.workspace = true
 rrule = "0.14"
+flate2 = "1"
+base64 = "0.22"
 iana-time-zone = "0.1"
 chrono-tz = "0.10"
 

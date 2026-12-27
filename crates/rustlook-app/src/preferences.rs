@@ -8,6 +8,7 @@
 use crate::icons::RowIcon;
 use adw::prelude::*;
 use rustlook_core::config::{ComposeFormat, Config, Layout, WeekStart};
+use rustlook_core::device_sync::rebase_settings;
 use rustlook_core::{AuthMethod, OAuthProvider};
 use rustlook_i18n::{tr, trf};
 use rustlook_service::{Service, config};
@@ -190,6 +191,7 @@ pub fn present_at(window: &adw::ApplicationWindow, service: &Arc<Service>, open:
     }
     let sending = crate::send_later::page(&dialog, service, &loaded);
     let storage = crate::storage_prefs::StoragePrefs::build(&dialog, service, &loaded);
+    crate::device_sync::page(&dialog, service);
 
     // Save on close, only if something changed.
     {
@@ -225,12 +227,13 @@ pub fn present_at(window: &adw::ApplicationWindow, service: &Arc<Service>, open:
                 return;
             }
             // Everything takes effect right away except the API, which applies on restart.
-            svc.set_settings(&c);
+            // Only what was changed here: something may have arrived from another device meanwhile.
+            let saved = svc.change_settings(|now| Ok(rebase_settings(&loaded, &c, now)));
             // List and sidebar (labels, virtual folders) with the new settings.
             crate::labels::refresh_mail();
             crate::mail_view::refresh_layout();
             crate::calendar_view::refresh_open();
-            if let Err(e) = config::save(&path, &c) {
+            if let Err(e) = saved {
                 error_dialog(&w, &trf!("Could not save the configuration: {e}", e = e));
             }
         });

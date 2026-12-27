@@ -93,6 +93,9 @@ fn patched(current: &Config, patch: &Value) -> Result<Config, String> {
     if new.import.readpst != current.import.readpst {
         return Err("`import.readpst` can only be changed on the computer running Rustlook".into());
     }
+    if new.device_sync != current.device_sync {
+        return Err("`device_sync` can only be changed on the computer running Rustlook".into());
+    }
     Ok(new)
 }
 

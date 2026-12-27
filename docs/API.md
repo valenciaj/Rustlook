@@ -63,13 +63,15 @@ It is plain HTTP: outside a network you trust, put it behind a VPN or an HTTPS p
 | Tasks, contacts | `/tasks`, `/address-books`, `/contacts` |
 | News | `/feeds`, `/feed-items` |
 | Attachments in S3 | `/storage`, `/shared-files` |
+| Sync between devices | `/device-sync` |
 | Importing | `/import` |
 
 Only in the application, because they need its window: printing and saving as PDF, notifications
 and choosing Rustlook as the default mail program.
 
-For safety, three things can only be done on the computer itself: creating tokens, changing the
-`api` settings and choosing the program that converts PST files (`import.readpst`).
+For safety, four things can only be done on the computer itself: creating tokens, changing the
+`api` settings, choosing the program that converts PST files (`import.readpst`) and setting up the
+sync between devices (`device_sync`, and its code).
 
 ## Examples
 

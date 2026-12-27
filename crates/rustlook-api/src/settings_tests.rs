@@ -64,6 +64,7 @@ async fn settings_that_are_rejected() {
         (json!({"appearance": {"theme": "pink"}}), StatusCode::UNPROCESSABLE_ENTITY),
         // The API cannot open itself to the network nor choose a program to run.
         (json!({"api": {"network": true}}), StatusCode::UNPROCESSABLE_ENTITY),
+        (json!({"device_sync": {"folder": "/tmp"}}), StatusCode::UNPROCESSABLE_ENTITY),
         (
             json!({"mail": {"idle": false}, "import": {"readpst": "/tmp/x"}}),
             StatusCode::UNPROCESSABLE_ENTITY,

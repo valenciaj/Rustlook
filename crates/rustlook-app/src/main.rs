@@ -24,6 +24,7 @@ mod contacts_view;
 mod crypto_prefs;
 mod dav_sync;
 mod default_mail;
+mod device_sync;
 mod drop_files;
 mod event_dialog;
 mod event_reminders;
@@ -336,6 +337,7 @@ fn modules(window: &adw::ApplicationWindow, service: &Arc<Service>, account: i64
     send_later::start_auto(service);
     snooze::start_auto(service);
     storage_ui::start_auto(service);
+    device_sync::start_auto(service);
     let view = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     view.append(&module_rail::build(&stack));
     view.append(&gtk::Separator::new(gtk::Orientation::Vertical));

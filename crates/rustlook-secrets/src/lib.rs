@@ -64,6 +64,8 @@ pub enum SecretKind {
     CryptoSecret { key_id: i64 },
     /// Secret key of the S3 storage.
     StorageKey,
+    /// Code shared by the user's devices, which encrypts what they sync.
+    DeviceSyncCode,
 }
 
 impl SecretKind {
@@ -71,6 +73,7 @@ impl SecretKind {
     fn attributes(&self) -> Vec<(&'static str, String)> {
         let mut a = vec![("application", APP.to_string())];
         match self {
+            SecretKind::DeviceSyncCode => a.push(("kind", "device-sync-code".into())),
             SecretKind::StorageKey => a.push(("kind", "storage-key".into())),
             SecretKind::DatabaseKey => a.push(("kind", "database-key".into())),
             SecretKind::AccountPassword { account_id } => {

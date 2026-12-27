@@ -64,13 +64,15 @@ Es HTTP sin cifrar: fuera de una red de confianza, ponla detrás de una VPN o de
 | Tareas, contactos | `/tasks`, `/address-books`, `/contacts` |
 | Noticias | `/feeds`, `/feed-items` |
 | Adjuntos en S3 | `/storage`, `/shared-files` |
+| Sincronizar dispositivos | `/device-sync` |
 | Importar | `/import` |
 
 Solo en la aplicación, porque necesitan su ventana: imprimir y guardar en PDF, las notificaciones y
 elegir Rustlook como programa de correo por defecto.
 
-Por seguridad, tres cosas solo se pueden hacer en el propio ordenador: crear tokens, cambiar los
-ajustes `api` y elegir el programa que convierte ficheros PST (`import.readpst`).
+Por seguridad, cuatro cosas solo se pueden hacer en el propio ordenador: crear tokens, cambiar los
+ajustes `api`, elegir el programa que convierte ficheros PST (`import.readpst`) y configurar la
+sincronización entre dispositivos (`device_sync`, y su código).
 
 ## Ejemplos
 

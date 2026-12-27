@@ -54,6 +54,8 @@ tags:
     description: OpenPGP keys and S/MIME certificates, signing and encryption
   - name: storage
     description: S3-compatible storage for attachments and files shared with a link
+  - name: devices
+    description: Same settings, rules, templates... on all the user's devices
   - name: import
     description: Import mail from Thunderbird (mbox, profiles), Maildir and Outlook (PST)
   - name: calendar
@@ -1453,6 +1455,57 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '502': { $ref: '#/components/responses/StorageServer' }
+  /v1/device-sync:
+    get:
+      tags: [devices]
+      operationId: deviceSyncStatus
+      summary: Whether this device syncs with others, and with which ones
+      description: >-
+        It is set up in the application (Preferences > Devices), where the code to join is too.
+      responses:
+        '200':
+          description: Status
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [enabled, last_sync, devices]
+                properties:
+                  enabled: { type: boolean }
+                  last_sync: { type: [string, 'null'], format: date-time }
+                  devices:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, last_change, this_device]
+                      properties:
+                        id: { type: string }
+                        name: { type: string }
+                        last_change: { type: string, format: date-time, description: Last time it sent something }
+                        this_device: { type: boolean }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /v1/device-sync/run:
+    post:
+      tags: [devices]
+      operationId: deviceSyncRun
+      summary: Reads what the other devices have changed and sends what has changed here
+      responses:
+        '200':
+          description: What was done
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [changed, sent, needs_update]
+                properties:
+                  changed: { type: integer, description: Settings and items changed here }
+                  sent: { type: integer, description: Files sent because something had changed here }
+                  needs_update: { type: boolean, description: Another device has a newer version whose files cannot be read here }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
         '502': { $ref: '#/components/responses/StorageServer' }
   /v1/storage:
     get:
@@ -3935,6 +3988,22 @@ components:
               additionalProperties: { type: string }
               description: 'Changed shortcuts, by command: `mail-reply = "<Control>r"`. Empty: no key. Commands that are not here use their default key.'
         storage: { $ref: '#/components/schemas/StorageSettings' }
+        device_sync:
+          type: object
+          description: 'Sync between the devices of the user. It is different on each device and cannot be changed with the API.'
+          properties:
+            enabled: { type: boolean, default: false }
+            device_name: { type: string, description: 'How the other devices call this one.' }
+            place: { type: string, enum: [mail, folder, s3], default: mail, description: 'Where the encrypted files are left.' }
+            account: { type: string, description: 'Address of the mail account, for `mail`.' }
+            folder: { type: string, description: 'Path of the folder, for `folder`.' }
+            minutes: { type: integer, default: 5, description: 'Minutes between checks for changes from other devices (0 = only by hand).' }
+            settings: { type: boolean, default: true }
+            mail: { type: boolean, default: true, description: 'Signatures, aliases, templates, rules, labels, virtual folders and snoozed messages.' }
+            calendar: { type: boolean, default: true, description: 'Calendars and tasks that are not on any server.' }
+            contacts: { type: boolean, default: true, description: 'Address books that are not on any server.' }
+            news: { type: boolean, default: true, description: 'News subscriptions.' }
+            junk: { type: boolean, default: true, description: 'What the junk mail filter has learned.' }
         background:
           type: object
           description: 'What happens when the window is closed.'

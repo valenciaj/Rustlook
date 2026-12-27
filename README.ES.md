@@ -56,6 +56,8 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas. Última versión:
   - CalDAV/CardDAV (Nextcloud, Radicale, Fastmail, iCloud…);
   - Google Calendar y Contactos;
   - Microsoft 365.
+- **Los mismos ajustes en todos tus dispositivos**: también firmas, plantillas, reglas, etiquetas
+  y lo demás que solo está en el equipo, cifrado, por tu correo, una carpeta o tu S3.
 - **Sigue abierto en segundo plano** al cerrar la ventana, para que lleguen los avisos
   (Menú > Salir lo termina).
 - **Privacidad**: datos cifrados en el equipo (SQLCipher); contraseñas y tokens en el
@@ -402,6 +404,25 @@ tu sistema. El botón de al lado lo guarda.
   sus mensajes de la lista, y un mensaje seleccionado, toda la selección.
 - **Ficheros a un mensaje**: suéltalos en cualquier parte del mensaje que escribes para adjuntarlos.
   Las carpetas no se pueden adjuntar: comprímelas antes.
+
+### Sincronizar tus dispositivos
+
+En Preferencias > Dispositivos, pulsa «Empezar» en el primer ordenador y copia el código que te da;
+en los demás, escribe ese código en el mismo sitio.
+
+- **Dónde se guarda**: en una carpeta de tu correo (sin configurar nada), en una carpeta que copie
+  Nextcloud, Dropbox o Syncthing, o en tu almacenamiento S3. Elige el mismo en todos.
+- **Qué se sincroniza**: ajustes, firmas, alias, plantillas, reglas, etiquetas, carpetas virtuales,
+  correos pospuestos, suscripciones a noticias, lo que ha aprendido el filtro de correo no deseado,
+  y los calendarios, tareas y contactos que no están en ningún servidor. Cada grupo se puede apagar.
+- **Qué no**: contraseñas, claves de cifrado, cuentas, los ajustes de la API y del almacenamiento,
+  los correos programados y la respuesta automática (los enviaría cada dispositivo).
+- **Privacidad**: todo se cifra antes de salir del ordenador. Quien tenga el código puede leerlo: si
+  pierdes un dispositivo, para en todos y vuelve a empezar.
+- **Si cambias lo mismo en dos dispositivos**, gana el cambio más reciente; del texto de una
+  plantilla se guardan las dos versiones.
+
+Cómo funciona: [docs/DEVICE_SYNC.ES.md](docs/DEVICE_SYNC.ES.md).
 
 ### Almacenamiento S3 para adjuntos y enlaces
 

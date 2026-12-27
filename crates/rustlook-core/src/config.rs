@@ -34,6 +34,68 @@ pub struct Config {
     pub background: BackgroundConfig,
     pub snooze: SnoozeConfig,
     pub spelling: SpellingConfig,
+    pub device_sync: DeviceSyncConfig,
+}
+
+/// Where the devices of the user leave what they share.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SyncPlace {
+    /// A folder of a mail account.
+    #[default]
+    Mail,
+    /// A folder on disk that another program syncs (Nextcloud, Dropbox, Syncthing...).
+    Folder,
+    /// The bucket of `[storage]`.
+    S3,
+}
+
+/// Same settings, rules, templates... on all the user's devices (Preferences → Devices). It is
+/// different on each device: it never syncs. The code that encrypts everything is in the keyring.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DeviceSyncConfig {
+    pub enabled: bool,
+    /// How the other devices call this one.
+    pub device_name: String,
+    pub place: SyncPlace,
+    /// Address of the mail account, for `mail`.
+    pub account: String,
+    /// Path of the folder, for `folder`.
+    pub folder: String,
+    /// Minutes between checks for changes from other devices (0 = only by hand).
+    pub minutes: u32,
+    /// What to sync: settings and look.
+    pub settings: bool,
+    /// Signatures, aliases, templates, rules, labels, virtual folders and snoozed messages.
+    pub mail: bool,
+    /// Calendars and tasks that are not on any server.
+    pub calendar: bool,
+    /// Address books that are not on any server.
+    pub contacts: bool,
+    /// News subscriptions.
+    pub news: bool,
+    /// What the junk mail filter has learned.
+    pub junk: bool,
+}
+
+impl Default for DeviceSyncConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            device_name: String::new(),
+            place: SyncPlace::Mail,
+            account: String::new(),
+            folder: String::new(),
+            minutes: 5,
+            settings: true,
+            mail: true,
+            calendar: true,
+            contacts: true,
+            news: true,
+            junk: true,
+        }
+    }
 }
 
 /// What happens when the window is closed.
@@ -855,6 +917,7 @@ impl Config {
         }
         self.feeds.keep_days = self.feeds.keep_days.min(3650);
         self.feeds.max_items = self.feeds.max_items.min(100_000);
+        self.device_sync.minutes = self.device_sync.minutes.min(24 * 60);
         let s = &mut self.storage;
         for text in [
             &mut s.endpoint,

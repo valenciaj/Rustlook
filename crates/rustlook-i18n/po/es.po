@@ -5310,3 +5310,267 @@ msgstr "No se ha podido adjuntar: {names}"
 #: rustlook-app/src/mail_view/drag.rs
 msgid "{n} messages"
 msgstr "{n} mensajes"
+
+#: rustlook-app/src/device_sync.rs
+msgid "0: only by hand"
+msgstr "0: solo a mano"
+
+#: rustlook-app/src/device_sync.rs
+msgid "A folder of your mail"
+msgstr "Una carpeta de tu correo"
+
+#: rustlook-app/src/device_sync.rs
+msgid "A folder on this computer"
+msgstr "Una carpeta de este equipo"
+
+#: rustlook-app/src/device_sync.rs
+msgid "Another device has a newer Rustlook: update this one to read its changes"
+msgstr "Otro dispositivo tiene un Rustlook más nuevo: actualiza este para leer sus cambios"
+
+#: rustlook-app/src/device_sync.rs
+msgid "Calendars and tasks"
+msgstr "Calendarios y tareas"
+
+#: rustlook-app/src/device_sync.rs
+msgid "Choose…"
+msgstr "Elegir…"
+
+#: rustlook-app/src/device_sync.rs
+msgid "Code copied"
+msgstr "Código copiado"
+
+#: rustlook-app/src/device_sync.rs
+msgid "Code for the other devices"
+msgstr "Código para los demás dispositivos"
+
+#: rustlook-app/src/device_sync.rs
+msgid "Code from the other device"
+msgstr "Código del otro dispositivo"
+
+#: rustlook-app/src/device_sync.rs
+msgid "Copy the code from Preferences → Devices on that one. If something differs, what the others have wins; what only this device has is added."
+msgstr "Copia el código desde Preferencias → Dispositivos de ese otro. Si algo es distinto, gana lo que tengan los demás; lo que solo tenga este se añade."
+
+#: rustlook-app/src/device_sync.rs
+msgid "Could not start: {e}"
+msgstr "No se ha podido empezar: {e}"
+
+#: rustlook-app/src/device_sync.rs
+msgid "Could not stop: {e}"
+msgstr "No se ha podido parar: {e}"
+
+#: rustlook-app/src/device_sync.rs
+msgid "Could not sync: {e}"
+msgstr "No se ha podido sincronizar: {e}"
+
+#: rustlook-app/src/device_sync.rs
+msgid "Devices"
+msgstr "Dispositivos"
+
+#: rustlook-app/src/device_sync.rs
+msgid "Do you already have it on another device?"
+msgstr "¿Ya lo tienes en otro dispositivo?"
+
+#: rustlook-app/src/device_sync.rs
+msgid "Everything is up to date"
+msgstr "Todo está al día"
+
+#: rustlook-app/src/device_sync.rs
+msgid "Everything stays on this device. If you have lost one of your devices, stop on all of them and start again: the new code leaves it out."
+msgstr "En este dispositivo se queda todo. Si has perdido alguno, para en todos y vuelve a empezar: con el código nuevo, el perdido se queda fuera."
+
+#: rustlook-app/src/device_sync.rs
+msgid "Here, and delete everything stored"
+msgstr "Aquí, y borrar todo lo guardado"
+
+#: rustlook-app/src/device_sync.rs
+msgid "Is it the first device?"
+msgstr "¿Es el primer dispositivo?"
+
+#: rustlook-app/src/device_sync.rs
+msgid "It must be set up on all the devices"
+msgstr "Tiene que estar configurado en todos los dispositivos"
+
+#: rustlook-app/src/device_sync.rs
+msgid "Junk mail filter"
+msgstr "Filtro de correo no deseado"
+
+#: rustlook-app/src/device_sync.rs
+msgid "Last change: {date}"
+msgstr "Último cambio: {date}"
+
+#: rustlook-app/src/device_sync.rs
+msgid "Last time: {date}"
+msgstr "Última vez: {date}"
+
+#: rustlook-app/src/device_sync.rs
+msgid "Look for changes every (minutes)"
+msgstr "Buscar cambios cada (minutos)"
+
+#: rustlook-app/src/device_sync.rs
+msgid "Look, shortcuts, notifications, spelling words… Not the API nor the storage"
+msgstr "Aspecto, atajos, avisos, palabras del corrector… La API y el almacenamiento, no"
+
+#: rustlook-app/src/device_sync.rs
+msgid "Name of this device"
+msgstr "Nombre de este dispositivo"
+
+#: rustlook-app/src/device_sync.rs
+msgid "Nothing is deleted from this device"
+msgstr "No se borra nada de este dispositivo"
+
+#: rustlook-app/src/device_sync.rs
+msgid "On the other device, open Preferences → Devices and enter this code there. Whoever has it can read what is synced: do not share it."
+msgstr "En el otro dispositivo, abre Preferencias → Dispositivos y escribe allí este código. Quien lo tenga puede leer lo sincronizado: no lo compartas."
+
+#: rustlook-app/src/device_sync.rs
+msgid "One that Nextcloud, Dropbox, Syncthing… copies to your devices"
+msgstr "Una que Nextcloud, Dropbox, Syncthing… copie a tus dispositivos"
+
+#: rustlook-app/src/device_sync.rs
+msgid "Only here"
+msgstr "Solo aquí"
+
+#: rustlook-app/src/device_sync.rs
+msgid "Other devices already sync there"
+msgstr "Ya hay otros dispositivos sincronizando ahí"
+
+#: rustlook-app/src/device_sync.rs
+msgid "Remove from the list (if it is still in use, it comes back)"
+msgstr "Quitar de la lista (si se sigue usando, vuelve)"
+
+#: rustlook-app/src/device_sync.rs
+msgid "Rustlook: code to sync the devices"
+msgstr "Rustlook: código para sincronizar los dispositivos"
+
+#: rustlook-app/src/device_sync.rs
+msgid "Scheduled messages and the automatic reply stay on each device, so that nothing is sent twice."
+msgstr "Los correos programados y la respuesta automática se quedan en cada dispositivo, para que nada se envíe dos veces."
+
+#: rustlook-app/src/device_sync.rs
+msgid "Signatures, aliases, templates, rules, labels, virtual folders and snoozed messages"
+msgstr "Firmas, alias, plantillas, reglas, etiquetas, carpetas virtuales y correos pospuestos"
+
+#: rustlook-app/src/device_sync.rs
+msgid "Start"
+msgstr "Empezar"
+
+#: rustlook-app/src/device_sync.rs
+msgid "Start again"
+msgstr "Volver a empezar"
+
+#: rustlook-app/src/device_sync.rs
+msgid "Start here"
+msgstr "Empezar aquí"
+
+#: rustlook-app/src/device_sync.rs
+msgid "Stop syncing"
+msgstr "Dejar de sincronizar"
+
+#: rustlook-app/src/device_sync.rs
+msgid "Stop syncing?"
+msgstr "¿Dejar de sincronizar?"
+
+#: rustlook-app/src/device_sync.rs
+msgid "Stop…"
+msgstr "Parar…"
+
+#: rustlook-app/src/device_sync.rs
+msgid "Subscriptions, but not what you have read"
+msgstr "Las suscripciones, pero no lo que has leído"
+
+#: rustlook-app/src/device_sync.rs
+msgid "Sync between your devices"
+msgstr "Sincronizar tus dispositivos"
+
+#: rustlook-app/src/device_sync.rs
+msgid "Synced. Changes here: {n}"
+msgstr "Sincronizado. Cambios aquí: {n}"
+
+#: rustlook-app/src/device_sync.rs
+msgid "The bucket in Preferences → Storage"
+msgstr "El bucket de Preferencias → Almacenamiento"
+
+#: rustlook-app/src/device_sync.rs
+msgid "The code is no longer in the keyring"
+msgstr "El código ya no está en el llavero"
+
+#: rustlook-app/src/device_sync.rs
+msgid "The same one on all the devices"
+msgstr "La misma en todos los dispositivos"
+
+#: rustlook-app/src/device_sync.rs
+msgid "The same settings, signatures, templates, rules, labels, tasks… on all your computers. Everything is encrypted before leaving this one. Passwords never leave it."
+msgstr "Los mismos ajustes, firmas, plantillas, reglas, etiquetas, tareas… en todos tus ordenadores. Todo se cifra antes de salir de este. Las contraseñas nunca salen."
+
+#: rustlook-app/src/device_sync.rs
+msgid "This device"
+msgstr "Este dispositivo"
+
+#: rustlook-app/src/device_sync.rs
+msgid "This device no longer syncs"
+msgstr "Este dispositivo ya no se sincroniza"
+
+#: rustlook-app/src/device_sync.rs
+msgid "This device no longer syncs, but what it had left there could not be deleted"
+msgstr "Este dispositivo ya no se sincroniza, pero no se ha podido borrar lo que había dejado allí"
+
+#: rustlook-app/src/device_sync.rs
+msgid "Those that are only on this computer"
+msgstr "Los que solo están en este equipo"
+
+#: rustlook-app/src/device_sync.rs
+msgid "To join them, copy the code from one of them. If you no longer have any of them, you can start again: what they left there is deleted."
+msgstr "Para unirte, copia el código de uno de ellos. Si ya no tienes ninguno, puedes volver a empezar: se borra lo que dejaron ahí."
+
+#: rustlook-app/src/device_sync.rs
+msgid "What it has learned"
+msgstr "Lo que ha aprendido"
+
+#: rustlook-app/src/device_sync.rs
+msgid "What this device has is what the others will get"
+msgstr "Lo que tenga este dispositivo es lo que recibirán los demás"
+
+#: rustlook-app/src/device_sync.rs
+msgid "What to sync"
+msgstr "Qué sincronizar"
+
+#: rustlook-app/src/device_sync.rs
+msgid "Where to leave the data"
+msgstr "Dónde guardar los datos"
+
+#: rustlook-app/src/device_sync.rs
+msgid "You will get a code for the other ones."
+msgstr "Te dará un código para los demás."
+
+#: rustlook-app/src/device_sync.rs
+msgid "Your S3 storage"
+msgstr "Tu almacenamiento S3"
+
+#: rustlook-service/src/device_sync.rs
+msgid "a synced file is damaged"
+msgstr "un fichero sincronizado está dañado"
+
+#: rustlook-service/src/device_sync.rs
+msgid "no device has left anything there with this code"
+msgstr "ningún dispositivo ha dejado nada ahí con este código"
+
+#: rustlook-service/src/device_sync.rs
+msgid "other devices are already syncing there"
+msgstr "ya hay otros dispositivos sincronizando ahí"
+
+#: rustlook-service/src/device_sync.rs
+msgid "the code is not right: check it"
+msgstr "el código no es correcto: revísalo"
+
+#: rustlook-service/src/device_sync.rs
+msgid "the devices are not set up to sync (Preferences → Devices)"
+msgstr "los dispositivos no están configurados para sincronizar (Preferencias → Dispositivos)"
+
+#: rustlook-service/src/device_sync.rs
+msgid "the folder to sync the devices is not there"
+msgstr "la carpeta para sincronizar los dispositivos no está"
+
+#: rustlook-service/src/device_sync.rs
+msgid "the mail account to sync the devices is not here"
+msgstr "la cuenta de correo para sincronizar los dispositivos no está aquí"

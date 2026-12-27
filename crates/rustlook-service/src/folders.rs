@@ -48,7 +48,7 @@ fn encode_name(name: &str, delimiter: &str) -> Result<String> {
 
 /// What goes before the name of a top-level folder. Some servers (Courier, Cyrus) keep every
 /// folder under INBOX.
-fn root_prefix(remote: &[RemoteFolder], delimiter: &str) -> String {
+pub(crate) fn root_prefix(remote: &[RemoteFolder], delimiter: &str) -> String {
     let prefix = format!("INBOX{delimiter}");
     let mut others = remote.iter().filter(|f| !f.path.eq_ignore_ascii_case("INBOX")).peekable();
     if others.peek().is_some() && others.all(|f| f.path.starts_with(&prefix)) {

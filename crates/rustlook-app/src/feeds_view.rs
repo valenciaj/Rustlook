@@ -966,6 +966,8 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
     {
         let v = view.clone();
         toasts.connect_map(move |_| v.refresh_all());
+        let v = view.clone();
+        crate::device_sync::on_change(&toasts, move || v.refresh_all());
     }
     start_auto(&view);
     toasts.upcast()

@@ -55,6 +55,8 @@ Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.4.0.
   - CalDAV/CardDAV (Nextcloud, Radicale, Fastmail, iCloud…);
   - Google Calendar and Contacts;
   - Microsoft 365.
+- **Same settings on all your devices**: also signatures, templates, rules, labels and whatever
+  else is only on the computer, encrypted, through your own mail, folder or S3 storage.
 - **Stays open in the background** when the window is closed, so that notifications arrive
   (Menu > Quit ends it).
 - **Privacy**: data encrypted on the computer (SQLCipher); passwords and tokens in the
@@ -392,6 +394,25 @@ system. The button next to it saves it.
   in the list, and a selected message, the whole selection.
 - **Files to a message**: drop them anywhere on the message you are writing to attach them. Folders
   cannot be attached: compress them first.
+
+### Sync between your devices
+
+In Preferences > Devices, press "Start" on the first computer and copy the code it gives you; on
+the others, enter that code in the same place.
+
+- **Where it is left**: in a folder of your mail (nothing to set up), in a folder that Nextcloud,
+  Dropbox or Syncthing copies, or in your S3 storage. Choose the same one on every device.
+- **What is synced**: settings, signatures, aliases, templates, rules, labels, virtual folders,
+  snoozed messages, news subscriptions, what the junk filter has learned, and the calendars, tasks
+  and contacts that are not on any server. Each group can be turned off.
+- **What is not**: passwords, encryption keys, accounts, the API and storage settings, scheduled
+  messages and the automatic reply (each device would send them).
+- **Privacy**: everything is encrypted before leaving the computer. Whoever has the code can read
+  it: if you lose a device, stop on all of them and start again.
+- **If you change the same thing on two devices**, the newest change wins; of a template's text,
+  both versions are kept.
+
+How it works: [docs/DEVICE_SYNC.md](docs/DEVICE_SYNC.md).
 
 ### S3 storage for attachments and links
 
