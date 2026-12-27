@@ -248,7 +248,7 @@ impl Service {
     /// Creates (if needed) the destination folder and its parents. Returns its IMAP path.
     async fn ensure_folder(
         &self,
-        client: &mut rustlook_mail::imap::ImapClient,
+        client: &mut rustlook_mail::MailClient,
         delimiter: &str,
         existing: &mut HashSet<String>,
         root: &str,

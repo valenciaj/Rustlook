@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::*;
 use chrono::TimeZone;
-use rustlook_core::{NewLabel, NewSavedSearch, SearchCriteria};
+use rustlook_core::{
+    NewLabel, NewSavedSearch, NewTemplate, NewTextBlock, SearchCriteria, Signature,
+};
 
-fn new_account() -> NewAccount {
+pub(crate) fn new_account() -> NewAccount {
     let server = |host: &str, port, security| ServerConfig {
         host: host.into(),
         port,
@@ -16,10 +18,11 @@ fn new_account() -> NewAccount {
         email: "ana@example.com".into(),
         imap: server("imap.example.com", 993, Security::Tls),
         smtp: server("smtp.example.com", 587, Security::Starttls),
+        jmap: None,
     }
 }
 
-fn msg(uid: u32, subject: &str, body: &str, day: u32) -> NewMessage {
+pub(crate) fn msg(uid: u32, subject: &str, body: &str, day: u32) -> NewMessage {
     NewMessage {
         uid,
         message_id: Some(format!("<{uid}@example.com>")),
@@ -132,14 +135,14 @@ fn delete_message_removes_from_index() {
 fn api_tokens() {
     let s = Store::open_in_memory().unwrap();
     s.add_api_token("cli", "secreto").unwrap();
-    assert!(s.verify_api_token("secreto").unwrap());
-    assert!(!s.verify_api_token("otro").unwrap());
+    assert!(s.verify_api_token("secreto").unwrap().is_some());
+    assert!(!s.verify_api_token("otro").unwrap().is_some());
     let list = s.api_tokens().unwrap();
     assert_eq!(list.len(), 1);
     assert_eq!(list[0].name, "cli");
     assert!(list[0].last_used_at.is_some());
     s.delete_api_token(list[0].id).unwrap();
-    assert!(!s.verify_api_token("secreto").unwrap());
+    assert!(!s.verify_api_token("secreto").unwrap().is_some());
     assert!(matches!(s.delete_api_token(list[0].id), Err(Error::NotFound)));
 }
 
@@ -198,15 +201,32 @@ fn attachments_stored_and_flagged() {
 fn sync_helpers() {
     let (s, inbox) = setup();
     assert_eq!(s.folder_sync_state(inbox).unwrap(), FolderSync::default());
-    let st = FolderSync { uidvalidity: Some(42), uidnext: Some(3) };
+    let st = FolderSync { uidvalidity: Some(42), uidnext: Some(3), modseq: Some(9) };
     s.set_folder_sync_state(inbox, st).unwrap();
     assert_eq!(s.folder_sync_state(inbox).unwrap(), st);
+    assert_eq!(s.folder_message_count(inbox).unwrap(), 2);
+
+    // Any change made here makes the next sync compare the whole folder.
+    let id = s.local_uids(inbox).unwrap()[0].0;
+    let forgotten = |s: &Store| {
+        let was = s.folder_sync_state(inbox).unwrap().modseq.is_none();
+        s.set_folder_sync_state(inbox, st).unwrap();
+        was
+    };
+    assert!(!forgotten(&s));
+    s.set_flags(id, Flags { flagged: true, ..Default::default() }).unwrap();
+    assert!(forgotten(&s));
+    s.set_keywords(id, &["$label1"]).unwrap();
+    assert!(forgotten(&s));
+    s.set_keywords::<&str>(id, &[]).unwrap();
+    assert!(forgotten(&s));
 
     let mut uids: Vec<u32> = s.local_uids(inbox).unwrap().iter().map(|x| x.1).collect();
     uids.sort();
     assert_eq!(uids, [1, 2]);
 
     assert_eq!(s.clear_folder(inbox).unwrap(), 2);
+    assert!(forgotten(&s));
     assert!(s.search("factura", None, 10).unwrap().is_empty());
 
     let acc = s.folder(inbox).unwrap().account_id;
@@ -268,15 +288,110 @@ fn signature_and_templates() {
     assert_eq!(s.account(id).unwrap().signature, None);
     assert!(matches!(s.set_signature(999, None), Err(Error::NotFound)));
 
-    let t = s.save_template("Factura", "Factura {mes}", "Adjunto la factura.").unwrap();
-    s.save_template("Agradecimiento", "", "Gracias.").unwrap();
-    let again = s.save_template("Factura", "Factura nueva", "Otra.").unwrap();
+    let template = |name: &str, subject: &str, body: &str| NewTemplate {
+        name: name.into(),
+        subject: subject.into(),
+        body: body.into(),
+        ..Default::default()
+    };
+    let t = s.save_template(&template("Factura", "Factura {mes}", "Adjunto la factura.")).unwrap();
+    s.save_template(&template("Agradecimiento", "", "Gracias.")).unwrap();
+    let html = Some("<table><tr><td>Otra</td></tr></table>".to_string());
+    let rich = NewTemplate { html, ..template("Factura", "Factura nueva", "") };
+    let again = s.save_template(&rich).unwrap();
     assert_eq!(again.id, t.id);
-    let names: Vec<_> = s.templates().unwrap().into_iter().map(|t| t.name).collect();
+    let all = s.templates().unwrap();
+    let names: Vec<_> = all.iter().map(|t| t.content.name.as_str()).collect();
     assert_eq!(names, ["Agradecimiento", "Factura"]);
-    assert!(matches!(s.save_template(" ", "", ""), Err(Error::Invalid(_))));
+    assert_eq!((&all[1], all[1].content.body.as_str()), (&again, "| Otra |"));
+    assert!(matches!(s.save_template(&template(" ", "", "")), Err(Error::Invalid(_))));
     s.delete_template(t.id).unwrap();
     assert_eq!(s.templates().unwrap().len(), 1);
+}
+
+#[test]
+fn several_signatures() {
+    let (s, _) = setup();
+    let id = s.accounts().unwrap()[0].id;
+    let logo = rustlook_core::AttachmentData {
+        filename: Some("logo.png".into()),
+        content_type: "image/png".into(),
+        content_id: Some("logo@example.com".into()),
+        data: vec![0, 1, 2],
+    };
+    let work = Signature {
+        name: "Trabajo".into(),
+        html: Some("<b>Ana</b><img src=\"cid:logo@example.com\" alt=\"logo\">".into()),
+        images: vec![logo],
+        default: true,
+        ..Default::default()
+    };
+    let personal = Signature { name: "Personal".into(), body: "Ana".into(), ..Default::default() };
+    s.set_signatures(id, &[work, personal.clone()]).unwrap();
+    let all = s.signatures(id).unwrap();
+    assert_eq!((all[0].body.as_str(), all[0].images.len()), ("Ana[logo]", 1));
+    assert_eq!(all[1], personal);
+    // The account shows the default one, and changing it does not touch the others.
+    assert_eq!(s.account(id).unwrap().signature.as_deref(), Some("Ana[logo]"));
+    s.set_signature(id, Some("Otra")).unwrap();
+    let all = s.signatures(id).unwrap();
+    assert_eq!((all[0].name.as_str(), all[0].body.as_str()), ("Trabajo", "Otra"));
+    assert_eq!((&all[0].html, &all[1]), (&None, &personal));
+    s.set_signature(id, None).unwrap();
+    assert_eq!(s.signatures(id).unwrap(), std::slice::from_ref(&personal));
+    assert_eq!(s.account(id).unwrap().signature, None);
+    // A wrong list changes nothing.
+    assert!(s.set_signatures(id, &[personal.clone(), personal.clone()]).is_err());
+    assert_eq!(s.signatures(id).unwrap(), [personal]);
+    assert!(matches!(s.signatures(999), Err(Error::NotFound)));
+}
+
+#[test]
+fn old_signature_becomes_the_default_one() {
+    let conn = Connection::open_in_memory().unwrap();
+    let before = MIGRATIONS.iter().position(|m| *m == SIGNATURES_SQL).unwrap();
+    for sql in &MIGRATIONS[..before] {
+        conn.execute_batch(sql).unwrap();
+    }
+    conn.pragma_update(None, "user_version", before as i64).unwrap();
+    conn.execute_batch(
+        "INSERT INTO accounts (display_name, email, imap_host, imap_port, imap_security,
+           imap_username, smtp_host, smtp_port, smtp_security, smtp_username, signature)
+         VALUES ('Ana', 'ana@example.com', 'i', 993, 'tls', 'ana', 's', 465, 'tls', 'ana', 'Ana M.'),
+                ('Luis', 'luis@example.com', 'i', 993, 'tls', 'luis', 's', 465, 'tls', 'luis', NULL);
+         INSERT INTO templates (name, body) VALUES ('Vieja', 'Hola');",
+    )
+    .unwrap();
+    let s = Store::init(conn).unwrap();
+    let accounts = s.accounts().unwrap();
+    assert_eq!(accounts[0].signature.as_deref(), Some("Ana M."));
+    let all = s.signatures(accounts[0].id).unwrap();
+    assert!(all.len() == 1 && all[0].default && !all[0].name.is_empty());
+    assert!(s.signatures(accounts[1].id).unwrap().is_empty());
+    assert_eq!(s.templates().unwrap()[0].content.body, "Hola");
+}
+
+#[test]
+fn text_blocks() {
+    let s = Store::open_in_memory().unwrap();
+    let block = |name: &str, body: &str| NewTextBlock {
+        name: name.into(),
+        body: body.into(),
+        ..Default::default()
+    };
+    let b = s.save_text_block(&block(" Horario ", "De 9 a 18")).unwrap();
+    s.save_text_block(&block("banco", "ES00")).unwrap();
+    // Same name: it is replaced.
+    assert_eq!(s.save_text_block(&block("Horario", "De 8 a 15")).unwrap().id, b.id);
+    let all = s.text_blocks().unwrap();
+    assert_eq!((all.len(), all[1].content.body.as_str()), (2, "De 8 a 15"));
+    let changed = s.update_text_block(b.id, &block("Verano", "De 8 a 15")).unwrap();
+    assert_eq!(s.text_blocks().unwrap()[1], changed);
+    assert!(matches!(s.update_text_block(b.id, &block("banco", "x")), Err(Error::Conflict(_))));
+    assert!(matches!(s.update_text_block(99, &block("x", "x")), Err(Error::NotFound)));
+    assert!(matches!(s.save_text_block(&block("vacío", " ")), Err(Error::Invalid(_))));
+    s.delete_text_block(b.id).unwrap();
+    assert!(matches!(s.delete_text_block(b.id), Err(Error::NotFound)));
 }
 
 mod pim {
@@ -637,6 +752,61 @@ fn virtual_folders() {
 }
 
 #[test]
+fn search_filters() {
+    let (mut s, inbox) = setup();
+    let person = |name: &str, email: &str| Address { name: Some(name.into()), email: email.into() };
+    let mut m = msg(3, "Presupuesto", "Va la factura.", 20);
+    m.from = Some(person("Marta Vidal", "marta@acme.example"));
+    m.cc = vec![person("Luis Gil", "luis@example.com")];
+    m.size = 5_000_000;
+    s.upsert_message(inbox, &m).unwrap();
+    let find = |c: SearchCriteria| -> Vec<String> {
+        let c = SearchCriteria { include_trash: true, ..c };
+        s.search_with(&c, 50).unwrap().into_iter().map(|m| m.subject).collect()
+    };
+    let any = SearchCriteria::default;
+    let day = |d| chrono::NaiveDate::from_ymd_opt(2026, 12, d);
+
+    for sender in ["marta", "vidal marta", "marta@acme.example", "- acme"] {
+        assert_eq!(find(SearchCriteria { sender: sender.into(), ..any() }), ["Presupuesto"]);
+    }
+    // Each one only looks at its field.
+    assert!(find(SearchCriteria { sender: "luis".into(), ..any() }).is_empty());
+    assert_eq!(find(SearchCriteria { recipient: "luis".into(), ..any() }), ["Presupuesto"]);
+    assert_eq!(find(SearchCriteria { recipient: "ana".into(), ..any() }).len(), 3);
+
+    // The messages are at 10:00 UTC on days 1, 2 and 20; both ends are included.
+    assert_eq!(find(SearchCriteria { date_from: day(20), ..any() }), ["Presupuesto"]);
+    assert_eq!(find(SearchCriteria { date_to: day(19), ..any() }).len(), 2);
+    let c = SearchCriteria { date_from: day(20), date_to: day(20), ..any() };
+    assert_eq!(find(c.clone()), ["Presupuesto"]);
+    assert_eq!(find(SearchCriteria { min_size: Some(5_000_000), ..any() }), ["Presupuesto"]);
+    assert_eq!(find(SearchCriteria { max_size: Some(4_999_999), ..any() }).len(), 2);
+
+    // Combined with text, and nothing if one does not match.
+    let text = SearchCriteria { query: "factura".into(), sender: "marta".into(), ..c };
+    assert_eq!(find(text.clone()), ["Presupuesto"]);
+    assert!(find(SearchCriteria { max_size: Some(1), ..text.clone() }).is_empty());
+    let wrong = SearchCriteria { date_to: day(1), ..text.clone() };
+    assert!(matches!(s.search_with(&wrong, 50), Err(Error::Invalid(_))));
+
+    // They are kept in virtual folders.
+    let full = SearchCriteria {
+        recipient: "ana".into(),
+        min_size: Some(1),
+        max_size: Some(5_000_000),
+        ..text
+    };
+    let f = NewSavedSearch { name: "F".into(), criteria: full.clone() };
+    let id = s.add_saved_search(&f).unwrap().id;
+    assert_eq!(s.saved_search(id).unwrap().criteria, full);
+    assert_eq!(s.count_unread(&full).unwrap(), 1);
+    let other = SearchCriteria { date_to: None, sender: "jose".into(), ..full };
+    let f = NewSavedSearch { name: "F".into(), criteria: other.clone() };
+    assert_eq!(s.update_saved_search(id, &f).unwrap().criteria, other);
+}
+
+#[test]
 fn spam_training_is_idempotent_and_reversible() {
     use rustlook_core::SpamTotals;
     let s = Store::open_in_memory().unwrap();
@@ -867,6 +1037,42 @@ fn follow_ups_resolve_with_replies() {
 }
 
 #[test]
+fn receipts_are_not_replies() {
+    use rustlook_core::{Receipt, ReceiptAnswer, ReceiptKind};
+    let (mut s, inbox) = setup();
+    let acc = s.folder(inbox).unwrap().account_id;
+    let day = |d| Utc.with_ymd_and_hms(2026, 12, d, 9, 0, 0).unwrap();
+    s.add_follow_up(acc, "<a@ana>", "Presupuesto", &[], day(1), day(4)).unwrap();
+    let m = NewMessage { in_reply_to: Some("<a@ana>".into()), ..msg(1, "Leído", "Leído", 2) };
+    let id = s.upsert_message(inbox, &m).unwrap();
+    s.mark_as_receipt(id).unwrap();
+    assert_eq!(s.resolve_replied_follow_ups().unwrap(), 0);
+    s.upsert_message(inbox, &NewMessage { uid: 2, ..m }).unwrap();
+    assert_eq!(s.resolve_replied_follow_ups().unwrap(), 1);
+
+    // One of each person: the first, and "displayed" over "deleted".
+    let add = |email: &str, kind, d| {
+        let from = Address { name: None, email: email.into() };
+        s.add_receipt(acc, "<a@ana>", &Receipt { from, kind, at: day(d) }).unwrap();
+    };
+    add("b@x.es", ReceiptKind::Displayed, 5);
+    add("B@x.es", ReceiptKind::Displayed, 3);
+    add("b@x.es", ReceiptKind::Deleted, 2);
+    add("c@x.es", ReceiptKind::Deleted, 2);
+    add("c@x.es", ReceiptKind::Displayed, 6);
+    let all = s.receipts(acc, "<a@ana>").unwrap();
+    let all: Vec<_> = all.iter().map(|r| (r.kind, r.at)).collect();
+    assert_eq!(all, [(ReceiptKind::Displayed, day(3)), (ReceiptKind::Displayed, day(6))]);
+    assert!(s.receipts(acc, "<b@ana>").unwrap().is_empty());
+
+    assert!(s.add_receipt_answer(acc, "<m@x>", ReceiptAnswer::Declined).unwrap());
+    assert!(!s.add_receipt_answer(acc, "<m@x>", ReceiptAnswer::Sent).unwrap());
+    assert_eq!(s.receipt_answer(acc, "<m@x>").unwrap(), Some(ReceiptAnswer::Declined));
+    s.delete_receipt_answer(acc, "<m@x>").unwrap();
+    assert_eq!(s.receipt_answer(acc, "<m@x>").unwrap(), None);
+}
+
+#[test]
 fn rule_with_label() {
     use rustlook_core::{NewRule, RuleAction, RuleField};
     let s = Store::open_in_memory().unwrap();
@@ -935,4 +1141,77 @@ fn snoozed_messages_hide_and_come_back() {
     s.set_snoozed(other, None).unwrap();
     assert_eq!(s.messages(inbox, 10, 0).unwrap()[2].id, other);
     assert!(matches!(s.set_snoozed(999, None), Err(Error::NotFound)));
+}
+
+/// A change made while the previous one was being uploaded is not lost.
+#[test]
+fn changes_during_a_sync() {
+    use rustlook_core::{ConflictPolicy, NewContact};
+    let s = Store::open_in_memory().unwrap();
+    let acc = s.add_dav_account("Nube", "https://dav.example.com/", "ana").unwrap();
+    let book = s
+        .ensure_dav_collection(DavCollection::AddressBook, acc.id, "https://x/b/", "B", None)
+        .unwrap();
+    let c = NewContact {
+        address_book_id: book,
+        uid: "u".into(),
+        full_name: "Ana".into(),
+        ..Default::default()
+    };
+    let id = s.add_contact(&c).unwrap().id;
+    let table = DavCollection::AddressBook;
+    let sent = s.item_json(table, id).unwrap();
+    s.update_contact(id, &NewContact { notes: "n".into(), ..c.clone() }).unwrap();
+    s.mark_uploaded(table, book, id, "https://x/b/u.vcf", Some("1"), &sent).unwrap();
+    let item = s.sync_items(table, book).unwrap().remove(0);
+    assert_eq!((item.dirty, item.etag.as_deref()), (true, Some("1")));
+    // Another device changed the name: both changes stay, without a clash.
+    let mut there = sent.clone();
+    there["full_name"] = "Ana G.".into();
+    let save = |etag, v: &serde_json::Value| {
+        s.save_remote(table, "https://x/b/u.vcf", Some(etag), v, None, ConflictPolicy::Newest)
+            .unwrap()
+    };
+    assert_eq!(save("2", &there), Saved::Merged { pending: true, clash: false });
+    let now = s.contact(id).unwrap().contact;
+    assert_eq!((now.full_name.as_str(), now.notes.as_str()), ("Ana G.", "n"));
+
+    // A form opened before that sync only writes what was edited in it.
+    s.save_contact_form(id, &c, &NewContact { phones: vec!["600".into()], ..c.clone() }).unwrap();
+    let now = s.contact(id).unwrap().contact;
+    assert_eq!((now.full_name.as_str(), now.phones.len()), ("Ana G.", 1));
+
+    // Deleted while it was being uploaded: it will be deleted there and is not downloaded.
+    let sent = s.item_json(table, id).unwrap();
+    s.delete_contact(id).unwrap();
+    s.mark_uploaded(table, book, id, "https://x/b/u.vcf", Some("3"), &sent).unwrap();
+    let t = s.tombstones(table, book).unwrap();
+    assert_eq!((t.len(), t[0].etag.as_deref()), (1, Some("3")));
+    assert_eq!(save("3", &sent), Saved::Deleted);
+    assert!(s.contact(id).is_err());
+}
+
+#[test]
+fn flags_changed_here_survive_a_sync() {
+    let (s, inbox) = setup();
+    let id = s.messages(inbox, 10, 0).unwrap()[0].id;
+    let old = s.message(id).unwrap().flags;
+    let seen = Flags { seen: true, ..old };
+    s.change_flags(id, seen, false).unwrap();
+    // The sync had asked for the flags before.
+    assert!(!s.apply_remote_flags(id, old).unwrap());
+    let p = s.folder_pending_flags(inbox).unwrap().remove(0);
+    assert_eq!((p.before, p.now), (old, seen));
+    // Another change while the first one is being sent.
+    let both = Flags { flagged: true, ..seen };
+    s.change_flags(id, both, false).unwrap();
+    s.flags_sent(&p).unwrap();
+    let p = s.pending_flags(id).unwrap().unwrap();
+    assert_eq!((p.before, p.now), (seen, both));
+    s.flags_sent(&p).unwrap();
+    assert!(s.pending_flags(id).unwrap().is_none());
+    assert!(!s.apply_remote_flags(id, old).unwrap());
+    s.forget_sent_flags(inbox).unwrap();
+    assert!(s.apply_remote_flags(id, old).unwrap());
+    assert_eq!(s.message(id).unwrap().flags, old);
 }

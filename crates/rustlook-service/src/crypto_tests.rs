@@ -21,6 +21,7 @@ async fn person(name: &str, email: &str) -> (Service, i64) {
                 email: email.into(),
                 imap: s.clone(),
                 smtp: s,
+                jmap: None,
             },
             "pw",
         )

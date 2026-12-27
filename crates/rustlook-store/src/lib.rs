@@ -4,9 +4,9 @@
 use chrono::{DateTime, Utc};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use rustlook_core::{
-    Account, Address, Attachment, AuthMethod, AutoReply, Flags, Folder, FolderRole, MessageBody,
-    MessageSummary, NewAccount, NewMessage, NewRule, Rule, RuleAction, RuleField, Security,
-    ServerConfig, Template,
+    Account, Address, Attachment, AuthMethod, AutoReply, Flags, Folder, FolderRole, JmapLogin,
+    JmapServer, MessageBody, MessageSummary, NewAccount, NewMessage, NewRule, Rule, RuleAction,
+    RuleField, SearchCriteria, Security, ServerConfig,
 };
 use rustlook_i18n::{tr, trf};
 use std::path::Path;
@@ -35,8 +35,22 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0022_aliases.sql"),
     include_str!("../migrations/0023_storage_key.sql"),
     include_str!("../migrations/0025_contact_groups.sql"),
+    include_str!("../migrations/0026_receipts.sql"),
+    include_str!("../migrations/0029_notes.sql"),
+    include_str!("../migrations/0034_contact_details.sql"),
+    include_str!("../migrations/0038_contact_photos.sql"),
+    include_str!("../migrations/0032_task_relations.sql"),
+    include_str!("../migrations/0033_search_filters.sql"),
+    include_str!("../migrations/0030_sync_conflicts.sql"),
+    include_str!("../migrations/0031_incremental_sync.sql"),
+    include_str!("../migrations/0036_notification_rules.sql"),
+    include_str!("../migrations/0037_webhooks.sql"),
+    SIGNATURES_SQL,
+    include_str!("../migrations/0039_jmap.sql"),
 ];
 
+/// Creates the signatures.
+const SIGNATURES_SQL: &str = include_str!("../migrations/0035_signatures_blocks.sql");
 /// Schema version that creates the address book (`0006_calendar_contacts.sql`).
 const CONTACTS_VERSION: usize = 6;
 /// Schema version that creates the labels (`0011_labels.sql`).
@@ -62,6 +76,8 @@ pub type Result<T> = std::result::Result<T, Error>;
 
 pub struct Store {
     conn: Connection,
+    /// Called when something of a calendar or address book changes here.
+    on_pim_change: Option<Box<dyn Fn() + Send>>,
 }
 
 /// API token (the secret is never stored in the clear).
@@ -78,6 +94,8 @@ pub struct ApiToken {
 pub struct FolderSync {
     pub uidvalidity: Option<u32>,
     pub uidnext: Option<u32>,
+    /// HIGHESTMODSEQ up to which the local copy is up to date. `None`: compare everything.
+    pub modseq: Option<u64>,
 }
 
 impl Store {
@@ -100,9 +118,22 @@ impl Store {
     fn init(conn: Connection) -> Result<Self> {
         conn.pragma_update(None, "foreign_keys", "ON")?;
         conn.pragma_update_and_check(None, "journal_mode", "WAL", |_| Ok(()))?;
-        let mut store = Self { conn };
+        let mut store = Self { conn, on_pim_change: None };
         store.migrate()?;
+        store.watch_for_webhooks()?;
         Ok(store)
+    }
+
+    /// `f` is called every time an event, task or contact is added, changed or deleted here (not
+    /// when it comes from the server), with the database still in use: it must return at once.
+    pub fn on_pim_change(&mut self, f: impl Fn() + Send + 'static) {
+        self.on_pim_change = Some(Box::new(f));
+    }
+
+    pub(crate) fn pim_changed(&self) {
+        if let Some(f) = &self.on_pim_change {
+            f();
+        }
     }
 
     fn migrate(&mut self) -> Result<()> {
@@ -122,6 +153,9 @@ impl Store {
                     )?;
                 }
             }
+            if *sql == SIGNATURES_SQL {
+                tx.execute("UPDATE signatures SET name = ?1", [tr("Main")])?;
+            }
             tx.pragma_update(None, "user_version", (i + 1) as i64)?;
             tx.commit()?;
         }
@@ -139,8 +173,9 @@ impl Store {
             .execute(
                 "INSERT INTO accounts (display_name, email,
                 imap_host, imap_port, imap_security, imap_username,
-                smtp_host, smtp_port, smtp_security, smtp_username, auth)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                smtp_host, smtp_port, smtp_security, smtp_username, auth,
+                jmap_url, jmap_username, jmap_login)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
                 params![
                     a.display_name,
                     a.email,
@@ -153,6 +188,9 @@ impl Store {
                     a.smtp.security.as_str(),
                     a.smtp.username,
                     a.auth.to_db(),
+                    a.jmap.as_ref().map(|j| j.url.as_str()),
+                    a.jmap.as_ref().map(|j| j.username.as_str()),
+                    a.jmap.as_ref().map(|j| j.login.as_str()),
                 ],
             )
             .map_err(|e| match e.sqlite_error_code() {
@@ -185,7 +223,7 @@ impl Store {
                 "UPDATE accounts SET display_name = ?2, email = ?3,
                 imap_host = ?4, imap_port = ?5, imap_security = ?6, imap_username = ?7,
                 smtp_host = ?8, smtp_port = ?9, smtp_security = ?10, smtp_username = ?11,
-                auth = ?12
+                auth = ?12, jmap_url = ?13, jmap_username = ?14, jmap_login = ?15
              WHERE id = ?1",
                 params![
                     id,
@@ -200,6 +238,9 @@ impl Store {
                     a.smtp.security.as_str(),
                     a.smtp.username,
                     a.auth.to_db(),
+                    a.jmap.as_ref().map(|j| j.url.as_str()),
+                    a.jmap.as_ref().map(|j| j.username.as_str()),
+                    a.jmap.as_ref().map(|j| j.login.as_str()),
                 ],
             )
             .map_err(|e| match e.sqlite_error_code() {
@@ -212,18 +253,6 @@ impl Store {
             return Err(Error::NotFound);
         }
         self.account(id)
-    }
-
-    /// Account signature; empty or `None` removes it.
-    pub fn set_signature(&self, account_id: i64, signature: Option<&str>) -> Result<()> {
-        let sig = signature.map(str::trim_end).filter(|s| !s.trim().is_empty());
-        match self
-            .conn
-            .execute("UPDATE accounts SET signature = ?2 WHERE id = ?1", params![account_id, sig])?
-        {
-            0 => Err(Error::NotFound),
-            _ => Ok(()),
-        }
     }
 
     // ---------- Auto-reply ----------
@@ -376,40 +405,6 @@ impl Store {
         }
     }
 
-    // ---------- Templates ----------
-
-    pub fn templates(&self) -> Result<Vec<Template>> {
-        let mut st =
-            self.conn.prepare("SELECT id, name, subject, body FROM templates ORDER BY name")?;
-        let rows = st.query_map([], |r| {
-            Ok(Template { id: r.get(0)?, name: r.get(1)?, subject: r.get(2)?, body: r.get(3)? })
-        })?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
-    }
-
-    /// Creates the template or, if there is already one with that name, replaces it.
-    pub fn save_template(&self, name: &str, subject: &str, body: &str) -> Result<Template> {
-        let name = name.trim();
-        if name.is_empty() {
-            return Err(Error::Invalid(tr("the template needs a name").into()));
-        }
-        let id = self.conn.query_row(
-            "INSERT INTO templates (name, subject, body) VALUES (?1, ?2, ?3)
-             ON CONFLICT (name) DO UPDATE SET subject = excluded.subject, body = excluded.body
-             RETURNING id",
-            params![name, subject, body],
-            |r| r.get(0),
-        )?;
-        Ok(Template { id, name: name.into(), subject: subject.into(), body: body.into() })
-    }
-
-    pub fn delete_template(&self, id: i64) -> Result<()> {
-        match self.conn.execute("DELETE FROM templates WHERE id = ?1", [id])? {
-            0 => Err(Error::NotFound),
-            _ => Ok(()),
-        }
-    }
-
     pub fn delete_account(&self, id: i64) -> Result<()> {
         match self.conn.execute("DELETE FROM accounts WHERE id = ?1", [id])? {
             0 => Err(Error::NotFound),
@@ -460,19 +455,37 @@ impl Store {
     /// Stored IMAP sync state of the folder.
     pub fn folder_sync_state(&self, folder_id: i64) -> Result<FolderSync> {
         self.conn
-            .query_row("SELECT uidvalidity, uidnext FROM folders WHERE id = ?1", [folder_id], |r| {
-                Ok(FolderSync { uidvalidity: r.get(0)?, uidnext: r.get(1)? })
-            })
+            .query_row(
+                "SELECT uidvalidity, uidnext, modseq FROM folders WHERE id = ?1",
+                [folder_id],
+                |r| {
+                    Ok(FolderSync {
+                        uidvalidity: r.get(0)?,
+                        uidnext: r.get(1)?,
+                        // 63 bits at most (RFC 7162).
+                        modseq: r.get::<_, Option<i64>>(2)?.map(|m| m as u64),
+                    })
+                },
+            )
             .optional()?
             .ok_or(Error::NotFound)
     }
 
     pub fn set_folder_sync_state(&self, folder_id: i64, state: FolderSync) -> Result<()> {
         self.conn.execute(
-            "UPDATE folders SET uidvalidity = ?2, uidnext = ?3 WHERE id = ?1",
-            params![folder_id, state.uidvalidity, state.uidnext],
+            "UPDATE folders SET uidvalidity = ?2, uidnext = ?3, modseq = ?4 WHERE id = ?1",
+            params![folder_id, state.uidvalidity, state.uidnext, state.modseq.map(|m| m as i64)],
         )?;
         Ok(())
+    }
+
+    /// Messages stored in the folder.
+    pub fn folder_message_count(&self, folder_id: i64) -> Result<u32> {
+        Ok(self.conn.query_row(
+            "SELECT count(*) FROM messages WHERE folder_id = ?1",
+            [folder_id],
+            |r| r.get(0),
+        )?)
     }
 
     /// Deletes every local message in a folder (e.g. if UIDVALIDITY changes).
@@ -664,6 +677,15 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// Message-ID of a stored message, if it has one.
+    pub fn message_id_header(&self, id: i64) -> Result<Option<String>> {
+        let found = self
+            .conn
+            .query_row("SELECT message_id FROM messages WHERE id = ?1", [id], |r| r.get(0))
+            .optional()?;
+        Ok(found.flatten())
+    }
+
     /// Attachments of a message (without content), including embedded images.
     pub fn attachments(&self, message_id: i64) -> Result<Vec<Attachment>> {
         let mut st = self.conn.prepare(
@@ -735,21 +757,16 @@ impl Store {
         account_id: Option<i64>,
         limit: i64,
     ) -> Result<Vec<MessageSummary>> {
-        let fts = to_fts_query(query);
-        if fts.is_empty() {
+        if to_fts_query(query).is_empty() {
             return Ok(Vec::new());
         }
-        let mut st = self.conn.prepare(&format!(
-            "{MESSAGE_SELECT}
-             JOIN messages_fts ON messages_fts.rowid = m.id
-             JOIN folders f ON f.id = m.folder_id
-             WHERE messages_fts MATCH ?1 AND (?2 IS NULL OR f.account_id = ?2)
-             ORDER BY bm25(messages_fts), m.date DESC LIMIT ?3"
-        ))?;
-        let rows: Vec<_> = st
-            .query_map(params![fts, account_id, limit], row_to_summary)?
-            .collect::<rusqlite::Result<_>>()?;
-        rows.into_iter().map(|s| self.with_addresses(s?)).collect()
+        let c = SearchCriteria {
+            query: query.into(),
+            account_id,
+            include_trash: true,
+            ..Default::default()
+        };
+        self.search_with(&c, limit)
     }
 
     pub(crate) fn with_addresses(&self, mut s: MessageSummary) -> Result<MessageSummary> {
@@ -798,27 +815,36 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// Revokes a token. The webhooks it set up stop too: it must not leave a way out for the data.
     pub fn delete_api_token(&self, id: i64) -> Result<()> {
-        match self.conn.execute("DELETE FROM api_tokens WHERE id = ?1", [id])? {
-            0 => Err(Error::NotFound),
-            _ => Ok(()),
+        let tx = self.conn.unchecked_transaction()?;
+        self.stop_token_webhooks(id)?;
+        if tx.execute("DELETE FROM api_tokens WHERE id = ?1", [id])? == 0 {
+            return Err(Error::NotFound);
         }
+        Ok(tx.commit()?)
     }
 
     /// Checks a token by looking up its hash (the secret is never stored in the clear).
-    pub fn verify_api_token(&self, token: &str) -> Result<bool> {
-        let n = self.conn.execute(
-            "UPDATE api_tokens SET last_used_at = strftime('%Y-%m-%dT%H:%M:%SZ','now')
-             WHERE token_sha256 = ?1",
-            [sha256_hex(token)],
-        )?;
-        Ok(n > 0)
+    /// Returns its id.
+    pub fn verify_api_token(&self, token: &str) -> Result<Option<i64>> {
+        Ok(self
+            .conn
+            .query_row(
+                "UPDATE api_tokens SET last_used_at = strftime('%Y-%m-%dT%H:%M:%SZ','now')
+                 WHERE token_sha256 = ?1 RETURNING id",
+                [sha256_hex(token)],
+                |r| r.get(0),
+            )
+            .optional()?)
     }
 }
 
 const ACCOUNT_SELECT: &str = "SELECT id, display_name, email,
     imap_host, imap_port, imap_security, imap_username,
-    smtp_host, smtp_port, smtp_security, smtp_username, signature, auth FROM accounts";
+    smtp_host, smtp_port, smtp_security, smtp_username,
+    (SELECT s.body FROM signatures s WHERE s.account_id = accounts.id AND s.is_default), auth,
+    jmap_url, jmap_username, jmap_login FROM accounts";
 
 const FOLDER_SELECT: &str = "SELECT f.id, f.account_id, f.path, f.name, f.role,
     COALESCE(SUM(m.seen = 0 AND m.snoozed_until IS NULL), 0),
@@ -839,6 +865,16 @@ fn row_to_account(r: &Row) -> rusqlite::Result<Result<Account>> {
     };
     let auth_s: String = r.get(12)?;
     let Some(auth) = AuthMethod::from_db(&auth_s) else { return Ok(Err(Error::Corrupt(auth_s))) };
+    let jmap = match r.get::<_, Option<String>>(13)? {
+        None => None,
+        Some(url) => {
+            let login: String = r.get(15)?;
+            let Some(login) = JmapLogin::parse(&login) else {
+                return Ok(Err(Error::Corrupt(login)));
+            };
+            Some(JmapServer { url, username: r.get(14)?, login })
+        }
+    };
     Ok(Ok(Account {
         id: r.get(0)?,
         display_name: r.get(1)?,
@@ -857,6 +893,7 @@ fn row_to_account(r: &Row) -> rusqlite::Result<Result<Account>> {
         },
         signature: r.get(11)?,
         auth,
+        jmap,
     }))
 }
 
@@ -973,6 +1010,18 @@ pub(crate) fn to_fts_query(input: &str) -> String {
         .join(" ")
 }
 
+/// Like [`to_fts_query`], with every word in the same column.
+pub(crate) fn fts_terms(column: &str, words: &str) -> String {
+    words
+        .split_whitespace()
+        .map(|w| w.replace('"', ""))
+        // Without letters or digits there is nothing to look for (e.g. the "-" in "Ana - Acme").
+        .filter(|w| w.chars().any(char::is_alphanumeric))
+        .map(|w| format!("{column} : \"{w}\"*"))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 fn fts_column(prefix: &str) -> Option<&'static str> {
     Some(match prefix.to_lowercase().as_str() {
         "de" | "from" => "sender",
@@ -990,28 +1039,50 @@ fn sha256_hex(s: &str) -> String {
 
 mod aliases;
 mod archive;
+mod conflicts;
 pub use archive::ArchiveCandidate;
+mod backup;
+pub use backup::{
+    BackupExtras, BackupSecret, BackupSummary, back_up_file, read_backup, unpack_backup,
+};
 mod contact_groups;
 mod dav;
+mod duplicates;
 mod import;
 mod invitations;
+pub use conflicts::{Gone, Saved};
+mod jmap;
 pub use crypto::NewCryptoKey;
-pub use dav::{DavCollection, SyncItem, Tombstone};
+pub use dav::{CollectionState, DavCollection, SyncItem, Tombstone};
 pub use feeds::{FeedMeta, NewFeedItem};
+pub use flags::PendingFlags;
 pub use invitations::InvitationRecord;
+pub use pim_files::BulkAdded;
 mod crypto;
 mod feeds;
+mod flags;
 mod folders;
 mod labels;
+mod notes;
+mod notifications;
+mod photos;
 mod pim;
+mod pim_files;
+mod receipts;
 mod reminders;
 mod schedule;
+mod snippets;
 mod snooze;
 mod spam;
 mod storage;
+mod task_lists;
 mod tasks;
 mod threads;
+mod webhooks;
+pub use notes::NoteFilter;
+pub use task_lists::task_list_name;
 pub use tasks::TaskFilter;
+pub use webhooks::{WebhookData, WebhookDelivery, WebhookSource};
 
 #[cfg(test)]
 mod tests;

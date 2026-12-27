@@ -2,6 +2,7 @@
 //! CalDAV/CardDAV sync state: accounts, collections, `href`/`etag`, changes pending upload
 //! (`dirty`) and pending deletions (`dav_deleted`).
 
+use crate::pim::{categories_to_db, custom_to_db};
 use crate::{Error, Result, Store};
 use chrono::SecondsFormat;
 use rusqlite::{OptionalExtension, params};
@@ -18,31 +19,40 @@ pub enum DavCollection {
 }
 
 impl DavCollection {
-    fn table(self) -> &'static str {
+    pub(crate) fn table(self) -> &'static str {
         match self {
             Self::Calendar | Self::Tasks => "calendars",
             Self::AddressBook => "address_books",
         }
     }
-    fn items(self) -> &'static str {
+    pub(crate) fn items(self) -> &'static str {
         match self {
             Self::Calendar => "events",
             Self::AddressBook => "contacts",
             Self::Tasks => "tasks",
         }
     }
-    fn fk(self) -> &'static str {
+    pub(crate) fn fk(self) -> &'static str {
         match self {
             Self::Calendar | Self::Tasks => "calendar_id",
             Self::AddressBook => "address_book_id",
         }
     }
-    fn kind(self) -> &'static str {
+    pub(crate) fn kind(self) -> &'static str {
         match self {
             Self::Calendar | Self::Tasks => "calendar",
             Self::AddressBook => "addressbook",
         }
     }
+}
+
+/// State of a remote collection, to know whether it has changed and ask only for that.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CollectionState {
+    /// Changes with every change in the collection (CTag).
+    pub version: Option<String>,
+    /// Where to continue from (sync-token).
+    pub token: Option<String>,
 }
 
 /// An event or contact as seen by the sync.
@@ -61,19 +71,25 @@ pub struct Tombstone {
     pub id: i64,
     pub href: String,
     pub etag: Option<String>,
+    /// The item as it was on the server (JSON).
+    pub base: Option<serde_json::Value>,
 }
 
 impl Store {
     /// If the item was already on the server, records that it must be deleted there.
-    pub(crate) fn tombstone(&self, table: &str, kind: &str, id: i64) -> Result<()> {
-        let fk = if table == "contacts" { "address_book_id" } else { "calendar_id" };
+    pub(crate) fn tombstone(&self, c: DavCollection, id: i64) -> Result<()> {
+        let now = self.item_json(c, id)?.to_string();
         self.conn.execute(
             &format!(
-                "INSERT INTO dav_deleted (kind, collection_id, href, etag)
-                 SELECT ?2, {fk}, href, etag FROM {table} WHERE id = ?1 AND href IS NOT NULL"
+                "INSERT INTO dav_deleted (kind, collection_id, href, etag, base)
+                 SELECT ?2, {}, href, etag, CASE WHEN dirty THEN base ELSE ?3 END
+                 FROM {} WHERE id = ?1 AND href IS NOT NULL",
+                c.fk(),
+                c.items()
             ),
-            params![id, kind],
+            params![id, c.kind(), now],
         )?;
+        self.pim_changed();
         Ok(())
     }
 
@@ -141,6 +157,22 @@ impl Store {
         let n = tx.execute("DELETE FROM dav_accounts WHERE id = ?1", [id])?;
         tx.commit()?;
         if n == 0 { Err(Error::NotFound) } else { Ok(()) }
+    }
+
+    /// Accounts with something changed or deleted here that the server does not have yet.
+    pub fn dav_accounts_to_upload(&self) -> Result<Vec<i64>> {
+        let mut st = self.conn.prepare(
+            "SELECT dav_account_id FROM calendars WHERE dav_account_id IS NOT NULL AND (
+                 id IN (SELECT calendar_id FROM events WHERE dirty)
+                 OR id IN (SELECT calendar_id FROM tasks WHERE dirty)
+                 OR id IN (SELECT collection_id FROM dav_deleted WHERE kind = 'calendar'))
+             UNION
+             SELECT dav_account_id FROM address_books WHERE dav_account_id IS NOT NULL AND (
+                 id IN (SELECT address_book_id FROM contacts WHERE dirty)
+                 OR id IN (SELECT collection_id FROM dav_deleted WHERE kind = 'addressbook'))",
+        )?;
+        let rows = st.query_map([], |r| r.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
     pub fn set_dav_last_sync(&self, id: i64, at: chrono::DateTime<chrono::Utc>) -> Result<()> {
@@ -224,6 +256,28 @@ impl Store {
         Ok(())
     }
 
+    /// What the collection was like on the server at the end of the last sync.
+    pub fn collection_state(&self, c: DavCollection, id: i64) -> Result<CollectionState> {
+        Ok(self.conn.query_row(
+            &format!("SELECT sync_version, sync_token FROM {} WHERE id = ?1", c.table()),
+            [id],
+            |r| Ok(CollectionState { version: r.get(0)?, token: r.get(1)? }),
+        )?)
+    }
+
+    pub fn set_collection_state(
+        &self,
+        c: DavCollection,
+        id: i64,
+        state: &CollectionState,
+    ) -> Result<()> {
+        self.conn.execute(
+            &format!("UPDATE {} SET sync_version = ?2, sync_token = ?3 WHERE id = ?1", c.table()),
+            params![id, state.version, state.token],
+        )?;
+        Ok(())
+    }
+
     // ---------- Items ----------
 
     pub fn sync_items(&self, c: DavCollection, collection: i64) -> Result<Vec<SyncItem>> {
@@ -244,34 +298,18 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// After uploading it: stores where it is and its version, and marks it as clean.
-    pub fn mark_synced(
-        &self,
-        c: DavCollection,
-        id: i64,
-        href: &str,
-        etag: Option<&str>,
-    ) -> Result<()> {
-        self.conn.execute(
-            &format!("UPDATE {} SET href = ?2, etag = ?3, dirty = 0 WHERE id = ?1", c.items()),
-            params![id, href, etag],
-        )?;
-        Ok(())
-    }
-
-    /// Deletes here something that is no longer on the server (without recording it for deletion
-    /// there).
-    pub fn delete_synced(&self, c: DavCollection, id: i64) -> Result<()> {
-        self.conn.execute(&format!("DELETE FROM {} WHERE id = ?1", c.items()), [id])?;
-        Ok(())
-    }
-
     pub fn tombstones(&self, c: DavCollection, collection: i64) -> Result<Vec<Tombstone>> {
         let mut st = self.conn.prepare(
-            "SELECT id, href, etag FROM dav_deleted WHERE kind = ?1 AND collection_id = ?2 ORDER BY id",
+            "SELECT id, href, etag, base FROM dav_deleted WHERE kind = ?1 AND collection_id = ?2 ORDER BY id",
         )?;
         let rows = st.query_map(params![c.kind(), collection], |r| {
-            Ok(Tombstone { id: r.get(0)?, href: r.get(1)?, etag: r.get(2)? })
+            let base: Option<String> = r.get(3)?;
+            Ok(Tombstone {
+                id: r.get(0)?,
+                href: r.get(1)?,
+                etag: r.get(2)?,
+                base: base.and_then(|b| serde_json::from_str(&b).ok()),
+            })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
@@ -322,6 +360,12 @@ impl Store {
         }
     }
 
+    /// The contact here that corresponds to one on the server.
+    pub fn remote_contact(&self, book: i64, href: &str, uid: &str) -> Result<Option<NewContact>> {
+        let id = self.find_remote(DavCollection::AddressBook, book, href, uid)?;
+        id.map(|id| Ok(self.contact(id)?.contact)).transpose()
+    }
+
     /// Stores a contact downloaded from the server: looks it up by `href`, then by UID.
     pub fn upsert_remote_contact(
         &self,
@@ -344,20 +388,22 @@ impl Store {
             c.notes,
             href,
             etag,
+            categories_to_db(&c.categories),
+            custom_to_db(&c.custom),
         ];
         if id.is_some() {
             self.conn.execute(
                 "UPDATE contacts SET address_book_id = ?2, uid = ?3, full_name = ?4, emails = ?5,
-                 phones = ?6, organization = ?7, notes = ?8, href = ?9, etag = ?10, dirty = 0
-                 WHERE id = ?1",
+                 phones = ?6, organization = ?7, notes = ?8, href = ?9, etag = ?10,
+                 categories = ?11, custom = ?12, dirty = 0 WHERE id = ?1",
                 p,
             )?;
             Ok(id.unwrap_or_default())
         } else {
             self.conn.execute(
                 "INSERT INTO contacts (id, address_book_id, uid, full_name, emails, phones,
-                 organization, notes, href, etag, dirty)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 0)",
+                 organization, notes, href, etag, categories, custom, dirty)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, 0)",
                 p,
             )?;
             Ok(self.conn.last_insert_rowid())
@@ -370,7 +416,7 @@ impl Store {
         self.save_task(id, t, Some((href, etag)))
     }
 
-    fn find_remote(
+    pub(crate) fn find_remote(
         &self,
         c: DavCollection,
         collection: i64,

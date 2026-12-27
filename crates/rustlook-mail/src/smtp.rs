@@ -4,6 +4,7 @@
 use crate::secure::{self, Part, SecureKeys};
 use crate::{Credential, Error, Result};
 pub use lettre::Message;
+use lettre::address::Envelope;
 use lettre::message::{
     Attachment, Mailbox, MultiPart, SinglePart,
     header::{ContentTransferEncoding, ContentType},
@@ -97,10 +98,13 @@ fn build_with(
     if auto_reply {
         b = b.header(AutoSubmitted);
     }
+    if m.request_receipt {
+        b = b.header(crate::receipt::Request(from.email.clone()));
+    }
     if draft {
         let addr: lettre::Address =
             from.email.parse().map_err(|e| Error::Build(format!("{}: {e}", from.email)))?;
-        let env = lettre::address::Envelope::new(Some(addr.clone()), vec![addr])
+        let env = Envelope::new(Some(addr.clone()), vec![addr])
             .map_err(|e| Error::Build(e.to_string()))?;
         b = b.envelope(env).keep_bcc();
     }
@@ -201,6 +205,49 @@ pub async fn send(
     message: &Message,
     tls: Option<TlsParameters>,
 ) -> Result<()> {
+    let transport = transport(server, credential, tls)?;
+    transport.send(message.clone()).await.map_err(smtp_error)?;
+    Ok(())
+}
+
+/// Sends a read receipt. RFC 8098 wants its envelope without a sender, so that nothing is ever
+/// sent back; to the servers that refuse that, it goes with the one of the message.
+pub async fn send_receipt(
+    server: &ServerConfig,
+    credential: &Credential,
+    message: &Message,
+    tls: Option<TlsParameters>,
+) -> Result<()> {
+    let transport = transport(server, credential, tls)?;
+    let empty = Envelope::new(None, message.envelope().to().to_vec())
+        .map_err(|e| Error::Build(e.to_string()))?;
+    let raw = message.formatted();
+    match transport.send_raw(&empty, &raw).await.map_err(|e| (e.status().is_some(), smtp_error(e)))
+    {
+        Ok(_) => return Ok(()),
+        // Only if the server answered no: otherwise it could arrive twice.
+        Err((true, Error::Smtp(e))) => {
+            tracing::debug!(error = %e, "receipt without a sender refused")
+        }
+        Err((_, e)) => return Err(e),
+    }
+    transport.send_raw(message.envelope(), &raw).await.map_err(smtp_error)?;
+    Ok(())
+}
+
+fn smtp_error(e: lettre::transport::smtp::Error) -> Error {
+    if e.status().is_some_and(|c| c.to_string() == "535") {
+        Error::Auth
+    } else {
+        Error::Smtp(e.to_string())
+    }
+}
+
+fn transport(
+    server: &ServerConfig,
+    credential: &Credential,
+    tls: Option<TlsParameters>,
+) -> Result<AsyncSmtpTransport<Tokio1Executor>> {
     let params = match tls {
         Some(p) => p,
         None => TlsParameters::new(server.host.clone()).map_err(|e| Error::Smtp(e.to_string()))?,
@@ -213,21 +260,13 @@ pub async fn send(
         Credential::Password(pw) => (pw, vec![Mechanism::Plain, Mechanism::Login]),
         Credential::OAuth2(token) => (token, vec![Mechanism::Xoauth2]),
     };
-    let transport = AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(&server.host)
+    Ok(AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(&server.host)
         .port(server.port)
         .tls(tls)
         .credentials(Credentials::new(server.username.clone(), secret.to_string()))
         .authentication(mechanisms)
         .timeout(Some(std::time::Duration::from_secs(60)))
-        .build();
-    transport.send(message.clone()).await.map_err(|e| {
-        if e.status().is_some_and(|c| c.to_string() == "535") {
-            Error::Auth
-        } else {
-            Error::Smtp(e.to_string())
-        }
-    })?;
-    Ok(())
+        .build())
 }
 
 /// TLS parameters that accept any certificate. Only for test servers.
@@ -239,7 +278,7 @@ pub fn insecure_tls_for_tests(host: &str) -> Result<TlsParameters> {
         .map_err(|e| Error::Smtp(e.to_string()))
 }
 
-fn unique_id() -> String {
+pub(crate) fn unique_id() -> String {
     use std::time::{SystemTime, UNIX_EPOCH};
     let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
     static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -375,6 +414,19 @@ mod tests {
         assert!(raw.contains("Bcc: oculto@example.org"));
         let p = crate::parse::parse_message(1, Default::default(), 0, None, raw.as_bytes());
         assert_eq!(p.message_id.as_deref(), Some("<d1@example.com>"));
+    }
+
+    #[test]
+    fn asks_for_a_receipt_also_in_drafts() {
+        let from = Address { name: Some("Ana Pérez".into()), email: "ana@example.com".into() };
+        let mut m = OutgoingMessage { to: vec![from.clone()], ..Default::default() };
+        assert!(!crate::receipt::is_requested(&build(&from, &m).unwrap().formatted()));
+        m.request_receipt = true;
+        for message in [build(&from, &m), build_draft(&from, &m, "<d@example.com>")] {
+            let raw = message.unwrap().formatted();
+            assert!(crate::receipt::is_requested(&raw));
+            assert_eq!(crate::receipt::requested_by(&raw)[0].email, "ana@example.com");
+        }
     }
 
     #[test]

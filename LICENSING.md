@@ -8,3 +8,8 @@ Rustlook is distributed under a **dual license**:
 2. **Commercial license**. For uses incompatible with the GPL (for example, distributing a closed derivative product), the owner offers commercial licenses. Contact the author through the repository.
 
 To keep the dual license possible, external contributions require accepting the [CLA](CLA.md).
+
+## Third-party code
+
+`crates/rustlook-mail/src/xface.rs` is a translation of part of *compface* (Copyright (c) James
+Ashton 1990), distributed with its author's permission; its notice is in the file.

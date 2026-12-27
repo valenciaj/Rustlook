@@ -55,6 +55,7 @@ fn account(imap: Option<&str>) -> NewAccount {
         email: "luis@example.com".into(),
         imap: server.clone(),
         smtp: server,
+        jmap: None,
     }
 }
 
