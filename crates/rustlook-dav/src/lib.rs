@@ -5,6 +5,7 @@ pub mod client;
 pub mod ical;
 pub mod itip;
 mod text;
+pub mod update;
 pub mod vcard;
 
 pub use client::{Auth, Changes, Client, Collection, Error, Kind, Resource, Result};

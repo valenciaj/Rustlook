@@ -232,7 +232,28 @@ impl Graph {
     ) -> Result<(String, Option<String>)> {
         let (body, coll_path, item_path) = match item {
             Item::Event(e) => {
-                (event_to_graph(e), format!("/me/calendars/{collection}/events"), "/me/events")
+                let body = match id {
+                    None => event_to_graph(e),
+                    Some(id) => {
+                        let path = format!("/me/events/{id}?$select={EVENT_FIELDS}");
+                        let resp = self.req(reqwest::Method::GET, &path).send().await?;
+                        // Deleted there: the listing will say so.
+                        if resp.status() == reqwest::StatusCode::NOT_FOUND {
+                            return Err(Error::Conflict);
+                        }
+                        let now = check(resp).await?;
+                        let version = now["@odata.etag"].as_str();
+                        if etag.is_some_and(|e| !e.is_empty() && version != Some(e)) {
+                            return Err(Error::Conflict);
+                        }
+                        let changes = event_changes(&now, e);
+                        if changes.as_object().is_some_and(|c| c.is_empty()) {
+                            return Ok((id.to_string(), version.map(str::to_string)));
+                        }
+                        changes
+                    }
+                };
+                (body, format!("/me/calendars/{collection}/events"), "/me/events")
             }
             Item::Card(c) => (card_to_graph(c), "/me/contacts".to_string(), "/me/contacts"),
             Item::Todo(_) => {
@@ -508,6 +529,34 @@ pub fn event_to_graph(e: &IcalEvent) -> Value {
     v
 }
 
+/// What has to be sent for the event `now` of the server to be like `e`. The rest is left out:
+/// writing it again would lose the format of the description (and with it the link of a Teams
+/// meeting), the address of the place, or the days of a series changed on their own.
+fn event_changes(now: &Value, e: &IcalEvent) -> Value {
+    let mut v = event_to_graph(e);
+    let (Some(old), Some(fields)) = (event_from_graph(now), v.as_object_mut()) else { return v };
+    let mut same: Vec<&str> = Vec::new();
+    let mut keep = |equal: bool, names: &[&'static str]| {
+        if equal {
+            same.extend(names);
+        }
+    };
+    keep(old.summary == e.summary, &["subject"]);
+    keep(old.description == e.description, &["body"]);
+    keep(old.location == e.location, &["location"]);
+    let times = (old.start, old.end, old.all_day) == (e.start, e.end, e.all_day);
+    keep(times, &["start", "end", "isAllDay"]);
+    // The rule carries the day it starts. One that cannot be read or said in the way of the other
+    // program stays as it was: only a rule that has been removed here is removed there.
+    let same_rule = old.rrule == e.rrule;
+    let same_day = old.start.date_naive() == e.start.date_naive();
+    let unsaid = fields["recurrence"].is_null() && (same_rule || e.rrule.is_some());
+    keep(same_rule && same_day || unsaid, &["recurrence"]);
+    keep(old.reminder == e.reminder, &["isReminderOn", "reminderMinutesBeforeStart"]);
+    fields.retain(|k, _| !same.contains(&k.as_str()));
+    v
+}
+
 pub fn card_from_graph(v: &Value) -> Card {
     let strs = |k: &str| -> Vec<String> {
         v[k].as_array()
@@ -645,6 +694,24 @@ mod tests {
         let e = event_from_graph(&d).unwrap();
         assert_eq!(e.start, Utc.with_ymd_and_hms(2026, 12, 18, 0, 0, 0).unwrap());
         assert_eq!(e.end, Utc.with_ymd_and_hms(2026, 12, 19, 0, 0, 0).unwrap());
+        // Only what is different is sent.
+        let mut e = event_from_graph(&v).unwrap();
+        assert_eq!(event_changes(&v, &e), json!({}));
+        e.summary = "Otra".into();
+        assert_eq!(event_changes(&v, &e), json!({"subject": "Otra"}));
+        let mut series = v.clone();
+        series["recurrence"] = rrule_to_graph("FREQ=DAILY", e.start.date_naive()).unwrap();
+        let sent = |e: &IcalEvent| -> Vec<String> {
+            event_changes(&series, e).as_object().unwrap().keys().cloned().collect()
+        };
+        let mut e = event_from_graph(&series).unwrap();
+        e.start += Duration::minutes(30);
+        assert_eq!(sent(&e), ["end", "isAllDay", "start"]);
+        e.start += Duration::days(1);
+        e.end += Duration::days(1);
+        assert_eq!(sent(&e), ["end", "isAllDay", "recurrence", "start"]);
+        let e = IcalEvent { rrule: None, ..event_from_graph(&series).unwrap() };
+        assert_eq!(event_changes(&series, &e), json!({"recurrence": null}));
         let mut occ = v.clone();
         occ["type"] = json!("occurrence");
         assert!(event_from_graph(&occ).is_none());

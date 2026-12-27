@@ -132,7 +132,8 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas.
   exportación OPML.
 - **Sincronización en los dos sentidos** de calendario y contactos con CalDAV/CardDAV (Nextcloud,
   Radicale, Fastmail, iCloud…), Google Calendar y Contactos, y Microsoft 365. Lo cambiado en los
-  dos lados se combina, y puedes revisarlo.
+  dos lados se combina, y puedes revisarlo. Lo que otros programas añaden a un evento, como los
+  asistentes, se conserva.
 - **Importar y exportar** contactos (`.vcf`) y calendarios (`.ics`).
 
 | Vista de semana | Invitación a una reunión |

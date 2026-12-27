@@ -18,6 +18,7 @@ use futures_util::stream::{self, StreamExt};
 use rustlook_core::{
     AuthMethod, Credential, DavAccount, NewContact, NewEvent, NewTask, OAuthProvider,
 };
+use rustlook_dav::update::{update_ics, update_todo_ics};
 use rustlook_dav::{Auth, Client, Collection, Kind, ical, vcard};
 use rustlook_i18n::{tr, trf};
 use rustlook_secrets::SecretKind;
@@ -720,21 +721,22 @@ impl Remote {
             Remote::Dav(c, _) => {
                 let href =
                     item.href.clone().unwrap_or_else(|| self.new_href(kind, collection, &item.uid));
+                // Over what the server has, so as not to lose what is not shown here.
+                let now = match &item.href {
+                    Some(h) => c.multiget(collection, kind, std::slice::from_ref(h)).await?,
+                    None => Vec::new(),
+                };
+                let now = now.first().and_then(|r| r.data.as_deref());
                 let body = match data {
-                    Item::Event(e) => ical::to_ics(e),
-                    Item::Todo(t) => ical::todo_to_ics(t),
-                    Item::Card(card) => {
-                        // Over what the server has, so as not to lose what is not shown here.
-                        let now = match &item.href {
-                            Some(h) => {
-                                c.multiget(collection, kind, std::slice::from_ref(h)).await?
-                            }
-                            None => Vec::new(),
-                        };
-                        now.first()
-                            .and_then(|r| vcard::update_vcf(r.data.as_deref()?, card))
-                            .unwrap_or_else(|| vcard::to_vcf(card))
+                    Item::Event(e) => {
+                        now.and_then(|n| update_ics(n, e)).unwrap_or_else(|| ical::to_ics(e))
                     }
+                    Item::Todo(t) => now
+                        .and_then(|n| update_todo_ics(n, t))
+                        .unwrap_or_else(|| ical::todo_to_ics(t)),
+                    Item::Card(card) => now
+                        .and_then(|n| vcard::update_vcf(n, card))
+                        .unwrap_or_else(|| vcard::to_vcf(card)),
                 };
                 match c.put(&href, kind, body, item.etag.as_deref()).await {
                     Ok(etag) => Ok(Some((href, etag))),

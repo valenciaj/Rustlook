@@ -375,6 +375,20 @@ async fn microsoft_calendar_and_contacts() {
     let r = svc.sync_dav(dav.id).await.unwrap();
     assert_eq!((r.uploaded, r.downloaded, r.deleted), (0, 0, 0), "{r:?}");
 
+    // Only what changes is sent: the description keeps its format.
+    let mut e = svc.store().event(ev_id).unwrap().event;
+    e.summary = "Daily".into();
+    svc.store().update_event(ev_id, &e).unwrap();
+    let r = svc.sync_dav(dav.id).await.unwrap();
+    assert_eq!((r.uploaded, r.merged), (1, 0), "{r:?}");
+    {
+        let db = st.lock().unwrap();
+        let ev = &db.events["ev-srv"];
+        assert_eq!(ev["subject"], "Daily");
+        assert_eq!(ev["body"], json!({"contentType": "html", "content": "<p>Enlace</p>"}));
+        assert_eq!(ev["recurrence"]["pattern"]["type"], "weekly");
+    }
+
     // Both change Luis: with this setting, the server's name is used and ours waits. The phone,
     // changed only here, is uploaded.
     let mut conf = svc.settings();

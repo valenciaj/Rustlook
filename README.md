@@ -131,7 +131,7 @@ Status: the four phases of the [plan](PLAN.md) are done.
   and export.
 - **Two-way sync** of calendar and contacts with CalDAV/CardDAV (Nextcloud, Radicale, Fastmail,
   iCloud…), Google Calendar and Contacts, and Microsoft 365. Changes made on both sides are combined,
-  and you can review them.
+  and you can review them. What other programs add to an event, such as guests, is kept.
 - **Import and export** contacts (`.vcf`) and calendars (`.ics`).
 
 | Week view | Meeting invitation |
