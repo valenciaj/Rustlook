@@ -19,12 +19,13 @@ How the translation platform is set up. For translating, see [CONTRIBUTING.md](.
    the repository and open pull requests.
 2. Create the project `Rustlook`, with the address of the repository as its website, and in it a
    component from the repository, with the settings below.
-3. Request the free plan (*Libre*) from the billing page of the project.
+3. On the page of the project, choose *Request approval for Libre hosting* (the free plan). Without
+   that approval, Weblate removes the project when its trial ends.
 4. Put the link to the project in `CONTRIBUTING.md` and `CONTRIBUTING.ES.md`.
 
 | Setting | Value |
 |---|---|
-| Version control system | GitHub pull requests |
+| Version control system | GitHub pull request |
 | Repository branch | `main` |
 | Push branch | `weblate` |
 | File format | gettext PO file |

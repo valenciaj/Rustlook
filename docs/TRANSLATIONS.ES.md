@@ -19,14 +19,15 @@ Cómo se configura la plataforma de traducción. Para traducir, mira [CONTRIBUTI
    en el repositorio y abrir pull requests.
 2. Crea el proyecto `Rustlook`, con la dirección del repositorio como sitio web, y dentro un
    componente a partir del repositorio, con los ajustes de abajo.
-3. Solicita el plan gratuito (*Libre*) desde la página de facturación del proyecto.
+3. En la página del proyecto, elige *Request approval for Libre hosting* (el plan gratuito). Sin esa
+   aprobación, Weblate borra el proyecto al acabar la prueba.
 4. Pon el enlace al proyecto en `CONTRIBUTING.md` y `CONTRIBUTING.ES.md`.
 
 Los ajustes se dan con su nombre en inglés:
 
 | Ajuste | Valor |
 |---|---|
-| Version control system | GitHub pull requests |
+| Version control system | GitHub pull request |
 | Repository branch | `main` |
 | Push branch | `weblate` |
 | File format | gettext PO file |
