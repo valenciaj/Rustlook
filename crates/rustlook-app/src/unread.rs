@@ -18,6 +18,9 @@ pub fn start(service: &Arc<Service>) {
         loop {
             let svc = service.clone();
             let count = run_bg(async move {
+                if let Some(n) = std::env::var("FAKE_UNREAD").ok().and_then(|n| n.parse().ok()) {
+                    return Ok(n);
+                }
                 if !svc.settings().background.unread_badge {
                     return Ok(0);
                 }

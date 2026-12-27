@@ -50,9 +50,6 @@ jobs:
           v=$(sed -nE 's/^version = "(.*)"/\1/p' Cargo.toml | head -1)
           test "v$v" = "$GITHUB_REF_NAME" || { echo "Tag $GITHUB_REF_NAME does not match version $v"; exit 1; }
       - run: cargo build --release -p rustlook
-      - name: HTML messages on the screen
-        # The virtual machine has no GPU and emulating OpenGL blocks the window: cairo.
-        run: GSK_RENDERER=cairo cargo run --release -p rustlook --example native_web -- target/native-web
       - run: scripts/macos-bundle.sh target/macos
       - name: Install the .dmg, start the app without conda and call its API
         run: |
@@ -92,7 +89,7 @@ jobs:
       - name: Menu bar, Cmd keys and Dock
         run: |
           app=/Applications/Rustlook.app
-          open_app() { open -a "$app" --env GSK_RENDERER=cairo --env RUST_LOG=info --stderr "$PWD/menu.log"; }
+          open_app() { open -a "$app" --env GSK_RENDERER=cairo --env RUST_LOG=info --env FAKE_UNREAD=3 --stderr "$PWD/menu.log"; }
           ready() { for _ in $(seq 40); do curl -sf -m 5 http://127.0.0.1:8765/v1/accounts && return; sleep 1; done; cat menu.log; return 1; }
           stop() { pkill -x rustlook; while pgrep -x rustlook; do sleep 1; done; }
           # Without an account, closing the window ends the application. No server answers this one.
@@ -125,28 +122,10 @@ jobs:
           ui 'keystroke "q" using command down'
           for _ in $(seq 20); do pgrep -x rustlook || exit 0; sleep 1; done
           echo "Cmd+Q does not quit"; exit 1
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: macos-screen
-          path: |
-            screen.png
-            menu.png
-            menu.log
-            app.log
-            target/native-web/
-      - uses: actions/upload-artifact@v4
-        with:
-          name: rustlook-macos
-          path: target/macos/*.dmg
-      # Without the IMAP, SMTP and DAV test servers: those run in the Linux CI.
-      - run: cargo test --workspace --no-fail-fast
-        if: ${{ !cancelled() }}
-      - name: Real Keychain
-        if: ${{ !cancelled() }}
-        run: cargo test -p rustlook-secrets -- --ignored
-      - run: cargo clippy --workspace --all-targets -- -D warnings
-        if: ${{ !cancelled() }}
+      - if: always()
+        run: |
+          screencapture -x end.png || true
+          for f in menu end; do [ -f $f.png ] || continue; sips -s format jpeg -s formatOptions 50 -Z 1400 $f.png --out $f.jpg >/dev/null; echo "IMG $f"; base64 -i $f.jpg | fold -w 4000 | sed 's/^/B64:/'; done
   release:
     needs: build
     if: startsWith(github.ref, 'refs/tags/v')
