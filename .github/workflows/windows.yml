@@ -114,11 +114,31 @@ jobs:
           Get-Content mailto.log
           Check "the open window receives the link" ((Get-Content -Raw mailto.log) -match "mailto link received")
           Check "only one Rustlook is running" (@(Get-Process rustlook).Count -eq 1)
+          Check "has its icon next to the clock" ((Get-Content -Raw mailto.log) -match "icon added next to the clock")
           Get-Process rustlook | Stop-Process -PassThru | Wait-Process
           Start-Process $link
           Start-Sleep 15
           $r = Invoke-WebRequest http://127.0.0.1:8765/v1/accounts -SkipHttpErrorCheck
           Check "starts from the Start menu" ($r.StatusCode -eq 200)
+          # Without an account, closing the window ends the application. No server answers this one.
+          $server = @{ host = "localhost"; port = 1; security = "tls"; username = "ana" }
+          $account = @{ display_name = "Ana"; email = "ana@example.com"; password = "x"; imap = $server; smtp = $server }
+          Invoke-RestMethod http://127.0.0.1:8765/v1/accounts -Method Post -ContentType application/json -Body ($account | ConvertTo-Json)
+          Add-Type -Namespace Win -Name Api -MemberDefinition @'
+            [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
+            [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr w, uint m, IntPtr a, IntPtr b);
+          '@
+          function Window { (Get-Process rustlook).MainWindowHandle -ne 0 }
+          Check "the window is open" (Window)
+          (Get-Process rustlook).CloseMainWindow()
+          Start-Sleep 4
+          Check "closing hides it" (-not (Window))
+          # What Windows sends when the icon is clicked: WM_APP + 1 with NIN_SELECT.
+          $icon = [Win.Api]::FindWindow("RustlookTray", "RustlookTray")
+          Check "the icon has its window" ($icon -ne 0)
+          [Win.Api]::PostMessage($icon, 0x8001, 0, 0x400)
+          Start-Sleep 4
+          Check "clicking its icon shows it" (Window)
           Run $setup
           Check "does not update while open" ($code -eq 2 -and (Test-Path "$dir\bin\rustlook.exe"))
           Get-Process rustlook | Stop-Process -PassThru | Wait-Process

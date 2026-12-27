@@ -289,12 +289,8 @@ impl ComposeOptions {
 // ---------------------------------------------------------------------------
 
 fn notify(id: &str, title: &str, body: &str) {
-    let Some(app) = gtk::gio::Application::default() else { return };
-    let n = gtk::gio::Notification::new(title);
-    n.set_body(Some(body));
-    n.set_icon(&gtk::gio::ThemedIcon::new(crate::APP_ID));
-    n.set_default_action("app.scheduled");
-    app.send_notification(Some(id), &n);
+    let usual = gtk::gio::NotificationPriority::Normal;
+    crate::notifications::show_for(id, title, Some(body), usual, "app.scheduled");
 }
 
 thread_local! {

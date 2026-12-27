@@ -154,11 +154,14 @@ pub struct BackgroundConfig {
     pub keep_running: bool,
     /// Say so the next time the window is closed (turned off once said).
     pub explain: bool,
+    /// Show how many unread messages the inboxes have: in the Dock on macOS and in the icon next
+    /// to the clock on Windows.
+    pub unread_badge: bool,
 }
 
 impl Default for BackgroundConfig {
     fn default() -> Self {
-        Self { keep_running: true, explain: true }
+        Self { keep_running: true, explain: true, unread_badge: true }
     }
 }
 

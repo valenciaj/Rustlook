@@ -141,7 +141,6 @@ pub fn add_mark(top: &gtk::Box, m: &MessageSummary) {
 }
 
 fn notify(messages: &[MessageSummary]) {
-    let Some(app) = gtk::gio::Application::default() else { return };
     let (title, body) = match messages {
         [m] => {
             let from = m.from.as_ref().map(|a| a.name.as_ref().unwrap_or(&a.email).as_str());
@@ -153,11 +152,8 @@ fn notify(messages: &[MessageSummary]) {
             (trf!("{n} snoozed messages are back", n = messages.len()), subjects.join("\n"))
         }
     };
-    let n = gtk::gio::Notification::new(&title);
-    n.set_body(Some(&body));
-    n.set_icon(&gtk::gio::ThemedIcon::new(crate::APP_ID));
-    n.set_default_action("app.activate");
-    app.send_notification(Some("snoozed"), &n);
+    let usual = gtk::gio::NotificationPriority::Normal;
+    crate::notifications::show("snoozed", &title, Some(&body), usual);
 }
 
 fn run_now(service: &Arc<Service>) {

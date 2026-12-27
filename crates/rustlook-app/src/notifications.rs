@@ -20,6 +20,22 @@ use std::sync::Arc;
 /// Shows a notification; clicking it brings the window to the front. Another one with the same
 /// `id` replaces it.
 pub fn show(id: &str, title: &str, body: Option<&str>, priority: gio::NotificationPriority) {
+    show_for(id, title, body, priority, "app.activate");
+}
+
+/// Like [`show`], but clicking it runs `action`, of the application.
+pub fn show_for(
+    id: &str,
+    title: &str,
+    body: Option<&str>,
+    priority: gio::NotificationPriority,
+    action: &'static str,
+) {
+    // GLib has no notifications for Windows.
+    #[cfg(windows)]
+    if crate::tray::notify(title, body.unwrap_or_default(), priority, action) {
+        return;
+    }
     let Some(app) = gio::Application::default() else { return };
     let n = gio::Notification::new(title);
     // Not `None`: GLib complains about it.
@@ -28,7 +44,7 @@ pub fn show(id: &str, title: &str, body: Option<&str>, priority: gio::Notificati
     }
     n.set_icon(&gio::ThemedIcon::new(crate::APP_ID));
     n.set_priority(priority);
-    n.set_default_action("app.activate");
+    n.set_default_action(action);
     app.send_notification(Some(id), &n);
 }
 
@@ -56,6 +72,7 @@ pub struct Prefs {
     scheduled: adw::SwitchRow,
     follow_up: adw::SwitchRow,
     background: adw::SwitchRow,
+    badge: adw::SwitchRow,
     events: crate::event_reminders::Prefs,
 }
 
@@ -122,12 +139,14 @@ impl Prefs {
                 .build()
                 .with_icon("focus-windows-symbolic"),
             background: crate::background::row(c),
+            badge: crate::background::badge_row(c),
         };
         page.add(&p.events.group);
         rules(dialog, &page, service);
         let when = group(tr("When"));
         when.add(&p.inactive);
         when.add(&p.background);
+        when.add(&p.badge);
         p
     }
 
@@ -140,6 +159,7 @@ impl Prefs {
         c.send_later.notify = self.scheduled.is_active();
         c.follow_up.notify = self.follow_up.is_active();
         c.background.keep_running = self.background.is_active();
+        c.background.unread_badge = self.badge.is_active();
         self.events.apply(c);
     }
 }

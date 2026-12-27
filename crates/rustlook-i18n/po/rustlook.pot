@@ -255,6 +255,7 @@ msgstr ""
 
 #: rustlook-app/src/accounts.rs
 #: rustlook-app/src/labels.rs
+#: rustlook-app/src/menubar.rs
 msgid "Edit"
 msgstr ""
 
@@ -574,6 +575,7 @@ msgstr ""
 #: rustlook-app/src/backup_ui.rs
 #: rustlook-app/src/exporter.rs
 #: rustlook-app/src/importer.rs
+#: rustlook-app/src/menubar.rs
 #: rustlook-app/src/preferences.rs
 #: rustlook-app/src/print.rs
 msgid "Close"
@@ -598,6 +600,7 @@ msgstr ""
 #: rustlook-app/src/background.rs
 #: rustlook-app/src/mail_view.rs
 #: rustlook-app/src/shortcuts.rs
+#: rustlook-app/src/tray.rs
 msgid "Quit"
 msgstr ""
 
@@ -606,11 +609,31 @@ msgid "Keep running when the window is closed"
 msgstr ""
 
 #: rustlook-app/src/background.rs
+msgid "Its icon in the Dock shows the window again. To end it: Rustlook > Quit"
+msgstr ""
+
+#: rustlook-app/src/background.rs
+msgid "Its icon next to the clock shows the window again. To end it: Menu > Quit"
+msgstr ""
+
+#: rustlook-app/src/background.rs
 msgid "Open Rustlook again to show the window. To end it: Menu > Quit"
 msgstr ""
 
 #: rustlook-app/src/background.rs
 msgid "Closing the window minimises it. To end it: Menu > Quit"
+msgstr ""
+
+#: rustlook-app/src/background.rs
+msgid "Unread messages on the icon"
+msgstr ""
+
+#: rustlook-app/src/background.rs
+msgid "When pointing at the icon next to the clock"
+msgstr ""
+
+#: rustlook-app/src/background.rs
+msgid "In the Dock"
 msgstr ""
 
 #: rustlook-app/src/backup_prefs.rs
@@ -780,6 +803,7 @@ msgstr ""
 #: rustlook-app/src/backup_prefs.rs
 #: rustlook-app/src/compose.rs
 #: rustlook-app/src/mail_view/snooze.rs
+#: rustlook-app/src/menubar.rs
 #: rustlook-app/src/notes_view.rs
 msgid "Undo"
 msgstr ""
@@ -1040,6 +1064,7 @@ msgstr ""
 #: rustlook-app/src/calendar_view.rs
 #: rustlook-app/src/event_dialog.rs
 #: rustlook-app/src/main.rs
+#: rustlook-app/src/menubar.rs
 #: rustlook-app/src/module_rail.rs
 #: rustlook-app/src/notifications.rs
 #: rustlook-app/src/pim_files.rs
@@ -1207,6 +1232,7 @@ msgstr ""
 
 #: rustlook-app/src/compose.rs
 #: rustlook-app/src/mail_view.rs
+#: rustlook-app/src/tray.rs
 msgid "New message"
 msgstr ""
 
@@ -1260,6 +1286,7 @@ msgid "Will be sent {}"
 msgstr ""
 
 #: rustlook-app/src/compose.rs
+#: rustlook-app/src/menubar.rs
 msgid "View"
 msgstr ""
 
@@ -1418,6 +1445,7 @@ msgstr ""
 #: rustlook-app/src/duplicates.rs
 #: rustlook-app/src/event_dialog.rs
 #: rustlook-app/src/main.rs
+#: rustlook-app/src/menubar.rs
 #: rustlook-app/src/module_rail.rs
 #: rustlook-app/src/note_prefs.rs
 #: rustlook-app/src/notes_view.rs
@@ -1524,6 +1552,7 @@ msgstr ""
 #: rustlook-app/src/contacts_view.rs
 #: rustlook-app/src/device_sync.rs
 #: rustlook-app/src/main.rs
+#: rustlook-app/src/menubar.rs
 #: rustlook-app/src/module_rail.rs
 #: rustlook-core/src/webhooks.rs
 #: rustlook-service/src/graph.rs
@@ -2017,6 +2046,7 @@ msgstr ""
 #: rustlook-app/src/keyboard_prefs.rs
 #: rustlook-app/src/mail_view.rs
 #: rustlook-app/src/main.rs
+#: rustlook-app/src/menubar.rs
 #: rustlook-app/src/module_rail.rs
 #: rustlook-app/src/preferences.rs
 #: rustlook-core/src/webhooks.rs
@@ -2044,6 +2074,7 @@ msgstr ""
 #: rustlook-app/src/feeds_view.rs
 #: rustlook-app/src/keyboard_prefs.rs
 #: rustlook-app/src/main.rs
+#: rustlook-app/src/menubar.rs
 #: rustlook-app/src/module_rail.rs
 #: rustlook-app/src/notifications.rs
 #: rustlook-core/src/notify.rs
@@ -2080,6 +2111,7 @@ msgid "Code for the other devices"
 msgstr ""
 
 #: rustlook-app/src/device_sync.rs
+#: rustlook-app/src/menubar.rs
 #: rustlook-app/src/preferences.rs
 #: rustlook-app/src/webhook_prefs.rs
 msgid "Copy"
@@ -2421,6 +2453,7 @@ msgid "Include its subfolders"
 msgstr ""
 
 #: rustlook-app/src/exporter.rs
+#: rustlook-app/src/menubar.rs
 msgid "Format"
 msgstr ""
 
@@ -2750,6 +2783,7 @@ msgstr ""
 #: rustlook-app/src/mail_view.rs
 #: rustlook-app/src/preferences.rs
 #: rustlook-app/src/shortcuts.rs
+#: rustlook-app/src/tray.rs
 msgid "Preferences"
 msgstr ""
 
@@ -3331,6 +3365,35 @@ msgstr ""
 msgid "The messages are not deleted."
 msgstr ""
 
+#: rustlook-app/src/macos.rs
+#: rustlook-app/src/mail_view.rs
+msgid "About Rustlook"
+msgstr ""
+
+#: rustlook-app/src/macos.rs
+msgid "Hide Rustlook"
+msgstr ""
+
+#: rustlook-app/src/macos.rs
+msgid "Quit Rustlook"
+msgstr ""
+
+#: rustlook-app/src/macos.rs
+msgid "Settings…"
+msgstr ""
+
+#: rustlook-app/src/macos.rs
+msgid "Services"
+msgstr ""
+
+#: rustlook-app/src/macos.rs
+msgid "Hide others"
+msgstr ""
+
+#: rustlook-app/src/macos.rs
+msgid "Show all"
+msgstr ""
+
 #: rustlook-app/src/mail_view/drag.rs
 #: rustlook-app/src/mail_view.rs
 #: rustlook-app/src/print.rs
@@ -3700,10 +3763,6 @@ msgid "Keyboard shortcuts"
 msgstr ""
 
 #: rustlook-app/src/mail_view.rs
-msgid "About Rustlook"
-msgstr ""
-
-#: rustlook-app/src/mail_view.rs
 msgid "Main menu"
 msgstr ""
 
@@ -3716,6 +3775,7 @@ msgid "Save as virtual folder"
 msgstr ""
 
 #: rustlook-app/src/mail_view.rs
+#: rustlook-app/src/menubar.rs
 #: rustlook-app/src/print.rs
 msgid "Message"
 msgstr ""
@@ -3856,12 +3916,65 @@ msgid "Add a Google, Microsoft or IMAP/SMTP account to get started."
 msgstr ""
 
 #: rustlook-app/src/main.rs
+#: rustlook-app/src/menubar.rs
 #: rustlook-app/src/module_rail.rs
 #: rustlook-app/src/task_lists.rs
 #: rustlook-app/src/task_prefs.rs
 #: rustlook-app/src/tasks_view.rs
 #: rustlook-core/src/webhooks.rs
 msgid "Tasks"
+msgstr ""
+
+#: rustlook-app/src/menubar.rs
+msgid "Window"
+msgstr ""
+
+#: rustlook-app/src/menubar.rs
+msgid "File"
+msgstr ""
+
+#: rustlook-app/src/menubar.rs
+msgid "New"
+msgstr ""
+
+#: rustlook-app/src/menubar.rs
+msgid "Save message as…"
+msgstr ""
+
+#: rustlook-app/src/menubar.rs
+msgid "Redo"
+msgstr ""
+
+#: rustlook-app/src/menubar.rs
+msgid "Cut"
+msgstr ""
+
+#: rustlook-app/src/menubar.rs
+msgid "Paste"
+msgstr ""
+
+#: rustlook-app/src/menubar.rs
+msgid "Select all"
+msgstr ""
+
+#: rustlook-app/src/menubar.rs
+msgid "Mailbox"
+msgstr ""
+
+#: rustlook-app/src/menubar.rs
+msgid "Minimise"
+msgstr ""
+
+#: rustlook-app/src/menubar.rs
+msgid "Zoom"
+msgstr ""
+
+#: rustlook-app/src/menubar.rs
+msgid "Help"
+msgstr ""
+
+#: rustlook-app/src/menubar.rs
+msgid "Rustlook help"
 msgstr ""
 
 #: rustlook-app/src/note_editor.rs
@@ -6651,6 +6764,15 @@ msgstr ""
 
 #: rustlook-app/src/thread_view.rs
 msgid "Junk mail"
+msgstr ""
+
+#: rustlook-app/src/tray.rs
+#, python-brace-format
+msgid "Rustlook: {n} unread"
+msgstr ""
+
+#: rustlook-app/src/tray.rs
+msgid "Open Rustlook"
 msgstr ""
 
 #: rustlook-app/src/unsubscribe_bar.rs

@@ -37,6 +37,8 @@ pub fn build(stack: &adw::ViewStack) -> gtk::Widget {
     let rail = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .css_classes(["toolbar"])
+        // macOS draws the buttons of the window in this corner, over what GTK has there.
+        .margin_top(if cfg!(target_os = "macos") { 46 } else { 0 })
         .build();
     let mut first: Option<gtk::ToggleButton> = None;
     for &(command, name) in PAGES {

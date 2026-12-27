@@ -7654,3 +7654,81 @@ msgstr "Añadir campo"
 #: rustlook-app/src/backup_ui.rs
 msgid "If you sync your devices, it is left off on this one, so that they do not undo it. You can start it again in Preferences > Devices."
 msgstr "Si sincronizas tus dispositivos, en este se queda apagada para que no lo deshagan. Puedes volver a empezar en Preferencias > Dispositivos."
+
+msgid "New"
+msgstr "Nuevo"
+
+msgid "Save message as…"
+msgstr "Guardar mensaje como…"
+
+msgid "Redo"
+msgstr "Rehacer"
+
+msgid "Cut"
+msgstr "Cortar"
+
+msgid "Paste"
+msgstr "Pegar"
+
+msgid "Select all"
+msgstr "Seleccionar todo"
+
+msgid "Mailbox"
+msgstr "Buzón"
+
+msgid "Minimise"
+msgstr "Minimizar"
+
+msgid "Zoom"
+msgstr "Zoom"
+
+msgid "Help"
+msgstr "Ayuda"
+
+msgid "Rustlook help"
+msgstr "Ayuda de Rustlook"
+
+msgid "Rustlook: {n} unread"
+msgstr "Rustlook: {n} sin leer"
+
+msgid "Open Rustlook"
+msgstr "Abrir Rustlook"
+
+msgid "File"
+msgstr "Archivo"
+
+msgid "Window"
+msgstr "Ventana"
+
+msgid "Hide Rustlook"
+msgstr "Ocultar Rustlook"
+
+msgid "Quit Rustlook"
+msgstr "Salir de Rustlook"
+
+msgid "Settings…"
+msgstr "Ajustes…"
+
+msgid "Services"
+msgstr "Servicios"
+
+msgid "Hide others"
+msgstr "Ocultar otros"
+
+msgid "Show all"
+msgstr "Mostrar todo"
+
+msgid "Its icon in the Dock shows the window again. To end it: Rustlook > Quit"
+msgstr "Su icono del Dock vuelve a mostrar la ventana. Para cerrarlo del todo: Rustlook > Salir"
+
+msgid "Its icon next to the clock shows the window again. To end it: Menu > Quit"
+msgstr "Su icono junto al reloj vuelve a mostrar la ventana. Para cerrarlo del todo: Menú > Salir"
+
+msgid "Unread messages on the icon"
+msgstr "Mensajes sin leer en el icono"
+
+msgid "When pointing at the icon next to the clock"
+msgstr "Al apuntar al icono que está junto al reloj"
+
+msgid "In the Dock"
+msgstr "En el Dock"

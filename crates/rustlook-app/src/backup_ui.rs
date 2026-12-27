@@ -319,10 +319,7 @@ pub fn start_auto(service: &Arc<Service>) {
 }
 
 fn notify_failure(error: &str) {
-    let Some(app) = gio::Application::default() else { return };
-    let n = gio::Notification::new(tr("The automatic backup could not be made"));
-    n.set_body(Some(error));
-    n.set_icon(&gio::ThemedIcon::new(crate::APP_ID));
-    n.set_default_action("app.activate");
-    app.send_notification(Some(NOTICE_ID), &n);
+    let title = tr("The automatic backup could not be made");
+    let usual = gio::NotificationPriority::Normal;
+    crate::notifications::show(NOTICE_ID, title, Some(error), usual);
 }

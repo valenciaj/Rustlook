@@ -226,6 +226,10 @@ Rustlook a Aplicaciones. Está compilado para Intel; en Apple Silicon necesita R
 La app no está firmada con una cuenta de desarrollador de Apple, así que macOS la bloquea la primera
 vez: intenta abrirla, ve a Ajustes del Sistema > Privacidad y seguridad y pulsa *Abrir igualmente*.
 
+Todas las órdenes están en la barra de menús, arriba en la pantalla, con su tecla. Cmd hace de Ctrl.
+Al cerrar la ventana se oculta, y el icono del Dock la vuelve a mostrar; ese icono también dice
+cuántos mensajes sin leer hay en las bandejas de entrada.
+
 Los correos HTML se ven con el visor web del propio sistema (WKWebView). Las contraseñas y la clave
 de la base de datos se guardan en el Llavero. Para compilarla tú, sigue los pasos de
 [macos.yml](.github/workflows/macos.yml).
@@ -247,6 +251,10 @@ cargo build --release -p rustlook
 scripts/windows-bundle.sh   # target/windows/rustlook/bin/rustlook.exe
 scripts/windows-installer.sh   # target/windows/rustlook_<version>_x64-setup.exe
 ```
+
+Rustlook tiene un icono junto al reloj. Al cerrar la ventana se oculta ahí: pulsa el icono para
+volver a verla, o usa el botón derecho para escribir un mensaje o salir. Al apuntarlo dice cuántos
+mensajes sin leer hay, y los avisos son los de Windows.
 
 Los correos HTML se ven con [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/), que
 viene con Windows 11 y casi todos los Windows 10. Sin él, se ven como texto. Las contraseñas y la
@@ -301,6 +309,7 @@ enabled = true       # correo nuevo; los demás tipos tienen el suyo en su secci
 only_when_inactive = true  # correo y noticias, salvo lo urgente
 [background]
 keep_running = true  # cerrar la ventana no termina Rustlook, para que lleguen los avisos
+unread_badge = true  # mensajes sin leer en el icono (macOS y Windows)
 [calendar]
 sync_minutes = 5
 instant = true       # subir los cambios al momento y preguntar a los servidores cada minuto
@@ -488,6 +497,10 @@ todos con «Restaurar todo».
 
 Las teclas sin Ctrl ni Alt no hacen nada mientras escribes. Las de correo y noticias tampoco con el
 foco en las carpetas o los canales. Tras la G, una tarjeta muestra las teclas que pueden seguirla.
+
+En macOS, Cmd hace de Ctrl y cambian tres teclas: Mayús+Cmd+N sincroniza, Cmd+/ abre los atajos y la
+tecla de borrar también elimina mensajes. En la configuración, Cmd se escribe `<Control>` y Ctrl
+`<Super>`, para que los mismos atajos valgan en todos tus ordenadores.
 
 ### Firmar y cifrar (OpenPGP y S/MIME)
 
