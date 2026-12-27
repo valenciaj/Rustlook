@@ -4,6 +4,7 @@
 
 use crate::contact_groups::{self, GroupCard};
 use crate::icons::RowIcon;
+use crate::palette::{self, Item};
 use crate::pim_files::{self, Kind};
 use crate::shortcuts::{self, Command};
 use adw::prelude::*;
@@ -478,7 +479,7 @@ pub fn build(service: &Arc<Service>, compose: impl Fn(Vec<Address>) + 'static) -
     }
     {
         let v = view.clone();
-        duplicates.connect_button_clicked(move |b| {
+        let review = move |b: &adw::Banner| {
             let v2 = v.clone();
             crate::duplicates::present(b, &v.service, move || {
                 // The card on screen may have changed or no longer exist.
@@ -490,6 +491,19 @@ pub fn build(service: &Arc<Service>, compose: impl Fn(Vec<Address>) + 'static) -
                 }
                 v2.refresh();
             });
+        };
+        let (b, r) = (duplicates.downgrade(), Rc::new(review));
+        let run = r.clone();
+        duplicates.connect_button_clicked(move |b| run(b));
+        // Only when there are some, as the banner.
+        palette::provide(&duplicates, move || {
+            let Some(shown) = b.upgrade().filter(|b| b.is_mapped() && b.is_revealed()) else {
+                return Vec::new();
+            };
+            let (b, r) = (shown.downgrade(), r.clone());
+            let run = move || b.upgrade().inspect(|b| r(b)).is_some();
+            let title = shown.title().to_string();
+            vec![Item::new("edit-copy-symbolic", title, tr("Contacts").into(), run)]
         });
     }
     {
@@ -519,6 +533,13 @@ pub fn build(service: &Arc<Service>, compose: impl Fn(Vec<Address>) + 'static) -
             v.list.unselect_all();
             v.open_group(None);
         });
+        let button = add_group.downgrade();
+        let run = move || {
+            if let Some(b) = button.upgrade() {
+                b.emit_clicked()
+            }
+        };
+        palette::offer(&add_group, "system-users-symbolic", tr("New group"), tr("Contacts"), run);
     }
     {
         let v = view.clone();

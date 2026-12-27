@@ -1550,18 +1550,6 @@ msgid "Restore all"
 msgstr "Restaurar todo"
 
 #: rustlook-app/src/keyboard_prefs.rs
-msgid "Press a command to change its key."
-msgstr "Pulsa una orden para cambiar su tecla."
-
-#: rustlook-app/src/keyboard_prefs.rs
-msgid "Keys without Ctrl or Alt work with the focus on the message list."
-msgstr "Las teclas sin Ctrl ni Alt funcionan con el foco en la lista de mensajes."
-
-#: rustlook-app/src/keyboard_prefs.rs
-msgid "Keys without Ctrl or Alt work with the focus on the news list."
-msgstr "Las teclas sin Ctrl ni Alt funcionan con el foco en la lista de noticias."
-
-#: rustlook-app/src/keyboard_prefs.rs
 msgid "Restore all shortcuts?"
 msgstr "¿Restaurar todos los atajos?"
 
@@ -6554,6 +6542,82 @@ msgstr "No se ha podido adjuntar: {names}"
 #: rustlook-app/src/mail_view/drag.rs
 msgid "{n} messages"
 msgstr "{n} mensajes"
+
+#: rustlook-app/src/shortcuts.rs
+msgid "Command palette"
+msgstr "Paleta de comandos"
+
+#: rustlook-app/src/shortcuts.rs
+msgid "Keyboard shortcuts"
+msgstr "Atajos de teclado"
+
+#: rustlook-app/src/shortcuts.rs
+msgid "Go to Inbox"
+msgstr "Ir a la bandeja de entrada"
+
+#: rustlook-app/src/shortcuts.rs
+msgid "Go to Sent"
+msgstr "Ir a Enviados"
+
+#: rustlook-app/src/shortcuts.rs
+msgid "Go to Drafts"
+msgstr "Ir a Borradores"
+
+#: rustlook-app/src/shortcuts.rs
+msgid "Go to Archive"
+msgstr "Ir a Archivo"
+
+#: rustlook-app/src/shortcuts.rs
+msgid "Go to Junk"
+msgstr "Ir a Correo no deseado"
+
+#: rustlook-app/src/shortcuts.rs
+msgid "Go to Trash"
+msgstr "Ir a la papelera"
+
+#: rustlook-app/src/shortcuts.rs
+msgid "Next message"
+msgstr "Mensaje siguiente"
+
+#: rustlook-app/src/shortcuts.rs
+msgid "Previous message"
+msgstr "Mensaje anterior"
+
+#: rustlook-app/src/mail_view/goto.rs
+msgid "Go to {name}"
+msgstr "Ir a {name}"
+
+#: rustlook-app/src/mail_view/goto.rs
+msgid "Move to {name}"
+msgstr "Mover a {name}"
+
+#: rustlook-app/src/mail_view/goto.rs
+msgid "Add or remove the label {name}"
+msgstr "Poner o quitar la etiqueta {name}"
+
+#: rustlook-app/src/palette.rs
+msgid "Type a command or a folder"
+msgstr "Escribe una orden o una carpeta"
+
+#: rustlook-app/src/palette.rs
+msgid "“{name}” cannot be used right now"
+msgstr "«{name}» no se puede usar ahora"
+
+#: rustlook-app/src/keyboard_prefs.rs
+msgid "These use it, or start with it: {others}. If you replace it, they are left without a key."
+msgstr "La usan, o empiezan por ella: {others}. Si la reemplazas, se quedan sin tecla."
+
+#: rustlook-app/src/keyboard_prefs.rs
+msgid "Press a command to change its key, or two keys in a row, such as G and then I. Keys without Ctrl or Alt do not work while typing."
+msgstr "Pulsa una orden para cambiar su atajo: una tecla o dos seguidas, como G y luego I. Las teclas sin Ctrl ni Alt no actúan mientras escribes."
+
+#: rustlook-app/src/keyboard_prefs.rs
+msgid "Press the new key, or two in a row. Backspace leaves it without one and Esc cancels."
+msgstr "Pulsa la tecla nueva, o dos seguidas. Retroceso la deja sin tecla y Esc cancela."
+
+#: rustlook-app/src/keyboard_prefs.rs
+msgid "{key}… and another key, or wait to use it on its own."
+msgstr "{key}… y otra tecla, o espera para usarla sola."
 
 #: rustlook-core/src/webhooks.rs
 msgid "New message in the inbox"

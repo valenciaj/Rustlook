@@ -2,6 +2,7 @@
 //! Menu to import and export contacts (`.vcf`) and calendars (`.ics`).
 
 use crate::icons::{self, RowIcon};
+use crate::palette;
 use adw::prelude::*;
 use gtk::{gio, glib};
 use rustlook_core::NewCalendar;
@@ -49,15 +50,25 @@ pub fn button(
     let export = icons::content("document-save-symbolic", tr("Export…"));
     let f = files.clone();
     list.append(&icons::menu_item(&popover, &import, move |_| f.choose_file()));
-    list.append(&icons::menu_item(&popover, &export, move |_| files.export()));
-    gtk::MenuButton::builder()
+    let f = files.clone();
+    list.append(&icons::menu_item(&popover, &export, move |_| f.export()));
+    let place = match kind {
+        Kind::Contacts => tr("Import and export contacts"),
+        Kind::Calendar => tr("Import and export calendars"),
+    };
+    let button = gtk::MenuButton::builder()
         .icon_name("view-more-symbolic")
-        .tooltip_text(match kind {
-            Kind::Contacts => tr("Import and export contacts"),
-            Kind::Calendar => tr("Import and export calendars"),
-        })
+        .tooltip_text(place)
         .popover(&popover)
-        .build()
+        .build();
+    let f = files.clone();
+    palette::offer(&button, "document-open-symbolic", tr("Import…"), place, move || {
+        f.choose_file()
+    });
+    palette::offer(&button, "document-save-symbolic", tr("Export…"), place, move || {
+        files.export()
+    });
+    button
 }
 
 /// Asks which calendar or address book, with a list of names.

@@ -3,6 +3,7 @@
 
 use crate::dialogs::{ask, confirm, name_row};
 use crate::icons::RowIcon;
+use crate::palette::{self, Item};
 use crate::run_bg;
 use crate::tasks_view::{Source, TasksView};
 use adw::prelude::*;
@@ -93,6 +94,14 @@ pub(crate) fn sidebar(view: &Rc<TasksView>, sync: &gtk::Button) -> adw::Navigati
 
     let v = view.clone();
     new.connect_clicked(move |_| v.new_list_dialog());
+    let v = Rc::downgrade(view);
+    palette::offer(&new, "list-add-symbolic", tr("New list"), tr("Tasks"), move || {
+        if let Some(v) = v.upgrade() {
+            v.new_list_dialog()
+        }
+    });
+    let v = Rc::downgrade(view);
+    palette::provide(&new, move || v.upgrade().map(|v| v.palette_items()).unwrap_or_default());
     let v = view.clone();
     view.sidebar.connect_row_selected(move |_, row| {
         let Some(row) = row else { return };
@@ -306,6 +315,27 @@ impl TasksView {
             }
             v.refresh();
         });
+    }
+
+    /// What can be done with the chosen list, while the view is on screen.
+    fn palette_items(self: &Rc<Self>) -> Vec<Item> {
+        let Some(list) = self.chosen().filter(|_| self.sidebar.is_mapped()) else {
+            return Vec::new();
+        };
+        let item = |icon: &str, title: &str, run: fn(&Rc<TasksView>, TaskList)| {
+            let (weak, list) = (Rc::downgrade(self), list.clone());
+            Item::new(icon, title.into(), list.calendar.calendar.name.clone(), move || {
+                let Some(v) = weak.upgrade() else { return false };
+                run(&v, list.clone());
+                true
+            })
+        };
+        let mut items =
+            vec![item("document-edit-symbolic", tr("Rename…"), Self::rename_list_dialog)];
+        if deletable(&list) {
+            items.push(item("user-trash-symbolic", tr("Delete list…"), Self::delete_list_dialog));
+        }
+        items
     }
 
     fn new_list_dialog(self: &Rc<Self>) {

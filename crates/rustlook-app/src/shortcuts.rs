@@ -4,23 +4,28 @@
 //! The keys can be changed in Preferences → Keyboard (`keyboard_prefs.rs`) and apply right
 //! away. Only the changes are saved, in `[keyboard.shortcuts]`.
 //!
-//! - Commands of the main menu are `app.*` actions with an accelerator, so the menu shows it.
+//! - Commands of the main menu are `app.*` actions, with an accelerator if it is a single key.
 //! - The rest go to the visible view, which says what it does with each command ([`on`]).
-//! - A key without Ctrl, Alt or similar only works in the message or news list ([`on_list`]),
-//!   so that it never gets in the way of typing.
+//! - A shortcut is one key or two in a row (`g i`), written with a space in between.
+//! - A key without Ctrl, Alt or similar never works while typing ([`typing`]).
+//! - The command palette (`palette.rs`) offers every command of this list by itself.
 
 use Command::*;
 use adw::prelude::*;
 use gtk::gdk::{Key, KeyMatch, ModifierType as Mods};
 use gtk::glib;
+use rustlook_core::FolderRole;
 use rustlook_core::config::KeyboardConfig;
 use rustlook_i18n::{msg, tr, trf};
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::time::Duration;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Command {
+    Palette,
     Preferences,
+    Shortcuts,
     Accounts,
     Rules,
     Import,
@@ -33,6 +38,8 @@ pub enum Command {
     ViewTasks,
     ViewFeeds,
     ViewNotes,
+    /// Opens the folder with this role.
+    GoTo(FolderRole),
     New,
     Refresh,
     Search,
@@ -42,8 +49,12 @@ pub enum Command {
     Print,
     SavePdf,
     SaveAs,
+    NextMessage,
+    PreviousMessage,
     Archive,
     Snooze,
+    MoveTo,
+    LabelMenu,
     Delete,
     ToggleRead,
     ToggleStar,
@@ -87,9 +98,9 @@ impl Scope {
         self == other || [self, other].iter().any(|s| matches!(s, Scope::Menu | Scope::Window))
     }
 
-    /// In the lists a single letter is enough; elsewhere it would get in the way of typing.
+    /// Is a single letter enough? Not in the composer, where it would be typed.
     fn plain_keys(self) -> bool {
-        matches!(self, Scope::Mail | Scope::Feeds)
+        self != Scope::Compose
     }
 }
 
@@ -100,7 +111,8 @@ pub struct Info {
     pub id: &'static str,
     pub scope: Scope,
     title: &'static str,
-    /// Default key, as written by `gtk::accelerator_name`. Empty: none.
+    /// Default key, as written by `gtk::accelerator_name`, or two with a space in between.
+    /// Empty: none.
     pub default: &'static str,
 }
 
@@ -126,6 +138,14 @@ const fn info(
 
 /// Every command, in the order shown in Preferences.
 pub static COMMANDS: &[Info] = &[
+    info(
+        Palette,
+        "system-run-symbolic",
+        "palette",
+        Scope::Menu,
+        msg!("Command palette"),
+        "<Shift><Control>p",
+    ),
     info(
         ViewMail,
         "mail-unread-symbolic",
@@ -175,6 +195,54 @@ pub static COMMANDS: &[Info] = &[
         "<Control>6",
     ),
     info(
+        GoTo(FolderRole::Inbox),
+        "mail-unread-symbolic",
+        "go-inbox",
+        Scope::Window,
+        msg!("Go to Inbox"),
+        "g i",
+    ),
+    info(
+        GoTo(FolderRole::Sent),
+        "mail-send-symbolic",
+        "go-sent",
+        Scope::Window,
+        msg!("Go to Sent"),
+        "g t",
+    ),
+    info(
+        GoTo(FolderRole::Drafts),
+        "document-edit-symbolic",
+        "go-drafts",
+        Scope::Window,
+        msg!("Go to Drafts"),
+        "g d",
+    ),
+    info(
+        GoTo(FolderRole::Archive),
+        "folder-download-symbolic",
+        "go-archive",
+        Scope::Window,
+        msg!("Go to Archive"),
+        "g a",
+    ),
+    info(
+        GoTo(FolderRole::Junk),
+        "mail-mark-junk-symbolic",
+        "go-junk",
+        Scope::Window,
+        msg!("Go to Junk"),
+        "g j",
+    ),
+    info(
+        GoTo(FolderRole::Trash),
+        "user-trash-symbolic",
+        "go-trash",
+        Scope::Window,
+        msg!("Go to Trash"),
+        "g b",
+    ),
+    info(
         New,
         "list-add-symbolic",
         "new",
@@ -198,6 +266,14 @@ pub static COMMANDS: &[Info] = &[
         Scope::Menu,
         msg!("Preferences"),
         "<Control>comma",
+    ),
+    info(
+        Shortcuts,
+        "input-keyboard-symbolic",
+        "shortcuts",
+        Scope::Menu,
+        msg!("Keyboard shortcuts"),
+        "<Control>F1",
     ),
     info(Accounts, "system-users-symbolic", "accounts", Scope::Menu, msg!("Accounts"), ""),
     info(Rules, "view-list-bullet-symbolic", "rules", Scope::Menu, msg!("Rules"), ""),
@@ -238,6 +314,15 @@ pub static COMMANDS: &[Info] = &[
     ),
     info(Print, "document-print-symbolic", "mail-print", Scope::Mail, msg!("Print"), "<Control>p"),
     info(SavePdf, "document-save-symbolic", "mail-pdf", Scope::Mail, msg!("Save as PDF"), ""),
+    info(NextMessage, "go-down-symbolic", "mail-next", Scope::Mail, msg!("Next message"), "n"),
+    info(
+        PreviousMessage,
+        "go-up-symbolic",
+        "mail-previous",
+        Scope::Mail,
+        msg!("Previous message"),
+        "p",
+    ),
     info(
         SaveAs,
         crate::exporter::ICON,
@@ -255,6 +340,8 @@ pub static COMMANDS: &[Info] = &[
         "a",
     ),
     info(Snooze, crate::snooze::ICON, "mail-snooze", Scope::Mail, msg!("Snooze"), "b"),
+    info(MoveTo, "folder-symbolic", "mail-move", Scope::Mail, msg!("Move to…"), "v"),
+    info(LabelMenu, "user-bookmarks-symbolic", "mail-labels", Scope::Mail, msg!("Labels"), "l"),
     info(Delete, "user-trash-symbolic", "mail-delete", Scope::Mail, msg!("Delete"), "Delete"),
     info(
         ToggleRead,
@@ -375,9 +462,28 @@ pub static COMMANDS: &[Info] = &[
     ),
 ];
 
-/// The key of a command in the given settings (empty: none).
+/// Information about a command.
+pub fn info_of(command: Command) -> Option<&'static Info> {
+    COMMANDS.iter().find(|i| i.command == command)
+}
+
+/// Same shortcut, or one is the beginning of the other: then only one could work.
+fn clash(a: &str, b: &str) -> bool {
+    !a.is_empty() && !b.is_empty() && a.split(' ').zip(b.split(' ')).all(|(a, b)| a == b)
+}
+
+/// The shortcut of a command in the given settings (empty: none). A default one gives way to
+/// those the user chose.
 pub fn accel<'a>(c: &'a KeyboardConfig, i: &'a Info) -> &'a str {
-    c.shortcuts.get(i.id).map(String::as_str).unwrap_or(i.default)
+    if let Some(chosen) = c.shortcuts.get(i.id) {
+        return chosen;
+    }
+    let taken = COMMANDS.iter().any(|o| {
+        o.command != i.command
+            && o.scope.overlaps(i.scope)
+            && c.shortcuts.get(o.id).is_some_and(|k| clash(k, i.default))
+    });
+    if taken { "" } else { i.default }
 }
 
 /// Changes the key of a command; the default ones are not saved.
@@ -389,14 +495,13 @@ pub fn set_accel(c: &mut KeyboardConfig, i: &Info, accel: &str) {
     }
 }
 
-/// Another command that already uses that key where `i` works.
-pub fn conflict(c: &KeyboardConfig, i: &Info, wanted: &str) -> Option<&'static Info> {
-    if wanted.is_empty() {
-        return None;
-    }
+/// Other commands that would stop working if `i` used that shortcut.
+pub fn conflicts(c: &KeyboardConfig, i: &Info, wanted: &str) -> Vec<&'static Info> {
     COMMANDS
         .iter()
-        .find(|o| o.command != i.command && o.scope.overlaps(i.scope) && accel(c, o) == wanted)
+        .filter(|o| o.command != i.command && o.scope.overlaps(i.scope))
+        .filter(|o| clash(accel(c, o), wanted))
+        .collect()
 }
 
 const MODIFIERS: Mods = Mods::CONTROL_MASK
@@ -430,7 +535,7 @@ fn is_function_key(key: Key) -> bool {
     key.name().is_some_and(|n| n.strip_prefix('F').is_some_and(|n| n.parse::<u8>().is_ok()))
 }
 
-/// Does it work anywhere in the window, without getting in the way of typing?
+/// Does it work even while typing, without getting in the way of typing?
 fn works_anywhere(key: Key, mods: Mods) -> bool {
     mods.intersects(MODIFIERS.difference(Mods::SHIFT_MASK)) || is_function_key(key)
 }
@@ -467,16 +572,86 @@ pub fn rejection(scope: Scope, key: Key, mods: Mods) -> Option<&'static str> {
     None
 }
 
+/// A key with its modifiers, normalised.
+pub type Step = (Key, Mods);
+
+/// Reads a shortcut of the settings: one key, or two with a space in between.
+fn parse(text: &str) -> Option<Vec<Step>> {
+    let steps: Option<Vec<Step>> = text
+        .split_whitespace()
+        .map(|t| {
+            gtk::accelerator_parse(t)
+                .filter(|(k, _)| *k != Key::VoidSymbol)
+                .map(|(k, m)| normalize(k, m))
+        })
+        .collect();
+    steps.filter(|s| (1..=2).contains(&s.len()))
+}
+
+/// How a shortcut is written in the settings.
+pub fn write(steps: &[Step]) -> String {
+    let steps: Vec<_> = steps.iter().map(|(k, m)| gtk::accelerator_name(*k, *m)).collect();
+    steps.join(" ")
+}
+
+/// A shortcut of the settings as `gtk::ShortcutLabel` wants it.
+pub fn display(accel: &str) -> String {
+    accel.replace(' ', "+")
+}
+
+fn read(steps: &[Step]) -> String {
+    let steps: Vec<_> = steps.iter().map(|(k, m)| gtk::accelerator_get_label(*k, *m)).collect();
+    steps.join(" ")
+}
+
+/// A shortcut of the settings, as people read it ("Ctrl+F", "G I").
+pub fn readable(accel: &str) -> String {
+    parse(accel).map(|s| read(&s)).unwrap_or_default()
+}
+
+/// Can `steps` be used in that scope?
+fn usable(scope: Scope, steps: &[Step]) -> bool {
+    (steps.len() == 1 || scope.plain_keys())
+        && steps.iter().all(|(k, m)| rejection(scope, *k, *m).is_none())
+}
+
+#[derive(Clone)]
+struct Bound {
+    command: Command,
+    scope: Scope,
+    steps: Vec<Step>,
+}
+
+impl Bound {
+    /// Does its first key work even while typing?
+    fn anywhere(&self) -> bool {
+        works_anywhere(self.steps[0].0, self.steps[0].1)
+    }
+
+    /// GTK runs it, as the accelerator of an action. It would take single letters from the text.
+    fn is_accel(&self) -> bool {
+        self.scope == Scope::Menu && self.steps.len() == 1 && self.anywhere()
+    }
+}
+
 type Handler = Rc<dyn Fn(Command) -> bool>;
 type Text = Rc<dyn Fn() -> String>;
+/// Shows how a started shortcut can go on: `(key, command)`. Empty: nothing to show.
+type Hint = Rc<dyn Fn(&[(String, String)])>;
 
 #[derive(Default)]
 struct State {
-    keys: Vec<(Command, Scope, Key, Mods)>,
+    keys: Vec<Bound>,
     /// What each view does with the commands.
     handlers: Vec<(glib::WeakRef<gtk::Widget>, Handler)>,
+    /// Lists of messages and news, where the commands of their scope act.
+    lists: Vec<(glib::WeakRef<gtk::ListBox>, Scope)>,
     /// Tooltips that mention a key.
     tooltips: Vec<(glib::WeakRef<gtk::Widget>, Text)>,
+    /// Shortcuts whose first key has been pressed.
+    pending: Vec<Bound>,
+    timeout: Option<glib::SourceId>,
+    hint: Option<Hint>,
 }
 
 thread_local! {
@@ -489,17 +664,13 @@ pub fn apply(c: &KeyboardConfig) {
         .iter()
         .filter_map(|i| {
             let text = accel(c, i);
-            let (key, mods) = gtk::accelerator_parse(text)
-                .filter(|(k, _)| *k != Key::VoidSymbol)
-                .map(|(k, m)| normalize(k, m))
-                .filter(|(k, m)| rejection(i.scope, *k, *m).is_none())
-                .or_else(|| {
-                    if !text.is_empty() {
-                        tracing::warn!(command = i.id, key = text, "shortcut ignored");
-                    }
-                    None
-                })?;
-            Some((i.command, i.scope, key, mods))
+            let steps = parse(text).filter(|s| usable(i.scope, s)).or_else(|| {
+                if !text.is_empty() {
+                    tracing::warn!(command = i.id, key = text, "shortcut ignored");
+                }
+                None
+            })?;
+            Some(Bound { command: i.command, scope: i.scope, steps })
         })
         .collect();
     STATE.with(|s| s.borrow_mut().keys = keys);
@@ -512,19 +683,30 @@ pub fn set_menu_accels(on: bool) {
     let app = gtk::gio::Application::default().and_downcast::<gtk::Application>();
     let Some(app) = app else { return };
     for i in COMMANDS.iter().filter(|i| i.scope == Scope::Menu) {
-        let key = key_of(i.command).filter(|_| on).map(|(k, m)| gtk::accelerator_name(k, m));
+        let key = bound(i.command).filter(|b| on && b.is_accel()).map(|b| write(&b.steps));
         let accels: Vec<&str> = key.iter().map(|k| k.as_str()).collect();
         app.set_accels_for_action(&format!("app.{}", i.id), &accels);
     }
 }
 
-fn key_of(command: Command) -> Option<(Key, Mods)> {
-    STATE.with(|s| s.borrow().keys.iter().find(|k| k.0 == command).map(|k| (k.2, k.3)))
+fn bound(command: Command) -> Option<Bound> {
+    STATE.with(|s| s.borrow().keys.iter().find(|k| k.command == command).cloned())
+}
+
+/// The shortcut in use of a command, as in the settings.
+pub fn current(command: Command) -> String {
+    bound(command).map(|b| write(&b.steps)).unwrap_or_default()
+}
+
+/// Text of the shortcut of an `app.*` action of the list.
+pub fn action_label(action: &str) -> Option<String> {
+    let id = action.strip_prefix("app.")?;
+    label(COMMANDS.iter().find(|i| i.scope == Scope::Menu && i.id == id)?.command)
 }
 
 /// Text of the key of a command, as people read it ("Ctrl+F").
 pub fn label(command: Command) -> Option<String> {
-    key_of(command).map(|(k, m)| gtk::accelerator_get_label(k, m).to_string())
+    bound(command).map(|b| read(&b.steps))
 }
 
 /// Shows `text` and the key of `command` as the tooltip of `widget`.
@@ -575,55 +757,172 @@ pub fn press(button: &impl IsA<gtk::Button>) -> bool {
     can
 }
 
-fn run(command: Command) -> bool {
+/// Runs a command wherever it belongs. Returns whether it did something.
+pub fn run(command: Command) -> bool {
+    if let Some(i) = info_of(command).filter(|i| i.scope == Scope::Menu) {
+        let app = gtk::gio::Application::default();
+        let app = app.filter(|a| a.is_action_enabled(i.id));
+        if let Some(app) = &app {
+            app.activate_action(i.id, None);
+        }
+        return app.is_some();
+    }
     let list = STATE.with(|s| s.borrow().handlers.clone());
     list.iter().any(|(w, f)| w.upgrade().is_some_and(|w| w.is_mapped()) && f(command))
 }
 
-/// Commands of the pressed key, among those accepted by `filter`.
+/// Is the view of these commands on screen?
+pub fn is_visible(scope: Scope) -> bool {
+    let list = |s| {
+        STATE.with(|st| {
+            let lists = &st.borrow().lists;
+            lists.iter().any(|(w, l)| *l == s && w.upgrade().is_some_and(|w| w.is_mapped()))
+        })
+    };
+    match scope {
+        Scope::Menu | Scope::Window => true,
+        Scope::Mail | Scope::Feeds => list(scope),
+        Scope::Compose => false,
+    }
+}
+
+/// Those of `keys` whose key number `step` is the one pressed.
 fn pressed(
-    keys: &gtk::EventControllerKey,
+    c: &gtk::EventControllerKey,
     key: Key,
     mods: Mods,
-    filter: impl Fn(Scope, Key, Mods) -> bool,
-) -> Vec<Command> {
-    let all: Vec<_> = STATE.with(|s| {
-        s.borrow().keys.iter().filter(|(_, sc, k, m)| filter(*sc, *k, *m)).copied().collect()
-    });
+    step: usize,
+    keys: Vec<Bound>,
+) -> Vec<Bound> {
     let wanted = normalize(key, mods);
-    let exact: Vec<_> = all.iter().filter(|(_, _, k, m)| (*k, *m) == wanted).map(|k| k.0).collect();
-    if !exact.is_empty() {
-        return exact;
+    if keys.iter().any(|b| b.steps[step] == wanted) {
+        return keys.into_iter().filter(|b| b.steps[step] == wanted).collect();
     }
     // Same key in another keyboard layout (Ctrl+1 on a French keyboard, letters on a Greek one).
-    let Some(event) = keys.current_event() else { return Vec::new() };
-    all.iter()
-        .filter(|(_, _, k, m)| {
-            gtk::KeyvalTrigger::new(*k, *m).trigger(&event, false) != KeyMatch::None
+    let Some(event) = c.current_event() else { return Vec::new() };
+    keys.into_iter()
+        .filter(|b| {
+            let (k, m) = b.steps[step];
+            gtk::KeyvalTrigger::new(k, m).trigger(&event, false) != KeyMatch::None
         })
-        .map(|k| k.0)
         .collect()
+}
+
+/// First key of a shortcut: runs it or, if there is more to it, waits for the second one.
+fn first_key(
+    c: &gtk::EventControllerKey,
+    key: Key,
+    mods: Mods,
+    filter: impl Fn(&Bound) -> bool,
+) -> glib::Propagation {
+    let keys = STATE.with(|s| s.borrow().keys.iter().filter(|b| filter(b)).cloned().collect());
+    let found = pressed(c, key, mods, 0, keys);
+    let (single, longer): (Vec<_>, Vec<_>) = found.into_iter().partition(|b| b.steps.len() == 1);
+    if single.iter().any(|b| run(b.command)) {
+        return glib::Propagation::Stop;
+    }
+    let wait = !longer.is_empty();
+    if wait {
+        set_pending(longer);
+    }
+    stop_if(wait)
+}
+
+/// How long the second key is waited for.
+const WAIT: Duration = Duration::from_secs(3);
+
+fn set_pending(keys: Vec<Bound>) {
+    let options: Vec<_> = keys
+        .iter()
+        .filter_map(|b| Some((write(&b.steps[1..]), info_of(b.command)?.title())))
+        .collect();
+    let timeout = (!keys.is_empty()).then(|| {
+        glib::timeout_add_local_once(WAIT, || {
+            // It has already run: it must not be removed.
+            STATE.with(|s| s.borrow_mut().timeout = None);
+            set_pending(Vec::new());
+        })
+    });
+    let (old, hint) = STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        s.pending = keys;
+        (std::mem::replace(&mut s.timeout, timeout), s.hint.clone())
+    });
+    if let Some(old) = old {
+        old.remove();
+    }
+    if let Some(hint) = hint {
+        hint(&options);
+    }
+}
+
+/// Says who shows how a started shortcut can go on.
+pub fn on_pending(f: impl Fn(&[(String, String)]) + 'static) {
+    STATE.with(|s| s.borrow_mut().hint = Some(Rc::new(f)));
 }
 
 fn stop_if(done: bool) -> glib::Propagation {
     if done { glib::Propagation::Stop } else { glib::Propagation::Proceed }
 }
 
-/// Keys that work anywhere in the main window.
+/// Would a letter be typed, or is there a menu open?
+fn typing(focus: &gtk::Widget) -> bool {
+    let text = focus.downcast_ref::<gtk::TextView>().is_some_and(|t| t.is_editable());
+    let entry = focus.downcast_ref::<gtk::Editable>().is_some_and(|e| e.is_editable());
+    text || entry || focus.ancestor(gtk::Popover::static_type()).is_some()
+}
+
+/// Is the focus on another list, such as the folders? There, A or Delete would seem to be about
+/// what is selected in it and not about the open message.
+fn in_other_list(focus: &gtk::Widget) -> bool {
+    let list = focus.ancestor(gtk::ListBox::static_type()).and_downcast::<gtk::ListBox>();
+    list.is_some_and(|l| {
+        STATE.with(|s| !s.borrow().lists.iter().any(|(w, _)| w.upgrade().as_ref() == Some(&l)))
+    })
+}
+
+/// Keys of the main window.
 pub fn install(window: &adw::ApplicationWindow) {
+    // Second key of a shortcut: before anyone else, whatever has the focus.
+    let second = gtk::EventControllerKey::new();
+    second.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let weak = window.downgrade();
+    second.connect_key_pressed(move |c, key, _, mods| {
+        let pending = STATE.with(|s| s.borrow().pending.clone());
+        if pending.is_empty() {
+            return glib::Propagation::Proceed;
+        }
+        // Shift, Ctrl… on their own: the key is still to come.
+        let event = c.current_event().and_then(|e| e.downcast::<gtk::gdk::KeyEvent>().ok());
+        if event.is_some_and(|e| e.is_modifier()) {
+            return glib::Propagation::Proceed;
+        }
+        set_pending(Vec::new());
+        if weak.upgrade().is_none_or(|w| w.visible_dialog().is_some()) {
+            return glib::Propagation::Proceed;
+        }
+        // Any other key cancels it, without doing what it does on its own.
+        pressed(c, key, mods, 1, pending).iter().any(|b| run(b.command));
+        glib::Propagation::Stop
+    });
+    window.add_controller(second);
+
     let keys = gtk::EventControllerKey::new();
     let weak = window.downgrade();
     keys.connect_key_pressed(move |c, key, _, mods| {
         // An open dialog covers the view.
-        if weak.upgrade().is_none_or(|w| w.visible_dialog().is_some()) {
-            return glib::Propagation::Proceed;
-        }
-        let found = pressed(c, key, mods, |scope, k, m| match scope {
-            Scope::Menu | Scope::Compose => false,
-            Scope::Window => true,
-            Scope::Mail | Scope::Feeds => works_anywhere(k, m),
-        });
-        stop_if(found.into_iter().any(run))
+        let window = weak.upgrade().filter(|w| w.visible_dialog().is_none());
+        let Some(window) = window else { return glib::Propagation::Proceed };
+        let focus = gtk::prelude::GtkWindowExt::focus(&window);
+        let typing = focus.as_ref().is_some_and(typing);
+        let elsewhere = focus.as_ref().is_some_and(in_other_list);
+        first_key(c, key, mods, |b| match b.scope {
+            Scope::Compose => false,
+            _ if b.is_accel() => false,
+            _ if b.anywhere() => true,
+            Scope::Menu | Scope::Window => !typing,
+            Scope::Mail | Scope::Feeds => !typing && !elsewhere,
+        })
     });
     window.add_controller(keys);
 }
@@ -635,29 +934,24 @@ pub fn run_key(key: Key, mods: Mods) -> bool {
     let found: Vec<_> = STATE.with(|s| {
         let all = &s.borrow().keys;
         all.iter()
-            .filter(|(_, scope, k, m)| *scope != Scope::Compose && works_anywhere(*k, *m))
-            .filter(|(_, _, k, m)| (*k, *m) == wanted)
-            .map(|k| (k.0, k.1))
+            .filter(|b| b.scope != Scope::Compose && b.anywhere())
+            .filter(|b| b.steps == [wanted])
+            .map(|b| b.command)
             .collect()
     });
-    found.into_iter().any(|(command, scope)| {
-        if scope != Scope::Menu {
-            return run(command);
-        }
-        let app = gtk::gio::Application::default();
-        let info = COMMANDS.iter().find(|i| i.command == command);
-        let (Some(app), Some(info)) = (app, info) else { return false };
-        app.activate_action(info.id, None);
-        true
-    })
+    found.into_iter().any(run)
 }
 
-/// Keys of the open message or news item, with the focus on its list.
+/// Says that `list` is the one of the messages or news. Its keys go before those of the list
+/// itself, which takes Enter.
 pub fn on_list(list: &gtk::ListBox, scope: Scope) {
-    let keys = gtk::EventControllerKey::new();
-    keys.connect_key_pressed(move |c, key, _, mods| {
-        stop_if(pressed(c, key, mods, |s, _, _| s == scope).into_iter().any(run))
+    STATE.with(|s| {
+        let lists = &mut s.borrow_mut().lists;
+        lists.retain(|(w, _)| w.upgrade().is_some());
+        lists.push((list.downgrade(), scope));
     });
+    let keys = gtk::EventControllerKey::new();
+    keys.connect_key_pressed(move |c, key, _, mods| first_key(c, key, mods, |b| b.scope == scope));
     list.add_controller(keys);
 }
 
@@ -666,7 +960,9 @@ pub fn on_compose(dialog: &adw::Dialog, f: impl Fn(Command) -> bool + 'static) {
     let keys = gtk::EventControllerKey::new();
     keys.set_propagation_phase(gtk::PropagationPhase::Capture);
     keys.connect_key_pressed(move |c, key, _, mods| {
-        stop_if(pressed(c, key, mods, |s, _, _| s == Scope::Compose).into_iter().any(&f))
+        let all = STATE.with(|s| s.borrow().keys.clone());
+        let keys = all.into_iter().filter(|b| b.scope == Scope::Compose).collect();
+        stop_if(pressed(c, key, mods, 0, keys).iter().any(|b| f(b.command)))
     });
     dialog.add_controller(keys);
 }
@@ -684,8 +980,8 @@ mod tests {
         let c = KeyboardConfig::default();
         for (n, i) in COMMANDS.iter().enumerate() {
             assert!(COMMANDS[n + 1..].iter().all(|o| o.id != i.id), "{} twice", i.id);
-            let other = conflict(&c, i, i.default).map(|o| o.id);
-            assert_eq!(other, None, "{} uses {}", i.id, i.default);
+            let others: Vec<_> = conflicts(&c, i, i.default).iter().map(|o| o.id).collect();
+            assert!(others.is_empty(), "{} uses {}, like {others:?}", i.id, i.default);
         }
     }
 
@@ -704,7 +1000,7 @@ mod tests {
     #[test]
     fn conflicts_depend_on_the_place() {
         let mut c = KeyboardConfig::default();
-        let id = |c: &KeyboardConfig, i, a| conflict(c, get(i), a).map(|o| o.id);
+        let id = |c: &KeyboardConfig, i, a| conflicts(c, get(i), a).first().map(|o| o.id);
         // S stars both in mail and in news: they are never on screen at the same time.
         assert_eq!(id(&c, "mail-star", "s"), None);
         assert_eq!(id(&c, "mail-reply", "s"), Some("mail-star"));
@@ -718,14 +1014,41 @@ mod tests {
     fn keys_that_cannot_be_used() {
         let ctrl = Mods::CONTROL_MASK;
         assert!(rejection(Scope::Mail, Key::r, Mods::empty()).is_none());
-        assert!(rejection(Scope::Window, Key::r, Mods::empty()).is_some());
-        assert!(rejection(Scope::Window, Key::r, Mods::SHIFT_MASK).is_some());
+        assert!(rejection(Scope::Window, Key::r, Mods::empty()).is_none());
+        assert!(rejection(Scope::Compose, Key::r, Mods::empty()).is_some());
+        assert!(rejection(Scope::Compose, Key::r, Mods::SHIFT_MASK).is_some());
         assert!(rejection(Scope::Window, Key::r, ctrl).is_none());
         assert!(rejection(Scope::Window, Key::F9, Mods::empty()).is_none());
         assert!(rejection(Scope::Compose, Key::v, ctrl).is_some());
         assert!(rejection(Scope::Mail, Key::Down, Mods::empty()).is_some());
         assert!(rejection(Scope::Mail, Key::Return, Mods::empty()).is_some());
         assert!(rejection(Scope::Feeds, Key::Return, Mods::empty()).is_none());
+    }
+
+    #[test]
+    fn two_keys_in_a_row() {
+        let plain = |k| (k, Mods::empty());
+        let c = KeyboardConfig::default();
+        assert!(clash("g i", "g i") && clash("g", "g i") && clash("g i", "g"));
+        assert!(!clash("g i", "g d") && !clash("i", "g i") && !clash("", "g i"));
+        // On its own, G would leave no way to press the ones that start with it.
+        assert_eq!(conflicts(&c, get("mail-star"), "g").len(), 6);
+        assert_eq!(conflicts(&c, get("mail-star"), "g s").len(), 0);
+        assert!(usable(Scope::Window, &[plain(Key::g), plain(Key::i)]));
+        assert!(!usable(Scope::Window, &[plain(Key::g), plain(Key::Escape)]));
+        assert!(!usable(Scope::Compose, &[(Key::k, Mods::CONTROL_MASK), plain(Key::i)]));
+    }
+
+    #[test]
+    fn chosen_keys_win_over_new_defaults() {
+        let mut c = KeyboardConfig::default();
+        set_accel(&mut c, get("mail-archive"), "g");
+        assert_eq!(accel(&c, get("go-inbox")), "");
+        assert_eq!(accel(&c, get("mail-archive")), "g");
+        // In the news it is another G.
+        c.shortcuts.clear();
+        set_accel(&mut c, get("news-star"), "n");
+        assert_eq!(accel(&c, get("mail-next")), "n");
     }
 
     #[test]

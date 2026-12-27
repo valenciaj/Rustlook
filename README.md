@@ -245,6 +245,7 @@ every_days = 1
 keep = 7             # the oldest ones are deleted
 [keyboard.shortcuts]   # only the ones you change; "" leaves a command without a key
 mail-reply = "r"
+view-calendar = "g c"    # two keys in a row
 ```
 
 Everything can be changed from Preferences and takes effect right away, except
@@ -366,18 +367,25 @@ In the News tab (Ctrl+5), as in Thunderbird:
 
 ### Keyboard shortcuts
 
-Preferences > Keyboard lists every command with its key. Press one to change it; it works
-right away. If another command already uses that key, Rustlook asks before replacing it.
-Each change can be undone with its arrow, or all of them with "Restore all".
+**Command palette** (Ctrl+Shift+P, or the main menu): type a few letters and press Enter to run
+any command, go to a folder, label or virtual folder, or move and label the open message. The
+first letters of each word are enough, accents do not matter, and each command shows its key.
+
+Preferences > Keyboard lists every command with its key. Press one to change it; it works right
+away. A shortcut can be one key or two in a row (G and then I). If another command already uses
+that key, Rustlook asks before replacing it. Each change can be undone with its arrow, or all
+of them with "Restore all".
 
 | Where | Default keys |
 | --- | --- |
-| Whole window | Ctrl+1 to Ctrl+6 views, Ctrl+N new, F5 sync, Ctrl+F search, Ctrl+, preferences, Ctrl+Q quit |
-| Mail | Ctrl+R reply, Ctrl+Shift+R reply to all, Ctrl+L forward, Ctrl+P print, Ctrl+Shift+S save as, A archive, B snooze, Delete, M read/unread, S star, J spam, Shift+J not spam, 1 to 9 labels, 0 no labels, X select |
+| Whole window | Ctrl+1 to Ctrl+6 views, Ctrl+N new, F5 sync, Ctrl+F search, Ctrl+Shift+P command palette, Ctrl+, preferences, Ctrl+F1 shortcuts, Ctrl+Q quit |
+| Folders | G and then I inbox, T sent, D drafts, A archive, J junk, B trash |
+| Mail | N next, P previous, V move, L labels, Ctrl+R reply, Ctrl+Shift+R reply to all, Ctrl+L forward, Ctrl+P print, Ctrl+Shift+S save as, A archive, B snooze, Delete, M read/unread, S star, J spam, Shift+J not spam, 1 to 9 labels, 0 no labels, X select |
 | News | S star, U unread, W web page, Enter browser, Delete |
 | Composing | Ctrl+Enter send, Ctrl+Shift+A attach, Ctrl+B bold, Ctrl+I italic, Ctrl+U underline, Ctrl+K link |
 
-Keys without Ctrl or Alt only work with the focus on the message or news list.
+Keys without Ctrl or Alt do nothing while you type. Those for mail and news do not work either
+with the focus on the folders or feeds. After G, a card shows the keys that can follow.
 
 ### Signing and encrypting (OpenPGP and S/MIME)
 

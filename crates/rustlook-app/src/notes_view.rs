@@ -4,6 +4,7 @@
 
 use crate::icons::{self, RowIcon};
 use crate::note_editor;
+use crate::palette;
 use crate::shortcuts::{self, Command};
 use adw::prelude::*;
 use gtk::{gdk, glib};
@@ -486,6 +487,14 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
     {
         let v = view.clone();
         new_group.connect_clicked(move |_| v.edit_group(None));
+        palette::offer(&new_group, "folder-new-symbolic", tr("New group"), tr("Notes"), {
+            let button = new_group.downgrade();
+            move || {
+                if let Some(b) = button.upgrade() {
+                    b.emit_clicked()
+                }
+            }
+        });
     }
 
     let content = adw::ToolbarView::new();
