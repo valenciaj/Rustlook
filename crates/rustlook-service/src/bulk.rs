@@ -6,7 +6,8 @@ use crate::{Error, Result, Service};
 use chrono::{DateTime, Utc};
 use rustlook_core::{Flags, Folder, FolderRole, Label};
 use rustlook_i18n::{tr, trf};
-use rustlook_mail::imap::{ImapClient, SystemFlag};
+use rustlook_mail::MailClient;
+use rustlook_mail::imap::SystemFlag;
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
@@ -219,7 +220,7 @@ impl Service {
             let step = step(&item, action, &folders)?;
             groups.entry((item.folder.path.clone(), step)).or_default().push(item);
         }
-        let mut client: Option<ImapClient> = None;
+        let mut client: Option<MailClient> = None;
         for ((path, step), items) in groups {
             if step == Step::Nothing {
                 self.bulk_learn(&items, action, None);
@@ -250,7 +251,7 @@ impl Service {
     #[allow(clippy::too_many_arguments)]
     async fn bulk_group(
         &self,
-        client: Option<&mut ImapClient>,
+        client: Option<&mut MailClient>,
         path: &str,
         step: &Step,
         items: &[Item],

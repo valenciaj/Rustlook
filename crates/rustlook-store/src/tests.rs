@@ -16,6 +16,7 @@ fn new_account() -> NewAccount {
         email: "ana@example.com".into(),
         imap: server("imap.example.com", 993, Security::Tls),
         smtp: server("smtp.example.com", 587, Security::Starttls),
+        jmap: None,
     }
 }
 

@@ -3946,13 +3946,16 @@ dependencies = [
  "lettre",
  "mail-parser",
  "native-tls",
+ "reqwest",
  "rustlook-core",
  "rustlook-crypto",
  "rustlook-i18n",
+ "serde_json",
  "thiserror 2.0.21",
  "tokio",
  "tokio-native-tls",
  "tracing",
+ "url",
  "utf7-imap",
 ]
 

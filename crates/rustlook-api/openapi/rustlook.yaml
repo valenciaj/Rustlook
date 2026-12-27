@@ -248,7 +248,7 @@ paths:
     post:
       tags: [accounts]
       operationId: createAccount
-      summary: Adds an IMAP/SMTP account
+      summary: Adds an IMAP/SMTP or JMAP account
       description: The password is stored in the system keyring and never returned.
       requestBody:
         required: true
@@ -377,7 +377,7 @@ paths:
     post:
       tags: [accounts]
       operationId: syncAccount
-      summary: Syncs the account with its IMAP server
+      summary: Syncs the account with its mail server
       parameters: [{ $ref: '#/components/parameters/Id' }]
       responses:
         '200':
@@ -4352,7 +4352,8 @@ components:
         username: { type: string }
     Account:
       type: object
-      required: [id, display_name, email, imap, smtp]
+      required: [id, display_name, email]
+      description: It has either `imap` and `smtp`, or `jmap`.
       properties:
         id: { type: integer, format: int64 }
         display_name: { type: string }
@@ -4364,6 +4365,7 @@ components:
           description: Plain-text signature
         auth:
           $ref: '#/components/schemas/AuthMethod'
+        jmap: { $ref: '#/components/schemas/JmapServer' }
     AuthMethod:
       description: |
         Account authentication. OAuth accounts (Google, Microsoft) are added with
@@ -4379,14 +4381,37 @@ components:
           properties:
             type: { const: oauth }
             provider: { $ref: '#/components/schemas/OAuthProvider' }
+    JmapServer:
+      type: object
+      description: |
+        JMAP server (RFC 8620 and 8621), which receives and sends in place of IMAP and SMTP.
+      required: [url]
+      properties:
+        url:
+          type: string
+          description: |
+            Address of the server (`https://example.com`) or of its session. It must be `https`,
+            except on this computer.
+        username:
+          type: string
+          default: ''
+          description: Mandatory with a password
+        login:
+          type: string
+          enum: [password, token]
+          default: password
+          description: Whether `password` is the user's password or an API token
     NewAccount:
       type: object
-      required: [display_name, email, imap, smtp, password]
+      description: |
+        With `jmap`, `imap` and `smtp` are not needed. Without it, both are mandatory.
+      required: [display_name, email, password]
       properties:
         display_name: { type: string }
         email: { type: string, format: email }
         imap: { $ref: '#/components/schemas/ServerConfig' }
         smtp: { $ref: '#/components/schemas/ServerConfig' }
+        jmap: { $ref: '#/components/schemas/JmapServer' }
         password:
           type: string
           writeOnly: true
@@ -4439,12 +4464,14 @@ components:
         body: { type: string }
     AccountUpdate:
       type: object
-      required: [display_name, email, imap, smtp]
+      description: It replaces all the data. `imap`, `smtp` and `jmap` as in `NewAccount`.
+      required: [display_name, email]
       properties:
         display_name: { type: string }
         email: { type: string, format: email }
         imap: { $ref: '#/components/schemas/ServerConfig' }
         smtp: { $ref: '#/components/schemas/ServerConfig' }
+        jmap: { $ref: '#/components/schemas/JmapServer' }
         password:
           type: [string, 'null']
           writeOnly: true

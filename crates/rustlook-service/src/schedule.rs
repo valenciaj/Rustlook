@@ -258,6 +258,7 @@ mod tests {
                     email: "ana@example.com".into(),
                     imap: s.clone(),
                     smtp: s,
+                    jmap: None,
                 },
                 "pw",
             )

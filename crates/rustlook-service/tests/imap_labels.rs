@@ -27,6 +27,7 @@ async fn labels_travel_as_imap_keywords() {
         email: "ana@example.com".into(),
         imap: srv.clone(),
         smtp: srv,
+        jmap: None,
     };
     let svc = new_service();
     let acc = svc.add_account(&account, "secreto").await.unwrap();

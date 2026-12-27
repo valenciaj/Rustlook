@@ -244,6 +244,7 @@ async fn google_account_uses_its_token() {
         imap: server("imap.gmail.com"),
         smtp: server("smtp.gmail.com"),
         auth: AuthMethod::OAuth { provider: OAuthProvider::Google },
+        jmap: None,
     };
     let tokens = |t: &str| Tokens {
         access_token: t.into(),

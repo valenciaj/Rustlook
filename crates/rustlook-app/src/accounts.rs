@@ -60,10 +60,20 @@ fn account_row(
         .subtitle(a.email.as_str())
         .build()
         .with_icon("avatar-default-symbolic");
-    for (icon, line) in [
-        ("mail-unread-symbolic", server_line(tr("IMAP incoming"), &a.imap)),
-        ("mail-send-symbolic", server_line(tr("SMTP outgoing"), &a.smtp)),
-    ] {
+    let servers = match &a.jmap {
+        Some(j) if j.username.is_empty() => {
+            vec![("mail-send-receive-symbolic", format!("JMAP: {}", j.host()))]
+        }
+        Some(j) => vec![(
+            "mail-send-receive-symbolic",
+            trf!("{kind}: {} · user {}", kind = "JMAP", j.host(), j.username),
+        )],
+        None => vec![
+            ("mail-unread-symbolic", server_line(tr("IMAP incoming"), &a.imap)),
+            ("mail-send-symbolic", server_line(tr("SMTP outgoing"), &a.smtp)),
+        ],
+    };
+    for (icon, line) in servers {
         row.add_row(
             &adw::ActionRow::builder()
                 .title(line)

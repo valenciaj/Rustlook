@@ -23,6 +23,7 @@ From: Luis Perez <luis@banco.com>\r\nSubject: x\r\n\r\nhola";
                 email: "ana@example.com".into(),
                 imap: server.clone(),
                 smtp: server,
+                jmap: None,
             })
             .unwrap();
         let book = s.address_books().unwrap()[0].id;

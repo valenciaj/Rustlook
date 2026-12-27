@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Mail changes as they happen: IMAP IDLE on the inbox and, on the same connection, a look every
-//! minute at the other folders (STATUS, without opening them).
+//! minute at the other folders (STATUS, without opening them). For JMAP, see `jmap.rs`.
 
 use crate::{Error, Result, Service};
 use rustlook_core::FolderRole;
+use rustlook_mail::MailClient;
 use rustlook_mail::imap::{FolderGlance, ImapClient, RemoteFolder};
 use std::collections::HashMap;
 use std::time::Duration;
@@ -32,7 +33,7 @@ pub struct MailChange {
 }
 
 /// Fails if `f` takes too long: a connection cut by a suspended computer never answers.
-async fn answer<T, E>(f: impl Future<Output = std::result::Result<T, E>>) -> Result<T>
+pub(crate) async fn answer<T, E>(f: impl Future<Output = std::result::Result<T, E>>) -> Result<T>
 where
     Error: From<E>,
 {
@@ -95,7 +96,12 @@ impl Service {
         glance_every: Duration,
     ) -> Result<()> {
         let account = self.store().account(account_id)?;
-        let mut client = answer(self.imap_connect(&account)).await?;
+        let mut client = match answer(self.imap_connect(&account)).await? {
+            MailClient::Imap(c) => *c,
+            MailClient::Jmap(c) => {
+                return self.watch_jmap(account_id, *c, changes, first, glance_every).await;
+            }
+        };
         let folders = answer(client.list_folders()).await?;
         let inbox = folders
             .iter()

@@ -5302,3 +5302,87 @@ msgstr "el fichero está dañado o tiene otra clave"
 #: rustlook-crypto/src/lib.rs
 msgid "could not encrypt: {0}"
 msgstr "no se ha podido cifrar: {0}"
+
+#: rustlook-core/src/model.rs
+msgid "the address of the JMAP server must start with https://"
+msgstr "la dirección del servidor JMAP tiene que empezar por https://"
+
+#: rustlook-core/src/model.rs
+msgid "JMAP accounts use a password or a token"
+msgstr "las cuentas JMAP usan una contraseña o un token"
+
+#: rustlook-mail/src/lib.rs
+msgid "the JMAP server refused: {0}"
+msgstr "el servidor JMAP lo ha rechazado: {0}"
+
+#: rustlook-mail/src/jmap.rs
+msgid "there is no folder {}"
+msgstr "no existe la carpeta {}"
+
+#: rustlook-mail/src/jmap.rs
+msgid "no folder is open"
+msgstr "no hay ninguna carpeta abierta"
+
+#: rustlook-mail/src/jmap/http.rs
+msgid "the address is not secure (https): {0}"
+msgstr "la dirección no es segura (https): {0}"
+
+#: rustlook-mail/src/jmap/http.rs
+msgid "the message is larger than the server accepts"
+msgstr "el mensaje es más grande de lo que admite el servidor"
+
+#: rustlook-mail/src/jmap/http.rs
+msgid "the server sends you to {0}; if you trust it, enter that address"
+msgstr "el servidor te envía a {0}; si te fías, escribe esa dirección"
+
+#: rustlook-mail/src/jmap/http.rs
+msgid "there is no JMAP server at that address"
+msgstr "no hay ningún servidor JMAP en esa dirección"
+
+#: rustlook-mail/src/jmap/http.rs
+msgid "this JMAP server has no mail"
+msgstr "este servidor JMAP no tiene correo"
+
+#: rustlook-mail/src/jmap/send.rs
+msgid "the server does not let this account send ({0})"
+msgstr "el servidor no deja enviar con esta cuenta ({0})"
+
+#: rustlook-mail/src/jmap/send.rs
+msgid "the server does not let you send as {0}"
+msgstr "el servidor no te deja enviar como {0}"
+
+#: rustlook-mail/src/jmap/send.rs
+msgid "the account has no folder for drafts"
+msgstr "la cuenta no tiene carpeta de borradores"
+
+#: rustlook-app/src/accounts.rs
+msgid "{kind}: {} · user {}"
+msgstr "{kind}: {} · usuario {}"
+
+#: rustlook-app/src/account_dialog.rs
+msgid "API token"
+msgstr "Token de API"
+
+#: rustlook-app/src/account_dialog.rs
+msgid "Some providers, like Fastmail, ask for an API token created on their website"
+msgstr "Algunos proveedores, como Fastmail, piden un token de API creado en su web"
+
+#: rustlook-app/src/account_dialog.rs
+msgid "Protocol"
+msgstr "Protocolo"
+
+#: rustlook-app/src/account_dialog.rs
+msgid "Few servers have JMAP"
+msgstr "Pocos servidores tienen JMAP"
+
+#: rustlook-app/src/account_dialog.rs
+msgid "Server (JMAP)"
+msgstr "Servidor (JMAP)"
+
+#: rustlook-app/src/account_dialog.rs
+msgid "It receives and sends."
+msgstr "Recibe y envía."
+
+#: rustlook-app/src/account_dialog.rs
+msgid "New API token (empty = keep the current one)"
+msgstr "Token de API nuevo (vacío = dejar el actual)"

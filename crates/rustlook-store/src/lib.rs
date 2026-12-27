@@ -4,9 +4,9 @@
 use chrono::{DateTime, Utc};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use rustlook_core::{
-    Account, Address, Attachment, AuthMethod, AutoReply, Flags, Folder, FolderRole, MessageBody,
-    MessageSummary, NewAccount, NewMessage, NewRule, Rule, RuleAction, RuleField, Security,
-    ServerConfig, Template,
+    Account, Address, Attachment, AuthMethod, AutoReply, Flags, Folder, FolderRole, JmapLogin,
+    JmapServer, MessageBody, MessageSummary, NewAccount, NewMessage, NewRule, Rule, RuleAction,
+    RuleField, Security, ServerConfig, Template,
 };
 use rustlook_i18n::{tr, trf};
 use std::path::Path;
@@ -35,6 +35,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0022_aliases.sql"),
     include_str!("../migrations/0023_storage_key.sql"),
     include_str!("../migrations/0031_incremental_sync.sql"),
+    include_str!("../migrations/0039_jmap.sql"),
 ];
 
 /// Schema version that creates the address book (`0006_calendar_contacts.sql`).
@@ -155,8 +156,9 @@ impl Store {
             .execute(
                 "INSERT INTO accounts (display_name, email,
                 imap_host, imap_port, imap_security, imap_username,
-                smtp_host, smtp_port, smtp_security, smtp_username, auth)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                smtp_host, smtp_port, smtp_security, smtp_username, auth,
+                jmap_url, jmap_username, jmap_login)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
                 params![
                     a.display_name,
                     a.email,
@@ -169,6 +171,9 @@ impl Store {
                     a.smtp.security.as_str(),
                     a.smtp.username,
                     a.auth.to_db(),
+                    a.jmap.as_ref().map(|j| j.url.as_str()),
+                    a.jmap.as_ref().map(|j| j.username.as_str()),
+                    a.jmap.as_ref().map(|j| j.login.as_str()),
                 ],
             )
             .map_err(|e| match e.sqlite_error_code() {
@@ -201,7 +206,7 @@ impl Store {
                 "UPDATE accounts SET display_name = ?2, email = ?3,
                 imap_host = ?4, imap_port = ?5, imap_security = ?6, imap_username = ?7,
                 smtp_host = ?8, smtp_port = ?9, smtp_security = ?10, smtp_username = ?11,
-                auth = ?12
+                auth = ?12, jmap_url = ?13, jmap_username = ?14, jmap_login = ?15
              WHERE id = ?1",
                 params![
                     id,
@@ -216,6 +221,9 @@ impl Store {
                     a.smtp.security.as_str(),
                     a.smtp.username,
                     a.auth.to_db(),
+                    a.jmap.as_ref().map(|j| j.url.as_str()),
+                    a.jmap.as_ref().map(|j| j.username.as_str()),
+                    a.jmap.as_ref().map(|j| j.login.as_str()),
                 ],
             )
             .map_err(|e| match e.sqlite_error_code() {
@@ -852,7 +860,8 @@ impl Store {
 
 const ACCOUNT_SELECT: &str = "SELECT id, display_name, email,
     imap_host, imap_port, imap_security, imap_username,
-    smtp_host, smtp_port, smtp_security, smtp_username, signature, auth FROM accounts";
+    smtp_host, smtp_port, smtp_security, smtp_username, signature, auth,
+    jmap_url, jmap_username, jmap_login FROM accounts";
 
 const FOLDER_SELECT: &str = "SELECT f.id, f.account_id, f.path, f.name, f.role,
     COALESCE(SUM(m.seen = 0 AND m.snoozed_until IS NULL), 0),
@@ -873,6 +882,16 @@ fn row_to_account(r: &Row) -> rusqlite::Result<Result<Account>> {
     };
     let auth_s: String = r.get(12)?;
     let Some(auth) = AuthMethod::from_db(&auth_s) else { return Ok(Err(Error::Corrupt(auth_s))) };
+    let jmap = match r.get::<_, Option<String>>(13)? {
+        None => None,
+        Some(url) => {
+            let login: String = r.get(15)?;
+            let Some(login) = JmapLogin::parse(&login) else {
+                return Ok(Err(Error::Corrupt(login)));
+            };
+            Some(JmapServer { url, username: r.get(14)?, login })
+        }
+    };
     Ok(Ok(Account {
         id: r.get(0)?,
         display_name: r.get(1)?,
@@ -891,6 +910,7 @@ fn row_to_account(r: &Row) -> rusqlite::Result<Result<Account>> {
         },
         signature: r.get(11)?,
         auth,
+        jmap,
     }))
 }
 
@@ -1028,6 +1048,7 @@ pub use archive::ArchiveCandidate;
 mod dav;
 mod import;
 mod invitations;
+mod jmap;
 pub use crypto::NewCryptoKey;
 pub use dav::{CollectionState, DavCollection, SyncItem, Tombstone};
 pub use feeds::{FeedMeta, NewFeedItem};

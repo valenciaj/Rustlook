@@ -38,6 +38,105 @@ pub struct ServerConfig {
     pub username: String,
 }
 
+impl Default for ServerConfig {
+    /// No server: that of the accounts that use JMAP.
+    fn default() -> Self {
+        Self { host: String::new(), port: 0, security: Security::Tls, username: String::new() }
+    }
+}
+
+impl ServerConfig {
+    pub fn is_empty(&self) -> bool {
+        self.host.is_empty()
+    }
+}
+
+/// What the password of a JMAP account is.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum JmapLogin {
+    #[default]
+    Password,
+    /// An API token created on the provider's website (Fastmail).
+    Token,
+}
+
+impl JmapLogin {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Password => "password",
+            Self::Token => "token",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        [Self::Password, Self::Token].into_iter().find(|l| l.as_str() == s)
+    }
+}
+
+/// JMAP server (RFC 8620): it receives and sends, in place of IMAP and SMTP.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct JmapServer {
+    /// Address of the server (`https://example.com`) or of its session.
+    pub url: String,
+    #[serde(default)]
+    pub username: String,
+    #[serde(default)]
+    pub login: JmapLogin,
+}
+
+impl JmapServer {
+    /// The most likely one for an email address.
+    pub fn suggested(email: &str) -> Self {
+        let domain = email.rsplit_once('@').map(|(_, d)| d.trim()).unwrap_or_default();
+        let (url, login) = match domain {
+            // Fastmail does not accept the password in other programs.
+            "fastmail.com" | "fastmail.fm" => {
+                ("https://api.fastmail.com/jmap/session".into(), JmapLogin::Token)
+            }
+            d => (format!("https://{d}"), JmapLogin::Password),
+        };
+        Self { url, username: email.trim().into(), login }
+    }
+
+    /// Address of the session. With only the server, the one every server has.
+    pub fn session_url(&self) -> String {
+        let url = self.url.trim();
+        let url = if url.contains("://") { url.to_string() } else { format!("https://{url}") };
+        let (scheme, rest) = url.split_once("://").unwrap_or_default();
+        match rest.trim_end_matches('/') {
+            host if host.contains('/') => url,
+            host => format!("{scheme}://{host}/.well-known/jmap"),
+        }
+    }
+
+    /// Name of the server, without the port.
+    pub fn host(&self) -> String {
+        let url = self.session_url();
+        let host = url.split("://").nth(1).and_then(|r| r.split('/').next()).unwrap_or_default();
+        host.rsplit_once(':').map_or(host, |(h, _)| h).trim_matches(['[', ']']).to_string()
+    }
+
+    fn validate(&self) -> crate::Result<()> {
+        let host = self.host();
+        let local = matches!(host.as_str(), "localhost" | "127.0.0.1" | "::1");
+        let url = self.session_url();
+        if host.is_empty() || url.contains(char::is_whitespace) || url.contains('@') {
+            return Err(crate::Error::Invalid(trf!("invalid {name} server", name = "JMAP")));
+        }
+        // The password travels with every request.
+        if !url.starts_with("https://") && !(local && url.starts_with("http://")) {
+            return Err(crate::Error::Invalid(
+                tr("the address of the JMAP server must start with https://").into(),
+            ));
+        }
+        if self.login == JmapLogin::Password && self.username.trim().is_empty() {
+            return Err(crate::Error::Invalid(trf!("empty {name} username", name = "JMAP")));
+        }
+        Ok(())
+    }
+}
+
 /// Provider with OAuth 2.0 sign-in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -138,23 +237,40 @@ pub struct Account {
     pub id: i64,
     pub display_name: String,
     pub email: String,
+    #[serde(default, skip_serializing_if = "ServerConfig::is_empty")]
     pub imap: ServerConfig,
+    #[serde(default, skip_serializing_if = "ServerConfig::is_empty")]
     pub smtp: ServerConfig,
     /// Signature added when composing (plain text).
     #[serde(default)]
     pub signature: Option<String>,
     #[serde(default)]
     pub auth: AuthMethod,
+    /// If given, it is used in place of `imap` and `smtp`, which are empty.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub jmap: Option<JmapServer>,
+}
+
+impl Account {
+    /// Name of the server the mail comes from.
+    pub fn mail_host(&self) -> String {
+        self.jmap.as_ref().map_or_else(|| self.imap.host.clone(), JmapServer::host)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NewAccount {
     pub display_name: String,
     pub email: String,
+    #[serde(default)]
     pub imap: ServerConfig,
+    #[serde(default)]
     pub smtp: ServerConfig,
     #[serde(default)]
     pub auth: AuthMethod,
+    /// See [`Account::jmap`].
+    #[serde(default)]
+    pub jmap: Option<JmapServer>,
 }
 
 /// Special role of a folder (RFC 6154).
@@ -568,6 +684,12 @@ impl NewAccount {
             Some((user, domain)) if !user.is_empty() && domain.contains('.') => {}
             _ => return invalid(tr("invalid email")),
         }
+        if let Some(jmap) = &self.jmap {
+            if self.auth != AuthMethod::Password {
+                return invalid(tr("JMAP accounts use a password or a token"));
+            }
+            return jmap.validate();
+        }
         for (name, s) in [("IMAP", &self.imap), ("SMTP", &self.smtp)] {
             if s.host.trim().is_empty() || s.host.contains(char::is_whitespace) {
                 return invalid(&trf!("invalid {name} server", name = name));
@@ -600,7 +722,42 @@ mod tests {
             email: "ana@example.com".into(),
             imap: s.clone(),
             smtp: s,
+            jmap: None,
         }
+    }
+
+    #[test]
+    fn jmap_servers() {
+        let jmap = |url: &str| JmapServer {
+            url: url.into(),
+            username: "ana".into(),
+            login: JmapLogin::Password,
+        };
+        assert_eq!(jmap("example.com").session_url(), "https://example.com/.well-known/jmap");
+        assert_eq!(jmap("https://a.org:8443/").host(), "a.org");
+        let session = "https://api.example.com/jmap/session";
+        assert_eq!(jmap(session).session_url(), session);
+
+        assert_eq!(JmapServer::suggested("ana@example.com").url, "https://example.com");
+        assert_eq!(JmapServer::suggested("ana@fastmail.com").login, JmapLogin::Token);
+
+        let account = |j: JmapServer| NewAccount {
+            imap: Default::default(),
+            smtp: Default::default(),
+            jmap: Some(j),
+            ..acc()
+        };
+        for ok in ["example.com", session, "http://localhost:8080", "http://127.0.0.1:1/x"] {
+            assert!(account(jmap(ok)).validate().is_ok(), "{ok}");
+        }
+        for bad in ["", "http://example.com", "https://a b", "https://u:p@example.com"] {
+            assert!(account(jmap(bad)).validate().is_err(), "{bad}");
+        }
+        let nobody = JmapServer { username: String::new(), ..jmap("example.com") };
+        assert!(account(nobody.clone()).validate().is_err());
+        assert!(account(JmapServer { login: JmapLogin::Token, ..nobody }).validate().is_ok());
+        let oauth = AuthMethod::OAuth { provider: OAuthProvider::Google };
+        assert!(NewAccount { auth: oauth, ..account(jmap("a.org")) }.validate().is_err());
     }
 
     #[test]

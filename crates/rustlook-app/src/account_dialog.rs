@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Dialog to add and edit an account: IMAP/SMTP with a password, or Google/Microsoft with
+//! Dialog to add and edit an account: IMAP/SMTP or JMAP with a password, or Google/Microsoft with
 //! sign-in in the browser (OAuth).
 
 use crate::icons::RowIcon;
 use crate::{run_bg, show_main};
 use adw::prelude::*;
 use rustlook_core::{
-    Account, Address, AuthMethod, AutoReply, NewAccount, OAuthProvider, Security, ServerConfig,
+    Account, Address, AuthMethod, AutoReply, JmapLogin, JmapServer, NewAccount, OAuthProvider,
+    Security, ServerConfig,
 };
 use rustlook_i18n::{tr, trf};
 use rustlook_service::Service;
@@ -59,6 +60,47 @@ impl ServerRows {
                 Security::Starttls
             },
             username: username.to_string(),
+        }
+    }
+}
+
+/// Server of an account that uses JMAP.
+struct JmapRows {
+    url: adw::EntryRow,
+    login: adw::ComboRow,
+}
+
+impl JmapRows {
+    fn new(group: &adw::PreferencesGroup) -> Self {
+        let url = adw::EntryRow::builder()
+            .title(tr("Server address"))
+            .build()
+            .with_icon("network-server-symbolic");
+        let login = adw::ComboRow::builder()
+            .title(tr("Sign in with"))
+            .subtitle(tr(
+                "Some providers, like Fastmail, ask for an API token created on their website",
+            ))
+            .model(&gtk::StringList::new(&[tr("Password"), tr("API token")]))
+            .build()
+            .with_icon("dialog-password-symbolic");
+        group.add(&url);
+        group.add(&login);
+        Self { url, login }
+    }
+
+    fn set_login(&self, login: JmapLogin) {
+        self.login.set_selected(match login {
+            JmapLogin::Password => 0,
+            JmapLogin::Token => 1,
+        });
+    }
+
+    fn server(&self, username: &str) -> JmapServer {
+        JmapServer {
+            url: self.url.text().trim().to_string(),
+            username: username.to_string(),
+            login: if self.login.selected() == 1 { JmapLogin::Token } else { JmapLogin::Password },
         }
     }
 }
@@ -125,6 +167,13 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>, existing
         .title(tr("Password"))
         .build()
         .with_icon("dialog-password-symbolic");
+    let protocol = adw::ComboRow::builder()
+        .title(tr("Protocol"))
+        .subtitle(tr("Few servers have JMAP"))
+        .model(&gtk::StringList::new(&["IMAP + SMTP", "JMAP"]))
+        .build()
+        .with_icon("mail-send-receive-symbolic");
+    login.add(&protocol);
     login.add(&username);
     login.add(&password);
     page.add(&login);
@@ -135,9 +184,31 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>, existing
     let smtp_group = adw::PreferencesGroup::builder().title(tr("Outgoing (SMTP)")).build();
     let smtp = ServerRows::new(&smtp_group, 587.0, 1);
     page.add(&smtp_group);
-    // On OAuth accounts the servers are the provider's.
-    imap_group.set_visible(oauth.is_none());
-    smtp_group.set_visible(oauth.is_none());
+    let jmap_group = adw::PreferencesGroup::builder()
+        .title(tr("Server (JMAP)"))
+        .description(tr("It receives and sends."))
+        .build();
+    let jmap = JmapRows::new(&jmap_group);
+    page.add(&jmap_group);
+    let show_servers = {
+        let (protocol, username, password) = (protocol.clone(), username.clone(), password.clone());
+        let (jmap_login, editing) = (jmap.login.clone(), existing.is_some());
+        move || {
+            // On OAuth accounts the servers are the provider's.
+            let uses_jmap = oauth.is_none() && protocol.selected() == 1;
+            let token = uses_jmap && jmap_login.selected() == 1;
+            imap_group.set_visible(oauth.is_none() && !uses_jmap);
+            smtp_group.set_visible(oauth.is_none() && !uses_jmap);
+            jmap_group.set_visible(uses_jmap);
+            username.set_visible(!token);
+            password.set_title(match (token, editing) {
+                (false, false) => tr("Password"),
+                (false, true) => tr("New password (empty = keep the current one)"),
+                (true, false) => tr("API token"),
+                (true, true) => tr("New API token (empty = keep the current one)"),
+            });
+        }
+    };
 
     let aliases = crate::aliases::Editor::new(
         &existing.as_ref().and_then(|a| service.store().aliases(a.id).ok()).unwrap_or_default(),
@@ -220,12 +291,23 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>, existing
         }
         name.set_text(&a.display_name);
         email.set_text(&a.email);
-        if a.imap.username != a.email {
-            username.set_text(&a.imap.username);
+        let user = a.jmap.as_ref().map_or(&a.imap.username, |j| &j.username);
+        if *user != a.email {
+            username.set_text(user);
         }
-        imap.fill(&a.imap);
-        smtp.fill(&a.smtp);
-        password.set_title(tr("New password (empty = keep the current one)"));
+        if let Some(j) = &a.jmap {
+            protocol.set_selected(1);
+            jmap.url.set_text(&j.url);
+            jmap.set_login(j.login);
+        } else {
+            imap.fill(&a.imap);
+            smtp.fill(&a.smtp);
+        }
+    }
+    show_servers();
+    for row in [&protocol, &jmap.login] {
+        let show_servers = show_servers.clone();
+        row.connect_selected_notify(move |_| show_servers());
     }
     let reauth = adw::ActionRow::builder()
         .title(tr("Reauthorise"))
@@ -241,6 +323,7 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>, existing
     // already changed them by hand.
     {
         let (ih, sh) = (imap.host.clone(), smtp.host.clone());
+        let jmap = JmapRows { url: jmap.url.clone(), login: jmap.login.clone() };
         let last = std::cell::RefCell::new(String::new());
         email.connect_changed(move |e| {
             let text = e.text();
@@ -251,6 +334,12 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>, existing
                 if current.is_empty() || current == format!("{prefix}.{last}") {
                     row.set_text(&format!("{prefix}.{domain}"));
                 }
+            }
+            let current = jmap.url.text();
+            if current.is_empty() || current == JmapServer::suggested(&format!("@{last}")).url {
+                let suggested = JmapServer::suggested(&text);
+                jmap.url.set_text(&suggested.url);
+                jmap.set_login(suggested.login);
             }
             *last = domain.to_string();
         });
@@ -345,6 +434,7 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>, existing
                 imap,
                 smtp,
                 auth: AuthMethod::OAuth { provider },
+                jmap: None,
             };
             let (w, svc, d, error, row) =
                 (w.clone(), svc.clone(), d.clone(), error.clone(), row.clone());
@@ -421,12 +511,16 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>, existing
             "" => email_text.clone(),
             u => u.to_string(),
         };
+        let uses_jmap = protocol.selected() == 1;
+        let (imap, smtp) =
+            if uses_jmap { Default::default() } else { (imap.config(&user), smtp.config(&user)) };
         let new = NewAccount {
             auth: Default::default(),
             display_name: name.text().trim().to_string(),
             email: email_text,
-            imap: imap.config(&user),
-            smtp: smtp.config(&user),
+            imap,
+            smtp,
+            jmap: uses_jmap.then(|| jmap.server(&user)),
         };
         let pw = password.text().to_string();
         let (signature, autoreply, aliases) = match extras() {

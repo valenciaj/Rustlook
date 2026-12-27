@@ -31,6 +31,7 @@ async fn reply_to_and_forwarded_attachments() {
         email: USER.into(),
         imap: server.clone(),
         smtp: server,
+        jmap: None,
     };
     let acc = svc.add_account(&new, "secreto").await.unwrap();
 

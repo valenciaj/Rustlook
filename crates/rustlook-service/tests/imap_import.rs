@@ -27,6 +27,7 @@ async fn import_thunderbird_profile() {
         email: "luis@example.com".into(),
         imap: srv.clone(),
         smtp: srv,
+        jmap: None,
     };
     let acc = svc.add_account(&account, "secreto").await.unwrap();
     let root = format!("Importado {}", std::process::id());

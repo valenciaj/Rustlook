@@ -27,6 +27,7 @@ async fn save_update_open_and_discard_draft() {
                 email: "ana@example.com".into(),
                 imap: srv.clone(),
                 smtp: srv,
+                jmap: None,
             },
             "secreto",
         )

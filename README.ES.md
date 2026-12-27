@@ -14,9 +14,9 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas. Última versión:
 
 ## Qué hace
 
-- **Correo**: varias cuentas IMAP/SMTP, Gmail y Outlook/Microsoft 365 (OAuth, sin
+- **Correo**: varias cuentas IMAP/SMTP, JMAP, Gmail y Outlook/Microsoft 365 (OAuth, sin
   guardar la contraseña), con bandeja unificada.
-  - Sincronización incremental (solo lo que ha cambiado) y avisos al instante (IDLE).
+  - Sincronización incremental (solo lo que ha cambiado) y avisos al instante (IDLE o JMAP).
   - Búsqueda local de texto completo.
   - Correo HTML sin contenido remoto, adjuntos y borradores.
   - Los adjuntos se abren con doble clic en tu programa por defecto, con aviso si son peligrosos.
@@ -432,6 +432,16 @@ en el servidor de correo si estaban allí. Se puede apagar con «Cifrar antes de
 enlace, puede leerlos, aunque el mensaje vaya cifrado con OpenPGP o S/MIME. El redactor lo avisa y,
 si el mensaje va a ir cifrado, propone adjuntar el fichero. En la API: `/v1/storage` (también
 `/restore` y `/move`) y `/v1/shared-files`.
+
+### Cuentas JMAP
+
+JMAP es un protocolo más moderno que recibe y envía el correo por HTTPS. Lo tienen algunos
+servidores, como Fastmail, Stalwart o Cyrus. Al añadir la cuenta, elige *Protocolo > JMAP* y escribe
+la dirección del servidor (`https://example.com`) o, si el proveedor te la da, la de su sesión.
+
+- **Fastmail** no acepta tu contraseña: crea un token de API en su configuración, con acceso al
+  correo y al envío, y elige *Iniciar sesión con > Token de API*.
+- Solo el correo va por JMAP. Para calendarios y contactos, añade una cuenta CalDAV/CardDAV.
 
 ### Cuentas de Google y Microsoft
 

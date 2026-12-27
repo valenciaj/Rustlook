@@ -41,6 +41,7 @@ async fn verdicts_follow_training_contacts_and_server_flag() {
                 email: "ana@example.com".into(),
                 imap: s.clone(),
                 smtp: s,
+                jmap: None,
             },
             "pw",
         )

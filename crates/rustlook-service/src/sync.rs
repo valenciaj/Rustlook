@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Incremental IMAP sync of an account.
+//! Incremental sync of an account's mail. It is told in IMAP terms; JMAP accounts look the same
+//! from here (see `rustlook_mail::jmap`).
 //!
 //! Per folder: if UIDVALIDITY changes the local copy is discarded; messages
 //! no longer on the server are deleted, flags are updated and new UIDs are
@@ -10,7 +11,7 @@
 
 use crate::{Result, Service};
 use rustlook_core::FolderRole;
-use rustlook_mail::imap::ImapClient;
+use rustlook_mail::MailClient;
 use rustlook_store::FolderSync;
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -41,7 +42,7 @@ impl SyncReport {
 }
 
 impl Service {
-    /// Connects to the account's IMAP server and syncs it.
+    /// Connects to the account's mail server and syncs it.
     pub async fn sync_account(&self, account_id: i64) -> Result<SyncReport> {
         self.sync_folders(account_id, None).await
     }
@@ -58,14 +59,18 @@ impl Service {
     }
 
     /// Syncs using an already connected client (useful for tests with their own TLS).
-    pub async fn sync_with(&self, account_id: i64, client: ImapClient) -> Result<SyncReport> {
-        self.sync_folders_with(account_id, client, None).await
+    pub async fn sync_with(
+        &self,
+        account_id: i64,
+        client: impl Into<MailClient>,
+    ) -> Result<SyncReport> {
+        self.sync_folders_with(account_id, client.into(), None).await
     }
 
     async fn sync_folders_with(
         &self,
         account_id: i64,
-        mut client: ImapClient,
+        mut client: MailClient,
         only: Option<&[String]>,
     ) -> Result<SyncReport> {
         let mut report = SyncReport::default();
@@ -220,7 +225,7 @@ impl Service {
         }
 
         if let Err(e) = client.logout().await {
-            tracing::debug!(error = %e, "IMAP logout");
+            tracing::debug!(error = %e, "logout");
         }
         Ok(report)
     }
@@ -228,7 +233,7 @@ impl Service {
     /// Is the folder the same as at the end of the last sync? Without opening it.
     async fn up_to_date(
         &self,
-        client: &mut ImapClient,
+        client: &mut MailClient,
         folder_id: i64,
         path: &str,
     ) -> Result<bool> {
@@ -252,7 +257,7 @@ impl Service {
     async fn apply_rules(
         &self,
         account_id: i64,
-        client: &mut ImapClient,
+        client: &mut MailClient,
         arrived: &[(i64, rustlook_core::NewMessage)],
     ) -> Result<(usize, Vec<i64>)> {
         use rustlook_core::RuleAction;
