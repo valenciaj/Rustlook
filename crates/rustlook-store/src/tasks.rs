@@ -2,7 +2,7 @@
 //! Tasks (VTODO).
 
 use crate::pim::{UID_SQL, conflict, invalid, lines, parse_ts, split, ts};
-use crate::{Error, Result, Store};
+use crate::{DavCollection, Error, Result, Store};
 use chrono::{DateTime, Utc};
 use rusqlite::{OptionalExtension, Row, params};
 use rustlook_core::{NewTask, Task, TaskGraph, TaskNode, TaskStatus};
@@ -71,7 +71,7 @@ pub struct TaskFilter {
 }
 
 impl Store {
-    fn stored_task(&self, id: i64) -> Result<Task> {
+    pub(crate) fn stored_task(&self, id: i64) -> Result<Task> {
         self.conn
             .query_row(&format!("{TASK_SELECT} WHERE id = ?1"), [id], row_to_task)
             .optional()?
@@ -280,6 +280,17 @@ impl Store {
         self.save_task(Some(id), &t, None)?;
         // Its relations point to its UID.
         if t.uid != old.uid {
+            let related: Vec<i64> = self
+                .conn
+                .prepare(
+                    "SELECT id FROM tasks WHERE calendar_id = ?1 AND (parent_uid = ?2
+                       OR instr(char(10) || depends_on || char(10), char(10) || ?2 || char(10)))",
+                )?
+                .query_map(params![t.calendar_id, old.uid], |r| r.get(0))?
+                .collect::<rusqlite::Result<_>>()?;
+            for r in related {
+                self.note_change(DavCollection::Tasks, r)?;
+            }
             self.conn.execute(
                 "UPDATE tasks SET dirty = 1, depends_on = trim(replace(char(10) || depends_on
                    || char(10), char(10) || ?2 || char(10), char(10) || ?3 || char(10)), char(10))
@@ -301,7 +312,7 @@ impl Store {
 
     /// On the server, changing list means deleting it from the old one.
     fn leave_list(&self, id: i64) -> Result<()> {
-        self.tombstone("tasks", "calendar", id)?;
+        self.tombstone(DavCollection::Tasks, id)?;
         self.conn.execute("UPDATE tasks SET href = NULL, etag = NULL WHERE id = ?1", [id])?;
         Ok(())
     }
@@ -319,7 +330,7 @@ impl Store {
         ids.push(id);
         let tx = self.conn.unchecked_transaction()?;
         for id in ids {
-            self.tombstone("tasks", "calendar", id)?;
+            self.tombstone(DavCollection::Tasks, id)?;
             self.conn.execute("DELETE FROM tasks WHERE id = ?1", [id])?;
         }
         Ok(tx.commit()?)
@@ -378,6 +389,9 @@ impl Store {
             lines(&t.depends_on),
             lines(&t.labels),
         ];
+        if let (Some(id), None) = (id, remote) {
+            self.note_change(DavCollection::Tasks, id)?;
+        }
         let what = || trf!("task {}", t.uid);
         match id {
             Some(id) => {
@@ -506,6 +520,41 @@ mod tests {
         t.s.set_task_status(b, TaskStatus::Completed).unwrap();
     }
 
+    /// Completing the main task here changes the subtask too: that change is merged with the one of
+    /// the server, and a clash can be settled.
+    #[test]
+    fn relations_merge_with_the_server() {
+        use rustlook_core::ConflictPolicy;
+        let t = Tree::new();
+        let a = t.add("a", None, &[]);
+        let b = t.add("b", Some("a"), &[]);
+        for (id, href) in [(a, "/a.ics"), (b, "/b.ics")] {
+            let sent = t.s.item_json(DavCollection::Tasks, id).unwrap();
+            t.s.mark_uploaded(DavCollection::Tasks, t.list, id, href, None, &sent).unwrap();
+        }
+        let mut there = t.s.item_json(DavCollection::Tasks, b).unwrap();
+        there["labels"] = serde_json::json!(["Casa"]);
+        t.s.set_task_status(a, TaskStatus::Completed).unwrap();
+        let save = |v: &serde_json::Value| {
+            t.s.save_remote(DavCollection::Tasks, "/b.ics", None, v, None, ConflictPolicy::Local)
+        };
+        assert_eq!(save(&there).unwrap(), crate::Saved::Merged { pending: true, clash: false });
+        let merged = t.s.task(b).unwrap().task;
+        assert_eq!(
+            (merged.status, &merged.labels[..]),
+            (TaskStatus::Completed, &["Casa".into()][..])
+        );
+        assert_eq!(merged.parent_uid.as_deref(), Some("a"));
+
+        there["status"] = serde_json::json!("in_process");
+        there["percent"] = serde_json::json!(30);
+        assert_eq!(save(&there).unwrap(), crate::Saved::Merged { pending: true, clash: true });
+        let clash = t.s.sync_conflicts().unwrap()[0].id;
+        t.s.resolve_conflict(clash, true).unwrap();
+        assert_eq!(t.s.task(b).unwrap().task.percent, 30);
+        assert!(t.s.sync_conflicts().unwrap().is_empty());
+    }
+
     #[test]
     fn move_and_delete_with_subtasks() {
         let t = Tree::new();
@@ -515,7 +564,8 @@ mod tests {
         let a = t.add("a", Some("raiz"), &["fuera"]);
         let b = t.add("b", Some("a"), &["fuera"]);
         let c = t.add("c", Some("a"), &["b"]);
-        t.s.mark_synced(DavCollection::Tasks, b, "/b.ics", None).unwrap();
+        let sent = t.s.item_json(DavCollection::Tasks, b).unwrap();
+        t.s.mark_uploaded(DavCollection::Tasks, t.list, b, "/b.ics", None, &sent).unwrap();
         let task = t.s.task(a).unwrap().task;
         let moved = t.s.update_task(a, &NewTask { calendar_id: other, ..task }).unwrap().task;
         // What stays in the old list is no longer related.

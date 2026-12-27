@@ -12,6 +12,7 @@ name = "rustlook"
 path = "src/main.rs"
 
 [dependencies]
+serde_json.workspace = true
 rustlook-i18n.workspace = true
 rustlook-core.workspace = true
 rustlook-secrets.workspace = true

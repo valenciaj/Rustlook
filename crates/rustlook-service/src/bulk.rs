@@ -295,7 +295,7 @@ impl Service {
                             SystemFlag::Seen => flags.seen = *on,
                             SystemFlag::Flagged => flags.flagged = *on,
                         }
-                        self.store().set_flags(i.id, flags)
+                        self.store().change_flags(i.id, flags, true)
                     }
                     Step::Labels => self.bulk_store_labels(i.id, action, labels),
                     Step::Nothing => Ok(()),

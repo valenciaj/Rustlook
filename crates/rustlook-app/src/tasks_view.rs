@@ -433,6 +433,10 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
     split.set_content(Some(
         &adw::NavigationPage::builder().title(tr("Tasks")).child(&content).build(),
     ));
+    {
+        let v = view.clone();
+        content.add_top_bar(&crate::conflicts::banner(service, move || v.refresh()));
+    }
     view.refresh();
     // On returning to the view, in case there were changes (API, sync, calendar).
     {

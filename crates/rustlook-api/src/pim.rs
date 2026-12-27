@@ -15,7 +15,7 @@ use chrono::{DateTime, Utc};
 use rustlook_core::DavAccount;
 use rustlook_core::{
     AddressBook, Calendar, Contact, ContactGroup, DuplicateSet, Event, NewCalendar, NewContact,
-    NewContactGroup, NewEvent, Occurrence,
+    NewContactGroup, NewEvent, Occurrence, SyncConflict,
 };
 use rustlook_service::contacts::MergePreview;
 use rustlook_service::dav::DavSyncReport;
@@ -61,6 +61,8 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/dav-accounts", get(list_dav_accounts).post(add_dav_account))
         .route("/dav-accounts/cloud", axum::routing::post(link_cloud))
         .route("/dav-accounts/{id}", axum::routing::delete(delete_dav_account))
+        .route("/sync-conflicts", get(list_sync_conflicts))
+        .route("/sync-conflicts/{id}/resolve", axum::routing::post(resolve_sync_conflict))
         .route("/dav-accounts/{id}/sync", axum::routing::post(sync_dav_account))
 }
 
@@ -366,6 +368,36 @@ async fn sync_dav_account(
     Path(id): Path<i64>,
 ) -> ApiResult<DavSyncReport> {
     Ok(Json(st.service.sync_dav(id).await?))
+}
+
+async fn list_sync_conflicts(State(st): State<AppState>) -> ApiResult<Vec<SyncConflict>> {
+    with_store(&st, |s| s.sync_conflicts())
+}
+
+#[derive(Deserialize)]
+struct Resolve {
+    #[serde(rename = "use")]
+    version: Version,
+}
+
+#[derive(Deserialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+enum Version {
+    Local,
+    Server,
+}
+
+async fn resolve_sync_conflict(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+    b: Result<Json<Resolve>, JsonRejection>,
+) -> Result<StatusCode, ApiError> {
+    let want_local = body(b)?.version == Version::Local;
+    let store = st.service.store();
+    let conflict = store.sync_conflicts()?.into_iter().find(|c| c.id == id);
+    let kept_local = conflict.ok_or(rustlook_store::Error::NotFound)?.kept_local;
+    store.resolve_conflict(id, want_local != kept_local)?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Deserialize)]

@@ -29,6 +29,8 @@ struct ContactsView {
     shown: RefCell<Vec<Contact>>,
     /// Contact open in the card (`None` = new).
     current: Cell<Option<i64>>,
+    /// As the form showed it when it was opened.
+    original: RefCell<NewContact>,
     form: Rc<Form>,
     contact_page: adw::NavigationPage,
     group_card: OnceCell<Rc<GroupCard>>,
@@ -238,6 +240,7 @@ impl ContactsView {
         let f = &self.form;
         self.current.set(c.map(|c| c.id));
         let k = c.map(|c| c.contact.clone()).unwrap_or_default();
+        self.original.replace(k.clone());
         f.title.set_title(if c.is_some() { tr("Contact") } else { tr("New contact") });
         f.name.set_text(&k.full_name);
         f.org.set_text(&k.organization);
@@ -271,7 +274,7 @@ impl ContactsView {
             custom: f.custom(),
         };
         let res = match self.current.get() {
-            Some(id) => self.service.store().update_contact(id, &new),
+            Some(id) => self.service.store().save_contact_form(id, &self.original.borrow(), &new),
             None => self.service.store().add_contact(&new),
         };
         match res {
@@ -280,6 +283,7 @@ impl ContactsView {
                 f.categories.set_text(&c.contact.categories.join(", "));
                 *f.shown_categories.borrow_mut() = c.contact.categories.clone();
                 f.set_custom(&c.contact.custom);
+                self.original.replace(c.contact.clone());
                 f.delete.set_visible(true);
                 f.write.set_sensitive(!c.contact.emails.is_empty());
                 f.title.set_title(tr("Contact"));
@@ -430,6 +434,7 @@ pub fn build(service: &Arc<Service>, compose: impl Fn(Vec<Address>) + 'static) -
         groups: RefCell::default(),
         shown: RefCell::default(),
         current: Cell::new(None),
+        original: RefCell::default(),
         form,
         contact_page: content_page,
         group_card: OnceCell::new(),
@@ -559,6 +564,10 @@ pub fn build(service: &Arc<Service>, compose: impl Fn(Vec<Address>) + 'static) -
         Command::Refresh => shortcuts::press(&sync),
         _ => false,
     });
+    {
+        let v = view.clone();
+        side.add_top_bar(&crate::conflicts::banner(service, move || v.refresh_list()));
+    }
     view.refresh();
     view.open(None);
     {

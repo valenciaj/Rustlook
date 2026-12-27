@@ -73,6 +73,31 @@ async fn move_delete_archive_and_flags() {
     let remote = c.uids_and_flags(&st).await.unwrap();
     assert!(remote.iter().any(|(_, f)| f.seen && f.flagged));
 
+    // Without a connection the change stays here and is sent on the next sync, without undoing
+    // what was changed on the server in the meantime.
+    let m = find(&svc, "Mover").unwrap();
+    let offline = |port: u16| {
+        let imap = ServerConfig { port, ..acc.imap.clone() };
+        NewAccount {
+            auth: Default::default(),
+            display_name: "Ana".into(),
+            email: USER.into(),
+            smtp: imap.clone(),
+            imap,
+        }
+    };
+    svc.store().update_account(acc.id, &offline(1)).unwrap();
+    svc.set_message_flags(m.id, Flags { flagged: false, ..m.flags }).await.unwrap();
+    svc.store().update_account(acc.id, &offline(acc.imap.port)).unwrap();
+    c.select(&src).await.unwrap();
+    c.store_flags(m.uid, Flags { seen: false, ..m.flags }).await.unwrap();
+    svc.sync_account(acc.id).await.unwrap();
+    let both = Flags { seen: false, flagged: false, ..m.flags };
+    assert_eq!(svc.store().message(m.id).unwrap().flags, both);
+    let st = c.select(&src).await.unwrap();
+    let remote = c.uids_and_flags(&st).await.unwrap();
+    assert!(remote.contains(&(m.uid, both)), "{remote:?}");
+
     // Move.
     svc.move_message(m.id, folder(&svc, &dst).id).await.unwrap();
     svc.sync_account(acc.id).await.unwrap();

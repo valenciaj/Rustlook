@@ -73,6 +73,7 @@ impl Service {
                 tracing::info!(path, "UIDVALIDITY changed: discarding the local copy");
                 self.store().clear_folder(folder_id)?;
             }
+            self.push_pending_flags(&mut client, folder_id).await?;
 
             let mut remote_flags: HashMap<u32, _> = HashMap::new();
             let mut remote_keywords: HashMap<u32, BTreeSet<String>> = HashMap::new();
@@ -92,8 +93,7 @@ impl Service {
                             report.deleted += 1;
                         }
                         Some(f) => {
-                            if *f != flags {
-                                store.set_flags(id, *f)?;
+                            if *f != flags && store.apply_remote_flags(id, *f)? {
                                 report.updated_flags += 1;
                             }
                             let here = local_keywords.remove(&id).unwrap_or_default();

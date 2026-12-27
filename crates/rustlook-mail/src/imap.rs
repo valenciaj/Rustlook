@@ -303,6 +303,27 @@ impl ImapClient {
         Ok(())
     }
 
+    /// Sets and clears on a message only the flags that differ between `before` and `now`.
+    pub async fn change_flags(&mut self, uid: u32, before: Flags, now: Flags) -> Result<()> {
+        let all = [
+            ("\\Seen", before.seen, now.seen),
+            ("\\Flagged", before.flagged, now.flagged),
+            ("\\Answered", before.answered, now.answered),
+            ("\\Draft", before.draft, now.draft),
+        ];
+        for (op, on) in [("+", true), ("-", false)] {
+            let list: Vec<&str> =
+                all.iter().filter(|(_, b, n)| b != n && *n == on).map(|(f, _, _)| *f).collect();
+            if list.is_empty() {
+                continue;
+            }
+            let cmd = format!("{op}FLAGS.SILENT ({})", list.join(" "));
+            let _: Vec<Fetch> =
+                self.session.uid_store(uid.to_string(), cmd).await?.try_collect().await?;
+        }
+        Ok(())
+    }
+
     /// Sets or clears one flag on several messages of the selected folder; the others stay.
     pub async fn store_flag(&mut self, uids: &[u32], flag: SystemFlag, on: bool) -> Result<()> {
         if uids.is_empty() {

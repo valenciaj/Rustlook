@@ -23,6 +23,7 @@ mod calendar_layout;
 mod calendar_view;
 mod cli;
 mod compose;
+mod conflicts;
 mod contact_groups;
 mod contacts_view;
 mod crypto_prefs;

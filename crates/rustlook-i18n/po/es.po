@@ -5487,6 +5487,18 @@ msgstr "el fichero está dañado o tiene otra clave"
 msgid "could not encrypt: {0}"
 msgstr "no se ha podido cifrar: {0}"
 
+#: rustlook-core/src/merge.rs
+msgid "The most recent change"
+msgstr "El cambio más reciente"
+
+#: rustlook-core/src/merge.rs
+msgid "The one from this computer"
+msgstr "El de este ordenador"
+
+#: rustlook-core/src/merge.rs
+msgid "The one from the server"
+msgstr "El del servidor"
+
 #: rustlook-core/src/labels.rs
 msgid "the date is out of range"
 msgstr "la fecha está fuera de rango"
@@ -6550,6 +6562,82 @@ msgstr "Mostrar una categoría"
 #: rustlook-app/src/contacts_view.rs
 msgid "Review"
 msgstr "Revisar"
+
+#: rustlook-app/src/conflicts.rs
+msgid "One item was changed both here and on the server"
+msgstr "Un elemento se ha cambiado a la vez aquí y en el servidor"
+
+#: rustlook-app/src/conflicts.rs
+msgid "{n} items were changed both here and on the server"
+msgstr "{n} elementos se han cambiado a la vez aquí y en el servidor"
+
+#: rustlook-app/src/conflicts.rs
+msgid "Changes to review"
+msgstr "Cambios por revisar"
+
+#: rustlook-app/src/conflicts.rs
+msgid "Now in use: the one from this computer"
+msgstr "En uso ahora: lo de este ordenador"
+
+#: rustlook-app/src/conflicts.rs
+msgid "Now in use: the one from the server"
+msgstr "En uso ahora: lo del servidor"
+
+#: rustlook-app/src/conflicts.rs
+msgid "This computer: {here}"
+msgstr "Este ordenador: {here}"
+
+#: rustlook-app/src/conflicts.rs
+msgid "Server: {server}"
+msgstr "Servidor: {server}"
+
+#: rustlook-app/src/conflicts.rs
+msgid "Use this computer's"
+msgstr "Usar lo de este ordenador"
+
+#: rustlook-app/src/conflicts.rs
+msgid "Use the server's"
+msgstr "Usar lo del servidor"
+
+#: rustlook-app/src/conflicts.rs
+msgid "Description"
+msgstr "Descripción"
+
+#: rustlook-app/src/conflicts.rs
+msgid "Location"
+msgstr "Lugar"
+
+#: rustlook-app/src/conflicts.rs
+msgid "Start"
+msgstr "Inicio"
+
+#: rustlook-app/src/conflicts.rs
+msgid "End"
+msgstr "Fin"
+
+#: rustlook-app/src/conflicts.rs
+msgid "Completed on"
+msgstr "Completada el"
+
+#: rustlook-app/src/conflicts.rs
+msgid "(empty)"
+msgstr "(vacío)"
+
+#: rustlook-app/src/conflicts.rs
+msgid "Yes"
+msgstr "Sí"
+
+#: rustlook-app/src/conflicts.rs
+msgid "No"
+msgstr "No"
+
+#: rustlook-app/src/conflicts.rs
+msgid "If the same was changed here and on the server"
+msgstr "Si se cambió lo mismo aquí y en el servidor"
+
+#: rustlook-app/src/conflicts.rs
+msgid "Which one is used. The other is kept for you to review"
+msgstr "Cuál se usa. El otro se guarda para que lo revises"
 
 #: rustlook-app/src/contacts_view.rs
 msgid "Categories (comma-separated)"

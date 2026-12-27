@@ -430,6 +430,9 @@ pub struct CalendarConfig {
     pub reminder_minutes: u32,
     /// Hour (0-23) of the notice for those that last all day, on the day itself.
     pub all_day_reminder_hour: u32,
+    /// If the same was changed here and on the server, which one is used. The other is kept to
+    /// be reviewed.
+    pub conflicts: crate::ConflictPolicy,
 }
 
 impl Default for CalendarConfig {
@@ -444,6 +447,7 @@ impl Default for CalendarConfig {
             default_reminder: true,
             reminder_minutes: 15,
             all_day_reminder_hour: 9,
+            conflicts: crate::ConflictPolicy::Newest,
         }
     }
 }

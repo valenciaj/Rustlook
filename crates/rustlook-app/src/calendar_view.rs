@@ -759,6 +759,10 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
     side_header.pack_end(&sync);
     let content = adw::ToolbarView::new();
     content.add_top_bar(&content_header);
+    {
+        let v = view.clone();
+        content.add_top_bar(&crate::conflicts::banner(service, move || v.refresh()));
+    }
     content.set_content(Some(&view.pages));
     let content_page = adw::NavigationPage::builder().title(tr("Agenda")).child(&content).build();
     let split = adw::NavigationSplitView::builder()

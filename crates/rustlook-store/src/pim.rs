@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Calendars, events, address books and contacts.
 
-use crate::{Error, Result, Store, reminders};
+use crate::{DavCollection, Error, Result, Store, reminders};
 use chrono::{DateTime, SecondsFormat, Utc};
 use rusqlite::{OptionalExtension, Row, params};
 use rustlook_core::{
@@ -221,9 +221,10 @@ impl Store {
         // new one.
         if old.event.calendar_id != e.calendar_id {
             self.check_event_calendar(e.calendar_id)?;
-            self.tombstone("events", "calendar", id)?;
+            self.tombstone(DavCollection::Calendar, id)?;
             self.conn.execute("UPDATE events SET href = NULL, etag = NULL WHERE id = ?1", [id])?;
         }
+        self.note_change(DavCollection::Calendar, id)?;
         let uid = if e.uid.trim().is_empty() { old.event.uid } else { e.uid.trim().to_string() };
         self.conn
             .execute(
@@ -250,7 +251,7 @@ impl Store {
     }
 
     pub fn delete_event(&self, id: i64) -> Result<()> {
-        self.tombstone("events", "calendar", id)?;
+        self.tombstone(DavCollection::Calendar, id)?;
         match self.conn.execute("DELETE FROM events WHERE id = ?1", [id])? {
             0 => Err(Error::NotFound),
             _ => Ok(()),
@@ -354,10 +355,11 @@ impl Store {
         c.validate().map_err(invalid)?;
         let old = self.contact(id)?;
         if old.contact.address_book_id != c.address_book_id {
-            self.tombstone("contacts", "addressbook", id)?;
+            self.tombstone(DavCollection::AddressBook, id)?;
             self.conn
                 .execute("UPDATE contacts SET href = NULL, etag = NULL WHERE id = ?1", [id])?;
         }
+        self.note_change(DavCollection::AddressBook, id)?;
         let uid = if c.uid.trim().is_empty() { old.contact.uid } else { c.uid.trim().to_string() };
         self.conn
             .execute(
@@ -383,7 +385,7 @@ impl Store {
     }
 
     pub fn delete_contact(&self, id: i64) -> Result<()> {
-        self.tombstone("contacts", "addressbook", id)?;
+        self.tombstone(DavCollection::AddressBook, id)?;
         match self.conn.execute("DELETE FROM contacts WHERE id = ?1", [id])? {
             0 => Err(Error::NotFound),
             _ => Ok(()),

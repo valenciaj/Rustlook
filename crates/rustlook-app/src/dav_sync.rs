@@ -34,6 +34,7 @@ pub fn sync_all(service: &Arc<Service>, done: impl FnOnce(Option<String>) + 'sta
         })
         .await;
         RUNNING.set(false);
+        crate::conflicts::refresh(&svc);
         let mut changes = 0;
         let mut errors = Vec::new();
         for (id, r) in results {

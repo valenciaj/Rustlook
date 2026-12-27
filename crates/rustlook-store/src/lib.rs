@@ -41,6 +41,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0038_contact_photos.sql"),
     include_str!("../migrations/0032_task_relations.sql"),
     include_str!("../migrations/0033_search_filters.sql"),
+    include_str!("../migrations/0030_sync_conflicts.sql"),
 ];
 
 /// Schema version that creates the address book (`0006_calendar_contacts.sql`).
@@ -1003,6 +1004,7 @@ fn sha256_hex(s: &str) -> String {
 
 mod aliases;
 mod archive;
+mod conflicts;
 pub use archive::ArchiveCandidate;
 mod backup;
 pub use backup::{
@@ -1013,13 +1015,16 @@ mod dav;
 mod duplicates;
 mod import;
 mod invitations;
+pub use conflicts::{Gone, Saved};
 pub use crypto::NewCryptoKey;
 pub use dav::{DavCollection, SyncItem, Tombstone};
 pub use feeds::{FeedMeta, NewFeedItem};
+pub use flags::PendingFlags;
 pub use invitations::InvitationRecord;
 pub use pim_files::BulkAdded;
 mod crypto;
 mod feeds;
+mod flags;
 mod folders;
 mod labels;
 mod notes;

@@ -166,7 +166,7 @@ pub fn unpack_backup(file: &Path, password: &str, target: &Path, key: &str) -> R
     conn.pragma_update(None, "foreign_keys", "OFF")?;
     attach(&conn, file, password)?;
     let tx = conn.unchecked_transaction()?;
-    // Fails if any page is damaged: each one carries its own check.
+    // Fails if any page with data is damaged: each one carries its own check.
     tx.query_row("SELECT sqlcipher_export('main', 'backup')", [], |_| Ok(()))?;
     let version: i64 = tx.query_row("PRAGMA backup.user_version", [], |r| r.get(0))?;
     tx.execute_batch(&format!("PRAGMA main.user_version = {version}"))?;
@@ -275,6 +275,8 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::NoteFilter;
+    use rustlook_core::{GroupMember, NewContact, NewContactGroup, NewNote, NewNoteGroup};
 
     fn extras() -> BackupExtras {
         BackupExtras {
@@ -305,6 +307,27 @@ mod tests {
         let (db, new) = (dir.path().join("a.db"), dir.path().join("b.db"));
         let mut original = Store::open(&db, "clave").unwrap();
         fill(&mut original);
+        let group = original.add_note_group(&NewNoteGroup { name: "Casa".into() }).unwrap();
+        let note = NewNote {
+            title: "Compra".into(),
+            body: "pan y café".into(),
+            color: "#fff1a1".into(),
+            group_id: Some(group.id),
+            pinned: true,
+        };
+        original.add_note(&note).unwrap();
+        let contact = NewContact {
+            address_book_id: original.address_books().unwrap()[0].id,
+            full_name: "Luis".into(),
+            emails: vec!["luis@example.com".into()],
+            categories: vec!["Amigos".into()],
+            ..Default::default()
+        };
+        let contact = original.add_contact(&contact).unwrap();
+        original.set_contact_photo(contact.id, Some(b"GIF89a")).unwrap();
+        let member = GroupMember { contact_id: Some(contact.id), ..Default::default() };
+        let members = NewContactGroup { name: "Equipo".into(), members: vec![member] };
+        original.add_contact_group(&members).unwrap();
         back_up_file(&db, "clave", &file, "contraseña ' larga", &extras()).unwrap();
 
         let bytes = std::fs::read(&file).unwrap();
@@ -321,6 +344,16 @@ mod tests {
         assert_eq!(restored.backup_extras().unwrap(), Some(extras()));
         restored.set_backup_extras(None).unwrap();
         assert_eq!(restored.backup_extras().unwrap(), None);
+        // Notes, groups and pictures come back.
+        let notes = |s: &Store, query: &str| {
+            let f = NoteFilter { query: query.into(), ..Default::default() };
+            s.notes(&f, Default::default()).unwrap()
+        };
+        assert_eq!(notes(&restored, "cafe"), notes(&original, ""));
+        assert_eq!(restored.note_groups().unwrap(), [group]);
+        assert_eq!(restored.contact_groups().unwrap(), original.contact_groups().unwrap());
+        assert_eq!(restored.contact(contact.id).unwrap(), contact);
+        assert_eq!(restored.contact_photo(contact.id).unwrap().as_deref(), Some(&b"GIF89a"[..]));
         // Search and its triggers still work.
         assert_eq!(restored.search("cancion", None, 10).unwrap().len(), 1);
         let id = restored.search("cancion", None, 10).unwrap()[0].id;
@@ -367,8 +400,10 @@ mod tests {
         let damaged = dir.path().join("damaged");
         s.back_up(&damaged, "pw", &extras()).unwrap();
         let mut bytes = std::fs::read(&damaged).unwrap();
-        let middle = bytes.len() / 2;
-        bytes[middle] ^= 1;
+        // In every page after the first one: those of the indexes are not read, but built again.
+        for page in bytes.chunks_mut(4096).skip(1) {
+            page[2000] ^= 1;
+        }
         std::fs::write(&damaged, bytes).unwrap();
         assert!(unpack_backup(&damaged, "pw", &dir.path().join("z"), "k").is_err());
     }

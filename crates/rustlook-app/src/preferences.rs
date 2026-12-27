@@ -448,6 +448,7 @@ fn refresh_dav(lists: &DavLists, service: &Arc<Service>, dialog: &adw::Preferenc
                     let s2 = svc.clone();
                     let r = crate::run_bg(async move { s2.sync_dav(id).await }).await;
                     b.set_sensitive(true);
+                    crate::conflicts::refresh(&svc);
                     let msg = match r {
                         Ok(r) => trf!(
                             "Synced: {} downloaded, {} uploaded, {} deleted",
@@ -514,6 +515,7 @@ struct General {
     notify_inactive: adw::SwitchRow,
     background: adw::SwitchRow,
     cal_sync: adw::SpinRow,
+    conflicts: adw::ComboRow,
     agenda_days: adw::SpinRow,
     week_start: adw::ComboRow,
     day_start: adw::SpinRow,
@@ -658,6 +660,7 @@ impl General {
                 c.calendar.sync_minutes,
             )
             .with_icon("view-refresh-symbolic"),
+            conflicts: crate::conflicts::policy_row(c),
             agenda_days: spin(
                 tr("Days in the agenda"),
                 tr("Starting from the chosen day"),
@@ -805,6 +808,7 @@ impl General {
             tr("Calendar and contacts"),
             &[
                 g.cal_sync.upcast_ref(),
+                g.conflicts.upcast_ref(),
                 g.agenda_days.upcast_ref(),
                 g.week_start.upcast_ref(),
                 g.day_start.upcast_ref(),
@@ -907,6 +911,7 @@ impl General {
         c.notifications.only_when_inactive = self.notify_inactive.is_active();
         c.background.keep_running = self.background.is_active();
         c.calendar.sync_minutes = n(&self.cal_sync);
+        c.calendar.conflicts = crate::conflicts::policy(&self.conflicts);
         c.calendar.agenda_days = n(&self.agenda_days);
         if let Some(w) = WeekStart::ALL.get(self.week_start.selected() as usize) {
             c.calendar.week_start = *w;

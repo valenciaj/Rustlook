@@ -130,6 +130,13 @@ pub fn parse_event(ics: &str) -> Option<IcalEvent> {
     Some(e)
 }
 
+/// When the main VEVENT or VTODO was last changed.
+pub fn modified(ics: &str) -> Option<DateTime<Utc>> {
+    let props = component(ics, "VEVENT").or_else(|| component(ics, "VTODO"))?;
+    let get = |n: &str| props.iter().find(|p| p.name == n).and_then(parse_time);
+    get("LAST-MODIFIED").or_else(|| get("DTSTAMP")).map(|(t, _)| t)
+}
+
 /// Notice of the main VEVENT. With several, the closest to the start. Email alarms do not count:
 /// the server sends them.
 fn parse_reminder(ics: &str, e: &IcalEvent) -> Reminder {
@@ -317,6 +324,7 @@ fn put_todo(t: &IcalTodo, put: &mut dyn FnMut(String)) {
     put("BEGIN:VTODO".into());
     put(format!("UID:{}", t.uid));
     put(format!("DTSTAMP:{}", utc(&Utc::now())));
+    put(format!("LAST-MODIFIED:{}", utc(&Utc::now())));
     put(format!("SUMMARY:{}", escape(&t.summary)));
     if !t.description.is_empty() {
         put(format!("DESCRIPTION:{}", escape(&t.description)));
@@ -383,6 +391,7 @@ fn put_event(e: &IcalEvent, zone: Option<chrono_tz::Tz>, put: &mut dyn FnMut(Str
     put("BEGIN:VEVENT".into());
     put(format!("UID:{}", e.uid));
     put(format!("DTSTAMP:{}", Utc::now().format("%Y%m%dT%H%M%SZ")));
+    put(format!("LAST-MODIFIED:{}", Utc::now().format("%Y%m%dT%H%M%SZ")));
     if e.all_day {
         put(format!("DTSTART;VALUE=DATE:{}", e.start.format("%Y%m%d")));
         put(format!("DTEND;VALUE=DATE:{}", e.end.format("%Y%m%d")));

@@ -43,8 +43,9 @@ pub struct Graph {
 }
 
 const EVENT_FIELDS: &str = "id,iCalUId,subject,body,location,start,end,isAllDay,recurrence,type,\
-    isReminderOn,reminderMinutesBeforeStart";
-const CONTACT_FIELDS: &str = "id,displayName,emailAddresses,businessPhones,homePhones,mobilePhone,companyName,personalNotes,categories";
+    isReminderOn,reminderMinutesBeforeStart,lastModifiedDateTime";
+const CONTACT_FIELDS: &str = "id,displayName,emailAddresses,businessPhones,homePhones,\
+    mobilePhone,companyName,personalNotes,categories,lastModifiedDateTime";
 
 async fn check(resp: reqwest::Response) -> Result<Value> {
     let status = resp.status();
@@ -130,12 +131,8 @@ impl Graph {
         Ok(out)
     }
 
-    /// Items of a collection: `(id, etag, data)`.
-    pub async fn list(
-        &self,
-        kind: Kind,
-        collection: &str,
-    ) -> Result<Vec<(String, String, Option<Item>)>> {
+    /// Items of a collection.
+    pub async fn list(&self, kind: Kind, collection: &str) -> Result<Vec<Listed>> {
         let items = match kind {
             Kind::Calendar => {
                 self.all(&format!(
@@ -156,7 +153,8 @@ impl Graph {
                     Kind::Calendar => event_from_graph(v).map(Item::Event),
                     Kind::AddressBook => Some(Item::Card(card_from_graph(v))),
                 };
-                Some((id, etag, item))
+                let modified = v["lastModifiedDateTime"].as_str().and_then(|m| m.parse().ok());
+                Some((id, etag, item, modified))
             })
             .collect())
     }
@@ -230,7 +228,12 @@ impl Graph {
                 }
             }
         };
-        let v = check(req.json(&body).send().await?).await?;
+        let resp = req.json(&body).send().await?;
+        // Deleted there: the listing will say so.
+        if id.is_some() && resp.status() == reqwest::StatusCode::NOT_FOUND {
+            return Err(Error::Conflict);
+        }
+        let v = check(resp).await?;
         let new_id = v["id"].as_str().map(str::to_string).or(id.map(str::to_string));
         let new_id = new_id.ok_or_else(|| Error::Other(tr("response without id").into()))?;
         Ok((new_id, v["@odata.etag"].as_str().map(str::to_string)))
@@ -252,6 +255,9 @@ impl Graph {
         check(resp).await.map(|_| ())
     }
 }
+
+/// Resource of a collection: `(href, etag, data if already included, when it changed there)`.
+pub type Listed = (String, String, Option<Item>, Option<DateTime<Utc>>);
 
 /// Event or contact, already in the common format.
 #[derive(Debug, Clone, PartialEq, Eq)]
