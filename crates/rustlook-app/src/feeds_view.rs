@@ -3,6 +3,7 @@
 //! the item on the right (summary or web page).
 
 use crate::icons::RowIcon;
+use crate::notifications;
 use crate::shortcuts::{self, Command, Scope};
 use adw::prelude::*;
 use gtk::{gio, glib};
@@ -497,27 +498,25 @@ impl FeedsView {
             }
             self.toast(&m);
         } else if new > 0 {
-            self.notify(new);
+            self.notify(r);
         }
     }
 
-    fn notify(&self, new: u32) {
-        if !self.service.settings().feeds.notify {
-            return;
-        }
-        let window = self.toasts.root().and_downcast::<gtk::Window>();
-        if window.as_ref().is_some_and(|w| w.is_active()) {
-            return;
-        }
-        let Some(app) = gio::Application::default() else { return };
-        let n = gio::Notification::new(&if new == 1 {
-            tr("1 new item").to_string()
-        } else {
-            trf!("{new} new items", new = new)
-        });
-        n.set_icon(&gio::ThemedIcon::new(crate::APP_ID));
-        n.set_default_action("app.activate");
-        app.send_notification(Some("new-items"), &n);
+    fn notify(&self, checked: &[FeedRefresh]) {
+        let notice = match self.service.news_notice(checked) {
+            Ok(n) => n,
+            Err(e) => return tracing::warn!(error = %e, "could not check the notification rules"),
+        };
+        let held_back = notifications::held_back(&self.service, &self.toasts);
+        let new = notice.urgent + if held_back { 0 } else { notice.normal };
+        let title = match new {
+            0 => return,
+            1 => tr("1 new item").to_string(),
+            new => trf!("{new} new items", new = new),
+        };
+        let usual = gio::NotificationPriority::Normal;
+        let priority = notifications::priority(notice.urgent > 0, usual);
+        notifications::show("new-items", &title, None, priority);
     }
 
     fn subscribe_dialog(self: &Rc<Self>) {

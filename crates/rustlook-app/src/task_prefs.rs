@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Preferences → Tasks: settings of the `[tasks]` section of config.toml.
+//! Preferences → Tasks: settings of the `[tasks]` section of config.toml (`notify_due` is in
+//! Notifications).
 
 use crate::icons::RowIcon;
 use crate::task_dialog::{PRIORITIES, priority_index};
@@ -18,7 +19,6 @@ pub struct TaskPrefs {
     show_in_calendar: adw::SwitchRow,
     sort: adw::ComboRow,
     default_priority: adw::ComboRow,
-    notify_due: adw::SwitchRow,
     purge_days: adw::SpinRow,
 }
 
@@ -72,8 +72,6 @@ impl TaskPrefs {
                 priority_index(t.default_priority),
             )
             .with_icon("emblem-important-symbolic"),
-            notify_due: switch(tr("Notify when a task is due"), "", t.notify_due)
-                .with_icon("preferences-system-notifications-symbolic"),
             purge_days,
         };
         let list = adw::PreferencesGroup::builder().title(tr("List")).build();
@@ -82,14 +80,13 @@ impl TaskPrefs {
         list.add(&p.default_priority);
         page.add(&list);
         let more = adw::PreferencesGroup::builder()
-            .title(tr("Calendar, notifications and clean-up"))
+            .title(tr("Calendar and clean-up"))
             .description(tr(
                 "Tasks are stored in calendars and synced over CalDAV. Google and Microsoft \
                     do not support tasks in the calendar: those stay on this computer.",
             ))
             .build();
         more.add(&p.show_in_calendar);
-        more.add(&p.notify_due);
         more.add(&p.purge_days);
         page.add(&more);
         p
@@ -105,7 +102,6 @@ impl TaskPrefs {
         if i != priority_index(t.default_priority) {
             t.default_priority = PRIORITIES[i].1;
         }
-        t.notify_due = self.notify_due.is_active();
         t.purge_completed_days = self.purge_days.value() as u32;
     }
 }

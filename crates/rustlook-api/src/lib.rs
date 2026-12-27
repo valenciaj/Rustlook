@@ -34,6 +34,7 @@ mod invitations;
 mod labels;
 mod local;
 mod notes;
+mod notifications;
 mod oauth;
 mod phishing;
 mod pim;
@@ -68,6 +69,7 @@ pub fn router(state: AppState) -> Router {
         .route("/accounts/{id}/drafts", axum::routing::post(save_draft).delete(discard_draft))
         .route("/accounts/{id}/signature", axum::routing::put(put_signature))
         .route("/accounts/{id}/autoreply", get(get_autoreply).put(put_autoreply))
+        .merge(notifications::routes())
         .route("/rules", get(list_rules).post(add_rule))
         .route("/rules/{id}", axum::routing::patch(patch_rule).delete(delete_rule))
         .route("/templates", get(list_templates).post(save_template))

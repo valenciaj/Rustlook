@@ -632,10 +632,8 @@ pub struct Prefs {
     morning: adw::SpinRow,
     afternoon: adw::SpinRow,
     attempts: adw::SpinRow,
-    notify_sent: adw::SwitchRow,
     days: adw::SpinRow,
     flag: adw::SwitchRow,
-    notify_due: adw::SwitchRow,
     keep: adw::SpinRow,
 }
 
@@ -646,10 +644,8 @@ impl Prefs {
         c.send_later.morning_hour = n(&self.morning);
         c.send_later.afternoon_hour = n(&self.afternoon);
         c.send_later.max_attempts = n(&self.attempts);
-        c.send_later.notify = self.notify_sent.is_active();
         c.follow_up.default_days = n(&self.days);
         c.follow_up.flag_when_due = self.flag.is_active();
-        c.follow_up.notify = self.notify_due.is_active();
         c.follow_up.keep_done_days = n(&self.keep);
     }
 }
@@ -707,12 +703,6 @@ pub fn page(dialog: &adw::PreferencesDialog, service: &Arc<Service>, c: &Config)
             s.max_attempts,
         )
         .with_icon("view-refresh-symbolic"),
-        notify_sent: switch(
-            tr("Notify when a scheduled message is sent"),
-            tr("Failures are always notified"),
-            s.notify,
-        )
-        .with_icon("preferences-system-notifications-symbolic"),
         days: spin(
             tr("Default days"),
             tr("What the composer suggests"),
@@ -723,8 +713,6 @@ pub fn page(dialog: &adw::PreferencesDialog, service: &Arc<Service>, c: &Config)
         .with_icon("x-office-calendar-symbolic"),
         flag: switch(tr("Star the sent message when due"), tr("Stars it in Sent"), f.flag_when_due)
             .with_icon("starred-symbolic"),
-        notify_due: switch(tr("Notify when due"), tr("Desktop notification"), f.notify)
-            .with_icon("preferences-system-notifications-symbolic"),
         keep: spin(
             tr("Keep finished ones (days)"),
             tr("Answered or dismissed follow-ups"),
@@ -745,7 +733,6 @@ pub fn page(dialog: &adw::PreferencesDialog, service: &Arc<Service>, c: &Config)
         p.morning.upcast_ref(),
         p.afternoon.upcast_ref(),
         p.attempts.upcast_ref(),
-        p.notify_sent.upcast_ref(),
     ] {
         g.add(r);
     }
@@ -756,12 +743,7 @@ pub fn page(dialog: &adw::PreferencesDialog, service: &Arc<Service>, c: &Config)
             "“Remind me if nobody replies”: goes away by itself when the reply arrives.",
         ))
         .build();
-    for r in [
-        p.days.upcast_ref::<gtk::Widget>(),
-        p.flag.upcast_ref(),
-        p.notify_due.upcast_ref(),
-        p.keep.upcast_ref(),
-    ] {
+    for r in [p.days.upcast_ref::<gtk::Widget>(), p.flag.upcast_ref(), p.keep.upcast_ref()] {
         g.add(r);
     }
     let open = adw::ActionRow::builder()

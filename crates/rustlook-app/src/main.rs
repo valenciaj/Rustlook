@@ -56,6 +56,7 @@ mod native_web;
 mod note_editor;
 mod note_prefs;
 mod notes_view;
+mod notifications;
 mod oauth_login;
 mod open_attachment;
 mod phishing_view;

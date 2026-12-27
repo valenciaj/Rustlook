@@ -3,15 +3,18 @@
 //! the tasks of the chosen list (with a checkbox to mark them as done). Also the due
 //! notifications and the clean-up of completed ones.
 
+use crate::notifications;
 use crate::shortcuts::{self, Command};
 use crate::task_dialog::{Start, progress_text};
 use crate::task_lists::LabelColors;
 use adw::prelude::*;
 use chrono::{DateTime, Local, Utc};
+use gtk::gio::NotificationPriority;
 use gtk::glib;
 use rustlook_core::{NewTask, Task, TaskList, TaskStatus};
 use rustlook_i18n::{tr, trf};
 use rustlook_service::Service;
+use rustlook_service::notices::Notice;
 use rustlook_service::tasks::task_tree;
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::HashMap;
@@ -462,10 +465,9 @@ pub fn start_reminders(service: &Arc<Service>) {
     glib::timeout_add_seconds_local(60, move || {
         let now = Utc::now();
         let since = last.replace(now);
-        if svc.settings().tasks.notify_due {
-            for t in svc.tasks_coming_due(since, now).unwrap_or_default() {
-                notify_due(&t);
-            }
+        match svc.task_notices(since, now) {
+            Ok(list) => list.iter().for_each(notify_due),
+            Err(e) => tracing::warn!(error = %e, "could not check the tasks due"),
         }
         minutes.set(minutes.get() + 1);
         if minutes.get() >= 6 * 60 {
@@ -476,13 +478,14 @@ pub fn start_reminders(service: &Arc<Service>) {
     });
 }
 
-fn notify_due(t: &Task) {
-    let Some(app) = gtk::gio::Application::default() else { return };
-    let n = gtk::gio::Notification::new(&trf!("Due: {}", t.task.summary));
-    if !t.task.description.is_empty() {
-        n.set_body(Some(&t.task.description));
-    }
-    n.set_icon(&gtk::gio::ThemedIcon::new(crate::APP_ID));
-    n.set_default_action("app.activate");
-    app.send_notification(Some(&format!("task-{}", t.id)), &n);
+fn notify_due(notice: &Notice<Task>) {
+    let t = &notice.item;
+    let body = Some(t.task.description.as_str()).filter(|d| !d.is_empty());
+    let priority = notifications::priority(notice.urgent, NotificationPriority::Normal);
+    notifications::show(
+        &format!("task-{}", t.id),
+        &trf!("Due: {}", t.task.summary),
+        body,
+        priority,
+    );
 }

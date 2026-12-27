@@ -5,7 +5,7 @@ use rustlook_core::{Account, AuthMethod, NewAccount, OAuthProvider};
 use rustlook_i18n::{tr, trf};
 use rustlook_secrets::{SecretKind, SecretStore};
 use rustlook_store::Store;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, RwLock};
 
@@ -35,6 +35,7 @@ pub mod invitations;
 pub mod labels;
 pub mod live;
 pub mod notes;
+pub mod notices;
 mod oauth;
 pub mod phishing;
 pub mod pim_files;
@@ -136,6 +137,8 @@ pub struct Service {
     spelling: checks::Spelling,
     /// Taken while a backup is being made.
     backup: tokio::sync::Mutex<()>,
+    /// Message-IDs that must not be notified (again): see `notices.rs`.
+    noticed: Mutex<HashSet<String>>,
 }
 
 impl Service {
@@ -189,6 +192,7 @@ impl Service {
             config_file: Mutex::default(),
             spelling: checks::Spelling::default(),
             backup: tokio::sync::Mutex::new(()),
+            noticed: Mutex::default(),
         }
     }
 

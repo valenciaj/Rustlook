@@ -42,6 +42,8 @@ tags:
     description: Texts to reuse in new messages
   - name: rules
     description: What to do with new mail
+  - name: notifications
+    description: Exceptions to the notification switches
   - name: labels
     description: Coloured labels and virtual folders (saved searches)
   - name: archive
@@ -876,6 +878,79 @@ paths:
       tags: [rules]
       operationId: deleteRule
       summary: Deletes a rule
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '204': { description: Deleted }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/notification-rules:
+    get:
+      tags: [notifications]
+      operationId: listNotificationRules
+      summary: Notification rules, in the order they are tried
+      responses:
+        '200':
+          description: Notification rules
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/NotificationRule' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [notifications]
+      operationId: addNotificationRule
+      summary: Adds a notification rule after the others
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewNotificationRule' }
+      responses:
+        '201':
+          description: Rule created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NotificationRule' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: The account, folder, calendar or feed does not exist
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /v1/notification-rules/{id}:
+    patch:
+      tags: [notifications]
+      operationId: updateNotificationRule
+      summary: Turns a notification rule on or off, or moves it
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                enabled: { type: boolean }
+                position:
+                  type: integer
+                  minimum: 0
+                  description: 'New place in the list. 0: the first one'
+      responses:
+        '204': { description: Updated }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [notifications]
+      operationId: deleteNotificationRule
+      summary: Deletes a notification rule
       parameters: [{ $ref: '#/components/parameters/Id' }]
       responses:
         '204': { description: Deleted }
@@ -4380,7 +4455,7 @@ components:
             only_when_inactive:
               type: boolean
               default: true
-              description: 'Only if the window is not active.'
+              description: 'Mail and news: only if the window is not active, except the urgent ones.'
         calendar:
           type: object
           description: 'Calendar and contacts.'
@@ -5440,6 +5515,47 @@ components:
     Rule:
       allOf:
         - $ref: '#/components/schemas/NewRule'
+        - type: object
+          required: [id, enabled]
+          properties:
+            id: { type: integer, format: int64 }
+            enabled: { type: boolean }
+    NewNotificationRule:
+      type: object
+      description: >
+        Exception to the notification switches of the settings. The conditions given must all
+        hold, and the first active rule that matches decides, even if its switch is off.
+      required: [kind, action]
+      properties:
+        kind: { type: string, enum: [mail, event, task, news] }
+        action:
+          type: string
+          enum: [notify, urgent, mute]
+          description: '`urgent`: shown even with the window in front'
+        account_id:
+          type: [integer, 'null']
+          format: int64
+          description: Mail only. Account that receives it
+        folder_id:
+          type: [integer, 'null']
+          format: int64
+          description: Mail only. Without it, only mail in the inbox and in the folders without a role counts
+        sender: { type: string, default: '', description: Mail only. Text in the name or address of the sender (case-insensitive) }
+        priority:
+          type: [string, 'null']
+          enum: [high, normal, low, null]
+          description: Mail and tasks only
+        calendar_id:
+          type: [integer, 'null']
+          format: int64
+          description: Events and tasks only
+        feed_id:
+          type: [integer, 'null']
+          format: int64
+          description: News only
+    NotificationRule:
+      allOf:
+        - $ref: '#/components/schemas/NewNotificationRule'
         - type: object
           required: [id, enabled]
           properties:

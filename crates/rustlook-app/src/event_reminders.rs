@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Notices before each event: periodic check, choice in the event dialog and Preferences >
-//! General > Event notices.
+//! Notifications > Event notices.
 
 use crate::icons::RowIcon;
-use crate::run_bg;
+use crate::{notifications, run_bg};
 use adw::prelude::*;
 use chrono::Utc;
+use gtk::gio::NotificationPriority;
 use gtk::glib;
 use rustlook_core::config::{CalendarConfig, Config};
 use rustlook_core::{MAX_REMINDER_MINUTES, Occurrence, Reminder};
 use rustlook_i18n::{msg, tr, trf};
 use rustlook_service::Service;
+use rustlook_service::notices::Notice;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -58,8 +60,8 @@ fn check(service: &Arc<Service>) {
     });
 }
 
-fn notify(o: &Occurrence) {
-    let Some(app) = gtk::gio::Application::default() else { return };
+fn notify(notice: &Notice<Occurrence>) {
+    let o = &notice.item;
     let e = &o.event.event;
     let when = if e.all_day {
         crate::calendar_view::day_label(o.start.date_naive())
@@ -70,12 +72,8 @@ fn notify(o: &Occurrence) {
         "" => when,
         place => format!("{when} · {place}"),
     };
-    let n = gtk::gio::Notification::new(&e.summary);
-    n.set_body(Some(&body));
-    n.set_icon(&gtk::gio::ThemedIcon::new(crate::APP_ID));
-    n.set_priority(gtk::gio::NotificationPriority::High);
-    n.set_default_action("app.activate");
-    app.send_notification(Some(&format!("event-{}", o.event.id)), &n);
+    let priority = notifications::priority(notice.urgent, NotificationPriority::High);
+    notifications::show(&format!("event-{}", o.event.id), &e.summary, Some(&body), priority);
 }
 
 // ---------------------------------------------------------------------------

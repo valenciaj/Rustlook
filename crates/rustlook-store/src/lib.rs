@@ -43,6 +43,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0033_search_filters.sql"),
     include_str!("../migrations/0030_sync_conflicts.sql"),
     include_str!("../migrations/0031_incremental_sync.sql"),
+    include_str!("../migrations/0036_notification_rules.sql"),
 ];
 
 /// Schema version that creates the address book (`0006_calendar_contacts.sql`).
@@ -706,6 +707,15 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// Message-ID of a stored message, if it has one.
+    pub fn message_id_header(&self, id: i64) -> Result<Option<String>> {
+        let found = self
+            .conn
+            .query_row("SELECT message_id FROM messages WHERE id = ?1", [id], |r| r.get(0))
+            .optional()?;
+        Ok(found.flatten())
+    }
+
     /// Attachments of a message (without content), including embedded images.
     pub fn attachments(&self, message_id: i64) -> Result<Vec<Attachment>> {
         let mut st = self.conn.prepare(
@@ -1063,6 +1073,7 @@ mod flags;
 mod folders;
 mod labels;
 mod notes;
+mod notifications;
 mod photos;
 mod pim;
 mod pim_files;

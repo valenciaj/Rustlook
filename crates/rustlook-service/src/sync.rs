@@ -8,6 +8,7 @@
 //! If the server numbers its changes (CONDSTORE), folders without changes are not even opened, and
 //! in the others only what has changed since the last sync is requested.
 
+use crate::notices::{Arrivals, MailNotice};
 use crate::{Result, Service};
 use rustlook_core::FolderRole;
 use rustlook_mail::imap::ImapClient;
@@ -31,6 +32,8 @@ pub struct SyncReport {
     pub auto_replies: usize,
     /// Old messages moved to the archive (automatic archiving).
     pub archived: usize,
+    /// New messages to notify about, according to the settings and the notification rules.
+    pub notices: Vec<MailNotice>,
 }
 
 impl SyncReport {
@@ -89,6 +92,7 @@ impl Service {
 
         let inbox =
             remote.iter().find(|f| f.role == Some(FolderRole::Inbox)).map(|f| f.path.clone());
+        let mut arrivals = Arrivals::default();
         for (folder_id, path) in selectable {
             let saved = self.store().folder_sync_state(folder_id)?;
             if saved.modseq.is_some() && self.up_to_date(&mut client, folder_id, &path).await? {
@@ -99,6 +103,8 @@ impl Service {
             let apply_rules =
                 inbox.as_deref() == Some(path.as_str()) && saved.uidvalidity.is_some();
             let role = remote.iter().find(|f| f.path == path).and_then(|f| f.role);
+            // Nor does what a folder already had on the first sync give any notification.
+            let notify = saved.uidvalidity == Some(status.uidvalidity);
             let mut arrived = Vec::new();
             if saved.uidvalidity.is_some_and(|v| v != status.uidvalidity) {
                 tracing::info!(path, "UIDVALIDITY changed: discarding the local copy");
@@ -147,6 +153,7 @@ impl Service {
                             local_uids.insert(uid);
                         }
                         None => {
+                            arrivals.gone(store.message_id_header(id)?);
                             store.delete_message(id)?;
                             report.deleted += 1;
                         }
@@ -185,6 +192,7 @@ impl Service {
                 for m in &messages {
                     let id = store.upsert_message(folder_id, m)?;
                     crate::receipts::note(&store, account_id, role, id, m);
+                    arrivals.add(id, folder_id, m, notify);
                     if apply_rules {
                         arrived.push((id, m.clone()));
                     }
@@ -222,6 +230,7 @@ impl Service {
         if only.is_none() {
             report.archived = self.auto_archive_after_sync(account_id, &mut client).await;
         }
+        report.notices = self.mail_notices(account_id, arrivals)?;
 
         if let Err(e) = client.logout().await {
             tracing::debug!(error = %e, "IMAP logout");
