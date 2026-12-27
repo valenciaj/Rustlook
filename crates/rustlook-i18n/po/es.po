@@ -2160,8 +2160,16 @@ msgid "Instant new mail"
 msgstr "Correo nuevo al instante"
 
 #: rustlook-app/src/preferences.rs
-msgid "Keeps the inbox open (IMAP IDLE). Takes effect on restart."
-msgstr "Mantiene abierta la bandeja de entrada (IMAP IDLE). Se aplica al reiniciar."
+msgid "Keeps the inbox open (IMAP IDLE) and looks at the other folders every minute. Takes effect on restart."
+msgstr "Mantiene abierta la bandeja de entrada (IMAP IDLE) y mira las demás carpetas cada minuto. Se aplica al reiniciar."
+
+#: rustlook-app/src/preferences.rs
+msgid "Instant calendar and contacts"
+msgstr "Calendario y contactos al instante"
+
+#: rustlook-app/src/preferences.rs
+msgid "Uploads your changes at once and asks the servers every minute"
+msgstr "Sube tus cambios al momento y pregunta a los servidores cada minuto"
 
 #: rustlook-app/src/preferences.rs
 msgid "Messages per list"

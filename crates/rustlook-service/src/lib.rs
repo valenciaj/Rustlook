@@ -28,6 +28,7 @@ pub mod idle;
 pub mod import;
 pub mod invitations;
 pub mod labels;
+pub mod live;
 mod oauth;
 pub mod phishing;
 pub mod reminders;
@@ -112,6 +113,8 @@ pub struct Service {
     oauth_clients: RwLock<HashMap<OAuthProvider, rustlook_oauth::Client>>,
     oauth_refresh: tokio::sync::Mutex<()>,
     dav_sync: tokio::sync::Mutex<()>,
+    /// Something of a calendar or address book has changed here (see `live.rs`).
+    pim_changed: Arc<tokio::sync::Notify>,
     /// Taken while the list of folders changes, here or on the server.
     folder_list: tokio::sync::Mutex<()>,
     storage_sync: tokio::sync::Mutex<()>,
@@ -153,7 +156,12 @@ impl Service {
         Ok(Self::new(Store::open_in_memory()?, secrets))
     }
 
-    fn new(store: Store, secrets: Arc<dyn SecretStore>) -> Self {
+    fn new(mut store: Store, secrets: Arc<dyn SecretStore>) -> Self {
+        let pim_changed = Arc::new(tokio::sync::Notify::new());
+        store.on_pim_change({
+            let n = pim_changed.clone();
+            move || n.notify_one()
+        });
         Self {
             store: Arc::new(Mutex::new(store)),
             secrets,
@@ -161,6 +169,7 @@ impl Service {
             oauth_clients: RwLock::default(),
             oauth_refresh: tokio::sync::Mutex::new(()),
             dav_sync: tokio::sync::Mutex::new(()),
+            pim_changed,
             folder_list: tokio::sync::Mutex::new(()),
             storage_sync: tokio::sync::Mutex::new(()),
             storage_bucket: tokio::sync::RwLock::new(()),

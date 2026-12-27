@@ -29,6 +29,7 @@ enum Entry {
     Snoozed,
 }
 use rustlook_service::Service;
+use rustlook_service::idle::MailChange;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -60,6 +61,8 @@ struct MailView {
     current: Cell<Option<Entry>>,
     /// IDLE connection; cut when the view closes (e.g. when editing the account).
     idle_tasks: RefCell<Vec<tokio::task::AbortHandle>>,
+    /// What was asked for during a sync, for when it ends.
+    sync_queue: RefCell<Vec<MailChange>>,
     sync_button: gtk::Button,
     spinner: gtk::Spinner,
     /// Reply, reply to all and forward.
@@ -247,6 +250,7 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         search,
         current_message: RefCell::default(),
         idle_tasks: RefCell::default(),
+        sync_queue: RefCell::default(),
         selection,
     });
     *view.this.borrow_mut() = Rc::downgrade(&view);
@@ -411,10 +415,10 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         });
     }
 
-    // Instant new mail (IMAP IDLE); the periodic sync stays as a backup.
+    // Changes as they happen (IMAP IDLE); the periodic sync stays as a backup.
     {
-        let (tx, mut rx) = tokio::sync::mpsc::channel::<()>(1);
-        // Without IDLE in Preferences the inbox is not watched (the periodic sync remains).
+        let (tx, mut rx) = tokio::sync::mpsc::channel::<MailChange>(16);
+        // With it off in Preferences nothing is watched (the periodic sync remains).
         let ids: Vec<i64> = if view.service.settings().mail.idle {
             view.accounts.borrow().iter().map(|a| a.id).collect()
         } else {
@@ -422,17 +426,15 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         };
         for id in ids {
             let (svc, tx) = (view.service.clone(), tx.clone());
-            let task = crate::RUNTIME.spawn(async move { svc.watch_inbox(id, tx).await });
+            let task = crate::RUNTIME.spawn(async move { svc.watch_mail(id, tx).await });
             view.idle_tasks.borrow_mut().push(task.abort_handle());
         }
         drop(tx);
         let weak = Rc::downgrade(&view);
         glib::spawn_future_local(async move {
-            while rx.recv().await.is_some() {
+            while let Some(change) = rx.recv().await {
                 let Some(v) = weak.upgrade() else { break };
-                if v.sync_button.is_sensitive() {
-                    v.sync();
-                }
+                v.sync_only(vec![change]);
             }
         });
     }
@@ -459,6 +461,22 @@ pub fn refresh_layout() {
     for v in views {
         v.apply_layout();
     }
+}
+
+/// Adds a change to the pending ones, together with those of the same account.
+fn add_change(queue: &mut Vec<MailChange>, c: MailChange) {
+    let Some(q) = queue.iter_mut().find(|q| q.account_id == c.account_id) else {
+        return queue.push(c);
+    };
+    q.folders = match (q.folders.take(), c.folders) {
+        (Some(mut a), Some(b)) => {
+            a.extend(b);
+            a.sort();
+            a.dedup();
+            Some(a)
+        }
+        _ => None,
+    };
 }
 
 /// Takes the pages out of the previous layout's containers.
@@ -670,32 +688,60 @@ impl MailView {
         }
     }
 
+    /// Syncs every folder of every account.
     fn sync(self: Rc<Self>) {
+        let all = |a: &rustlook_core::Account| MailChange { account_id: a.id, folders: None };
+        let all = self.accounts.borrow().iter().map(all).collect();
+        self.sync_only(all);
+    }
+
+    /// Syncs what has changed. If a sync is in progress, when it ends.
+    fn sync_only(self: Rc<Self>, changes: Vec<MailChange>) {
+        if !self.sync_button.is_sensitive() {
+            let mut queue = self.sync_queue.borrow_mut();
+            for c in changes {
+                add_change(&mut queue, c);
+            }
+            return;
+        }
         self.sync_button.set_sensitive(false);
         self.spinner.set_visible(true);
-        let accounts: Vec<(i64, String)> =
-            self.accounts.borrow().iter().map(|a| (a.id, a.email.clone())).collect();
+        let accounts: Vec<(MailChange, String)> = {
+            let known = self.accounts.borrow();
+            let email = |id| known.iter().find(|a| a.id == id).map(|a| a.email.clone());
+            changes.into_iter().filter_map(|c| email(c.account_id).map(|e| (c, e))).collect()
+        };
+        // The list of folders itself may have changed.
+        let whole = accounts.iter().any(|(c, _)| c.folders.is_none());
         let svc = self.service.clone();
         glib::spawn_future_local(async move {
             // One failing account does not prevent syncing the others.
             let res = run_bg(async move {
                 let (mut new_messages, mut archived, mut errors) = (0, 0, Vec::new());
-                for (id, email) in accounts {
-                    match svc.sync_account(id).await {
+                let mut changed = whole;
+                for (c, email) in accounts {
+                    match svc.sync_folders(c.account_id, c.folders.as_deref()).await {
                         Ok(r) => {
+                            changed |= r.changed();
                             new_messages += r.new_messages;
                             archived += r.archived;
                         }
-                        Err(e) => errors.push(format!("{email}: {e}")),
+                        Err(e) => {
+                            // Something may have been downloaded before the error.
+                            changed = true;
+                            errors.push(format!("{email}: {e}"));
+                        }
                     }
                 }
-                (new_messages, archived, errors)
+                (new_messages, archived, changed, errors)
             })
             .await;
             self.sync_button.set_sensitive(true);
             self.spinner.set_visible(false);
-            let (new_messages, archived, errors) = res;
-            self.load_folders();
+            let (new_messages, archived, changed, errors) = res;
+            if changed {
+                self.load_folders();
+            }
             if archived > 0 {
                 self.load_messages();
                 self.toasts.add_toast(adw::Toast::new(&match archived {
@@ -718,6 +764,10 @@ impl MailView {
                         .timeout(8)
                         .build(),
                 );
+            }
+            let queue = self.sync_queue.take();
+            if !queue.is_empty() {
+                self.sync_only(queue);
             }
         });
     }

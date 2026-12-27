@@ -177,6 +177,7 @@ impl Store {
                 ],
             )
             .map_err(|err| conflict(err, &trf!("event {}", e.uid)))?;
+        self.pim_changed();
         self.event(self.conn.last_insert_rowid())
     }
 
@@ -212,6 +213,7 @@ impl Store {
                 ],
             )
             .map_err(|err| conflict(err, &trf!("event {uid}", uid = uid)))?;
+        self.pim_changed();
         self.event(id)
     }
 
@@ -310,6 +312,7 @@ impl Store {
                 ],
             )
             .map_err(|e| conflict(e, &trf!("contact {}", c.uid)))?;
+        self.pim_changed();
         self.contact(self.conn.last_insert_rowid())
     }
 
@@ -338,6 +341,7 @@ impl Store {
                 ],
             )
             .map_err(|e| conflict(e, &trf!("contact {uid}", uid = uid)))?;
+        self.pim_changed();
         self.contact(id)
     }
 

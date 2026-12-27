@@ -198,15 +198,32 @@ fn attachments_stored_and_flagged() {
 fn sync_helpers() {
     let (s, inbox) = setup();
     assert_eq!(s.folder_sync_state(inbox).unwrap(), FolderSync::default());
-    let st = FolderSync { uidvalidity: Some(42), uidnext: Some(3) };
+    let st = FolderSync { uidvalidity: Some(42), uidnext: Some(3), modseq: Some(9) };
     s.set_folder_sync_state(inbox, st).unwrap();
     assert_eq!(s.folder_sync_state(inbox).unwrap(), st);
+    assert_eq!(s.folder_message_count(inbox).unwrap(), 2);
+
+    // Any change made here makes the next sync compare the whole folder.
+    let id = s.local_uids(inbox).unwrap()[0].0;
+    let forgotten = |s: &Store| {
+        let was = s.folder_sync_state(inbox).unwrap().modseq.is_none();
+        s.set_folder_sync_state(inbox, st).unwrap();
+        was
+    };
+    assert!(!forgotten(&s));
+    s.set_flags(id, Flags { flagged: true, ..Default::default() }).unwrap();
+    assert!(forgotten(&s));
+    s.set_keywords(id, &["$label1"]).unwrap();
+    assert!(forgotten(&s));
+    s.set_keywords::<&str>(id, &[]).unwrap();
+    assert!(forgotten(&s));
 
     let mut uids: Vec<u32> = s.local_uids(inbox).unwrap().iter().map(|x| x.1).collect();
     uids.sort();
     assert_eq!(uids, [1, 2]);
 
     assert_eq!(s.clear_folder(inbox).unwrap(), 2);
+    assert!(forgotten(&s));
     assert!(s.search("factura", None, 10).unwrap().is_empty());
 
     let acc = s.folder(inbox).unwrap().account_id;

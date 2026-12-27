@@ -114,6 +114,8 @@ impl Graph {
                     events: true,
                     // Microsoft's tasks live in To Do, not in the calendar.
                     tasks: false,
+                    version: None,
+                    token: None,
                 })
             })
             .collect();
@@ -124,8 +126,49 @@ impl Graph {
             color: None,
             events: false,
             tasks: false,
+            version: None,
+            token: None,
         });
         Ok(out)
+    }
+
+    /// Id and etag of every item in a collection, without its content.
+    pub async fn versions(
+        &self,
+        kind: Kind,
+        collection: &str,
+    ) -> Result<Vec<(String, String, Option<Item>)>> {
+        let path = match kind {
+            Kind::Calendar => format!("/me/calendars/{collection}/events?$select=id&$top=1000"),
+            Kind::AddressBook => "/me/contacts?$select=id&$top=1000".to_string(),
+        };
+        let items = self.all(&path).await?;
+        Ok(items
+            .iter()
+            .filter_map(|v| {
+                let etag = v["@odata.etag"].as_str().unwrap_or("");
+                Some((v["id"].as_str()?.to_string(), etag.to_string(), None))
+            })
+            .collect())
+    }
+
+    /// One item: `(id, etag, data)`. `None` if it no longer exists or is not understood.
+    pub async fn get(&self, kind: Kind, id: &str) -> Result<Option<(String, String, Item)>> {
+        let path = match kind {
+            Kind::Calendar => format!("/me/events/{id}?$select={EVENT_FIELDS}"),
+            Kind::AddressBook => format!("/me/contacts/{id}?$select={CONTACT_FIELDS}"),
+        };
+        let resp = self.req(reqwest::Method::GET, &path).send().await?;
+        if resp.status() == reqwest::StatusCode::NOT_FOUND {
+            return Ok(None);
+        }
+        let v = check(resp).await?;
+        let item = match kind {
+            Kind::Calendar => event_from_graph(&v).map(Item::Event),
+            Kind::AddressBook => Some(Item::Card(card_from_graph(&v))),
+        };
+        let etag = v["@odata.etag"].as_str().unwrap_or("").to_string();
+        Ok(item.map(|i| (id.to_string(), etag, i)))
     }
 
     /// Items of a collection: `(id, etag, data)`.

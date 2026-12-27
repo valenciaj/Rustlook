@@ -16,7 +16,7 @@ Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.4.0.
 
 - **Mail**: several IMAP/SMTP, Gmail and Outlook/Microsoft 365 accounts (OAuth, without
   storing the password), with a unified inbox.
-  - Incremental sync and instant notifications (IDLE).
+  - Incremental sync (only what has changed) and instant notifications (IDLE).
   - Local full-text search.
   - HTML mail without remote content, attachments and drafts.
   - Attachments open with a double click in your default program, with a warning for dangerous files.
@@ -184,6 +184,7 @@ only_when_inactive = true
 keep_running = true  # closing the window does not quit, so that notifications arrive
 [calendar]
 sync_minutes = 5
+instant = true       # upload changes at once and ask the servers every minute
 agenda_days = 7
 view = "agenda"      # agenda, week or day: the last one used
 week_start = "monday" # monday, saturday or sunday

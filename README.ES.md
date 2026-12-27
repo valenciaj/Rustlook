@@ -16,7 +16,7 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas. Última versión:
 
 - **Correo**: varias cuentas IMAP/SMTP, Gmail y Outlook/Microsoft 365 (OAuth, sin
   guardar la contraseña), con bandeja unificada.
-  - Sincronización incremental y avisos al instante (IDLE).
+  - Sincronización incremental (solo lo que ha cambiado) y avisos al instante (IDLE).
   - Búsqueda local de texto completo.
   - Correo HTML sin contenido remoto, adjuntos y borradores.
   - Los adjuntos se abren con doble clic en tu programa por defecto, con aviso si son peligrosos.
@@ -187,6 +187,7 @@ only_when_inactive = true
 keep_running = true  # cerrar la ventana no termina Rustlook, para que lleguen los avisos
 [calendar]
 sync_minutes = 5
+instant = true       # subir los cambios al momento y preguntar a los servidores cada minuto
 agenda_days = 7
 view = "agenda"      # agenda, week (semana) o day (día): la última usada
 week_start = "monday" # monday (lunes), saturday (sábado) o sunday (domingo)

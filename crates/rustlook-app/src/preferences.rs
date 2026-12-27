@@ -509,6 +509,7 @@ struct General {
     notify_inactive: adw::SwitchRow,
     background: adw::SwitchRow,
     cal_sync: adw::SpinRow,
+    cal_instant: adw::SwitchRow,
     agenda_days: adw::SpinRow,
     week_start: adw::ComboRow,
     day_start: adw::SpinRow,
@@ -569,7 +570,10 @@ impl General {
             .with_icon("view-refresh-symbolic"),
             idle: switch(
                 tr("Instant new mail"),
-                tr("Keeps the inbox open (IMAP IDLE). Takes effect on restart."),
+                tr(
+                    "Keeps the inbox open (IMAP IDLE) and looks at the other folders every minute. \
+                    Takes effect on restart.",
+                ),
                 c.mail.idle,
             )
             .with_icon("mail-send-receive-symbolic"),
@@ -645,6 +649,12 @@ impl General {
                 c.calendar.sync_minutes,
             )
             .with_icon("view-refresh-symbolic"),
+            cal_instant: switch(
+                tr("Instant calendar and contacts"),
+                tr("Uploads your changes at once and asks the servers every minute"),
+                c.calendar.instant,
+            )
+            .with_icon("mail-send-receive-symbolic"),
             agenda_days: spin(
                 tr("Days in the agenda"),
                 tr("Starting from the chosen day"),
@@ -782,6 +792,7 @@ impl General {
             tr("Calendar and contacts"),
             &[
                 g.cal_sync.upcast_ref(),
+                g.cal_instant.upcast_ref(),
                 g.agenda_days.upcast_ref(),
                 g.week_start.upcast_ref(),
                 g.day_start.upcast_ref(),
@@ -882,6 +893,7 @@ impl General {
         c.notifications.only_when_inactive = self.notify_inactive.is_active();
         c.background.keep_running = self.background.is_active();
         c.calendar.sync_minutes = n(&self.cal_sync);
+        c.calendar.instant = self.cal_instant.is_active();
         c.calendar.agenda_days = n(&self.agenda_days);
         if let Some(w) = WeekStart::ALL.get(self.week_start.selected() as usize) {
             c.calendar.week_start = *w;

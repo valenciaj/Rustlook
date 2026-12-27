@@ -6,6 +6,7 @@ use async_imap::types::{Fetch, Flag, NameAttribute};
 use futures_util::TryStreamExt;
 use rustlook_core::{Flags, FolderRole, NewMessage, Security, ServerConfig};
 use rustlook_i18n::tr;
+use std::collections::HashSet;
 use tokio::net::TcpStream;
 use tokio_native_tls::TlsStream;
 
@@ -28,6 +29,19 @@ pub struct FolderStatus {
     pub uidvalidity: u32,
     pub uidnext: Option<u32>,
     pub exists: u32,
+    /// Grows with every change in the folder (CONDSTORE, RFC 7162), if the server keeps it.
+    pub modseq: Option<u64>,
+}
+
+/// What the server says about a folder without selecting it: if two are the same, nothing has
+/// changed (without `modseq`, some flag changes may go unnoticed).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FolderGlance {
+    pub uidvalidity: Option<u32>,
+    pub uidnext: Option<u32>,
+    pub exists: u32,
+    pub unseen: Option<u32>,
+    pub modseq: Option<u64>,
 }
 
 /// SASL XOAUTH2: the first response carries the token; if the server answers with a challenge
@@ -46,6 +60,8 @@ impl async_imap::Authenticator for XOAuth2 {
 
 pub struct ImapClient {
     session: Session,
+    /// Does the server announce CONDSTORE? Asked only once.
+    condstore: Option<bool>,
 }
 
 /// Flags that the user sets by hand.
@@ -114,7 +130,7 @@ impl ImapClient {
             async_imap::error::Error::No(_) | async_imap::error::Error::Bad(_) => Error::Auth,
             other => other.into(),
         })?;
-        Ok(Self { session })
+        Ok(Self { session, condstore: None })
     }
 
     /// Lists every folder, with its special role (RFC 6154) or one inferred from the name.
@@ -176,13 +192,46 @@ impl ImapClient {
 
     /// Selects a folder in read/write mode.
     pub async fn select(&mut self, path: &str) -> Result<FolderStatus> {
-        let mb = self.session.select(path).await?;
+        let mb = if self.supports_condstore().await? {
+            self.session.select_condstore(path).await?
+        } else {
+            self.session.select(path).await?
+        };
         Ok(FolderStatus {
             uidvalidity: mb.uid_validity.ok_or_else(|| {
                 Error::Protocol(tr("the server does not send UIDVALIDITY").into())
             })?,
             uidnext: mb.uid_next,
             exists: mb.exists,
+            modseq: mb.highest_modseq.filter(|m| *m > 0),
+        })
+    }
+
+    /// Does the server number the changes of each folder (CONDSTORE, RFC 7162)?
+    pub async fn supports_condstore(&mut self) -> Result<bool> {
+        if let Some(yes) = self.condstore {
+            return Ok(yes);
+        }
+        let caps = self.session.capabilities().await?;
+        let yes = caps.has_str("CONDSTORE") || caps.has_str("QRESYNC");
+        self.condstore = Some(yes);
+        Ok(yes)
+    }
+
+    /// Looks at a folder without selecting it (STATUS).
+    pub async fn glance(&mut self, path: &str) -> Result<FolderGlance> {
+        let items = if self.supports_condstore().await? {
+            "(MESSAGES UIDNEXT UIDVALIDITY UNSEEN HIGHESTMODSEQ)"
+        } else {
+            "(MESSAGES UIDNEXT UIDVALIDITY UNSEEN)"
+        };
+        let mb = self.session.status(path, items).await?;
+        Ok(FolderGlance {
+            uidvalidity: mb.uid_validity,
+            uidnext: mb.uid_next,
+            exists: mb.exists,
+            unseen: mb.unseen,
+            modseq: mb.highest_modseq.filter(|m| *m > 0),
         })
     }
 
@@ -203,6 +252,26 @@ impl ImapClient {
         let fetches: Vec<Fetch> =
             self.session.uid_fetch("1:*", "(UID FLAGS)").await?.try_collect().await?;
         Ok(fetches.iter().filter_map(|f| Some((f.uid?, flags_of(f), keywords_of(f)))).collect())
+    }
+
+    /// Like [`uids_flags_keywords`](Self::uids_flags_keywords), only for the messages that are new
+    /// or have changed after `modseq` (CONDSTORE). It says nothing about deleted ones.
+    pub async fn changed_since(
+        &mut self,
+        status: &FolderStatus,
+        modseq: u64,
+    ) -> Result<Vec<(u32, Flags, Vec<String>)>> {
+        if status.exists == 0 {
+            return Ok(Vec::new());
+        }
+        let query = format!("(UID FLAGS) (CHANGEDSINCE {modseq})");
+        let fetches: Vec<Fetch> = self.session.uid_fetch("1:*", query).await?.try_collect().await?;
+        Ok(fetches.iter().filter_map(|f| Some((f.uid?, flags_of(f), keywords_of(f)))).collect())
+    }
+
+    /// UIDs of every message in the selected folder.
+    pub async fn uids(&mut self) -> Result<HashSet<u32>> {
+        Ok(self.session.uid_search("ALL").await?)
     }
 
     /// Adds and removes keywords (labels) on a message in the selected folder.
@@ -381,6 +450,17 @@ impl ImapClient {
         Ok(self.session.capabilities().await?.has_str("IDLE"))
     }
 
+    /// Has the server mentioned, while answering something else, that messages arrived in the
+    /// selected folder or went away? Forgets it once told.
+    pub fn take_noticed(&mut self) -> bool {
+        use async_imap::types::UnsolicitedResponse as U;
+        let mut noticed = false;
+        while let Ok(r) = self.session.unsolicited_responses.try_recv() {
+            noticed |= matches!(r, U::Exists(_) | U::Expunge(_));
+        }
+        noticed
+    }
+
     /// Waits in IDLE on the selected folder until there are changes or `timeout` passes. Returns
     /// the client (ready for other commands) and whether there were changes. Servers cut IDLE at
     /// 30 min: use less than that.
@@ -391,7 +471,7 @@ impl ImapClient {
         let (wait, _stop) = handle.wait_with_timeout(timeout);
         let changed = matches!(wait.await?, IdleResponse::NewData(_));
         let session = handle.done().await?;
-        Ok((Self { session }, changed))
+        Ok((Self { session, condstore: self.condstore }, changed))
     }
 
     pub async fn logout(mut self) -> Result<()> {

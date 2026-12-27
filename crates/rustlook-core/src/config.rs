@@ -207,7 +207,7 @@ impl Layout {
 pub struct MailConfig {
     /// Minutes between automatic syncs (0 = manual only).
     pub sync_minutes: u32,
-    /// Instant new mail (IMAP IDLE).
+    /// Instant new mail (IMAP IDLE), and a look at the other folders every minute.
     pub idle: bool,
     /// Messages shown per folder or search.
     pub page_size: u32,
@@ -352,6 +352,8 @@ impl Default for NotificationConfig {
 pub struct CalendarConfig {
     /// Minutes between CalDAV/CardDAV/Graph syncs (0 = manual only).
     pub sync_minutes: u32,
+    /// Upload the changes at once and ask the servers every minute.
+    pub instant: bool,
     /// Days shown in the agenda, starting from the selected one.
     pub agenda_days: u32,
     /// View used last.
@@ -374,6 +376,7 @@ impl Default for CalendarConfig {
     fn default() -> Self {
         Self {
             sync_minutes: 5,
+            instant: true,
             agenda_days: 7,
             view: CalendarMode::default(),
             week_start: WeekStart::default(),

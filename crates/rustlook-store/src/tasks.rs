@@ -106,6 +106,7 @@ impl Store {
         t.validate().map_err(invalid)?;
         self.check_task_calendar(t.calendar_id)?;
         let id = self.save_task(None, &t.clone().normalized(Utc::now()), None)?;
+        self.pim_changed();
         self.task(id)
     }
 
@@ -126,6 +127,7 @@ impl Store {
             t.completed = old.task.completed;
         }
         self.save_task(Some(id), &t.normalized(Utc::now()), None)?;
+        self.pim_changed();
         self.task(id)
     }
 

@@ -7,4 +7,4 @@ pub mod itip;
 mod text;
 pub mod vcard;
 
-pub use client::{Auth, Client, Collection, Error, Kind, Resource, Result};
+pub use client::{Auth, Changes, Client, Collection, Error, Kind, Resource, Result};
