@@ -5,8 +5,10 @@
 pub mod imap;
 pub mod invite;
 pub mod parse;
+pub mod picture;
 pub mod secure;
 pub mod smtp;
+mod xface;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {

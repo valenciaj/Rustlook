@@ -12,6 +12,7 @@ pub mod labels;
 pub mod mailto;
 pub mod model;
 pub mod phishing;
+pub mod photo;
 pub mod pim;
 pub mod reminder;
 pub mod reply;

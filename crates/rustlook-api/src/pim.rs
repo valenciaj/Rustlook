@@ -6,7 +6,8 @@ use axum::{
     Json, Router,
     extract::rejection::JsonRejection,
     extract::{Path, Query, State},
-    http::StatusCode,
+    http::{StatusCode, header},
+    response::{IntoResponse, Response},
     routing::get,
 };
 use chrono::{DateTime, Utc};
@@ -37,6 +38,8 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/contacts/merge", axum::routing::post(merge_contacts))
         .route("/contact-categories", get(contact_categories))
         .route("/contacts/{id}", get(get_contact).put(update_contact).delete(delete_contact))
+        .route("/contacts/{id}/photo", get(contact_photo))
+        .route("/messages/{id}/avatar", get(sender_avatar))
         .route("/contact-groups", get(list_contact_groups).post(add_contact_group))
         .route(
             "/contact-groups/{id}",
@@ -46,6 +49,30 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/dav-accounts/cloud", axum::routing::post(link_cloud))
         .route("/dav-accounts/{id}", axum::routing::delete(delete_dav_account))
         .route("/dav-accounts/{id}/sync", axum::routing::post(sync_dav_account))
+}
+
+fn picture(data: Option<Vec<u8>>) -> Result<Response, ApiError> {
+    let known = data.and_then(|d| Some((rustlook_core::photo::media_type(&d)?, d)));
+    let Some((kind, data)) = known else {
+        return Err(rustlook_store::Error::NotFound.into());
+    };
+    Ok(([(header::CONTENT_TYPE, kind)], data).into_response())
+}
+
+async fn contact_photo(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+) -> Result<Response, ApiError> {
+    let data = st.service.store().contact_photo(id)?;
+    picture(data)
+}
+
+async fn sender_avatar(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+) -> Result<Response, ApiError> {
+    let avatar = st.service.sender_avatars(&[id])?.remove(&id);
+    picture(avatar.map(|a| a.data.to_vec()))
 }
 
 fn body<T>(b: Result<Json<T>, JsonRejection>) -> Result<T, ApiError> {

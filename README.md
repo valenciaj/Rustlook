@@ -53,6 +53,10 @@ Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.4.0.
   - Categories to sort them and custom fields for anything else. Categories sync with CardDAV and
     Microsoft 365, but not with Google; custom fields, only with some CardDAV servers.
   - Finds duplicate contacts and merges them, showing the result first.
+- **Pictures of people** in the message list and in the open message: those of your contacts (from
+  CardDAV, Google or Microsoft 365) and the ones that come in the message (`Face`, `X-Face` or an
+  attached vCard). They are never looked up on the internet, and a sender that looks forged only
+  gets initials.
 - **Tasks**: list with due date, priority and notifications; tasks falling due appear in
   the agenda. They sync over CalDAV (VTODO).
 - **Two-way sync** of calendar and contacts with:

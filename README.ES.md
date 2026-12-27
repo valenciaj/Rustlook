@@ -55,6 +55,9 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas. Última versión:
     sincronizan con CardDAV y Microsoft 365, pero no con Google; los campos personalizados, solo
     con algunos servidores CardDAV.
   - Encuentra contactos duplicados y los fusiona, enseñando antes el resultado.
+- **Fotos de las personas** en la lista de mensajes y en el mensaje abierto: las de tus contactos (de
+  CardDAV, Google o Microsoft 365) y las que vienen en el mensaje (`Face`, `X-Face` o una vCard
+  adjunta). Nunca se buscan en internet, y un remitente que parece falso solo lleva sus iniciales.
 - **Tareas**: lista con fecha límite, prioridad y avisos; las que vencen salen en la
   agenda. Se sincronizan por CalDAV (VTODO).
 - **Sincronización** de calendario y contactos en los dos sentidos con:

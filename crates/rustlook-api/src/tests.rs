@@ -432,10 +432,42 @@ async fn calendar_and_contacts() {
         "emails": ["pepe@example.org"]});
     let (s, contact) = send(app.clone(), "POST", "/v1/contacts", None, Some(c)).await;
     assert_eq!(s, StatusCode::CREATED);
+    let photo = format!("/v1/contacts/{}/photo", contact["id"]);
+    assert_eq!(get(app.clone(), &photo, None).await.0, StatusCode::NOT_FOUND);
     let (_, found) = get(app.clone(), "/v1/contacts?q=pepe", None).await;
     assert_eq!(found[0]["id"], contact["id"]);
     let (_, none) = get(app.clone(), "/v1/contacts?q=zzz", None).await;
     assert!(none.as_array().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn pictures_of_contacts_and_senders() {
+    const GIF: &[u8] = b"GIF89a\x01\0\x01\0\0\0\0;";
+    let st = state(false);
+    let id = {
+        let s = st.service.store();
+        let c = rustlook_core::NewContact {
+            address_book_id: s.address_books().unwrap()[0].id,
+            full_name: "Equis".into(),
+            // The sender of the message there is.
+            emails: vec!["x@example.org".into()],
+            ..Default::default()
+        };
+        let id = s.add_contact(&c).unwrap().id;
+        s.set_contact_photo(id, Some(GIF)).unwrap();
+        id
+    };
+    let app = router(st);
+    for path in [format!("/v1/contacts/{id}/photo"), "/v1/messages/1/avatar".into()] {
+        let req = Request::builder().uri(&path).body(Body::empty()).unwrap();
+        let res = app.clone().oneshot(req).await.unwrap();
+        assert_eq!(res.status(), StatusCode::OK, "{path}");
+        assert_eq!(res.headers()["content-type"], "image/gif");
+        let data = axum::body::to_bytes(res.into_body(), usize::MAX).await.unwrap();
+        assert_eq!(&data[..], GIF);
+    }
+    let (s, _) = get(app, "/v1/messages/999/avatar", None).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
 }
 
 #[tokio::test]

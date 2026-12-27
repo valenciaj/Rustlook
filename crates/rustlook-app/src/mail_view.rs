@@ -847,8 +847,13 @@ impl MailView {
             crate::thread_view::group_none(list)
         };
         let mut expanders = Vec::new();
+        let mut avatars = Vec::new();
+        let with_avatars = self.service.settings().view.avatars;
         for t in &threads {
-            let row = message_row(&crate::thread_view::row_summary(t), shown);
+            let m = crate::thread_view::row_summary(t);
+            let avatar = with_avatars.then(|| crate::avatars::sender(&m));
+            let row = message_row(&m, shown, avatar.as_ref());
+            avatars.extend(avatar.map(|a| (m.id, a)));
             crate::thread_view::add_badge(&row, t);
             if let Some(b) = crate::thread_view::add_expander(&self.service, &row, t) {
                 let (weak, r) = (self.this.borrow().clone(), row.clone());
@@ -862,6 +867,7 @@ impl MailView {
             self.selection.add_check(&row);
             self.messages.append(&row);
         }
+        crate::avatars::show_senders(&self.service, avatars);
         let list = threads.iter().map(crate::thread_view::to_open).collect();
         *self.thread_rows.borrow_mut() = threads;
         drop(labels);
@@ -1013,7 +1019,7 @@ impl MailView {
             }
         };
         self.reader.append(&subject);
-        self.reader.append(&meta);
+        self.reader.append(&crate::avatars::header(&self.service, &m, &meta));
         self.show_reader_labels(&m.labels);
         self.reader.append(&self.reader_labels);
         self.reader.append(&crate::unsubscribe_bar::bar(&self.service, m.id, &self.toasts));
@@ -1081,9 +1087,9 @@ impl MailView {
             }
             if let Some(row) = thread_row.filter(|_| thread_unread == 0) {
                 row.remove_css_class("unread");
-                if let Some(child) = row.child() {
-                    child.remove_css_class("unread");
-                    set_bold(&child, false);
+                if let Some(text) = crate::thread_view::row_text(&row) {
+                    text.remove_css_class("unread");
+                    set_bold(&text, false);
                 }
             }
             let flags = rustlook_core::Flags { seen: true, ..m.flags };
@@ -1536,7 +1542,11 @@ fn display_name(f: &Folder) -> String {
     }
 }
 
-fn message_row(m: &MessageSummary, labels: &[Label]) -> gtk::ListBoxRow {
+fn message_row(
+    m: &MessageSummary,
+    labels: &[Label],
+    avatar: Option<&adw::Avatar>,
+) -> gtk::ListBoxRow {
     let sender = m
         .from
         .as_ref()
@@ -1571,7 +1581,14 @@ fn message_row(m: &MessageSummary, labels: &[Label]) -> gtk::ListBoxRow {
         b.append(&chips);
     }
     set_bold(b.upcast_ref(), !m.flags.seen);
-    gtk::ListBoxRow::builder().child(&b).build()
+    b.set_hexpand(true);
+    // The text is always the last one: see `thread_view::row_text`.
+    let content = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+    if let Some(a) = avatar {
+        content.append(a);
+    }
+    content.append(&b);
+    gtk::ListBoxRow::builder().child(&content).build()
 }
 
 fn label(text: &str, expand: bool, classes: &[&str]) -> gtk::Label {

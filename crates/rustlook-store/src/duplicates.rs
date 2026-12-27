@@ -69,6 +69,12 @@ impl Store {
                 "UPDATE contact_group_members SET contact_id = ?1 WHERE contact_id = ?2",
                 [keep, id],
             )?;
+            // The picture of the first one that has any.
+            tx.execute(
+                "INSERT OR IGNORE INTO contact_photos (contact_id, data)
+                 SELECT ?1, data FROM contact_photos WHERE contact_id = ?2",
+                [keep, id],
+            )?;
             self.delete_contact(id)?;
         }
         // If they shared an address, the group had it twice.

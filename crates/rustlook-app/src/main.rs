@@ -14,6 +14,7 @@ mod appearance;
 mod archive_prefs;
 mod attachment_reminder;
 mod attachments;
+mod avatars;
 mod background;
 mod calendar_grid;
 mod calendar_layout;

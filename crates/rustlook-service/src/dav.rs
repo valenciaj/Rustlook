@@ -7,6 +7,7 @@
 
 use crate::graph::{self, Graph, Item};
 use crate::{Result, Service};
+use futures_util::stream::{self, StreamExt};
 use rustlook_core::{
     AuthMethod, Credential, DavAccount, NewContact, NewEvent, NewTask, OAuthProvider,
 };
@@ -300,10 +301,13 @@ impl Service {
                 report.deleted += 1;
             }
         }
-        // After updating from a version without notices or categories, everything is read once more.
+        // After updating from a version without notices, categories or pictures, everything is read once more.
         let reread = match kind {
             Kind::Calendar => !self.store().calendar_reminders_read(local)?,
-            Kind::AddressBook => self.store().categories_to_read(local)?,
+            Kind::AddressBook => {
+                let store = self.store();
+                store.categories_to_read(local)? || store.photos_to_read(local)?
+            }
         };
         let changed: Vec<&(String, String, Option<Item>)> = listed
             .iter()
@@ -339,6 +343,7 @@ impl Service {
                 }
             }
         }
+        let mut photos = remote.photos(&got).await;
         for (href, etag, item) in got {
             let saved = match item {
                 Item::Event(e) => self.store().upsert_remote_event(
@@ -393,7 +398,13 @@ impl Service {
                         },
                         custom: c.custom.unwrap_or(here.custom),
                     };
-                    store.upsert_remote_contact(&href, Some(&etag), &new)
+                    store.upsert_remote_contact(&href, Some(&etag), &new).and_then(|id| {
+                        // If it could not be read, the one there was stays.
+                        if let Some(photo) = photos.remove(&href) {
+                            store.set_contact_photo(id, photo.as_deref())?;
+                        }
+                        Ok(id)
+                    })
                 }
             };
             match saved {
@@ -403,6 +414,9 @@ impl Service {
         }
         if reread && kind == Kind::Calendar {
             self.store().set_calendar_reminders_read(local)?;
+        }
+        if reread && kind == Kind::AddressBook {
+            self.store().set_photos_read(local)?;
         }
         Ok(())
     }
@@ -478,6 +492,7 @@ impl Service {
             DavCollection::AddressBook => {
                 let known = self.store().contact_categories_known(id)?;
                 let c = self.store().contact(id)?.contact;
+                let photo = self.store().contact_photo(id)?.map(vcard::Photo::Data);
                 Item::Card(vcard::Card {
                     uid: c.uid,
                     full_name: c.full_name,
@@ -487,10 +502,31 @@ impl Service {
                     notes: c.notes,
                     categories: known.then_some(c.categories),
                     custom: Some(c.custom),
+                    photo,
                 })
             }
         })
     }
+}
+
+/// Picture of the contact at `href`, or `None` if it could not be downloaded.
+async fn read_photo(
+    client: &Client,
+    href: String,
+    photo: Option<vcard::Photo>,
+) -> Option<(String, Option<Vec<u8>>)> {
+    let data = match photo {
+        None => None,
+        Some(vcard::Photo::Data(data)) => Some(data),
+        Some(vcard::Photo::Link(url)) => match client.photo(&url).await {
+            Ok(data) => data,
+            Err(e) => {
+                tracing::warn!("could not download the picture of a contact: {e}");
+                return None;
+            }
+        },
+    };
+    Some((href, data))
 }
 
 /// Calendar and contacts server: CalDAV/CardDAV (with the Google mail account if linked) or
@@ -574,10 +610,45 @@ impl Remote {
             Remote::Graph(g, _) => {
                 let id = item.href.as_deref().filter(|h| !is_pending(h));
                 match g.put(collection, id, item.etag.as_deref(), data).await {
-                    Ok((id, etag)) => Ok(Some((id, etag))),
+                    Ok((new, etag)) => {
+                        if let (None, Item::Card(vcard::Card { photo: Some(p), .. })) = (id, data)
+                            && let vcard::Photo::Data(p) = p
+                            && let Err(e) = g.put_photo(&new, p.clone()).await
+                        {
+                            tracing::warn!("could not upload the picture of a contact: {e}");
+                        }
+                        Ok(Some((new, etag)))
+                    }
                     Err(graph::Error::Conflict) => Ok(None),
                     Err(e) => Err(e.into()),
                 }
+            }
+        }
+    }
+
+    /// Pictures of the contacts among these items, by `href`: `None` if they have none. Those that
+    /// could not be downloaded are missing.
+    async fn photos(&self, items: &[(String, String, Item)]) -> HashMap<String, Option<Vec<u8>>> {
+        // Copied: with references in the stream, the compiler cannot tell that it is `Send`.
+        let cards: Vec<(String, Option<vcard::Photo>)> = items
+            .iter()
+            .filter_map(|(href, _, i)| match i {
+                Item::Card(c) => Some((href.clone(), c.photo.clone())),
+                _ => None,
+            })
+            .collect();
+        match self {
+            Remote::Dav(client, _) => {
+                let read = cards.into_iter().map(|(href, photo)| read_photo(client, href, photo));
+                let read: Vec<_> = stream::iter(read).buffer_unordered(6).collect().await;
+                read.into_iter().flatten().collect()
+            }
+            Remote::Graph(g, _) => {
+                let ids: Vec<String> = cards.into_iter().map(|(href, _)| href).collect();
+                g.photos(&ids).await.unwrap_or_else(|e| {
+                    tracing::warn!("could not download the pictures of the contacts: {e}");
+                    HashMap::new()
+                })
             }
         }
     }

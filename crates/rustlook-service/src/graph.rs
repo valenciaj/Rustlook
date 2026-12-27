@@ -4,13 +4,16 @@
 //! Works the same as CalDAV/CardDAV: `href` is the Graph id and `etag` its
 //! `@odata.etag`. Contacts go to the main folder ("Contacts").
 
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
 use chrono::{DateTime, Datelike, Duration, NaiveDate, NaiveDateTime, Utc};
-use rustlook_core::{MAX_REMINDER_MINUTES, Reminder};
+use rustlook_core::{MAX_REMINDER_MINUTES, Reminder, photo};
 use rustlook_dav::ical::{IcalEvent, IcalTodo};
 use rustlook_dav::vcard::Card;
 use rustlook_dav::{Collection, Kind};
 use rustlook_i18n::tr;
 use serde_json::{Value, json};
+use std::collections::HashMap;
 
 /// Local id of the main contacts folder.
 pub const CONTACTS: &str = "contacts";
@@ -156,6 +159,48 @@ impl Graph {
                 Some((id, etag, item))
             })
             .collect())
+    }
+
+    /// Pictures of these contacts: `Some(None)` if they have none, and nothing about those that
+    /// could not be known.
+    pub async fn photos(&self, ids: &[String]) -> Result<HashMap<String, Option<Vec<u8>>>> {
+        let mut out = HashMap::new();
+        // Outlook serves at most four requests at once for the same mailbox.
+        for ids in ids.chunks(4) {
+            let requests: Vec<Value> = ids
+                .iter()
+                .enumerate()
+                .map(|(i, id)| {
+                    let url = format!("/me/contacts/{id}/photo/$value");
+                    json!({"id": i.to_string(), "method": "GET", "url": url})
+                })
+                .collect();
+            let body = json!({ "requests": requests });
+            let v =
+                check(self.req(reqwest::Method::POST, "/$batch").json(&body).send().await?).await?;
+            for r in v["responses"].as_array().into_iter().flatten() {
+                let id = r["id"].as_str().and_then(|i| ids.get(i.parse::<usize>().ok()?));
+                let Some(id) = id else { continue };
+                match r["status"].as_u64() {
+                    Some(200) => {
+                        let data = r["body"].as_str().and_then(|b| STANDARD.decode(b).ok());
+                        let data = data.filter(|d| photo::media_type(d).is_some());
+                        out.insert(id.clone(), data);
+                    }
+                    Some(404) => {
+                        out.insert(id.clone(), None);
+                    }
+                    status => tracing::warn!(?status, "could not read the picture of a contact"),
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    pub async fn put_photo(&self, id: &str, data: Vec<u8>) -> Result<()> {
+        let kind = photo::media_type(&data).unwrap_or("image/jpeg");
+        let req = self.req(reqwest::Method::PUT, &format!("/me/contacts/{id}/photo/$value"));
+        check(req.header("Content-Type", kind).body(data).send().await?).await.map(|_| ())
     }
 
     /// Creates (without `id`) or changes an item. Returns `(id, etag)`.
@@ -448,6 +493,8 @@ pub fn card_from_graph(v: &Value) -> Card {
         categories: Some(strs("categories")),
         // Graph has no place for them: they stay on this computer.
         custom: None,
+        // It is asked for apart: see `Graph::photos`.
+        photo: None,
     }
 }
 
@@ -573,6 +620,7 @@ mod tests {
             notes: "n".into(),
             categories: Some(vec!["Amigos".into()]),
             custom: None,
+            photo: None,
         };
         let mut g = card_to_graph(&c);
         assert_eq!(g["givenName"], "Ana");

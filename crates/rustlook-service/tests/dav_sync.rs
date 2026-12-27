@@ -5,12 +5,14 @@
 use chrono::{TimeZone, Utc};
 use rustlook_core::{CustomField, NewContact, NewEvent};
 use rustlook_dav::ical::{IcalEvent, parse_event, to_ics};
-use rustlook_dav::vcard::{Card, parse_card, to_vcf};
+use rustlook_dav::vcard::{Card, Photo, parse_card, to_vcf};
 use rustlook_dav::{Client, Kind};
 use rustlook_secrets::{MemorySecrets, SecretKind, SecretStore};
 use rustlook_service::Service;
 use rustlook_store::DavCollection;
 use std::sync::Arc;
+
+const GIF: &[u8] = b"GIF89a\x01\0\x01\0\0\0\0;";
 
 #[tokio::test]
 async fn sync_both_ways() {
@@ -42,6 +44,7 @@ async fn sync_both_ways() {
         uid: format!("c{tag}"),
         full_name: "Pepe".into(),
         emails: vec!["pepe@example.org".into()],
+        photo: Some(Photo::Data(GIF.to_vec())),
         ..Default::default()
     };
     let pepe_url = format!("{book_url}c{tag}.vcf");
@@ -82,6 +85,8 @@ async fn sync_both_ways() {
     let ev_id = items[0].id;
     assert_eq!(svc.store().event(ev_id).unwrap().event.summary, "Reunión");
     let pepe_id = svc.store().sync_items(DavCollection::AddressBook, book).unwrap()[0].id;
+
+    assert_eq!(svc.store().contact_photo(pepe_id).unwrap().as_deref(), Some(GIF));
 
     // No changes: nothing moves.
     let r = svc.sync_dav(acc.id).await.unwrap();

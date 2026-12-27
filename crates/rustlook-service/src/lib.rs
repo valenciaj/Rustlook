@@ -13,6 +13,7 @@ pub mod actions;
 mod aliases;
 pub mod archive;
 mod autoreply;
+pub mod avatars;
 pub mod bulk;
 pub mod calendar;
 pub mod checks;

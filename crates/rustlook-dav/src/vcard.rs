@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! vCard contacts (RFC 6350 and 2426): what Rustlook stores of a card.
 
-use rustlook_core::CustomField;
+use base64::Engine as _;
+use rustlook_core::{CustomField, photo};
 
 use crate::text::{escape, fold, parse_line, split_escaped, unescape, unfold};
 
@@ -16,6 +17,17 @@ pub struct Card {
     /// `None`: the card says nothing about them, and not every server keeps them.
     pub categories: Option<Vec<String>>,
     pub custom: Option<Vec<CustomField>>,
+    pub photo: Option<Photo>,
+}
+
+/// Picture of the person.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Photo {
+    /// Image file of a kind that can be shown.
+    Data(Vec<u8>),
+    /// The card only says where it is. Anyone can write that address in a card: see
+    /// [`crate::Client::photo`] before asking for it.
+    Link(String),
 }
 
 /// Custom fields: a text with the label in its first line and then the value. It is a single text
@@ -59,6 +71,7 @@ pub fn parse_card(vcf: &str) -> Option<Card> {
                 card.organization = unescape(first.trim());
             }
             "NOTE" => card.notes = unescape(&p.value),
+            "PHOTO" if card.photo.is_none() => card.photo = parse_photo(&p.value),
             "CATEGORIES" => card.categories.get_or_insert_default().extend(
                 split_escaped(&p.value, ',')
                     .iter()
@@ -75,6 +88,43 @@ pub fn parse_card(vcf: &str) -> Option<Card> {
         }
     }
     None
+}
+
+/// The value may be base64 (vCard 2.1 and 3.0), a `data:` URI (4.0) or the address of the image.
+fn parse_photo(value: &str) -> Option<Photo> {
+    let value = unescape(value.trim());
+    let lower = value.get(..8).unwrap_or_default().to_ascii_lowercase();
+    if lower.starts_with("https://") || lower.starts_with("http://") {
+        return Some(Photo::Link(value));
+    }
+    let text = match lower.starts_with("data:") {
+        true => value.split_once(";base64,")?.1,
+        false => value.as_str(),
+    };
+    if text.len() / 4 * 3 > photo::MAX_BYTES {
+        return None;
+    }
+    let text: String = text.chars().filter(|c| !c.is_whitespace() && *c != '=').collect();
+    let data = base64::engine::general_purpose::STANDARD_NO_PAD.decode(text).ok()?;
+    photo::media_type(&data).map(|_| Photo::Data(data))
+}
+
+/// `v4`: as vCard 4.0 writes it.
+fn photo_line(p: &Photo, v4: bool) -> Option<String> {
+    Some(match p {
+        Photo::Data(data) => {
+            let kind = photo::media_type(data)?;
+            let text = base64::engine::general_purpose::STANDARD.encode(data);
+            if v4 {
+                format!("PHOTO:data:{kind};base64,{text}")
+            } else {
+                let kind = kind.trim_start_matches("image/").to_uppercase();
+                format!("PHOTO;ENCODING=b;TYPE={kind}:{text}")
+            }
+        }
+        Photo::Link(url) if v4 => format!("PHOTO:{url}"),
+        Photo::Link(url) => format!("PHOTO;VALUE=uri:{url}"),
+    })
 }
 
 /// vCard 3.0 card (the one almost every server and phone understands).
@@ -105,6 +155,9 @@ pub fn to_vcf(c: &Card) -> String {
     }
     for f in c.custom.iter().flatten() {
         put(custom_line(f));
+    }
+    if let Some(l) = c.photo.as_ref().and_then(|p| photo_line(p, false)) {
+        put(l);
     }
     put("END:VCARD".into());
     out
@@ -175,6 +228,12 @@ pub fn update_vcf(vcf: &str, c: &Card) -> Option<String> {
         new.extend(l.is_empty().then(|| format!("{CUSTOM}:")));
     }
 
+    // The one on the server, even if it is of an unknown kind, is never replaced.
+    if let Some(p) = c.photo.as_ref().filter(|_| !body.iter().any(|l| is(l, "PHOTO"))) {
+        let v4 = body.iter().any(|l| is(l, "VERSION") && l.trim_end().ends_with(":4.0"));
+        new.extend(photo_line(p, v4));
+    }
+
     let mut lines: Vec<&String> =
         body.iter().filter(|l| !replaced.iter().any(|n| is(l, n))).collect();
     lines.extend(&new);
@@ -220,6 +279,41 @@ mod tests {
         assert_eq!(c.notes, "Hola\nadiós");
     }
 
+    const GIF: &[u8] = b"GIF89a\x01\0\x01\0\0\0\0;";
+
+    #[test]
+    fn photos() {
+        let photo = |line: &str| {
+            parse_card(&format!("BEGIN:VCARD\nFN:A\n{line}\nEND:VCARD\n")).unwrap().photo
+        };
+        let gif = Some(Photo::Data(GIF.to_vec()));
+        assert_eq!(photo("PHOTO;ENCODING=b;TYPE=GIF:R0lGODlhAQABAA\n AAADs="), gif);
+        assert_eq!(photo("PHOTO;GIF;ENCODING=BASE64:R0lGODlhAQABAAAAADs="), gif);
+        assert_eq!(photo("PHOTO:data:image/gif;base64,R0lGODlhAQABAAAAADs="), gif);
+        // Some servers escape it as if it were text.
+        assert_eq!(photo("item1.PHOTO:data:image/gif\\;base64\\,R0lGODlhAQABAAAAADs"), gif);
+        let link = Some(Photo::Link("https://example.org/a;b.jpg".into()));
+        assert_eq!(photo("PHOTO;VALUE=uri:https://example.org/a;b.jpg"), link);
+        assert_eq!(photo("PHOTO;ENCODING=b:aG9sYQ=="), None, "not an image");
+        assert_eq!(photo("PHOTO:"), None);
+        assert_eq!(photo("PHOTO:ñandúñandú"), None);
+
+        // Only added where there is none.
+        let card = |version: &str, rest: &str| {
+            format!("BEGIN:VCARD\r\nVERSION:{version}\r\nFN:A\r\n{rest}END:VCARD\r\n")
+        };
+        let c = Card { photo: gif, ..parse_card(&card("4.0", "")).unwrap() };
+        let v4 = update_vcf(&card("4.0", ""), &c).unwrap();
+        assert!(v4.contains("PHOTO:data:image/gif;base64,R0lGOD"), "{v4}");
+        let v3 = update_vcf(&card("3.0", ""), &c).unwrap();
+        assert!(v3.contains("PHOTO;ENCODING=b;TYPE=GIF:R0lGOD"), "{v3}");
+        for v in [v3, v4] {
+            assert_eq!(parse_card(&v).unwrap(), c);
+        }
+        let unknown = card("4.0", "PHOTO:data:image/heic;base64,AAAA\r\n");
+        assert_eq!(update_vcf(&unknown, &c).unwrap(), unknown);
+    }
+
     #[test]
     fn roundtrip() {
         let c = Card {
@@ -231,6 +325,7 @@ mod tests {
             notes: "Nota\nlarga".into(),
             categories: Some(vec!["Amigos, y familia".into(), "Trabajo".into()]),
             custom: Some(vec![CustomField { label: "A;b".into(), value: "x: y;\nz".into() }]),
+            photo: Some(Photo::Data(GIF.to_vec())),
         };
         assert_eq!(parse_card(&to_vcf(&c)).unwrap(), c);
     }

@@ -14,6 +14,7 @@ reqwest = { version = "0.13", default-features = false, features = ["native-tls"
 roxmltree = "0.21"
 chrono.workspace = true
 chrono-tz = "0.10"
+base64 = "0.22"
 thiserror.workspace = true
 tracing.workspace = true
 url = "2"

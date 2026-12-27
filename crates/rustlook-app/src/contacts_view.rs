@@ -150,6 +150,7 @@ impl ContactsView {
             self.list.append(&row);
         }
         *self.groups.borrow_mut() = groups;
+        let mut avatars = Vec::new();
         for c in &contacts {
             let k = &c.contact;
             let title =
@@ -158,9 +159,12 @@ impl ContactsView {
                 .title(gtk::glib::markup_escape_text(&title).as_str())
                 .subtitle(gtk::glib::markup_escape_text(&k.emails.join(", ")).as_str())
                 .build();
-            row.add_prefix(&adw::Avatar::new(32, Some(&title), true));
+            let avatar = adw::Avatar::new(32, Some(&title), true);
+            row.add_prefix(&avatar);
+            avatars.push((c.id, avatar));
             self.list.append(&row);
         }
+        crate::avatars::show_contacts(&self.service, avatars);
         *self.shown.borrow_mut() = contacts;
         self.list.invalidate_headers();
     }

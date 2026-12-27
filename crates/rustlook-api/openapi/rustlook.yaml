@@ -1438,6 +1438,22 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /v1/messages/{id}/avatar:
+    get:
+      tags: [messages]
+      operationId: getSenderAvatar
+      summary: Picture of the sender
+      description: >-
+        That of the contact with the address or, if there is none, the one that comes in the message
+        (`Face`, `X-Face` or a vCard attached), which the sender chooses. It is never looked up on
+        the internet. Responds 404 if there is no picture, and also if there is any doubt about who
+        sends the message.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { $ref: '#/components/responses/Picture' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /v1/attachments/{id}:
     get:
       tags: [messages]
@@ -2112,6 +2128,18 @@ paths:
       summary: Deletes a contact
       responses:
         '204': { description: Deleted }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/contacts/{id}/photo:
+    get:
+      tags: [contacts]
+      operationId: getContactPhoto
+      summary: Picture of a contact
+      description: It comes from the server the contact is synced with.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { $ref: '#/components/responses/Picture' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -3578,6 +3606,11 @@ components:
       in: query
       schema: { type: integer, minimum: 1, maximum: 500, default: 50 }
   responses:
+    Picture:
+      description: Image file
+      content:
+        'image/*':
+          schema: { type: string, contentMediaType: application/octet-stream }
     Archived:
       description: Messages archived
       content:
@@ -4064,6 +4097,10 @@ components:
               enum: [classic, wide, vertical]
               default: "vertical"
               description: 'Layout of the mail panes (as in Thunderbird). `classic`: folders on the left; list on top and message below. `wide`: folders and list on top; message below, full width. `vertical`: three columns: folders, list and message.'
+            avatars:
+              type: boolean
+              default: true
+              description: 'Pictures (or initials) of the people in the message list and in the open message.'
         feeds:
           type: object
           description: 'News (RSS/Atom).'
