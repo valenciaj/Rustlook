@@ -2,6 +2,7 @@
 //! Main mail view: folders, message list and reader, in the layout chosen in Preferences
 //! (classic, wide or vertical, as in Thunderbird).
 
+mod drag;
 mod folders;
 mod reply;
 mod selection;
@@ -255,6 +256,7 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
     });
     *view.this.borrow_mut() = Rc::downgrade(&view);
     view.setup_selection();
+    view.setup_drag();
     view.setup_snooze();
     view.setup_folder_menu();
 

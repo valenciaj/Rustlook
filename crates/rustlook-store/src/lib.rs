@@ -34,6 +34,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0021_snooze.sql"),
     include_str!("../migrations/0022_aliases.sql"),
     include_str!("../migrations/0023_storage_key.sql"),
+    include_str!("../migrations/0025_contact_groups.sql"),
     include_str!("../migrations/0031_incremental_sync.sql"),
 ];
 
@@ -1025,6 +1026,7 @@ fn sha256_hex(s: &str) -> String {
 mod aliases;
 mod archive;
 pub use archive::ArchiveCandidate;
+mod contact_groups;
 mod dav;
 mod import;
 mod invitations;

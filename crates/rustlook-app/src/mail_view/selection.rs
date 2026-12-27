@@ -10,7 +10,7 @@ use crate::shortcuts::{self, Command};
 use adw::prelude::*;
 use gtk::gdk::ModifierType as Mods;
 use gtk::glib;
-use rustlook_core::{FolderRole, MessageSummary};
+use rustlook_core::{FolderRole, MessageSummary, Thread};
 use rustlook_i18n::{tr, trf};
 use rustlook_service::bulk::{BulkAction, BulkReport};
 use std::cell::{Cell, RefCell};
@@ -34,6 +34,10 @@ pub(super) struct Selection {
     paused: Cell<bool>,
     /// An action is running.
     busy: Cell<bool>,
+    /// Handles the clicks that select. Grouped with the drag, which can start with the same press.
+    click: gtk::GestureClick,
+    /// Selected row that was pressed: it is unselected on release, unless it is dragged.
+    pressed: RefCell<Option<gtk::ListBoxRow>>,
     listed: RefCell<Option<Listed>>,
     bar: gtk::Revealer,
     count: gtk::Label,
@@ -87,6 +91,11 @@ impl Selection {
             anchor: Cell::new(None),
             paused: Cell::new(false),
             busy: Cell::new(false),
+            click: gtk::GestureClick::builder()
+                .button(gtk::gdk::BUTTON_PRIMARY)
+                .propagation_phase(gtk::PropagationPhase::Capture)
+                .build(),
+            pressed: RefCell::default(),
             listed: RefCell::default(),
             bar,
             count,
@@ -126,6 +135,20 @@ impl Selection {
         self.active.get()
     }
 
+    /// An action on several messages is running.
+    pub(super) fn busy(&self) -> bool {
+        self.busy.get()
+    }
+
+    pub(super) fn click(&self) -> &gtk::GestureClick {
+        &self.click
+    }
+
+    /// What was pressed is being dragged, so the release no longer unselects it.
+    pub(super) fn forget_press(&self) {
+        self.pressed.take();
+    }
+
     /// Adds the checkbox to a new row, hidden until it is needed.
     pub(super) fn add_check(&self, row: &gtk::ListBoxRow) {
         let Some(place) = check_place(row) else { return };
@@ -147,6 +170,21 @@ fn check_place(row: &gtk::ListBoxRow) -> Option<gtk::Box> {
     let content = row.child()?;
     let place = if is_child(row) { content } else { content.first_child()? };
     place.downcast().ok()
+}
+
+/// Messages of a row: those of its conversation in the list or, if it is an expanded one, its own.
+fn row_messages<'a>(
+    row: &gtk::ListBoxRow,
+    messages: &'a [MessageSummary],
+    threads: &'a [Thread],
+) -> &'a [MessageSummary] {
+    let i = row.index() as usize;
+    let of_row = if is_child(row) {
+        messages.get(i).map(std::slice::from_ref)
+    } else {
+        threads.get(i).map(|t| t.messages.as_slice())
+    };
+    of_row.unwrap_or_default()
 }
 
 fn check_of(row: &gtk::ListBoxRow) -> Option<gtk::CheckButton> {
@@ -241,13 +279,11 @@ impl MailView {
 
         // GtkListBox opens on a single click whatever the modifiers, so the clicks that select
         // are handled before it sees them.
-        let click = gtk::GestureClick::builder()
-            .button(gtk::gdk::BUTTON_PRIMARY)
-            .propagation_phase(gtk::PropagationPhase::Capture)
-            .build();
+        let click = &s.click;
         let weak = Rc::downgrade(self);
         click.connect_pressed(move |g, _, x, y| {
             let Some(v) = weak.upgrade() else { return };
+            v.selection.forget_press();
             let mods = g.current_event_state();
             let (add, extend) = (mods.contains(ADD), mods.contains(Mods::SHIFT_MASK));
             let mode = v.selection.toggle.is_active();
@@ -267,11 +303,23 @@ impl MailView {
             row.grab_focus();
             if extend {
                 v.select_range(&row, add || mode);
+            } else if row.is_selected() {
+                // It may be the start of dragging the whole selection.
+                v.selection.pressed.replace(Some(row));
             } else {
                 v.toggle_row(&row);
             }
         });
-        self.messages.add_controller(click);
+        let weak = Rc::downgrade(self);
+        click.connect_released(move |_, _, _, _| {
+            let Some(v) = weak.upgrade() else { return };
+            let row = v.selection.pressed.take();
+            // The list may have been rebuilt meanwhile.
+            if let Some(row) = row.filter(|r| r.index() >= 0) {
+                v.toggle_row(&row);
+            }
+        });
+        self.messages.add_controller(click.clone());
 
         // Fixed keys, like the arrows: Ctrl+A comes with GtkListBox and Escape cancels, with the
         // focus on the list or on the bar.
@@ -407,19 +455,23 @@ impl MailView {
         let mut seen = HashSet::new();
         let mut out = Vec::new();
         for row in self.messages.selected_rows() {
-            let i = row.index() as usize;
-            let of_row = if is_child(&row) {
-                messages.get(i).map(std::slice::from_ref)
-            } else {
-                threads.get(i).map(|t| t.messages.as_slice())
-            };
-            for m in of_row.unwrap_or_default() {
+            for m in row_messages(&row, &messages, &threads) {
                 if seen.insert(m.id) {
                     out.push(m.clone());
                 }
             }
         }
         out
+    }
+
+    /// What dragging this row takes: the whole selection if the row is part of it; otherwise,
+    /// only the row.
+    pub(super) fn messages_to_drag(&self, row: &gtk::ListBoxRow) -> Vec<MessageSummary> {
+        if self.selection.active.get() && row.is_selected() {
+            return self.selected_messages();
+        }
+        let (messages, threads) = (self.message_rows.borrow(), self.thread_rows.borrow());
+        row_messages(row, &messages, &threads).to_vec()
     }
 
     fn selection_changed(&self) {
@@ -630,7 +682,7 @@ impl MailView {
         alert.present(Some(&self.toasts));
     }
 
-    fn run_bulk(self: &Rc<Self>, ids: Vec<i64>, action: BulkAction) {
+    pub(super) fn run_bulk(self: &Rc<Self>, ids: Vec<i64>, action: BulkAction) {
         if self.selection.busy.replace(true) {
             return;
         }
@@ -666,10 +718,12 @@ impl MailView {
             let gone = self.service.store().message(id).is_err();
             if gone { self.clear_reader() } else { self.refresh_open_message(id) }
         }
+        // Dragging a message that is not selected leaves the selection as it was.
+        let selected = self.selected_messages().iter().all(|m| ids.contains(&m.id));
         // What failed stays selected, to try again.
         self.load_messages();
         self.refresh_folder_counts();
-        if done_text(action, report.done).is_some() && report.failed == 0 {
+        if selected && done_text(action, report.done).is_some() && report.failed == 0 {
             self.unselect();
         }
     }

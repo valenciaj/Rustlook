@@ -12,7 +12,8 @@ use axum::{
 use chrono::{DateTime, Utc};
 use rustlook_core::DavAccount;
 use rustlook_core::{
-    AddressBook, Calendar, Contact, Event, NewCalendar, NewContact, NewEvent, Occurrence,
+    AddressBook, Calendar, Contact, ContactGroup, Event, NewCalendar, NewContact, NewContactGroup,
+    NewEvent, Occurrence,
 };
 use rustlook_service::dav::DavSyncReport;
 use serde::{Deserialize, Serialize};
@@ -30,6 +31,11 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/address-books", get(list_address_books))
         .route("/contacts", get(search_contacts).post(add_contact))
         .route("/contacts/{id}", get(get_contact).put(update_contact).delete(delete_contact))
+        .route("/contact-groups", get(list_contact_groups).post(add_contact_group))
+        .route(
+            "/contact-groups/{id}",
+            get(get_contact_group).put(update_contact_group).delete(delete_contact_group),
+        )
         .route("/dav-accounts", get(list_dav_accounts).post(add_dav_account))
         .route("/dav-accounts/cloud", axum::routing::post(link_cloud))
         .route("/dav-accounts/{id}", axum::routing::delete(delete_dav_account))
@@ -161,6 +167,43 @@ async fn delete_contact(
     Path(id): Path<i64>,
 ) -> Result<StatusCode, ApiError> {
     st.service.store().delete_contact(id)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn list_contact_groups(State(st): State<AppState>) -> ApiResult<Vec<ContactGroup>> {
+    with_store(&st, |s| s.contact_groups())
+}
+
+async fn add_contact_group(
+    State(st): State<AppState>,
+    b: Result<Json<NewContactGroup>, JsonRejection>,
+) -> Result<(StatusCode, Json<ContactGroup>), ApiError> {
+    let g = body(b)?;
+    let group = st.service.store().add_contact_group(&g)?;
+    Ok((StatusCode::CREATED, Json(group)))
+}
+
+async fn get_contact_group(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+) -> ApiResult<ContactGroup> {
+    with_store(&st, |s| s.contact_group(id))
+}
+
+async fn update_contact_group(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+    b: Result<Json<NewContactGroup>, JsonRejection>,
+) -> ApiResult<ContactGroup> {
+    let g = body(b)?;
+    with_store(&st, |s| s.update_contact_group(id, &g))
+}
+
+async fn delete_contact_group(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+) -> Result<StatusCode, ApiError> {
+    st.service.store().delete_contact_group(id)?;
     Ok(StatusCode::NO_CONTENT)
 }
 

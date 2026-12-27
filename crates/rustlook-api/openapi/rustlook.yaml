@@ -2115,6 +2115,87 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /v1/contact-groups:
+    get:
+      tags: [contacts]
+      operationId: listContactGroups
+      summary: Contact groups with their members, by name
+      description: >-
+        To write to a group, use the `name` and `email` of its members as recipients.
+      responses:
+        '200':
+          description: Groups
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/ContactGroup' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [contacts]
+      operationId: addContactGroup
+      summary: Creates a contact group
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewContactGroup' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ContactGroup' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /v1/contact-groups/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [contacts]
+      operationId: getContactGroup
+      summary: A contact group
+      responses:
+        '200':
+          description: Group
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ContactGroup' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [contacts]
+      operationId: updateContactGroup
+      summary: Renames a group and replaces its members
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewContactGroup' }
+      responses:
+        '200':
+          description: Group changed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ContactGroup' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+    delete:
+      tags: [contacts]
+      operationId: deleteContactGroup
+      summary: Deletes a group; its contacts stay
+      responses:
+        '204': { description: Deleted }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /v1/dav-accounts:
     get:
       tags: [contacts]
@@ -4329,6 +4410,31 @@ components:
           required: [id]
           properties:
             id: { type: integer, format: int64 }
+    NewContactGroup:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          description: Unique, whatever its case, and without commas, semicolons, quotes, `@`, `<` or `>`
+        members: { type: array, items: { $ref: '#/components/schemas/GroupMember' } }
+    ContactGroup:
+      allOf:
+        - $ref: '#/components/schemas/NewContactGroup'
+        - type: object
+          required: [id, members]
+          properties:
+            id: { type: integer, format: int64 }
+    GroupMember:
+      type: object
+      description: >-
+        A contact, or an address that is not in the address book. With `contact_id`, the name is the
+        contact's, and so is the address (its first one) if `email` is empty or the contact no longer
+        has it.
+      properties:
+        contact_id: { type: [integer, 'null'], format: int64 }
+        name: { type: [string, 'null'] }
+        email: { type: string, description: Required without `contact_id` }
     DraftRef:
       type: object
       required: [draft_id]

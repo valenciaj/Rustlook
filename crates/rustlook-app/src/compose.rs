@@ -8,7 +8,7 @@ use adw::prelude::*;
 use gtk::glib;
 use rustlook_core::AttachmentData;
 use rustlook_core::reply::join_addresses;
-use rustlook_core::{OutgoingMessage, parse_address_list};
+use rustlook_core::{OutgoingMessage, parse_recipients};
 use rustlook_i18n::{tr, trf};
 use rustlook_service::Service;
 use std::cell::{Cell, RefCell};
@@ -129,6 +129,7 @@ fn present_dyn(
     content.append(&att_box);
     refresh_attachments(&att_box, &attached);
     content.append(&error);
+    let area = gtk::Overlay::builder().child(&content).build();
 
     let send = gtk::Button::builder().label(tr("Send")).css_classes(["suggested-action"]).build();
     let title = match (&draft.in_reply_to, &draft_id) {
@@ -202,16 +203,28 @@ fn present_dyn(
                 });
             });
         }
-        attach.connect_clicked(move |b| {
-            let (add, uploads, button) = (add.clone(), uploads.clone(), b.clone());
-            crate::attachments::pick_files(b, move |files| {
-                uploads.clone().offer_links(&button, files, add.clone())
+        {
+            let (add, uploads) = (add.clone(), uploads.clone());
+            attach.connect_clicked(move |b| {
+                let (add, uploads, button) = (add.clone(), uploads.clone(), b.clone());
+                crate::attachments::pick_files(b, move |files| {
+                    uploads.clone().offer_links(&button, files, add.clone())
+                });
             });
+        }
+        let (buffer, error, button) = (buffer.clone(), error.clone(), attach.clone());
+        crate::drop_files::accept(&area, move |dropped| {
+            error.set_label(&dropped.problems());
+            error.set_visible(!dropped.failed.is_empty() || !dropped.folders.is_empty());
+            for link in &dropped.links {
+                buffer.insert_at_cursor(&format!("{link} "));
+            }
+            uploads.clone().offer_links(&button, dropped.files, add.clone());
         });
     }
     let view = adw::ToolbarView::new();
     view.add_top_bar(&header);
-    view.set_content(Some(&content));
+    view.set_content(Some(&area));
 
     let dialog = adw::Dialog::builder()
         .title(title)
@@ -246,9 +259,10 @@ fn present_dyn(
         );
         let (in_reply_to, references) = (draft.in_reply_to.clone(), draft.references.clone());
         let (sign, encrypt, method) = (sign.clone(), encrypt.clone(), method.clone());
-        let sender = sender.clone();
+        let (sender, service) = (sender.clone(), service.clone());
         Rc::new(move |strict: bool| {
-            let addr = |e: &adw::EntryRow| match parse_address_list(&e.text()) {
+            let groups = service.store().contact_groups().unwrap_or_default();
+            let addr = |e: &adw::EntryRow| match parse_recipients(&e.text(), &groups) {
                 Ok(l) => Ok(l),
                 Err(_) if !strict => Ok(Vec::new()),
                 Err(err) => Err(err),
