@@ -111,6 +111,10 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas.
 |---|---|
 | <img src="docs/screenshots/phishing-es.png" alt="Aviso en un mensaje cuyo enlace abre un sitio distinto del que muestra" width="390"> | <img src="docs/screenshots/encryption-es.png" alt="Clave OpenPGP y certificado S/MIME de una cuenta en Preferencias" width="390"> |
 
+| Copias de seguridad |
+|---|
+| <img src="docs/screenshots/backups-es.png" alt="Hacer, restaurar y programar copias en Preferencias" width="390"> |
+
 ### Calendario, contactos, tareas, notas y noticias
 
 - **Calendario**: vistas de agenda, semana y día junto al mes, varios calendarios, eventos de día
@@ -139,6 +143,10 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas.
 |---|---|
 | <img src="docs/screenshots/contacts-es.png" alt="Libreta con un contacto abierto" width="390"> | <img src="docs/screenshots/news-es.png" alt="Lista de noticias y el resumen de una de ellas" width="390"> |
 
+| Listas, subtareas y progreso | Notas |
+|---|---|
+| <img src="docs/screenshots/tasks-es.png" alt="Tareas de varias listas, con etiquetas, subtareas y barras de progreso" width="390"> | <img src="docs/screenshots/notes-es.png" alt="Tablero de notas de colores en grupos" width="390"> |
+
 ### La aplicación
 
 - **A tu gusto**: tema claro u oscuro, densidad, letra y tamaño, y tres distribuciones de los
@@ -162,6 +170,10 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas.
 | Apariencia | Atajos de teclado |
 |---|---|
 | <img src="docs/screenshots/appearance-es.png" alt="Tema, densidad y letra en Preferencias" width="390"> | <img src="docs/screenshots/keyboard-es.png" alt="Lista de órdenes con sus teclas en Preferencias" width="390"> |
+
+| Paleta de comandos | Avisos a tu medida |
+|---|---|
+| <img src="docs/screenshots/palette-es.png" alt="Órdenes que coinciden con las letras escritas, con sus teclas" width="390"> | <img src="docs/screenshots/notifications-es.png" alt="De qué avisar, en Preferencias" width="390"> |
 
 ## Instalar en Linux
 

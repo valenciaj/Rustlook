@@ -110,6 +110,10 @@ Status: the four phases of the [plan](PLAN.md) are done.
 |---|---|
 | <img src="docs/screenshots/phishing-en.png" alt="Warning in a message whose link opens a different site from the one it shows" width="390"> | <img src="docs/screenshots/encryption-en.png" alt="OpenPGP key and S/MIME certificate of an account in Preferences" width="390"> |
 
+| Backups |
+|---|
+| <img src="docs/screenshots/backups-en.png" alt="Making, restoring and scheduling backups in Preferences" width="390"> |
+
 ### Calendar, contacts, tasks, notes and news
 
 - **Calendar**: agenda, week and day views next to the month, several calendars, all-day events and
@@ -138,6 +142,10 @@ Status: the four phases of the [plan](PLAN.md) are done.
 |---|---|
 | <img src="docs/screenshots/contacts-en.png" alt="Address book with a contact open" width="390"> | <img src="docs/screenshots/news-en.png" alt="List of news and the summary of one of them" width="390"> |
 
+| Task lists, subtasks and progress | Notes |
+|---|---|
+| <img src="docs/screenshots/tasks-en.png" alt="Tasks of several lists, with labels, subtasks and progress bars" width="390"> | <img src="docs/screenshots/notes-en.png" alt="Board of coloured notes in groups" width="390"> |
+
 ### The application
 
 - **Your way**: light or dark theme, density, font and size, and three layouts for the mail panes.
@@ -158,6 +166,10 @@ Status: the four phases of the [plan](PLAN.md) are done.
 | Appearance | Keyboard shortcuts |
 |---|---|
 | <img src="docs/screenshots/appearance-en.png" alt="Theme, density and font in Preferences" width="390"> | <img src="docs/screenshots/keyboard-en.png" alt="List of commands with their keys in Preferences" width="390"> |
+
+| Command palette | Notifications your way |
+|---|---|
+| <img src="docs/screenshots/palette-en.png" alt="Commands that match the letters typed, with their keys" width="390"> | <img src="docs/screenshots/notifications-en.png" alt="What to notify about, in Preferences" width="390"> |
 
 ## Install on Linux
 
