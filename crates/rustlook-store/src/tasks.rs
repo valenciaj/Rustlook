@@ -258,7 +258,7 @@ impl Store {
         if old.calendar_id != t.calendar_id {
             self.check_task_calendar(t.calendar_id)?;
             let there = |uid: &String| graph.by_uid(t.calendar_id, uid).is_some();
-            t.parent_uid = t.parent_uid.filter(&there);
+            t.parent_uid = t.parent_uid.filter(there);
             t.depends_on.retain(there);
             Self::check_relations(&graph, Some(id), &t)?;
             let mut moved = vec![old.uid.clone()];
