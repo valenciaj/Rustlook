@@ -43,6 +43,21 @@
     <mediatype>x-scheme-handler/mailto</mediatype>
   </provides>
   <releases>
+    <release version="0.5.0" date="2026-12-27">
+      <description>
+        <p>Encrypted backups, sync of settings and local data between devices, JMAP accounts, changes
+        synced as they happen, an editor with tables, text blocks and several signatures, read
+        receipts, search filters, mail export, contact groups and duplicates, .vcf and .ics files,
+        task lists and subtasks, notes, a command palette, notification rules and webhooks.
+        Earlier versions do not show the accounts of a database updated by this one.</p>
+        <p xml:lang="es">Copias de seguridad cifradas, ajustes y datos locales sincronizados entre
+        dispositivos, cuentas JMAP, cambios sincronizados al momento, editor con tablas, bloques de
+        texto y varias firmas, confirmaciones de lectura, filtros de búsqueda, exportación de correo,
+        grupos de contactos y duplicados, ficheros .vcf y .ics, listas de tareas y subtareas, notas,
+        paleta de comandos, reglas de avisos y webhooks. Las versiones anteriores no muestran las
+        cuentas de una base de datos actualizada por esta.</p>
+      </description>
+    </release>
     <release version="0.4.0" date="2026-12-26">
       <description>
         <p>Reply to all, forwarding, formatted messages with a spelling checker, folder management,
