@@ -41,6 +41,7 @@ pub mod storage_move;
 pub mod sync;
 pub mod tasks;
 pub mod unsubscribe;
+pub mod webhooks;
 
 const DB_FILE: &str = "rustlook.db";
 
@@ -122,6 +123,7 @@ pub struct Service {
     /// `config.toml`, if the settings are kept in a file.
     config_file: Mutex<Option<PathBuf>>,
     spelling: checks::Spelling,
+    webhooks: webhooks::State,
 }
 
 impl Service {
@@ -153,7 +155,12 @@ impl Service {
         Ok(Self::new(Store::open_in_memory()?, secrets))
     }
 
-    fn new(store: Store, secrets: Arc<dyn SecretStore>) -> Self {
+    fn new(mut store: Store, secrets: Arc<dyn SecretStore>) -> Self {
+        let webhooks = webhooks::State::default();
+        let wake = webhooks.wake.clone();
+        if let Err(e) = store.on_webhook_queued(move || wake.notify_one()) {
+            tracing::warn!(error = %e, "webhooks will only be sent once a minute");
+        }
         Self {
             store: Arc::new(Mutex::new(store)),
             secrets,
@@ -168,6 +175,7 @@ impl Service {
             cloud: RwLock::default(),
             config_file: Mutex::default(),
             spelling: checks::Spelling::default(),
+            webhooks,
         }
     }
 

@@ -45,6 +45,9 @@ impl Service {
                 && now < last
                 && self.store().mark_reminder_shown(o.event.id, o.start, at)?
             {
+                if let Err(e) = self.store().emit_reminder_webhook(o.event.id, o.start, o.end) {
+                    tracing::warn!(error = %e, "webhooks: event.reminder");
+                }
                 due.push(o);
             }
         }

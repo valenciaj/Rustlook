@@ -4024,10 +4024,12 @@ name = "rustlook-service"
 version = "0.4.0"
 dependencies = [
  "axum",
+ "base64 0.22.1",
  "chrono",
  "chrono-tz",
  "directories",
  "futures-util",
+ "hmac 0.12.1",
  "iana-time-zone",
  "native-tls",
  "reqwest",

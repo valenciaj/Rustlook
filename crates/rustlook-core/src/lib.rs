@@ -16,6 +16,7 @@ pub mod reply;
 pub mod rich;
 pub mod schedule;
 pub mod thread;
+pub mod webhooks;
 
 pub use aliases::*;
 pub use feeds::*;
@@ -28,6 +29,7 @@ pub use reminder::*;
 use rustlook_i18n::trf;
 pub use schedule::*;
 pub use thread::Thread;
+pub use webhooks::*;
 
 /// Common core error.
 #[derive(Debug, thiserror::Error)]

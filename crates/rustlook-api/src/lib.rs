@@ -44,6 +44,7 @@ mod storage;
 mod tasks;
 mod threads;
 mod unsubscribe;
+mod webhooks;
 
 pub const OPENAPI_YAML: &str = include_str!("../openapi/rustlook.yaml");
 
@@ -99,6 +100,7 @@ pub fn router(state: AppState) -> Router {
         .merge(schedule::routes())
         .merge(unsubscribe::routes())
         .merge(snooze::routes())
+        .merge(webhooks::routes())
         .route_layer(middleware::from_fn_with_state(state.clone(), auth));
 
     let app = Router::new()

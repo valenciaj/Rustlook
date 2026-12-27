@@ -62,6 +62,9 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas. Última versión:
   llavero de GNOME. Funciona sin conexión.
 - **API REST** local para casi todo lo que hace la aplicación, documentada con OpenAPI 3.2: mira la
   [guía](docs/API.ES.md).
+- **Webhooks** (ninguno por defecto): un JSON firmado a las direcciones que elijas cuando llega un
+  correo, se completa una tarea, una cuenta deja de sincronizar... Tú eliges los eventos, las
+  cuentas y cuánto se cuenta. Mira la [guía](docs/API.ES.md#webhooks).
 - **Idiomas**: castellano e inglés, según el idioma del sistema.
 
 ## Instalar en Linux

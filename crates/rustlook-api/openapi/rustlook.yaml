@@ -64,6 +64,8 @@ tags:
     description: Address books and contacts
   - name: news
     description: RSS/Atom feeds (as in Thunderbird), with OPML import and export
+  - name: webhooks
+    description: Addresses that Rustlook tells when something happens
 security:
   - {}
   - bearerAuth: []
@@ -3379,6 +3381,136 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Unprocessable' }
+  /v1/webhooks:
+    get:
+      tags: [webhooks]
+      operationId: listWebhooks
+      summary: Webhooks, with how the last attempt went
+      responses:
+        '200':
+          description: List
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Webhook' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [webhooks]
+      operationId: addWebhook
+      summary: Creates a webhook
+      description: >-
+        The answer is the only one with the key to check the signatures; afterwards it can be
+        copied in Preferences. What is sent is described in `webhooks`, at the end of the paths.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewWebhook' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: '#/components/schemas/Webhook' }
+                  - type: object
+                    required: [secret]
+                    properties:
+                      secret: { type: string, description: 'Key to check the signatures, `whsec_…`' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /v1/webhooks/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [webhooks]
+      operationId: getWebhook
+      summary: A webhook
+      responses:
+        '200':
+          description: The webhook
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Webhook' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [webhooks]
+      operationId: updateWebhook
+      summary: Replaces the settings of a webhook
+      description: >-
+        If the events, the accounts or the detail change, or it is turned off, what was waiting to
+        be sent is discarded. Otherwise it is tried again now.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewWebhook' }
+      responses:
+        '200':
+          description: Changed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Webhook' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+    delete:
+      tags: [webhooks]
+      operationId: deleteWebhook
+      summary: Deletes a webhook and what it had to send
+      responses:
+        '204': { description: Deleted }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/webhooks/{id}/test:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [webhooks]
+      operationId: testWebhook
+      summary: Sends a `webhook.test` event now and says how it went
+      responses:
+        '200':
+          description: The result; a failure of the receiver is also a 200
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WebhookAttempt' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+webhooks:
+  event:
+    post:
+      summary: What Rustlook sends to each webhook
+      description: |
+        A `POST` for each event, in the format of [Standard Webhooks](https://www.standardwebhooks.com).
+        Any 2xx answer within 15 seconds counts as received; redirects are not followed. Otherwise
+        it is tried again after 1, 5 and 30 minutes, 2 and 5 hours, and twice after 10 hours; then
+        it is discarded. Nothing waits for more than 3 days. With a 410 the webhook is turned off.
+
+        The order is not guaranteed after a failure, and the same event may arrive twice: compare
+        `webhook-id`. The signature is `v1,` and the base64 of the HMAC-SHA256 of
+        `<webhook-id>.<webhook-timestamp>.<body>`, with the key that follows `whsec_` decoded from
+        base64.
+      security: []
+      parameters:
+        - { name: webhook-id, in: header, required: true, description: The same in every attempt, schema: { type: string } }
+        - { name: webhook-timestamp, in: header, required: true, description: Seconds since 1970, schema: { type: integer } }
+        - { name: webhook-signature, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WebhookPayload' }
+      responses:
+        2XX: { description: Received }
+        '410': { description: Do not call again }
 components:
   securitySchemes:
     bearerAuth:
@@ -3479,6 +3611,107 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
   schemas:
+    WebhookEvent:
+      type: string
+      enum:
+        - mail.received
+        - mail.sent
+        - mail.send_failed
+        - mail.updated
+        - mail.returned
+        - mail.no_reply
+        - event.created
+        - event.updated
+        - event.deleted
+        - event.reminder
+        - task.created
+        - task.updated
+        - task.completed
+        - task.deleted
+        - task.due
+        - contact.created
+        - contact.updated
+        - contact.deleted
+        - news.received
+        - account.added
+        - account.removed
+        - sync.failed
+        - sync.recovered
+        - app.started
+        - app.stopped
+    NewWebhook:
+      type: object
+      required: [url, events]
+      properties:
+        name: { type: string, default: '' }
+        url: { type: string, format: uri, description: '`https://`, or `http://` inside the local network' }
+        enabled: { type: boolean, default: true }
+        events:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/WebhookEvent' }
+        accounts:
+          type: [object, 'null']
+          description: >-
+            Accounts it is limited to; `null` is all of them. With accounts chosen, what is kept
+            only on this computer (such as the local calendar) is not sent. `app.*` and `news.*`
+            belong to no account and are always sent.
+          properties:
+            mail:
+              type: array
+              description: Mail accounts, with the calendars and contacts linked to them
+              items: { type: integer, format: int64 }
+            dav:
+              type: array
+              description: CalDAV/CardDAV accounts
+              items: { type: integer, format: int64 }
+        detail:
+          type: string
+          enum: [minimal, summary, full]
+          default: minimal
+          description: >-
+            How much is told. `minimal`: identifiers, dates and flags. `summary`: also subjects,
+            names, addresses and places. `full`: also the text of messages, descriptions and notes.
+    WebhookAttempt:
+      type: object
+      required: [at, event, ok, status, error]
+      properties:
+        at: { type: string, format: date-time }
+        event: { type: string, description: Also `webhook.test` }
+        ok: { type: boolean }
+        status: { type: [integer, 'null'], description: HTTP status, if there was an answer }
+        error: { type: [string, 'null'] }
+    Webhook:
+      allOf:
+        - { $ref: '#/components/schemas/NewWebhook' }
+        - type: object
+          required: [id, pending, last_attempt]
+          properties:
+            id: { type: integer, format: int64 }
+            pending: { type: integer, description: Events waiting to be sent }
+            last_attempt:
+              oneOf:
+                - { $ref: '#/components/schemas/WebhookAttempt' }
+                - type: 'null'
+    WebhookPayload:
+      type: object
+      required: [type, timestamp, account, data]
+      properties:
+        type: { type: string, description: 'One of `WebhookEvent`, or `webhook.test`' }
+        timestamp: { type: string, format: date-time, description: When it happened }
+        account:
+          type: [object, 'null']
+          description: Whose it is; `null` if it belongs to no account
+          required: [kind, id]
+          properties:
+            kind: { type: string, enum: [mail, dav] }
+            id: { type: integer, format: int64 }
+            email: { type: string, description: 'Mail accounts, from `summary`' }
+            name: { type: string, description: 'CalDAV/CardDAV accounts, from `summary`' }
+        data:
+          type: object
+          description: Depends on the event and the detail; see the table in `docs/API.md`. What has no value is left out.
+          additionalProperties: {}
     Settings:
       type: object
       description: >

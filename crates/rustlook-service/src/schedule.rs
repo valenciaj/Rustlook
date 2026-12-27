@@ -75,7 +75,13 @@ impl Service {
         follow_up_days: Option<u32>,
     ) -> Result<SendReport> {
         check_follow_up_days(follow_up_days)?;
-        let report = self.send_message(account_id, out).await?;
+        let sent = self.send_message(account_id, out).await;
+        if let Err(e) = &sent
+            && !matches!(e, crate::Error::Invalid(_))
+        {
+            self.webhook_send_failed(account_id, out, &e.to_string());
+        }
+        let report = sent?;
         if let (Some(days), Some(mid)) = (follow_up_days, &report.message_id)
             && let Err(e) = self.track_follow_up(account_id, mid, out, days)
         {
@@ -174,6 +180,9 @@ impl Service {
                 outcome.gave_up = permanent || attempt >= max;
                 let retry = (!outcome.gave_up).then(|| Utc::now() + retry_delay(attempt));
                 self.store().scheduled_failed(id, &msg, retry)?;
+                if outcome.gave_up {
+                    self.webhook_send_failed(s.account_id, &s.message, &msg);
+                }
                 tracing::warn!(id, attempt, error = %msg, "a scheduled message failed");
                 outcome.result = Err(msg);
             }

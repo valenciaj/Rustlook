@@ -138,6 +138,8 @@ pub fn present_at(window: &adw::ApplicationWindow, service: &Arc<Service>, open:
         });
     }
 
+    crate::webhook_prefs::add_to(&page, &dialog, service);
+
     // ---------- Cloud accounts (OAuth) ----------
     let cloud = adw::PreferencesPage::builder()
         .title(tr("Cloud accounts"))

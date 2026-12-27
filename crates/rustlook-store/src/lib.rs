@@ -34,6 +34,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0021_snooze.sql"),
     include_str!("../migrations/0022_aliases.sql"),
     include_str!("../migrations/0023_storage_key.sql"),
+    include_str!("../migrations/0037_webhooks.sql"),
 ];
 
 /// Schema version that creates the address book (`0006_calendar_contacts.sql`).
@@ -101,6 +102,7 @@ impl Store {
         conn.pragma_update_and_check(None, "journal_mode", "WAL", |_| Ok(()))?;
         let mut store = Self { conn };
         store.migrate()?;
+        store.watch_for_webhooks()?;
         Ok(store)
     }
 
@@ -1009,7 +1011,9 @@ mod spam;
 mod storage;
 mod tasks;
 mod threads;
+mod webhooks;
 pub use tasks::TaskFilter;
+pub use webhooks::{WebhookData, WebhookDelivery, WebhookSource};
 
 #[cfg(test)]
 mod tests;

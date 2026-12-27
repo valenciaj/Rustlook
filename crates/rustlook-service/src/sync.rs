@@ -33,6 +33,12 @@ pub struct SyncReport {
 impl Service {
     /// Connects to the account's IMAP server and syncs it.
     pub async fn sync_account(&self, account_id: i64) -> Result<SyncReport> {
+        let r = self.connect_and_sync(account_id).await;
+        self.webhook_sync_result(rustlook_store::WebhookSource::Mail(account_id), &r);
+        r
+    }
+
+    async fn connect_and_sync(&self, account_id: i64) -> Result<SyncReport> {
         let account = self.store().account(account_id)?;
         let client = self.imap_connect(&account).await?;
         self.sync_with(account_id, client).await
@@ -136,6 +142,7 @@ impl Service {
                 arrived.retain(|(id, _)| !spam.contains(id));
             }
             if !arrived.is_empty() {
+                self.webhook_received(&arrived);
                 let (applied, removed) =
                     self.apply_rules(account_id, &mut client, &arrived).await?;
                 report.rules_applied += applied;

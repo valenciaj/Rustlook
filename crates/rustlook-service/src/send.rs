@@ -48,6 +48,7 @@ impl Service {
             None
         };
         smtp::send(&account.smtp, &credential, message, tls).await?;
+        self.webhook_sent(account_id, &raw);
         let message_id = message.headers().get_raw("Message-ID").map(str::to_string);
 
         // Mark the original as answered, if we have it.
