@@ -299,8 +299,9 @@ mod tests {
     #[test]
     fn round_trip() {
         let dir = tempfile::tempdir().unwrap();
-        // Characters that mean something in an address.
-        let file = dir.path().join("copia 100% ñ?#.rustlook-backup");
+        // Characters that mean something in an address. Windows does not allow `?` in names.
+        let odd = if cfg!(windows) { "100%25 ñ#" } else { "100%25 ñ?#" };
+        let file = dir.path().join(format!("copia {odd}.rustlook-backup"));
         let (db, new) = (dir.path().join("a.db"), dir.path().join("b.db"));
         let mut original = Store::open(&db, "clave").unwrap();
         fill(&mut original);
