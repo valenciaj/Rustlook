@@ -77,6 +77,13 @@ pub fn ready(
     toasts
 }
 
+/// Shows a notice over the main window, whatever the view.
+pub fn toast(text: &str) {
+    if let Some(t) = TARGET.with_borrow(|t| t.as_ref().and_then(|t| t.toasts.upgrade())) {
+        t.add_toast(adw::Toast::new(text));
+    }
+}
+
 fn open_pending() {
     let target = TARGET.with_borrow(|t| {
         let t = t.as_ref()?;

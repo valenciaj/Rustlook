@@ -3,6 +3,7 @@
 //! the item on the right (summary or web page).
 
 use crate::icons::RowIcon;
+use crate::notifications;
 use crate::shortcuts::{self, Command, Scope};
 use adw::prelude::*;
 use gtk::{gio, glib};
@@ -497,27 +498,25 @@ impl FeedsView {
             }
             self.toast(&m);
         } else if new > 0 {
-            self.notify(new);
+            self.notify(r);
         }
     }
 
-    fn notify(&self, new: u32) {
-        if !self.service.settings().feeds.notify {
-            return;
-        }
-        let window = self.toasts.root().and_downcast::<gtk::Window>();
-        if window.as_ref().is_some_and(|w| w.is_active()) {
-            return;
-        }
-        let Some(app) = gio::Application::default() else { return };
-        let n = gio::Notification::new(&if new == 1 {
-            tr("1 new item").to_string()
-        } else {
-            trf!("{new} new items", new = new)
-        });
-        n.set_icon(&gio::ThemedIcon::new(crate::APP_ID));
-        n.set_default_action("app.activate");
-        app.send_notification(Some("new-items"), &n);
+    fn notify(&self, checked: &[FeedRefresh]) {
+        let notice = match self.service.news_notice(checked) {
+            Ok(n) => n,
+            Err(e) => return tracing::warn!(error = %e, "could not check the notification rules"),
+        };
+        let held_back = notifications::held_back(&self.service, &self.toasts);
+        let new = notice.urgent + if held_back { 0 } else { notice.normal };
+        let title = match new {
+            0 => return,
+            1 => tr("1 new item").to_string(),
+            new => trf!("{new} new items", new = new),
+        };
+        let usual = gio::NotificationPriority::Normal;
+        let priority = notifications::priority(notice.urgent > 0, usual);
+        notifications::show("new-items", &title, None, priority);
     }
 
     fn subscribe_dialog(self: &Rc<Self>) {
@@ -663,19 +662,25 @@ impl FeedsView {
                     paused: Some(paused.is_active()),
                     url,
                 };
-                match v.service.store().update_feed(id, &u) {
+                // Apart: in the `match`, the store would still be locked when drawing the view again.
+                let res = v.service.store().update_feed(id, &u);
+                match res {
                     Ok(_) => v.refresh_all(),
                     Err(e) => v.toast(&e.to_string()),
                 }
             }
-            "delete" => match v.service.store().delete_feed(id) {
-                Ok(()) => {
-                    v.source.set(Source::All);
-                    v.refresh_all();
-                    v.toast(tr("You have unsubscribed from the feed"));
+            "delete" => {
+                // Apart: in the `match`, the store would still be locked when drawing the view again.
+                let res = v.service.store().delete_feed(id);
+                match res {
+                    Ok(()) => {
+                        v.source.set(Source::All);
+                        v.refresh_all();
+                        v.toast(tr("You have unsubscribed from the feed"));
+                    }
+                    Err(e) => v.toast(&e.to_string()),
                 }
-                Err(e) => v.toast(&e.to_string()),
-            },
+            }
             _ => {}
         });
         alert.present(Some(&self.toasts));
@@ -927,7 +932,9 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
             Source::Feed(id) => Some(id),
             _ => None,
         };
-        match v.service.store().mark_feed_read(src) {
+        // Apart: in the `match`, the store would still be locked when drawing the view again.
+        let res = v.service.store().mark_feed_read(src);
+        match res {
             Ok(n) => {
                 v.refresh_all();
                 v.toast(&trf!("{n} marked as read", n = n));
@@ -966,6 +973,8 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
     {
         let v = view.clone();
         toasts.connect_map(move |_| v.refresh_all());
+        let v = view.clone();
+        crate::device_sync::on_change(&toasts, move || v.refresh_all());
     }
     start_auto(&view);
     toasts.upcast()

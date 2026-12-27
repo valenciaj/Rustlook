@@ -14,17 +14,20 @@ Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.4.0.
 
 ## What it does
 
-- **Mail**: several IMAP/SMTP, Gmail and Outlook/Microsoft 365 accounts (OAuth, without
+- **Mail**: several IMAP/SMTP, JMAP, Gmail and Outlook/Microsoft 365 accounts (OAuth, without
   storing the password), with a unified inbox.
-  - Incremental sync and instant notifications (IDLE).
-  - Local full-text search.
+  - Incremental sync (only what has changed) and instant notifications (IDLE or JMAP).
+  - Local full-text search, with filters by sender, recipient, date, attachments, size,
+    label and account.
   - HTML mail without remote content, attachments and drafts.
   - Attachments open with a double click in your default program, with a warning for dangerous files.
   - Reply (to the Reply-To address if there is one), reply to all and forward with attachments.
   - Print messages or save them as PDF.
-  - Signatures, templates and rules.
+  - Save a message as `.eml`, web page or text (Ctrl+Shift+S).
+  - Several signatures per account, reusable blocks, templates and rules.
   - Spelling checker while you write, with several languages at once and your own dictionary.
-  - Write with formatting: bold, lists, links and embedded images.
+  - Write with formatting: titles, sizes, colours, lists, quotes, tables, links and embedded images.
+  - Replies and forwards keep the formatting of the original: tables, colors and images.
   - Aliases: several sender addresses per account; replies go out from the one that was written to.
   - Auto-reply, applied on the server for Google and Microsoft.
   - Signing and encryption with OpenPGP (PGP/MIME) and S/MIME.
@@ -37,8 +40,10 @@ Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.4.0.
   - Warnings about phishing and forged senders when reading a message.
   - Archive in subfolders by year or month, and automatic archiving of old mail.
   - Import mail from Thunderbird (profiles and mbox), Maildir and Outlook (PST).
+  - Export messages, folders or whole accounts to mbox or `.eml`.
   - Warning when a message mentions an attachment and has none.
   - Send later, undo send and "remind me if nobody replies".
+  - Read receipts: ask for them, and decide each time whether to send yours.
   - Unsubscribe from newsletters with a button in the message.
   - Snooze messages: they leave the inbox and come back on the day you choose.
   - Optional S3-compatible storage of your own: encrypted copies of the attachments, and
@@ -49,18 +54,38 @@ Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.4.0.
   - Notices before each event, with the time you choose for each one.
 - **Meeting invitations**: answer them from the message, and invite others to your events.
 - **Contacts**: address book with search and autocompletion while typing recipients.
-- **Tasks**: list with due date, priority and notifications; tasks falling due appear in
-  the agenda. They sync over CalDAV (VTODO).
+  - Groups: type the name of a group as a recipient and the message goes to all its members.
+    They stay on this computer; they are not synced.
+  - Categories to sort them and custom fields for anything else. Categories sync with CardDAV and
+    Microsoft 365, but not with Google; custom fields, only with some CardDAV servers.
+  - Finds duplicate contacts and merges them, showing the result first.
+- **Pictures of people** in the message list and in the open message: those of your contacts (from
+  CardDAV, Google or Microsoft 365) and the ones that come in the message (`Face`, `X-Face` or an
+  attached vCard). They are never looked up on the internet, and a sender that looks forged only
+  gets initials.
+- **Import and export** contacts (`.vcf`) and calendars (`.ics`).
+- **Tasks**: your own lists, with subtasks, dependencies, labels, progress, due date,
+  priority and notifications; tasks falling due appear in the agenda. They sync over CalDAV
+  (VTODO).
+- **Notes**: a board of coloured sticky notes, in groups, with search.
 - **Two-way sync** of calendar and contacts with:
   - CalDAV/CardDAV (Nextcloud, Radicale, Fastmail, iCloud…);
   - Google Calendar and Contacts;
   - Microsoft 365.
+- **Same settings on all your devices**: also signatures, templates, rules, labels and whatever
+  else is only on the computer, encrypted, through your own mail, folder or S3 storage.
+- **Backups** of everything in one encrypted file, by hand or automatic, to restore here or on
+  another computer.
+- **Notifications your way**: by type and, for mail, by account, folder, sender and priority.
 - **Stays open in the background** when the window is closed, so that notifications arrive
   (Menu > Quit ends it).
 - **Privacy**: data encrypted on the computer (SQLCipher); passwords and tokens in the
   GNOME keyring. Works offline.
 - **Local REST API** for almost everything the application does, documented with OpenAPI 3.2: see the
   [guide](docs/API.md).
+- **Webhooks** (none by default): signed JSON to the addresses you choose when mail arrives, a task
+  is completed, an account stops syncing... You choose the events, the accounts and how much is
+  told. See the [guide](docs/API.md#webhooks).
 - **Languages**: English and Spanish, following the system language. You can
   [add yours](CONTRIBUTING.md#translating).
 
@@ -173,6 +198,7 @@ autosave_seconds = 30
 suggestions = 6
 user_agent = true    # `User-Agent: Rustlook/<version>` header in sent mail
 format = "auto"      # auto (HTML only if there is any formatting), html or plain
+keep_original_format = true  # replies and forwards keep the original's formatting
 attachment_reminder = true  # warn if a message mentions an attachment and has none
 attachment_words = "attach, attached, …, adjunt*"  # `*`: any ending; empty: the original ones
 [spelling]
@@ -180,12 +206,13 @@ enabled = true
 languages = []       # e.g. ["en_US", "es_ES"]; empty: the system's language
 words = []           # your own dictionary
 [notifications]
-enabled = true
-only_when_inactive = true
+enabled = true       # new mail; the other kinds have theirs in their own section
+only_when_inactive = true  # mail and news, except the urgent ones
 [background]
 keep_running = true  # closing the window does not quit, so that notifications arrive
 [calendar]
 sync_minutes = 5
+instant = true       # upload changes at once and ask the servers every minute
 agenda_days = 7
 view = "agenda"      # agenda, week or day: the last one used
 week_start = "monday" # monday, saturday or sunday
@@ -194,6 +221,7 @@ reminders = true             # notify before the events
 default_reminder = true      # also those without their own notice
 reminder_minutes = 15
 all_day_reminder_hour = 9    # on the day itself
+conflicts = "newest" # same change here and on the server: newest, local or server
 [autoreply]
 repeat_days = 4
 [send_later]
@@ -210,11 +238,20 @@ keep_done_days = 30
 [snooze]
 mark_unread = true   # when they come back
 notify = true
+[receipts]
+request = false      # ask for a read receipt in new messages
+answer = "ask"       # when someone asks for one: ask (you decide each time) or never
+[backup]
+auto = false
+folder = ""          # where they are left; empty: none are made
+every_days = 1
+keep = 7             # the oldest ones are deleted
 [keyboard.shortcuts]   # only the ones you change; "" leaves a command without a key
 mail-reply = "r"
+view-calendar = "g c"    # two keys in a row
 ```
 
-Everything can be changed from Preferences > General and takes effect right away, except
+Everything can be changed from Preferences and takes effect right away, except
 the API (on restart).
 
 ### Calendars and contacts
@@ -226,8 +263,26 @@ In Preferences > Calendars and contacts:
 - **Google or Microsoft 365**: "Link" button next to the mail account. It uses the same
   sign-in, without asking for anything else.
 
-They sync when Rustlook opens, every five minutes and with the button in the view. If
-something changes here and on the server at the same time, the server's version stays.
+They sync when Rustlook opens, every five minutes and with the button in the view.
+
+If an event, a task or a contact is changed both here and on the server, the changes are
+combined field by field: moving a meeting here and changing its room on the phone keeps
+both. If both sides changed the same field, the most recent change is used (or always this
+computer's or the server's, in Preferences > General > Calendar and contacts) and a notice
+lets you review the two versions and choose. Something changed on one side and deleted on
+the other is kept.
+
+#### Contacts and calendar files
+
+The ⋮ button of Contacts and of Calendar imports and exports files that other programs
+understand: `.vcf` (vCard) and `.ics` (iCalendar, with the tasks).
+
+- What was already there is not repeated, so the same file can be imported twice.
+- In a calendar or address book that syncs, what is imported is uploaded to the server.
+- Of the contacts, the name, emails, phones, organisation and notes are kept; not the photo,
+  the postal address or the birthday.
+- If a single day of a recurring event was moved or cancelled, that day is left as the rest of
+  the series. Rustlook says how many there are when it finishes.
 
 ### Junk mail
 
@@ -243,10 +298,41 @@ In the Tasks tab (Ctrl+4) type at the top and press Enter to add one; the + butt
 the details (due date, priority, status, notes). The checkbox marks it as done. From the
 calendar, the ✓ button creates a task for the chosen day.
 
+- **Lists**: *New list*, on the left, creates one (Work, Shopping…) on this computer or in a
+  CalDAV account. Choose it to see only its tasks and add new ones to it; *All tasks* shows
+  them together. The ⋮ button, or a right click on the list, renames or deletes it.
+- **Move** a task to another list: open it and change *List*. Its subtasks go with it.
+- **Subtasks**: the + button of a task adds one inside it, or choose *Part of* in the details.
+  Completing the main task completes its subtasks; deleting it deletes them.
+- **Dependencies**: *Waits for*, in the details, chooses the tasks of the list to finish
+  before. Until then, the task cannot be marked as done.
+- **Labels**: the same ones as in mail, with their colours, or new ones. Choose one on the left
+  to see its tasks from all the lists.
+- **Progress**: a task with subtasks shows the average of theirs, and each list, as a project,
+  that of its main tasks. For the rest, set the percentage in the details.
+
+With CalDAV, subtasks, labels and progress are also seen in other programs that support them,
+such as Nextcloud Tasks. Dependencies follow a newer standard (RFC 9253) that few support.
+
+A list that is also a calendar, such as *Personal*, cannot be deleted from here.
+
 Tasks live in a calendar, as in CalDAV: those in a Nextcloud, Radicale, Fastmail or iCloud
 calendar sync both ways. Google and Microsoft do not store tasks in the calendar, so those
 stay on this computer. The settings (order, show completed, notifications, delete old
 completed ones…) are in Preferences > Tasks.
+
+### Notes
+
+In the Notes tab (Ctrl+6), a board of sticky notes:
+
+- **Write** with the + button (Ctrl+N). There is no need to save: it is done while typing.
+- **Group** them: create groups with the folder button and drag each note to its own.
+  Deleting a group keeps its notes.
+- **Colour and pin**: seven colours, and the pinned ones go first.
+- **Search** with Ctrl+F, in titles and texts.
+
+Notes stay on this computer, in the encrypted database. The order and the colour of new ones
+are in Preferences > Notes. In the API: `/v1/notes` and `/v1/note-groups`.
 
 ### Several messages at once
 
@@ -284,18 +370,25 @@ In the News tab (Ctrl+5), as in Thunderbird:
 
 ### Keyboard shortcuts
 
-Preferences > Keyboard lists every command with its key. Press one to change it; it works
-right away. If another command already uses that key, Rustlook asks before replacing it.
-Each change can be undone with its arrow, or all of them with "Restore all".
+**Command palette** (Ctrl+Shift+P, or the main menu): type a few letters and press Enter to run
+any command, go to a folder, label or virtual folder, or move and label the open message. The
+first letters of each word are enough, accents do not matter, and each command shows its key.
+
+Preferences > Keyboard lists every command with its key. Press one to change it; it works right
+away. A shortcut can be one key or two in a row (G and then I). If another command already uses
+that key, Rustlook asks before replacing it. Each change can be undone with its arrow, or all
+of them with "Restore all".
 
 | Where | Default keys |
 | --- | --- |
-| Whole window | Ctrl+1 to Ctrl+5 views, Ctrl+N new, F5 sync, Ctrl+F search, Ctrl+, preferences, Ctrl+Q quit |
-| Mail | Ctrl+R reply, Ctrl+Shift+R reply to all, Ctrl+L forward, Ctrl+P print, A archive, B snooze, Delete, M read/unread, S star, J spam, Shift+J not spam, 1 to 9 labels, 0 no labels, X select |
+| Whole window | Ctrl+1 to Ctrl+6 views, Ctrl+N new, F5 sync, Ctrl+F search, Ctrl+Shift+P command palette, Ctrl+, preferences, Ctrl+F1 shortcuts, Ctrl+Q quit |
+| Folders | G and then I inbox, T sent, D drafts, A archive, J junk, B trash |
+| Mail | N next, P previous, V move, L labels, Ctrl+R reply, Ctrl+Shift+R reply to all, Ctrl+L forward, Ctrl+P print, Ctrl+Shift+S save as, A archive, B snooze, Delete, M read/unread, S star, J spam, Shift+J not spam, 1 to 9 labels, 0 no labels, X select |
 | News | S star, U unread, W web page, Enter browser, Delete |
 | Composing | Ctrl+Enter send, Ctrl+Shift+A attach, Ctrl+B bold, Ctrl+I italic, Ctrl+U underline, Ctrl+K link |
 
-Keys without Ctrl or Alt only work with the focus on the message or news list.
+Keys without Ctrl or Alt do nothing while you type. Those for mail and news do not work either
+with the focus on the folders or feeds. After G, a card shows the keys that can follow.
 
 ### Signing and encrypting (OpenPGP and S/MIME)
 
@@ -331,7 +424,11 @@ order. In the API: `GET /v1/folders/{id}/threads` and `GET /v1/messages/{id}/thr
   on other computers; the five built-in ones are the same as Thunderbird's.
 - **Virtual folders**: saved searches that appear in the sidebar. Create them from the
   list's magnifying glass ("Save as virtual folder" button) or in Preferences > Labels.
-  They combine text, account, label, unread, starred, attachments and date.
+  They can use the same filters as the search.
+- **Search filters**: the "Filters" button next to the search text. Sender, recipient,
+  account, label, dates, attachments, size, unread and starred, alone or combined with the
+  text. A line under the search says what is being filtered, with a button to remove it. In
+  the API: `GET /v1/search`.
 - In any search, `from:`, `to:`, `subject:` and `body:` restrict a term to that field
   (e.g. `from:acme subject:invoice`). The Spanish `de:`, `para:`, `asunto:` and `cuerpo:`
   work too.
@@ -350,6 +447,24 @@ rustlook import thunderbird ~/.thunderbird/abcd.default-release ana@example.com
 rustlook import pst ~/Documents/Outlook.pst ana@example.com
 ```
 
+### Exporting and saving messages
+
+- **One message**: the printer button of the open message also saves it as PDF, `.eml` (the
+  original), web page or text. Ctrl+Shift+S saves it as `.eml`.
+- **Many**: Menu > Export mail…, right click on a folder > Export…, or select several messages
+  and press the save button. Choose the format:
+  - **mbox**: one file per folder, with read, starred, answered and labels. Thunderbird and
+    Rustlook can import it.
+  - **.eml**: one file per message, exactly as it was received.
+
+Everything goes in a new folder or file: nothing is overwritten. What is not on the computer is
+downloaded from the server. Encrypted messages stay encrypted; the rest can be read by anyone who
+has the files. From the terminal:
+
+```sh
+rustlook export mbox ana@example.com ~/Documents
+```
+
 ### Send later and follow-up
 
 - In the composer, the **clock button**: shortcuts ("In one hour", "This afternoon",
@@ -364,16 +479,61 @@ rustlook import pst ~/Documents/Outlook.pst ana@example.com
 - Scheduled messages go out **while Rustlook is open**; if it was closed at that time, they
   go out when it opens. On failure, it retries after 1, 2, 4… minutes and then notifies you.
 
+### Read receipts
+
+- **Asking for one**: in the composer, the clock button > "Ask for a read receipt". To always ask,
+  Preferences > General > Read receipts. When it arrives, the message in Sent says who has read it
+  and when.
+- **When someone asks you**: a strip in the message lets you send it or not. Rustlook never sends
+  one by itself, and it tells you if it would go to an address other than the sender's. You can
+  also turn the question off.
+
+No receipt does not mean that nobody has read it: many programs do not send them, and anyone can
+refuse. In the API: `GET` and `POST /v1/messages/{id}/receipts`.
+
 ### Snoozing messages
 
 The clock button on an open message, or the B key, hides it until the day and time you choose;
 it also works with several selected. Then it returns to the top of its folder, unread and with
-a notification (both can be turned off in Preferences > General > Snoozed messages).
+a notification (you can turn off the first in Preferences > General > Snoozed messages and the
+second in Preferences > Notifications).
 
 Meanwhile it is in "Snoozed", in the sidebar, where you can change the date or bring it back,
 and searches and labels still find it. Snoozing only happens in this Rustlook: on the server the
 message does not move, so other programs still show it. Messages come back while Rustlook is
 open; if it was closed, when it opens. In the API: `PUT /v1/messages/{id}/snooze`.
+
+### Notifications
+
+Preferences > Notifications has a switch for each type (mail, tasks, news, snoozed messages…), the
+notices before events, and the exceptions:
+
+- **Mail**: by account, folder, sender and the priority set by whoever sent it.
+- **Events** by calendar, **tasks** by calendar and priority, and **news** by feed.
+- Each exception notifies, notifies as urgent (also with the window in front) or keeps quiet. They
+  win over the switches: with mail off, you can still be told about what your boss sends. If
+  several match, the first one in the list decides.
+
+Mail is notified once, while unread, in the inbox and in your own folders. Sent, Drafts, Trash,
+Junk and Archive only notify if an exception names them. In the API: `/v1/notification-rules`.
+### Writing with formatting
+
+The bar above the text has everything:
+
+- **Style, size and colour**: titles, four sizes, monospace, text colour and highlight.
+- **Quote**: press Enter on an empty line to leave it. **Alignment** and **horizontal line**.
+- **Table**: choose its size. Tab goes to the next cell and, in the last one, adds a row. With the
+  cursor in a table, the same button adds and removes rows and columns.
+
+At the top of the window:
+
+- **Reusable blocks**: pieces of text with their formatting (rates, directions, bank details…) to
+  insert where the cursor is. Select some text to save it as a block.
+- **Templates**: whole messages, with their subject and formatting.
+- **Signature**: changes the signature of this message. Signatures are created in *Accounts →
+  Edit*, as many as you want, and one of them can be the default.
+
+A message with formatting also carries a plain text version, where tables are drawn with characters.
 
 ### Opening attachments
 
@@ -393,6 +553,27 @@ system. The button next to it saves it.
   in the list, and a selected message, the whole selection.
 - **Files to a message**: drop them anywhere on the message you are writing to attach them. Folders
   cannot be attached: compress them first.
+
+### Sync between your devices
+
+In Preferences > Devices, press "Start" on the first computer and copy the code it gives you; on
+the others, enter that code in the same place.
+
+- **Where it is left**: in a folder of your mail (nothing to set up), in a folder that Nextcloud,
+  Dropbox or Syncthing copies, or in your S3 storage. Choose the same one on every device.
+- **What is synced**: settings, signatures, aliases, templates, text blocks, rules, notification
+  rules, labels, virtual folders, snoozed messages, notes, contact groups, news subscriptions, what
+  the junk filter has learned, and the calendars, tasks and contacts that are not on any server. Each
+  group can be turned off.
+- **What is not**: passwords, encryption keys, accounts, the API, storage and backup settings,
+  scheduled messages, the automatic reply and webhooks (each device would send them).
+- **Privacy**: everything is encrypted before leaving the computer. Whoever has the code can read
+  it: if you lose a device, stop on all of them and start again.
+- **If you change the same thing on two devices**, the newest change wins; of a template's text,
+  both versions are kept, and also of a note's.
+- **Restoring a backup** turns the sync off on that computer, so that the others do not undo it.
+
+How it works: [docs/DEVICE_SYNC.md](docs/DEVICE_SYNC.md).
 
 ### S3 storage for attachments and links
 
@@ -432,6 +613,36 @@ can be turned off with "Encrypt before uploading".
 even if the message is encrypted with OpenPGP or S/MIME. The composer says so, and if the message
 will be encrypted it suggests attaching the file instead. In the API: `/v1/storage` (also `/restore`
 and `/move`) and `/v1/shared-files`.
+
+### Backups
+
+In Preferences > Backups, "Make a backup…" saves in a single file everything Rustlook has: mail,
+calendars, contacts, settings, passwords and encryption keys. The file is encrypted with the
+password you choose. **Keep that password**: without it nobody can open the backup.
+
+- **Restore** it from the same page or, on a new computer, from the welcome screen. It replaces
+  everything there is, and Rustlook restarts. If the database cannot be opened (for example, because
+  the keyring was lost), the error screen has the same button.
+- **Undo**: what there was before the last restore is kept, and takes up space, until you delete it
+  from that page.
+- **Automatic**: choose a folder and a password, and how often. They are made while Rustlook is open
+  and the oldest ones are deleted. Several computers can share the folder.
+- **Nothing is sent twice**: scheduled messages whose time has passed do not go out after restoring;
+  they are left in Menu > Scheduled and follow-up for you to decide. If the backup is more than a day
+  old, the auto-reply of IMAP accounts is turned off.
+- Attachments kept only in an S3 bucket are not in the backup, but the key to open them is.
+- A backup from a newer version cannot be restored in an older one.
+
+In the API: `/v1/backups` makes and lists the automatic ones.
+### JMAP accounts
+
+JMAP is a newer protocol that receives and sends mail over HTTPS. Some servers have it, such as
+Fastmail, Stalwart or Cyrus. When adding the account, choose *Protocol > JMAP* and enter the address
+of the server (`https://example.com`) or, if the provider gives one, that of its session.
+
+- **Fastmail** does not accept your password: create an API token in its settings, with access to
+  mail and sending, and choose *Sign in with > API token*.
+- Only the mail uses JMAP. For calendars and contacts, add a CalDAV/CardDAV account.
 
 ### Google and Microsoft accounts
 

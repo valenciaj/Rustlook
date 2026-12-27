@@ -38,6 +38,7 @@ async fn many_messages_from_two_accounts() {
             email: user.into(),
             imap: srv.clone(),
             smtp: srv,
+            jmap: None,
         };
         let acc = svc.add_account(&new, "secreto").await.unwrap();
         let mut c = svc.imap_connect(&acc).await.unwrap();

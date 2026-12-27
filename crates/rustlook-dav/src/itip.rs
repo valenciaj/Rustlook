@@ -12,24 +12,24 @@ use rustlook_core::{Address, Attendance, Guest, Invitation, InvitationMethod};
 
 /// A component (`BEGIN`...`END`) with what is inside.
 #[derive(Default)]
-struct Component {
-    name: String,
-    props: Vec<Property>,
-    children: Vec<Component>,
+pub(crate) struct Component {
+    pub(crate) name: String,
+    pub(crate) props: Vec<Property>,
+    pub(crate) children: Vec<Component>,
 }
 
 impl Component {
-    fn get(&self, name: &str) -> Option<&Property> {
+    pub(crate) fn get(&self, name: &str) -> Option<&Property> {
         self.props.iter().find(|p| p.name == name)
     }
 
-    fn text(&self, name: &str) -> String {
+    pub(crate) fn text(&self, name: &str) -> String {
         self.get(name).map(|p| unescape(&p.value)).unwrap_or_default()
     }
 }
 
 /// Reads the components of an iCalendar object as a tree.
-fn tree(ics: &str) -> Component {
+pub(crate) fn tree(ics: &str) -> Component {
     let mut stack = vec![Component::default()];
     for p in unfold(ics).iter().filter_map(|l| parse_line(l)) {
         match p.name.as_str() {
@@ -126,7 +126,7 @@ fn nth_weekday(year: i32, month: u32, day: Weekday, n: i32) -> Option<NaiveDate>
 
 /// Date or time of a property. Outlook names the zones its own way ("Romance Standard Time") and
 /// defines them in a VTIMEZONE: those are worked out from there.
-fn time(cal: &Component, p: &Property) -> Option<(DateTime<Utc>, bool)> {
+pub(crate) fn time(cal: &Component, p: &Property) -> Option<(DateTime<Utc>, bool)> {
     let v = p.value.trim();
     let zone = p
         .param("TZID")
@@ -247,7 +247,7 @@ fn offset_text(seconds: i32) -> String {
 }
 
 /// VTIMEZONE of `tz` with the changes of `year` repeated every year.
-fn timezone(tz: chrono_tz::Tz, year: i32) -> Option<Vec<String>> {
+pub(crate) fn timezone(tz: chrono_tz::Tz, year: i32) -> Option<Vec<String>> {
     let offset =
         |t: DateTime<Utc>| tz.offset_from_utc_datetime(&t.naive_utc()).fix().local_minus_utc();
     let start = NaiveDate::from_ymd_opt(year, 1, 1)?.and_time(NaiveTime::MIN).and_utc();

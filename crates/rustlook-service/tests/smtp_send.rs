@@ -44,6 +44,7 @@ async fn send_reply_and_save_to_sent() {
                 imap,
                 smtp,
                 auth: Default::default(),
+                jmap: None,
             },
             PASS,
         )
@@ -142,6 +143,7 @@ async fn send_reply_and_save_to_sent() {
                 email: USER.into(),
                 imap: server("RUSTLOOK_TEST_IMAP", Security::Tls).unwrap(),
                 smtp: server("RUSTLOOK_TEST_SMTP", Security::Starttls).unwrap(),
+                jmap: None,
             },
             "mala",
         )

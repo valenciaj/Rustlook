@@ -124,18 +124,30 @@ impl Client {
     }
 
     fn request(&self, method: Method, key: &str, sha256: &str) -> reqwest::RequestBuilder {
+        self.request_path(method, &self.path(key), "", sha256)
+    }
+
+    /// `path` and `query` go already encoded, and the parameters in alphabetical order.
+    fn request_path(
+        &self,
+        method: Method,
+        path: &str,
+        query: &str,
+        sha256: &str,
+    ) -> reqwest::RequestBuilder {
         let now = Utc::now();
         let date = now.format("%Y%m%dT%H%M%SZ").to_string();
-        let path = self.path(key);
         let auth = self.signer().authorization(
             now,
             method.as_str(),
-            &path,
+            path,
+            query,
             &[("host", &self.host), ("x-amz-content-sha256", sha256), ("x-amz-date", &date)],
             sha256,
         );
+        let query = if query.is_empty() { String::new() } else { format!("?{query}") };
         self.http
-            .request(method, format!("{}{path}", self.origin))
+            .request(method, format!("{}{path}{query}", self.origin))
             .header("x-amz-content-sha256", sha256)
             .header("x-amz-date", date)
             .header(header::AUTHORIZATION, auth)
@@ -233,6 +245,21 @@ impl Client {
         }
     }
 
+    /// Objects whose key starts with `prefix`, with their ETag, which changes with the content.
+    /// The first thousand, which is all that a single request returns.
+    pub async fn list(&self, prefix: &str) -> Result<Vec<(String, String)>> {
+        let query = format!("list-type=2&prefix={}", encode(prefix, false));
+        // Without a key, the address of the bucket has no slash at the end.
+        let path = match self.opts.path_style {
+            true => self.base_path.trim_end_matches('/'),
+            false => &self.base_path,
+        };
+        let empty = sign::sha256_hex(b"");
+        let r = self.request_path(Method::GET, path, &query, &empty).send().await?;
+        let text = check(r).await?.text().await?;
+        parse_list(&text).ok_or_else(|| Error::Status(StatusCode::OK, "ListBucketResult?".into()))
+    }
+
     /// Deletes an object. It is not an error if it was already gone.
     pub async fn delete(&self, key: &str) -> Result<()> {
         let r = self.request(Method::DELETE, key, &sign::sha256_hex(b"")).send().await?;
@@ -320,6 +347,19 @@ async fn check(r: Response) -> Result<Response> {
     })
 }
 
+fn parse_list(xml: &str) -> Option<Vec<(String, String)>> {
+    let doc = roxmltree::Document::parse(xml).ok()?;
+    if doc.root_element().tag_name().name() != "ListBucketResult" {
+        return None;
+    }
+    let objects = doc.descendants().filter(|n| n.tag_name().name() == "Contents");
+    let text = |n: roxmltree::Node, name: &str| {
+        let child = n.children().find(|c| c.tag_name().name() == name)?;
+        child.text().map(str::to_string)
+    };
+    Some(objects.filter_map(|n| Some((text(n, "Key")?, text(n, "ETag")?))).collect())
+}
+
 fn parse_error(xml: &str) -> (String, String) {
     let Ok(doc) = roxmltree::Document::parse(xml) else { return Default::default() };
     let text = |name: &str| {
@@ -370,6 +410,16 @@ mod tests {
             clean("text/plain\r\nX: y", "application/octet-stream"),
             "application/octet-stream"
         );
+    }
+
+    #[test]
+    fn reads_the_list_of_objects() {
+        let xml = r#"<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">
+            <Name>b</Name><Prefix>p/</Prefix>
+            <Contents><Key>p/a&amp;b</Key><ETag>&quot;1&quot;</ETag></Contents>
+            </ListBucketResult>"#;
+        assert_eq!(parse_list(xml), Some(vec![("p/a&b".into(), "\"1\"".into())]));
+        assert_eq!(parse_list("<html/>"), None);
     }
 
     #[test]

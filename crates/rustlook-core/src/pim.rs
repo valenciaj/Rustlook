@@ -27,6 +27,19 @@ fn yes() -> bool {
     true
 }
 
+/// Task list: a calendar that accepts tasks, with how many it has.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TaskList {
+    #[serde(flatten)]
+    pub calendar: Calendar,
+    /// Tasks neither completed nor cancelled.
+    pub open: u32,
+    pub total: u32,
+    /// Percentage done of the whole list: the average of its main tasks.
+    #[serde(default)]
+    pub progress: u8,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NewCalendar {
     pub name: String,
@@ -154,6 +167,18 @@ pub struct NewContact {
     pub organization: String,
     #[serde(default)]
     pub notes: String,
+    #[serde(default)]
+    pub categories: Vec<String>,
+    #[serde(default)]
+    pub custom: Vec<CustomField>,
+}
+
+/// Something about a contact that has no field of its own, with the name the user gives it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct CustomField {
+    pub label: String,
+    #[serde(default)]
+    pub value: String,
 }
 
 impl NewContact {
@@ -163,6 +188,9 @@ impl NewContact {
         }
         if let Some(e) = self.emails.iter().find(|e| !e.trim().is_empty() && !e.contains('@')) {
             return Err(crate::Error::Invalid(trf!("invalid email: {e}", e = e)));
+        }
+        if self.custom.iter().any(|f| f.label.trim().is_empty() && !f.value.trim().is_empty()) {
+            return Err(crate::Error::Invalid(tr("a custom field needs a name").into()));
         }
         Ok(())
     }
@@ -211,6 +239,8 @@ pub struct Task {
     pub id: i64,
     #[serde(flatten)]
     pub task: NewTask,
+    #[serde(flatten)]
+    pub state: crate::TaskState,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -238,9 +268,24 @@ pub struct NewTask {
     /// When it was finished (set by Rustlook when marking it as completed, if missing).
     #[serde(default)]
     pub completed: Option<DateTime<Utc>>,
+    /// UID of the task this one is a subtask of (RELATED-TO), in the same list.
+    #[serde(default)]
+    pub parent_uid: Option<String>,
+    /// UIDs of the tasks to finish before this one (RELATED-TO;RELTYPE=DEPENDS-ON, RFC 9253), in
+    /// the same list.
+    #[serde(default)]
+    pub depends_on: Vec<String>,
+    /// Labels (CATEGORIES). They take the colour of the mail label with the same name.
+    #[serde(default)]
+    pub labels: Vec<String>,
 }
 
 impl NewTask {
+    pub fn has_label(&self, name: &str) -> bool {
+        let name = name.to_lowercase();
+        self.labels.iter().any(|l| l.to_lowercase() == name)
+    }
+
     pub fn validate(&self) -> crate::Result<()> {
         let invalid = |m: &str| Err(crate::Error::Invalid(m.into()));
         if self.summary.trim().is_empty() {
@@ -256,8 +301,25 @@ impl NewTask {
     }
 
     /// Adjusts the fields that depend on the status: completed → 100 % and completion date; open
-    /// → no completion date.
+    /// → no completion date. Also cleans up the labels and the relations.
     pub fn normalized(mut self, now: DateTime<Utc>) -> Self {
+        let mut labels: Vec<String> = Vec::new();
+        for l in &self.labels {
+            let l = l.split_whitespace().collect::<Vec<_>>().join(" ");
+            if !l.is_empty() && !labels.iter().any(|x| x.to_lowercase() == l.to_lowercase()) {
+                labels.push(l);
+            }
+        }
+        self.labels = labels;
+        self.parent_uid =
+            self.parent_uid.map(|p| p.trim().into()).filter(|p: &String| !p.is_empty());
+        let mut deps: Vec<String> = Vec::new();
+        for d in self.depends_on.iter().map(|d| d.trim()).filter(|d| !d.is_empty()) {
+            if !deps.iter().any(|x| x == d) {
+                deps.push(d.into());
+            }
+        }
+        self.depends_on = deps;
         if self.status == TaskStatus::Completed {
             self.percent = 100;
             self.completed.get_or_insert(now);

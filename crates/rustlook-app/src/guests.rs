@@ -5,7 +5,7 @@ use crate::icons::RowIcon;
 use crate::run_bg;
 use adw::prelude::*;
 use gtk::glib;
-use rustlook_core::{Address, Attendance, Event, Guest, Meeting, parse_address_list};
+use rustlook_core::{Address, Attendance, Event, Guest, Meeting, parse_recipients};
 use rustlook_i18n::{tr, trf};
 use rustlook_service::Service;
 use std::sync::Arc;
@@ -113,7 +113,8 @@ impl Guests {
 
     /// The addresses typed, or why they are not valid.
     pub fn check(&self) -> Result<Vec<Address>, String> {
-        parse_address_list(&self.entry.text()).map_err(|e| e.to_string())
+        let groups = self.service.store().contact_groups().map_err(|e| e.to_string())?;
+        parse_recipients(&self.entry.text(), &groups).map_err(|e| e.to_string())
     }
 
     /// Sends what is needed after saving the event and then calls `done`.

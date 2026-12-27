@@ -3,14 +3,14 @@
 //! mutt, Google Takeout...), whole Thunderbird profiles, Maildir folders
 //! and Outlook PST files.
 //!
-//! This crate only reads: it returns folders and messages. Uploading them to an account
-//! (IMAP APPEND) is done by `rustlook-service`.
+//! It returns folders and messages; uploading them to an account (IMAP APPEND) is done by
+//! `rustlook-service`. It also writes messages to an mbox, to export them.
 
 pub mod mbox;
 pub mod pst;
 pub mod scan;
 
-pub use mbox::{MboxMessage, MboxReader};
+pub use mbox::{MboxMessage, MboxReader, MboxState};
 use rustlook_i18n::trf;
 pub use scan::{FolderKind, SourceFolder, ThunderbirdProfile};
 use std::path::PathBuf;

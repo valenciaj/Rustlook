@@ -5,6 +5,7 @@
 
 use crate::calendar_grid::{self, TimeGrid};
 use crate::calendar_layout::{self, Block};
+use crate::pim_files::{self, Kind};
 use crate::shortcuts::{self, Command};
 use adw::prelude::*;
 use chrono::{Datelike, Duration, Local, NaiveDate, NaiveTime, TimeZone, Utc, Weekday};
@@ -304,7 +305,13 @@ impl CalendarView {
 
     fn open_task(self: &Rc<Self>, from: &impl IsA<gtk::Widget>, task: Task) {
         let this = self.clone();
-        crate::task_dialog::present(from, &self.service, Some(task), None, move || this.refresh());
+        crate::task_dialog::present(
+            from,
+            &self.service,
+            Some(task),
+            Default::default(),
+            move || this.refresh(),
+        );
     }
 
     /// `minutes`: room it has in the grid (0 above it).
@@ -744,9 +751,18 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         let v = view.clone();
         crate::dav_sync::button(service, &toasts, move || v.refresh())
     };
+    let files = {
+        let v = view.clone();
+        pim_files::button(Kind::Calendar, service, &toasts, move || v.refresh())
+    };
+    side_header.pack_end(&files);
     side_header.pack_end(&sync);
     let content = adw::ToolbarView::new();
     content.add_top_bar(&content_header);
+    {
+        let v = view.clone();
+        content.add_top_bar(&crate::conflicts::banner(service, move || v.refresh()));
+    }
     content.set_content(Some(&view.pages));
     let content_page = adw::NavigationPage::builder().title(tr("Agenda")).child(&content).build();
     let split = adw::NavigationSplitView::builder()
@@ -782,9 +798,8 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         let v = view.clone();
         add_task.connect_clicked(move |b| {
             let v2 = v.clone();
-            crate::task_dialog::present(b, &v.service, None, Some(v.selected()), move || {
-                v2.refresh()
-            });
+            let start = crate::task_dialog::Start { due: Some(v.selected()), ..Default::default() };
+            crate::task_dialog::present(b, &v.service, None, start, move || v2.refresh());
         });
     }
     view.refresh();

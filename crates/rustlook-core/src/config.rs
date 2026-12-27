@@ -34,6 +34,116 @@ pub struct Config {
     pub background: BackgroundConfig,
     pub snooze: SnoozeConfig,
     pub spelling: SpellingConfig,
+    pub device_sync: DeviceSyncConfig,
+    pub notes: NotesConfig,
+    pub receipts: ReceiptsConfig,
+    pub backup: BackupConfig,
+}
+
+/// Where the devices of the user leave what they share.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SyncPlace {
+    /// A folder of a mail account.
+    #[default]
+    Mail,
+    /// A folder on disk that another program syncs (Nextcloud, Dropbox, Syncthing...).
+    Folder,
+    /// The bucket of `[storage]`.
+    S3,
+}
+
+/// Same settings, rules, templates... on all the user's devices (Preferences → Devices). It is
+/// different on each device: it never syncs. The code that encrypts everything is in the keyring.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DeviceSyncConfig {
+    pub enabled: bool,
+    /// How the other devices call this one.
+    pub device_name: String,
+    pub place: SyncPlace,
+    /// Address of the mail account, for `mail`.
+    pub account: String,
+    /// Path of the folder, for `folder`.
+    pub folder: String,
+    /// Minutes between checks for changes from other devices (0 = only by hand).
+    pub minutes: u32,
+    /// What to sync: settings and look.
+    pub settings: bool,
+    /// Signatures, aliases, templates, text blocks, rules, notification rules, labels, virtual
+    /// folders and snoozed messages.
+    pub mail: bool,
+    /// Calendars and tasks that are not on any server.
+    pub calendar: bool,
+    /// Contact groups, and address books that are not on any server.
+    pub contacts: bool,
+    /// Notes and their groups.
+    pub notes: bool,
+    /// News subscriptions.
+    pub news: bool,
+    /// What the junk mail filter has learned.
+    pub junk: bool,
+}
+
+impl Default for DeviceSyncConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            device_name: String::new(),
+            place: SyncPlace::Mail,
+            account: String::new(),
+            folder: String::new(),
+            minutes: 5,
+            settings: true,
+            mail: true,
+            calendar: true,
+            contacts: true,
+            notes: true,
+            news: true,
+            junk: true,
+        }
+    }
+}
+
+/// Read receipts.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ReceiptsConfig {
+    /// New messages ask for one, unless it is turned off in the composer.
+    pub request: bool,
+    /// What to do when a received message asks for one.
+    pub answer: ReceiptPolicy,
+}
+
+/// What to do when someone asks for a read receipt. None is ever sent without asking the user.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ReceiptPolicy {
+    /// Ask the user each time.
+    #[default]
+    Ask,
+    /// Never send them, nor mention that one was asked for.
+    Never,
+}
+
+/// Automatic backups.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct BackupConfig {
+    /// Make backups on its own, while Rustlook is open.
+    pub auto: bool,
+    /// Folder where they are left. Empty: none has been chosen, so none are made.
+    pub folder: String,
+    /// Days between backups.
+    pub every_days: u32,
+    /// How many are kept: the oldest ones are deleted.
+    pub keep: u32,
+}
+
+impl Default for BackupConfig {
+    fn default() -> Self {
+        Self { auto: false, folder: String::new(), every_days: 1, keep: 7 }
+    }
 }
 
 /// What happens when the window is closed.
@@ -170,10 +280,18 @@ impl Density {
 }
 
 /// Look of the main window.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ViewConfig {
     pub layout: Layout,
+    /// Pictures (or initials) of the people in the list and in the open message.
+    pub avatars: bool,
+}
+
+impl Default for ViewConfig {
+    fn default() -> Self {
+        Self { layout: Layout::default(), avatars: true }
+    }
 }
 
 /// Layout of the mail panes (as in Thunderbird).
@@ -207,7 +325,7 @@ impl Layout {
 pub struct MailConfig {
     /// Minutes between automatic syncs (0 = manual only).
     pub sync_minutes: u32,
-    /// Instant new mail (IMAP IDLE).
+    /// Instant new mail (IMAP IDLE), and a look at the other folders every minute.
     pub idle: bool,
     /// Messages shown per folder or search.
     pub page_size: u32,
@@ -290,6 +408,15 @@ pub struct ComposeConfig {
     /// Words that mention an attachment (see [`crate::attachment_reminder::mention`]).
     pub attachment_words: String,
     pub format: ComposeFormat,
+    /// Keep the formatting of the original message when replying and forwarding.
+    pub keep_original_format: bool,
+}
+
+impl ComposeConfig {
+    /// Replies and forwards with an HTML version of the original?
+    pub fn quotes_html(&self) -> bool {
+        self.keep_original_format && self.format != ComposeFormat::Plain
+    }
 }
 
 /// Format of the messages written.
@@ -327,6 +454,7 @@ impl Default for ComposeConfig {
             attachment_reminder: true,
             attachment_words: crate::attachment_reminder::DEFAULT_WORDS.into(),
             format: ComposeFormat::Auto,
+            keep_original_format: true,
         }
     }
 }
@@ -352,6 +480,8 @@ impl Default for NotificationConfig {
 pub struct CalendarConfig {
     /// Minutes between CalDAV/CardDAV/Graph syncs (0 = manual only).
     pub sync_minutes: u32,
+    /// Upload the changes at once and ask the servers every minute.
+    pub instant: bool,
     /// Days shown in the agenda, starting from the selected one.
     pub agenda_days: u32,
     /// View used last.
@@ -368,12 +498,16 @@ pub struct CalendarConfig {
     pub reminder_minutes: u32,
     /// Hour (0-23) of the notice for those that last all day, on the day itself.
     pub all_day_reminder_hour: u32,
+    /// If the same was changed here and on the server, which one is used. The other is kept to
+    /// be reviewed.
+    pub conflicts: crate::ConflictPolicy,
 }
 
 impl Default for CalendarConfig {
     fn default() -> Self {
         Self {
             sync_minutes: 5,
+            instant: true,
             agenda_days: 7,
             view: CalendarMode::default(),
             week_start: WeekStart::default(),
@@ -382,6 +516,7 @@ impl Default for CalendarConfig {
             default_reminder: true,
             reminder_minutes: 15,
             all_day_reminder_hour: 9,
+            conflicts: crate::ConflictPolicy::Newest,
         }
     }
 }
@@ -474,6 +609,34 @@ impl Default for TasksConfig {
             notify_due: true,
             purge_completed_days: 0,
         }
+    }
+}
+
+/// Order of the notes. The pinned ones always go first.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NoteSort {
+    /// Last changed first.
+    #[default]
+    Changed,
+    /// Newest first.
+    Created,
+    /// By title.
+    Title,
+}
+
+/// Notes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct NotesConfig {
+    pub sort: NoteSort,
+    /// Colour of new notes (`#rrggbb`).
+    pub color: String,
+}
+
+impl Default for NotesConfig {
+    fn default() -> Self {
+        Self { sort: NoteSort::Changed, color: crate::NOTE_COLORS[0].1.into() }
     }
 }
 
@@ -834,6 +997,9 @@ impl Config {
         self.calendar.all_day_reminder_hour = self.calendar.all_day_reminder_hour.min(23);
         self.tasks.default_priority = self.tasks.default_priority.min(9);
         self.tasks.purge_completed_days = self.tasks.purge_completed_days.min(3650);
+        if !crate::valid_color(&self.notes.color) {
+            self.notes.color = NotesConfig::default().color;
+        }
         self.autoreply.repeat_days = self.autoreply.repeat_days.clamp(1, 60);
         self.spam.threshold = self.spam.threshold.clamp(50, 99);
         self.spam.min_trained = self.spam.min_trained.clamp(1, 1000);
@@ -855,6 +1021,7 @@ impl Config {
         }
         self.feeds.keep_days = self.feeds.keep_days.min(3650);
         self.feeds.max_items = self.feeds.max_items.min(100_000);
+        self.device_sync.minutes = self.device_sync.minutes.min(24 * 60);
         let s = &mut self.storage;
         for text in [
             &mut s.endpoint,
@@ -870,6 +1037,9 @@ impl Config {
         s.link_days = s.link_days.clamp(1, 7);
         s.suggest_link_mb = s.suggest_link_mb.min(5 * 1024);
         s.delete_shared_days = s.delete_shared_days.min(3650);
+        self.backup.folder = self.backup.folder.trim().to_string();
+        self.backup.every_days = self.backup.every_days.clamp(1, 365);
+        self.backup.keep = self.backup.keep.clamp(1, 100);
         self
     }
 }
@@ -969,6 +1139,7 @@ mod tests {
         let c: Config =
             serde_json::from_value(serde_json::json!({"view": {"layout": "wide"}})).unwrap();
         assert_eq!(c.view.layout, Layout::Wide);
+        assert!(c.view.avatars, "shown unless they are turned off");
         let d = serde_json::to_value(Config::default()).unwrap();
         assert_eq!(d["view"]["layout"], "vertical");
     }
@@ -1006,6 +1177,9 @@ mod tests {
         let mut c = Config::default();
         c.spam.threshold = 10;
         assert_eq!(c.clamped().spam.threshold, 50);
+        let notes = NotesConfig { color: "red".into(), sort: NoteSort::Title };
+        let c = Config { notes, ..Default::default() }.clamped();
+        assert_eq!((c.notes.sort, c.notes.color.as_str()), (NoteSort::Title, "#fff1a1"));
         assert_eq!(Config::default().tasks, TasksConfig::default());
         let t: TasksConfig =
             serde_json::from_value(serde_json::json!({"sort": "priority", "default_priority": 42}))
@@ -1064,6 +1238,15 @@ mod tests {
                 .unwrap();
         assert!(c.spelling.enabled && c.spelling.words.is_empty());
         assert_eq!(c.spelling.languages, ["es_ES"]);
+    }
+
+    #[test]
+    fn backup_clamped() {
+        let mut c = Config::default();
+        assert!(!c.backup.auto);
+        (c.backup.every_days, c.backup.keep) = (0, 0);
+        let b = c.clamped().backup;
+        assert_eq!((b.every_days, b.keep), (1, 1));
     }
 
     #[test]

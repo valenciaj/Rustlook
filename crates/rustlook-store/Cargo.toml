@@ -11,10 +11,12 @@ rust-version.workspace = true
 rustlook-i18n.workspace = true
 rustlook-core.workspace = true
 rusqlite.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 chrono.workspace = true
 thiserror.workspace = true
 sha2.workspace = true
+base64 = "0.22"
 
 [dev-dependencies]
 tempfile.workspace = true

@@ -44,6 +44,7 @@ async fn scheduled_send_and_follow_up_closed_by_reply() {
                 imap,
                 smtp,
                 auth: Default::default(),
+                jmap: None,
             },
             "secreto",
         )

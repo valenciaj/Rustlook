@@ -6,7 +6,8 @@ use crate::bulk::CHUNK;
 use crate::{Error, Result, Service};
 use rustlook_core::{Account, Folder, FolderRole};
 use rustlook_i18n::tr;
-use rustlook_mail::imap::{ImapClient, RemoteFolder};
+use rustlook_mail::MailClient;
+use rustlook_mail::imap::RemoteFolder;
 
 /// What deleting a folder takes with it, to ask before doing it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize)]
@@ -48,7 +49,7 @@ fn encode_name(name: &str, delimiter: &str) -> Result<String> {
 
 /// What goes before the name of a top-level folder. Some servers (Courier, Cyrus) keep every
 /// folder under INBOX.
-fn root_prefix(remote: &[RemoteFolder], delimiter: &str) -> String {
+pub(crate) fn root_prefix(remote: &[RemoteFolder], delimiter: &str) -> String {
     let prefix = format!("INBOX{delimiter}");
     let mut others = remote.iter().filter(|f| !f.path.eq_ignore_ascii_case("INBOX")).peekable();
     if others.peek().is_some() && others.all(|f| f.path.starts_with(&prefix)) {
@@ -93,7 +94,7 @@ impl Service {
     async fn folder_connection(
         &self,
         account: &Account,
-    ) -> Result<(ImapClient, String, Vec<RemoteFolder>)> {
+    ) -> Result<(MailClient, String, Vec<RemoteFolder>)> {
         let mut client = self.imap_connect(account).await?;
         let delimiter = client.delimiter().await?;
         let remote = client.list_folders().await?;
@@ -191,7 +192,7 @@ impl Service {
     async fn store_listed(
         &self,
         account_id: i64,
-        client: &mut ImapClient,
+        client: &mut MailClient,
         path: &str,
     ) -> Result<Folder> {
         let remote = client.list_folders().await?;
@@ -249,7 +250,7 @@ impl Service {
     async fn delete_one(
         &self,
         account_id: i64,
-        client: &mut ImapClient,
+        client: &mut MailClient,
         f: &RemoteFolder,
         trash: Option<&str>,
     ) -> Result<()> {

@@ -14,19 +14,28 @@ mod appearance;
 mod archive_prefs;
 mod attachment_reminder;
 mod attachments;
+mod avatars;
 mod background;
+mod backup_prefs;
+mod backup_ui;
 mod calendar_grid;
 mod calendar_layout;
 mod calendar_view;
 mod cli;
 mod compose;
+mod conflicts;
+mod contact_groups;
 mod contacts_view;
 mod crypto_prefs;
 mod dav_sync;
 mod default_mail;
+mod device_sync;
+mod dialogs;
 mod drop_files;
+mod duplicates;
 mod event_dialog;
 mod event_reminders;
+mod exporter;
 mod feeds_prefs;
 mod feeds_view;
 mod guests;
@@ -34,6 +43,7 @@ mod html_view;
 mod icons;
 mod importer;
 mod invitation_view;
+mod key_hint;
 mod keyboard_prefs;
 mod labels;
 #[cfg(target_os = "macos")]
@@ -45,28 +55,43 @@ mod mailto;
 mod module_rail;
 #[cfg(not(target_os = "linux"))]
 mod native_web;
+mod note_editor;
+mod note_prefs;
+mod notes_view;
+mod notifications;
 mod oauth_login;
 mod open_attachment;
+mod palette;
 mod phishing_view;
+mod piece_dialog;
+mod pim_files;
 mod preferences;
 mod print;
+mod quote_view;
+mod receipts;
 mod recipients;
 mod rich_editor;
 mod rules;
+mod search_filters;
 mod secure_view;
 mod send_later;
 mod shortcuts;
+mod signatures;
+mod snippets_menu;
 mod snooze;
 mod spelling;
 mod spelling_prefs;
 mod storage_prefs;
 mod storage_ui;
 mod task_dialog;
+mod task_lists;
 mod task_prefs;
+mod task_relations;
 mod tasks_view;
 mod thread_prefs;
 mod thread_view;
 mod unsubscribe_bar;
+mod webhook_prefs;
 
 use adw::prelude::*;
 use rustlook_core::config::Config;
@@ -149,9 +174,13 @@ fn main() -> gtk::glib::ExitCode {
     if let Some(link) = link {
         mailto::send(&app, link);
         // Without the link, which GTK would take for a file.
-        return app.run_with_args(&args[..1]);
+        let code = app.run_with_args(&args[..1]);
+        backup_ui::reopen_if_asked();
+        return code;
     }
-    app.run()
+    let code = app.run();
+    backup_ui::reopen_if_asked();
+    code
 }
 
 pub async fn open_service() -> Result<Arc<Service>, String> {
@@ -165,12 +194,20 @@ pub async fn open_service() -> Result<Arc<Service>, String> {
 }
 
 async fn start(window: adw::ApplicationWindow) {
+    let failed = |title: &str, e: &str| {
+        let page = adw::StatusPage::builder()
+            .title(title)
+            .description(gtk::glib::markup_escape_text(e))
+            .child(&backup_ui::restore_button())
+            .build();
+        window.set_content(Some(&with_header(&page)));
+    };
+    if let Err(e) = backup_ui::finish_restore().await {
+        return failed(tr("The backup could not be restored"), &e);
+    }
     let service = match open_service().await {
         Ok(s) => s,
-        Err(e) => {
-            window.set_content(Some(&status_page(tr("Could not open Rustlook"), &e)));
-            return;
-        }
+        Err(e) => return failed(tr("Could not open Rustlook"), &e),
     };
 
     let full = match rustlook_service::config::default_config_path()
@@ -203,9 +240,16 @@ async fn start(window: adw::ApplicationWindow) {
         });
     }
 
+    RUNTIME.spawn(service.clone().run_webhooks());
+    if let Some(app) = window.application() {
+        let svc = service.clone();
+        app.connect_shutdown(move |_| RUNTIME.block_on(svc.stop_webhooks()));
+    }
+
     install_actions(&window, &service);
     background::install(&window, &service);
     shortcuts::install(&window);
+    backup_ui::start_auto(&service);
     show_main(&window, &service);
 }
 
@@ -223,6 +267,18 @@ fn install_actions(window: &adw::ApplicationWindow, service: &Arc<Service>) {
         preferences::present_at(&w, &s, Some(importer::PAGE_NAME));
     });
     app.add_action(&import);
+
+    let palette = gtk::gio::SimpleAction::new("palette", None);
+    let w = window.clone();
+    palette.connect_activate(move |_, _| palette::present(&w));
+    app.add_action(&palette);
+
+    let keys = gtk::gio::SimpleAction::new("shortcuts", None);
+    let (w, s) = (window.clone(), service.clone());
+    keys.connect_activate(move |_, _| {
+        preferences::present_at(&w, &s, Some(keyboard_prefs::PAGE_NAME));
+    });
+    app.add_action(&keys);
 
     let accounts = gtk::gio::SimpleAction::new("accounts", None);
     let (w, s) = (window.clone(), service.clone());
@@ -273,11 +329,14 @@ pub fn show_main(window: &adw::ApplicationWindow, service: &Arc<Service>) {
             .halign(gtk::Align::Center)
             .css_classes(["pill", "suggested-action"])
             .build();
+        let buttons = gtk::Box::new(gtk::Orientation::Vertical, 12);
+        buttons.append(&button);
+        buttons.append(&backup_ui::restore_button());
         let page = adw::StatusPage::builder()
             .icon_name("mail-unread-symbolic")
             .title(tr("Welcome to Rustlook"))
             .description(tr("Add a Google, Microsoft or IMAP/SMTP account to get started."))
-            .child(&button)
+            .child(&buttons)
             .build();
         let (w, s) = (window.clone(), service.clone());
         button.connect_clicked(move |_| account_dialog::present(&w, &s, None));
@@ -289,7 +348,7 @@ pub fn show_main(window: &adw::ApplicationWindow, service: &Arc<Service>) {
     window.set_content(Some(&mailto::ready(window, service, &content)));
 }
 
-/// Mail, Calendar, Contacts, Tasks and News, with the switcher in a rail on the left.
+/// Mail, Calendar, Contacts, Tasks, Notes and News, with the switcher in a rail on the left.
 fn modules(window: &adw::ApplicationWindow, service: &Arc<Service>, account: i64) -> gtk::Widget {
     let stack = adw::ViewStack::new();
     stack.add_titled_with_icon(
@@ -305,11 +364,8 @@ fn modules(window: &adw::ApplicationWindow, service: &Arc<Service>, account: i64
         "x-office-calendar-symbolic",
     );
     let (w, s) = (window.clone(), service.clone());
-    let contacts = contacts_view::build(service, move |email| {
-        let draft = rustlook_core::OutgoingMessage {
-            to: vec![rustlook_core::Address { name: None, email: email.into() }],
-            ..Default::default()
-        };
+    let contacts = contacts_view::build(service, move |to| {
+        let draft = rustlook_core::OutgoingMessage { to, ..Default::default() };
         compose::present(&w, &s, account, draft, None, |_| {});
     });
     stack.add_titled_with_icon(
@@ -325,6 +381,12 @@ fn modules(window: &adw::ApplicationWindow, service: &Arc<Service>, account: i64
         "object-select-symbolic",
     );
     stack.add_titled_with_icon(
+        &notes_view::build(service),
+        Some("notes"),
+        tr("Notes"),
+        notes_view::ICON,
+    );
+    stack.add_titled_with_icon(
         &feeds_view::build(service),
         Some("feeds"),
         tr("News"),
@@ -336,16 +398,22 @@ fn modules(window: &adw::ApplicationWindow, service: &Arc<Service>, account: i64
     send_later::start_auto(service);
     snooze::start_auto(service);
     storage_ui::start_auto(service);
+    device_sync::start_auto(service);
     let view = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     view.append(&module_rail::build(&stack));
     view.append(&gtk::Separator::new(gtk::Orientation::Vertical));
     view.append(&stack);
+    let view = key_hint::over(&view);
     shortcuts::on(&view, move |command| {
+        if let shortcuts::Command::GoTo(role) = command {
+            stack.set_visible_child_name("mail");
+            return mail_view::go_to(role);
+        }
         let Some(name) = module_rail::page_of(command) else { return false };
         stack.set_visible_child_name(name);
         true
     });
-    view.upcast()
+    view
 }
 
 fn status_page(title: &str, description: &str) -> gtk::Widget {

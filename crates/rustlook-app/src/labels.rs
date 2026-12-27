@@ -3,6 +3,7 @@
 //! mail view.
 
 use crate::icons::RowIcon;
+use crate::search_filters::{FilterForm, describe};
 use adw::prelude::*;
 use gtk::glib;
 use rustlook_core::config::Config;
@@ -27,7 +28,7 @@ pub fn dot(color: &str) -> gtk::Label {
     gtk::Label::builder().use_markup(true).label(dot_markup(color)).build()
 }
 
-fn dot_markup(color: &str) -> String {
+pub fn dot_markup(color: &str) -> String {
     // The colour is already validated (#rrggbb), but it is escaped anyway.
     format!("<span foreground=\"{}\">●</span>", glib::markup_escape_text(color))
 }
@@ -146,25 +147,23 @@ pub fn label_editor(
     dialog.present(Some(parent));
 }
 
-/// Create or change a virtual folder. `query` fills in the search of a new one.
+/// Create or change a virtual folder. `initial` fills in the criteria of a new one.
 pub fn folder_editor(
     parent: &impl IsA<gtk::Widget>,
     service: &Arc<Service>,
     existing: Option<SavedSearch>,
-    query: &str,
+    initial: SearchCriteria,
     on_done: impl Fn() + 'static,
 ) {
-    let c = existing
-        .as_ref()
-        .map(|s| s.criteria.clone())
-        .unwrap_or_else(|| SearchCriteria { query: query.to_string(), ..Default::default() });
+    let c = existing.as_ref().map(|s| s.criteria.clone()).unwrap_or(initial);
     let accounts = service.store().accounts().unwrap_or_default();
     let labels = service.store().labels().unwrap_or_default();
     let page = adw::PreferencesPage::new();
     let what = adw::PreferencesGroup::new();
-    let filters = adw::PreferencesGroup::builder().title(tr("Show only")).build();
     page.add(&what);
-    page.add(&filters);
+    let filters = FilterForm::new(&accounts, &labels);
+    filters.set_criteria(&c);
+    filters.add_to(&page);
 
     let name =
         adw::EntryRow::builder().title(tr("Name")).build().with_icon("text-x-generic-symbolic");
@@ -187,63 +186,17 @@ pub fn folder_editor(
     what.add(&text);
     what.add(&hint);
 
-    let mut account_names = vec![tr("All").to_string()];
-    account_names.extend(accounts.iter().map(|a| a.email.clone()));
-    let account = adw::ComboRow::builder()
-        .title(tr("Account"))
-        .model(&gtk::StringList::new(&account_names.iter().map(String::as_str).collect::<Vec<_>>()))
-        .build()
-        .with_icon("avatar-default-symbolic");
-    let pos = c.account_id.and_then(|id| accounts.iter().position(|a| a.id == id));
-    account.set_selected(pos.map(|p| p as u32 + 1).unwrap_or(0));
-    let mut label_names = vec![tr("Any").to_string()];
-    label_names.extend(labels.iter().map(|l| l.name.clone()));
-    let label = adw::ComboRow::builder()
-        .title(tr("Label"))
-        .model(&gtk::StringList::new(&label_names.iter().map(String::as_str).collect::<Vec<_>>()))
-        .build()
-        .with_icon("user-bookmarks-symbolic");
-    let pos = c.label_id.and_then(|id| labels.iter().position(|l| l.id == id));
-    label.set_selected(pos.map(|p| p as u32 + 1).unwrap_or(0));
-    let switch = |title: &str, on: bool| adw::SwitchRow::builder().title(title).active(on).build();
-    let unread = switch(tr("Unread messages"), c.unread_only).with_icon("mail-unread-symbolic");
-    let flagged = switch(tr("Starred"), c.flagged_only).with_icon("starred-symbolic");
-    let attachments =
-        switch(tr("With attachments"), c.attachments_only).with_icon("mail-attachment-symbolic");
-    let days =
-        adw::SpinRow::with_range(0.0, 3650.0, 1.0).with_icon("document-open-recent-symbolic");
-    days.set_title(tr("From the last days"));
-    days.set_subtitle(tr("0: no limit"));
-    days.set_value(f64::from(c.newer_than_days.unwrap_or(0)));
-    let trash =
-        switch(tr("Include Trash and Junk"), c.include_trash).with_icon("user-trash-symbolic");
-    filters.add(&account);
-    filters.add(&label);
-    filters.add(&unread);
-    filters.add(&flagged);
-    filters.add(&attachments);
-    filters.add(&days);
-    filters.add(&trash);
-
     let title =
         if existing.is_some() { tr("Edit virtual folder") } else { tr("New virtual folder") };
     let (dialog, save) = editor_dialog(title, &page);
     dialog.set_content_height(640);
     let (svc, d) = (service.clone(), dialog.clone());
     save.connect_clicked(move |_| {
-        let pick = |row: &adw::ComboRow| (row.selected() as usize).checked_sub(1);
-        let days = days.value() as u32;
         let s = NewSavedSearch {
             name: name.text().to_string(),
             criteria: SearchCriteria {
                 query: text.text().trim().to_string(),
-                account_id: pick(&account).and_then(|i| accounts.get(i)).map(|a| a.id),
-                label_id: pick(&label).and_then(|i| labels.get(i)).map(|l| l.id),
-                unread_only: unread.is_active(),
-                flagged_only: flagged.is_active(),
-                attachments_only: attachments.is_active(),
-                newer_than_days: (days > 0).then_some(days),
-                include_trash: trash.is_active(),
+                ..filters.criteria()
             },
         };
         let res = match &existing {
@@ -375,7 +328,9 @@ pub fn page(dialog: &adw::PreferencesDialog, service: &Arc<Service>, c: &Config)
         let ls = lists.clone();
         add_folder.connect_clicked(move |_| {
             let again = ls.clone();
-            folder_editor(&ls.dialog, &ls.service, None, "", move || again.refresh());
+            folder_editor(&ls.dialog, &ls.service, None, Default::default(), move || {
+                again.refresh()
+            });
         });
     }
     lists.refresh();
@@ -429,6 +384,7 @@ impl Lists {
 
         self.folders.remove_all();
         let folders = self.service.store().saved_searches().unwrap_or_default();
+        let accounts = self.service.store().accounts().unwrap_or_default();
         if folders.is_empty() {
             self.folders.append(
                 &adw::ActionRow::builder()
@@ -441,7 +397,7 @@ impl Lists {
         for f in folders {
             let row = adw::ActionRow::builder()
                 .title(f.name.as_str())
-                .subtitle(describe(&f.criteria, &all_labels))
+                .subtitle(describe(&f.criteria, &accounts, &all_labels))
                 .build();
             row.add_prefix(&gtk::Image::from_icon_name("folder-saved-search-symbolic"));
             let (edit, delete) = self.row_buttons(&row);
@@ -449,9 +405,13 @@ impl Lists {
             let folder = f.clone();
             edit.connect_clicked(move |_| {
                 let again = ls.clone();
-                folder_editor(&ls.dialog, &ls.service, Some(folder.clone()), "", move || {
-                    again.refresh()
-                });
+                folder_editor(
+                    &ls.dialog,
+                    &ls.service,
+                    Some(folder.clone()),
+                    Default::default(),
+                    move || again.refresh(),
+                );
             });
             let ls = self.clone();
             delete.connect_clicked(move |_| {
@@ -490,28 +450,4 @@ impl Lists {
         row.add_suffix(&delete);
         (edit, delete)
     }
-}
-
-/// Summary of the criteria for the Preferences list.
-fn describe(c: &SearchCriteria, labels: &[Label]) -> String {
-    let mut parts = Vec::new();
-    if !c.query.is_empty() {
-        parts.push(format!("“{}”", c.query));
-    }
-    if c.unread_only {
-        parts.push(tr("unread").into());
-    }
-    if c.flagged_only {
-        parts.push(tr("starred").into());
-    }
-    if c.attachments_only {
-        parts.push(tr("with attachments").into());
-    }
-    if let Some(l) = c.label_id.and_then(|id| labels.iter().find(|l| l.id == id)) {
-        parts.push(trf!("label {}", l.name));
-    }
-    if let Some(d) = c.newer_than_days {
-        parts.push(trf!("last {d} days", d = d));
-    }
-    if parts.is_empty() { tr("All messages").into() } else { parts.join(" · ") }
 }

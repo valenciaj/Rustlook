@@ -24,6 +24,7 @@ rustlook-import.workspace = true
 rustlook-s3.workspace = true
 rustlook-spell.workspace = true
 sha2.workspace = true
+hmac = "0.12"
 utf7-imap = "0.3"
 reqwest = { version = "0.13", default-features = false, features = ["native-tls", "json"] }
 serde_json.workspace = true
@@ -36,6 +37,8 @@ serde.workspace = true
 tokio.workspace = true
 chrono.workspace = true
 rrule = "0.14"
+flate2 = "1"
+base64 = "0.22"
 iana-time-zone = "0.1"
 chrono-tz = "0.10"
 

@@ -67,7 +67,7 @@ pub fn hold() -> Option<gio::ApplicationHoldGuard> {
 }
 
 /// Closes the window for good. The application ends when nothing holds it any more.
-fn quit(window: &adw::ApplicationWindow) {
+pub fn quit(window: &adw::ApplicationWindow) {
     let app = window.application();
     window.set_visible(false);
     // Closing the dialogs saves the draft being written and the settings being changed.
@@ -115,7 +115,7 @@ fn explain_once(service: &Arc<Service>) {
     app.send_notification(Some(NOTICE_ID), &n);
 }
 
-/// Row of Preferences → General → Notifications.
+/// Row of Preferences → Notifications.
 pub fn row(c: &Config) -> adw::SwitchRow {
     adw::SwitchRow::builder()
         .title(tr("Keep running when the window is closed"))

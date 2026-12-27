@@ -38,6 +38,7 @@ async fn replies_once_and_skips_lists() {
                 imap,
                 smtp,
                 auth: Default::default(),
+                jmap: None,
             },
             "secreto",
         )

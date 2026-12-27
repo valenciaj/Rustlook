@@ -23,19 +23,26 @@ use std::sync::Arc;
 
 mod aliases;
 mod archive;
+mod backup;
 mod compose;
 mod crypto;
+mod device_sync;
+mod export;
 mod feeds;
 mod folders;
 mod import;
 mod invitations;
 mod labels;
 mod local;
+mod notes;
+mod notifications;
 mod oauth;
 mod phishing;
 mod pim;
+mod receipts;
 mod schedule;
 mod settings;
+mod snippets;
 mod snooze;
 mod spam;
 #[cfg(test)]
@@ -44,6 +51,7 @@ mod storage;
 mod tasks;
 mod threads;
 mod unsubscribe;
+mod webhooks;
 
 pub const OPENAPI_YAML: &str = include_str!("../openapi/rustlook.yaml");
 
@@ -62,12 +70,10 @@ pub fn router(state: AppState) -> Router {
         .route("/accounts/{id}/sync", axum::routing::post(sync_account))
         .route("/accounts/{id}/send", axum::routing::post(send_message))
         .route("/accounts/{id}/drafts", axum::routing::post(save_draft).delete(discard_draft))
-        .route("/accounts/{id}/signature", axum::routing::put(put_signature))
         .route("/accounts/{id}/autoreply", get(get_autoreply).put(put_autoreply))
+        .merge(notifications::routes())
         .route("/rules", get(list_rules).post(add_rule))
         .route("/rules/{id}", axum::routing::patch(patch_rule).delete(delete_rule))
-        .route("/templates", get(list_templates).post(save_template))
-        .route("/templates/{id}", axum::routing::delete(delete_template))
         .route("/unified/{role}/messages", get(unified_messages))
         .route("/folders/{id}", get(get_folder))
         .route("/folders/{id}/messages", get(list_messages))
@@ -80,25 +86,32 @@ pub fn router(state: AppState) -> Router {
         .route("/attachments/{id}", get(download_attachment))
         .route("/search", get(search))
         .merge(aliases::routes())
+        .merge(snippets::routes())
         .merge(compose::routes())
         .merge(oauth::routes())
         .merge(settings::routes())
         .merge(pim::routes())
         .merge(tasks::routes())
+        .merge(notes::routes())
         .merge(crypto::routes())
         .merge(threads::routes())
         .merge(labels::routes())
         .merge(spam::routes())
         .merge(phishing::routes())
         .merge(storage::routes())
+        .merge(device_sync::routes())
         .merge(archive::routes())
+        .merge(export::routes())
+        .merge(backup::routes())
         .merge(feeds::routes())
         .merge(folders::routes())
         .merge(import::routes())
         .merge(invitations::routes())
         .merge(schedule::routes())
         .merge(unsubscribe::routes())
+        .merge(receipts::routes())
         .merge(snooze::routes())
+        .merge(webhooks::routes())
         .route_layer(middleware::from_fn_with_state(state.clone(), auth));
 
     let app = Router::new()
@@ -151,17 +164,19 @@ pub async fn serve(config: &ApiConfig, service: Arc<Service>) -> std::io::Result
     axum::serve(listener, router(state)).await
 }
 
-async fn auth(State(st): State<AppState>, req: Request, next: Next) -> Response {
+/// Token a request comes with, if it is valid. Without one it is `None`, in local mode.
+#[derive(Clone, Copy)]
+pub(crate) struct TokenId(pub Option<i64>);
+
+async fn auth(State(st): State<AppState>, mut req: Request, next: Next) -> Response {
     let token = req
         .headers()
         .get(header::AUTHORIZATION)
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.strip_prefix("Bearer "));
-    let ok = match token {
-        Some(t) => st.service.store().verify_api_token(t).unwrap_or(false),
-        None => false,
-    };
-    if ok || (!st.require_token && local::is_local(req.uri(), req.headers())) {
+    let id = token.and_then(|t| st.service.store().verify_api_token(t).unwrap_or(None));
+    req.extensions_mut().insert(TokenId(id));
+    if id.is_some() || (!st.require_token && local::is_local(req.uri(), req.headers())) {
         next.run(req).await
     } else if !st.require_token {
         let error = "without a token, only programs on this computer can use the API";
@@ -401,23 +416,6 @@ async fn list_messages(
     })
 }
 
-#[derive(Deserialize)]
-struct SignatureBody {
-    signature: Option<String>,
-}
-
-async fn put_signature(
-    State(st): State<AppState>,
-    Path(id): Path<i64>,
-    body: Result<Json<SignatureBody>, JsonRejection>,
-) -> ApiResult<rustlook_core::Account> {
-    let Json(b) = body.map_err(|e| ApiError(StatusCode::BAD_REQUEST, e.body_text()))?;
-    with_store(&st, |s| {
-        s.set_signature(id, b.signature.as_deref())?;
-        s.account(id)
-    })
-}
-
 async fn get_autoreply(
     State(st): State<AppState>,
     Path(id): Path<i64>,
@@ -469,35 +467,6 @@ async fn delete_rule(
     Path(id): Path<i64>,
 ) -> Result<StatusCode, ApiError> {
     st.service.store().delete_rule(id)?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-async fn list_templates(State(st): State<AppState>) -> ApiResult<Vec<rustlook_core::Template>> {
-    with_store(&st, |s| s.templates())
-}
-
-#[derive(Deserialize)]
-struct NewTemplate {
-    name: String,
-    #[serde(default)]
-    subject: String,
-    #[serde(default)]
-    body: String,
-}
-
-async fn save_template(
-    State(st): State<AppState>,
-    body: Result<Json<NewTemplate>, JsonRejection>,
-) -> ApiResult<rustlook_core::Template> {
-    let Json(t) = body.map_err(|e| ApiError(StatusCode::BAD_REQUEST, e.body_text()))?;
-    with_store(&st, |s| s.save_template(&t.name, &t.subject, &t.body))
-}
-
-async fn delete_template(
-    State(st): State<AppState>,
-    Path(id): Path<i64>,
-) -> Result<StatusCode, ApiError> {
-    st.service.store().delete_template(id)?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -625,8 +594,25 @@ async fn delete_message(
 
 #[derive(Deserialize)]
 struct SearchParams {
-    q: String,
+    q: Option<String>,
+    #[serde(default)]
+    sender: String,
+    #[serde(default)]
+    recipient: String,
+    date_from: Option<chrono::NaiveDate>,
+    date_to: Option<chrono::NaiveDate>,
+    newer_than_days: Option<u32>,
+    #[serde(default)]
+    attachments_only: bool,
+    min_size: Option<i64>,
+    max_size: Option<i64>,
+    label_id: Option<i64>,
     account_id: Option<i64>,
+    #[serde(default)]
+    unread_only: bool,
+    #[serde(default)]
+    flagged_only: bool,
+    include_trash: Option<bool>,
     limit: Option<i64>,
 }
 
@@ -635,7 +621,34 @@ async fn search(
     Query(p): Query<SearchParams>,
 ) -> ApiResult<Vec<rustlook_core::MessageSummary>> {
     let limit = p.limit.unwrap_or(50).clamp(1, MAX_LIMIT);
-    with_store(&st, |s| s.search(&p.q, p.account_id, limit))
+    let c = rustlook_core::SearchCriteria {
+        query: p.q.clone().unwrap_or_default(),
+        account_id: p.account_id,
+        label_id: p.label_id,
+        unread_only: p.unread_only,
+        flagged_only: p.flagged_only,
+        attachments_only: p.attachments_only,
+        newer_than_days: p.newer_than_days,
+        include_trash: p.include_trash.unwrap_or(true),
+        sender: p.sender,
+        recipient: p.recipient,
+        date_from: p.date_from,
+        date_to: p.date_to,
+        min_size: p.min_size,
+        max_size: p.max_size,
+    };
+    // Without anything to look for it would be the whole mailbox.
+    if c == (rustlook_core::SearchCriteria { include_trash: c.include_trash, ..Default::default() })
+    {
+        return match p.q {
+            Some(_) => Ok(Json(Vec::new())),
+            None => {
+                let text = "give some text or a filter to search for";
+                Err(ApiError(StatusCode::BAD_REQUEST, text.into()))
+            }
+        };
+    }
+    with_store(&st, |s| s.search_with(&c, limit))
 }
 
 #[cfg(test)]

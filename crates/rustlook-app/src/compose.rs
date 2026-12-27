@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Compose window (new message, reply and forward).
 
-use crate::rich_editor::Editor;
+use crate::quote_view::QuoteView;
+use crate::rich_editor::{Editor, SignaturePlace};
 use crate::run_bg;
 use crate::shortcuts::{self, Command};
+use crate::signatures::Chooser;
 use adw::prelude::*;
 use gtk::glib;
 use rustlook_core::AttachmentData;
+use rustlook_core::config::ComposeFormat;
 use rustlook_core::reply::join_addresses;
-use rustlook_core::{OutgoingMessage, parse_address_list};
+use rustlook_core::{OutgoingMessage, parse_recipients};
 use rustlook_i18n::{tr, trf};
 use rustlook_service::Service;
 use std::cell::{Cell, RefCell};
@@ -45,19 +48,23 @@ pub fn present(
     parent: &impl IsA<gtk::Widget>,
     service: &Arc<Service>,
     account_id: i64,
-    draft: OutgoingMessage,
+    mut draft: OutgoingMessage,
     draft_id: Option<String>,
     on_sent: impl Fn(adw::Toast) + 'static,
 ) {
-    present_dyn(parent.as_ref(), service, account_id, draft, draft_id, Rc::new(on_sent));
+    // A draft already says whether it asks for one.
+    draft.request_receipt |= draft_id.is_none() && service.settings().receipts.request;
+    present_dyn(parent.as_ref(), service, account_id, draft, draft_id, false, Rc::new(on_sent));
 }
 
+/// `started`: it was already written here, as with an undone send.
 fn present_dyn(
     parent: &gtk::Widget,
     service: &Arc<Service>,
     account_id: i64,
-    draft: OutgoingMessage,
+    mut draft: OutgoingMessage,
     draft_id: Option<String>,
+    started: bool,
     on_sent: Rc<dyn Fn(adw::Toast)>,
 ) {
     let parent_widget: gtk::Widget = parent.clone();
@@ -77,8 +84,6 @@ fn present_dyn(
     }
 
     let buffer = gtk::TextBuffer::new(None);
-    // Account signature: on new messages and replies, not when reopening a draft.
-    let signature = service.store().account(account_id).ok().and_then(|a| a.signature);
     let body = gtk::TextView::builder()
         .buffer(&buffer)
         .wrap_mode(gtk::WrapMode::WordChar)
@@ -89,20 +94,23 @@ fn present_dyn(
         .vexpand(true)
         .build();
     body.add_css_class("card");
-    let editor = Editor::attach(&body, service.settings().compose.format);
-    let not_in_text = editor.load(&draft.body_text, draft.body_html.as_deref(), &draft.attachments);
-    if let (None, Some(sig)) = (&draft_id, &signature) {
-        let sig = signature_block(sig);
-        let quotes = draft.in_reply_to.is_some() || !draft.references.is_empty();
-        buffer.begin_irreversible_action();
-        if quotes {
-            buffer.insert(&mut buffer.start_iter(), &sig);
-        } else if !draft.body_text.contains(&sig) {
-            // The text that a mailto: link brings is part of the message, not a quote.
-            buffer.insert(&mut buffer.end_iter(), &sig);
-        }
-        buffer.end_irreversible_action();
+    let format = service.settings().compose.format;
+    let editor = Editor::attach(&body, format);
+    // In plain text there is nothing to keep: the original goes in the text.
+    let quote = (format != ComposeFormat::Plain).then(|| QuoteView::new(&mut draft));
+    {
+        let service = service.clone();
+        editor.on_cell(move |cell| crate::spelling::attach(cell, &service));
     }
+    let not_in_text = editor.load(&draft.body_text, draft.body_html.as_deref(), &draft.attachments);
+    // Account signature: on new messages and replies, not when going on with one.
+    let place = if !draft.references.is_empty() || draft.in_reply_to.is_some() {
+        SignaturePlace::Start
+    } else {
+        SignaturePlace::End
+    };
+    let fresh = draft_id.is_none() && !started;
+    let signature = Chooser::new(service, &editor, account_id, fresh.then_some(place));
     // Whatever is typed or inserted (templates) goes above the signature and the quote.
     buffer.place_cursor(&buffer.start_iter());
     crate::spelling::attach(&body, service);
@@ -119,7 +127,14 @@ fn present_dyn(
         .build();
     content.append(&fields);
     content.append(&editor.bar);
-    content.append(&gtk::ScrolledWindow::builder().child(&body).vexpand(true).build());
+    let scroll = gtk::ScrolledWindow::builder().child(&body).vexpand(true).build();
+    content.append(&scroll);
+    let quoting = quote.as_ref().is_some_and(|q| q.widget.is_visible());
+    if let Some(q) = &quote {
+        // The original leaves room for some lines.
+        scroll.set_min_content_height(if quoting { 140 } else { -1 });
+        content.append(&q.widget);
+    }
     let attached: Rc<RefCell<Vec<AttachmentData>>> = Rc::new(RefCell::new(not_in_text));
     let att_box = gtk::FlowBox::builder()
         .selection_mode(gtk::SelectionMode::None)
@@ -151,18 +166,16 @@ fn present_dyn(
         .visible(service.settings().storage.enabled)
         .build();
     header.pack_start(&link);
-    let templates = gtk::MenuButton::builder()
-        .icon_name("insert-text-symbolic")
-        .tooltip_text(tr("Templates"))
-        .build();
-    header.pack_start(&templates);
+    header.pack_start(&crate::snippets_menu::templates(service, &subject, &editor));
+    header.pack_start(&crate::snippets_menu::blocks(service, &editor));
+    header.pack_start(&signature.button);
     // Sign and encrypt (OpenPGP or S/MIME, depending on the account).
     let sign = gtk::ToggleButton::builder().icon_name("document-edit-symbolic").build();
     let encrypt = gtk::ToggleButton::builder().icon_name("channel-secure-symbolic").build();
     header.pack_end(&encrypt);
     header.pack_end(&sign);
     // Send later and "remind me if nobody replies".
-    let later = crate::send_later::ComposeOptions::build(service);
+    let later = crate::send_later::ComposeOptions::build(service, draft.request_receipt);
     header.pack_end(&later.button);
     {
         let (send, later2) = (send.clone(), Rc::downgrade(&later));
@@ -173,15 +186,6 @@ fn present_dyn(
     }
     let method = Rc::new(Cell::new(rustlook_core::CryptoMethod::Pgp));
     apply_crypto_defaults(service, account_id, &sign, &encrypt, &method);
-    {
-        let popover = gtk::Popover::new();
-        templates.set_popover(Some(&popover));
-        let (svc, subject, buffer) = (service.clone(), subject.clone(), buffer.clone());
-        let sig = signature.clone();
-        popover.connect_show(move |p| {
-            p.set_child(Some(&templates_menu(p, &svc, &subject, &buffer, sig.as_deref())));
-        });
-    }
     {
         let add: Rc<dyn Fn(Vec<AttachmentData>)> = {
             let (att_box, attached) = (att_box.clone(), attached.clone());
@@ -228,8 +232,8 @@ fn present_dyn(
 
     let dialog = adw::Dialog::builder()
         .title(title)
-        .content_width(640)
-        .content_height(620)
+        .content_width(720)
+        .content_height(if quoting { 820 } else { 620 })
         .child(&view)
         .build();
 
@@ -259,14 +263,20 @@ fn present_dyn(
         );
         let (in_reply_to, references) = (draft.in_reply_to.clone(), draft.references.clone());
         let (sign, encrypt, method) = (sign.clone(), encrypt.clone(), method.clone());
-        let sender = sender.clone();
+        let (sender, service) = (sender.clone(), service.clone());
+        let (receipt, quote) = (later.receipt.clone(), quote.clone());
         Rc::new(move |strict: bool| {
-            let addr = |e: &adw::EntryRow| match parse_address_list(&e.text()) {
+            let groups = service.store().contact_groups().unwrap_or_default();
+            let addr = |e: &adw::EntryRow| match parse_recipients(&e.text(), &groups) {
                 Ok(l) => Ok(l),
                 Err(_) if !strict => Ok(Vec::new()),
                 Err(err) => Err(err),
             };
             let text = editor.content();
+            let text = match &quote {
+                Some(q) => q.add_to(text),
+                None => text,
+            };
             Ok(OutgoingMessage {
                 to: addr(&to)?,
                 cc: addr(&cc)?,
@@ -283,6 +293,7 @@ fn present_dyn(
                 },
                 body_html: text.html,
                 from: sender.borrow().clone(),
+                request_receipt: receipt.is_active(),
             })
         })
     };
@@ -319,7 +330,7 @@ fn present_dyn(
             .build();
         fields.prepend(&from);
         let (st, svc) = (state.clone(), service.clone());
-        let buffer = buffer.clone();
+        let signature = signature.clone();
         let (sign, encrypt, method) = (sign.clone(), encrypt.clone(), method.clone());
         from.connect_selected_notify(move |row| {
             let Some((id, address)) = senders.get(row.selected() as usize) else { return };
@@ -331,7 +342,7 @@ fn present_dyn(
             };
             apply_crypto_defaults(&svc, a.id, &sign, &encrypt, &method);
             let old = st.account.replace(a.id);
-            swap_signature(&buffer, &accounts, old, a);
+            signature.change_account(a.id);
             // The draft lives in the account's Drafts folder: it is moved to the new one.
             if let Some(id) = st.id.borrow_mut().take() {
                 discard(&svc, old, id);
@@ -341,6 +352,8 @@ fn present_dyn(
     {
         let st = state.clone();
         buffer.connect_changed(move |_| st.dirty.set(true));
+        let st = state.clone();
+        later.receipt.connect_active_notify(move |_| st.dirty.set(true));
         for row in [&to, &cc, &bcc, &subject] {
             let st = state.clone();
             row.connect_changed(move |_| st.dirty.set(true));
@@ -351,6 +364,14 @@ fn present_dyn(
         let st = state.clone();
         let model = att_box.observe_children();
         model.connect_items_changed(move |_, _, _, _| st.dirty.set(true));
+    }
+    if let Some(q) = &quote {
+        let (st, att_box, attached) = (state.clone(), att_box.clone(), attached.clone());
+        q.connect(&editor, move |images| {
+            attached.borrow_mut().extend(images);
+            refresh_attachments(&att_box, &attached);
+            st.dirty.set(true);
+        });
     }
     let save: Rc<dyn Fn()> = {
         let (svc, st, collect, wt) =
@@ -410,7 +431,12 @@ fn present_dyn(
     }
     {
         let save = save.clone();
-        dialog.connect_closed(move |_| save());
+        // The signature button needs its data while the window is open.
+        let signature = signature.clone();
+        dialog.connect_closed(move |_| {
+            let _ = &signature;
+            save()
+        });
     }
 
     let (svc, d) = (service.clone(), dialog.clone());
@@ -491,6 +517,7 @@ fn present_dyn(
                                     s.account_id,
                                     msg,
                                     None,
+                                    true,
                                     Rc::new(|_| {}),
                                 ),
                                 Err(e) => {
@@ -547,112 +574,6 @@ fn discard(svc: &Arc<Service>, account_id: i64, id: String) {
             )
             .await;
     });
-}
-
-/// Signature block with the standard "-- " separator.
-fn signature_block(sig: &str) -> String {
-    format!("\n\n-- \n{sig}")
-}
-
-/// On changing sender, swaps the previous account's signature for the new one.
-fn swap_signature(
-    buffer: &gtk::TextBuffer,
-    accounts: &[rustlook_core::Account],
-    old: i64,
-    new: &rustlook_core::Account,
-) {
-    let old_sig = accounts.iter().find(|a| a.id == old).and_then(|a| a.signature.as_deref());
-    let Some(old_sig) = old_sig else { return };
-    let new_block = new.signature.as_deref().map(signature_block).unwrap_or_default();
-    Editor::replace_first(buffer, &signature_block(old_sig), &new_block);
-}
-
-/// List of templates: clicking one inserts it; also save the current one.
-fn templates_menu(
-    popover: &gtk::Popover,
-    service: &Arc<Service>,
-    subject: &adw::EntryRow,
-    buffer: &gtk::TextBuffer,
-    signature: Option<&str>,
-) -> gtk::Box {
-    let content = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(6)
-        .width_request(280)
-        .build();
-    let list = gtk::ListBox::builder().css_classes(["navigation-sidebar"]).build();
-    let templates = service.store().templates().unwrap_or_default();
-    if templates.is_empty() {
-        content.append(
-            &gtk::Label::builder()
-                .label(tr("No templates yet"))
-                .css_classes(["dim-label"])
-                .margin_top(6)
-                .build(),
-        );
-    }
-    for t in &templates {
-        let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-        row.append(&gtk::Image::from_icon_name("text-x-generic-symbolic"));
-        row.append(
-            &gtk::Label::builder()
-                .label(&t.name)
-                .xalign(0.0)
-                .hexpand(true)
-                .ellipsize(gtk::pango::EllipsizeMode::End)
-                .build(),
-        );
-        let delete = gtk::Button::builder()
-            .icon_name("user-trash-symbolic")
-            .tooltip_text(tr("Delete template"))
-            .css_classes(["flat", "circular"])
-            .build();
-        let (svc, p, id) = (service.clone(), popover.clone(), t.id);
-        delete.connect_clicked(move |_| {
-            let _ = svc.store().delete_template(id);
-            p.popdown();
-        });
-        row.append(&delete);
-        list.append(&row);
-    }
-    {
-        let (p, subject, buffer) = (popover.clone(), subject.clone(), buffer.clone());
-        list.connect_row_activated(move |_, row| {
-            let Some(t) = templates.get(row.index() as usize) else { return };
-            if subject.text().is_empty() {
-                subject.set_text(&t.subject);
-            }
-            buffer.insert_at_cursor(&t.body);
-            p.popdown();
-        });
-    }
-    content.append(&list);
-    content.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
-    let name = gtk::Entry::builder().placeholder_text(tr("Template name")).build();
-    let save = gtk::Button::builder()
-        .child(&crate::icons::content(
-            "document-save-symbolic",
-            tr("Save this message as a template"),
-        ))
-        .build();
-    {
-        let (svc, p, subject, buffer, name) =
-            (service.clone(), popover.clone(), subject.clone(), buffer.clone(), name.clone());
-        let sig = signature.map(signature_block);
-        save.connect_clicked(move |_| {
-            let mut body = buffer.text(&buffer.start_iter(), &buffer.end_iter(), false).to_string();
-            if let Some(sig) = &sig {
-                body = body.replacen(sig, "", 1);
-            }
-            match svc.store().save_template(&name.text(), &subject.text(), body.trim_end()) {
-                Ok(_) => p.popdown(),
-                Err(e) => name.set_placeholder_text(Some(&e.to_string())),
-            }
-        });
-    }
-    content.append(&name);
-    content.append(&save);
-    content
 }
 
 /// Sets the sign and encrypt buttons as the account says. Without an own key for its system

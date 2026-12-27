@@ -10,7 +10,7 @@ Rust + GTK4/libadwaita, offline data in encrypted SQLite, local REST API documen
 | Topic | Decision |
 |---|---|
 | Scope | Mail, calendar and contacts |
-| Protocols | IMAP/SMTP, Gmail API, Microsoft 365/Exchange (Graph) |
+| Protocols | IMAP/SMTP, JMAP, Gmail API, Microsoft 365/Exchange (Graph) |
 | UI | Native, GTK4 + libadwaita (`gtk4-rs`, `libadwaita-rs`) |
 | Data | SQLite encrypted with SQLCipher, fully offline, FTS5 search |
 | Secrets | Passwords and tokens in the GNOME keyring (Secret Service, `oo7` crate) |

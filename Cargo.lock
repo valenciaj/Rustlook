@@ -65,6 +65,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "allocator-api2"
+version = "0.2.22"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "57b212daf2e827b1ccdd778b7eb48ba433e58cb0e4f27b43cd6b7a608425a014"
+
+[[package]]
 name = "ammonia"
 version = "4.2.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -787,6 +793,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "css-inline"
+version = "1.0.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9c81740e0338b4fec000f729756a200e910c2970ae5dd369c9ef511d95294b5a"
+dependencies = [
+ "cssparser",
+ "hashbrown",
+ "html5ever",
+ "memchr",
+ "percent-encoding",
+ "precomputed-hash",
+ "rustc-hash",
+ "selectors 0.44.0",
+ "smallvec",
+ "url",
+]
+
+[[package]]
 name = "cssparser"
 version = "0.38.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1065,7 +1089,7 @@ dependencies = [
  "foldhash",
  "html5ever",
  "precomputed-hash",
- "selectors",
+ "selectors 0.41.0",
  "tendril",
 ]
 
@@ -1828,6 +1852,8 @@ version = "0.17.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc"
 dependencies = [
+ "allocator-api2",
+ "equivalent",
  "foldhash",
 ]
 
@@ -3829,6 +3855,7 @@ dependencies = [
  "rustlook-service",
  "rustlook-spell",
  "rustlook-store",
+ "serde_json",
  "tokio",
  "tracing",
  "tracing-subscriber",
@@ -3848,6 +3875,7 @@ dependencies = [
  "base64 0.22.1",
  "chrono",
  "rustlook-core",
+ "rustlook-mail",
  "rustlook-oauth",
  "rustlook-secrets",
  "rustlook-service",
@@ -3865,8 +3893,10 @@ dependencies = [
 name = "rustlook-core"
 version = "0.4.0"
 dependencies = [
+ "ammonia",
  "base64 0.22.1",
  "chrono",
+ "css-inline",
  "percent-encoding",
  "rustlook-i18n",
  "serde",
@@ -3891,8 +3921,10 @@ name = "rustlook-dav"
 version = "0.4.0"
 dependencies = [
  "axum",
+ "base64 0.22.1",
  "chrono",
  "chrono-tz",
+ "encoding_rs",
  "reqwest",
  "roxmltree",
  "rustlook-core",
@@ -3941,18 +3973,24 @@ name = "rustlook-mail"
 version = "0.4.0"
 dependencies = [
  "async-imap",
+ "base64 0.22.1",
  "chrono",
+ "crc32fast",
  "futures-util",
  "lettre",
  "mail-parser",
+ "miniz_oxide",
  "native-tls",
+ "reqwest",
  "rustlook-core",
  "rustlook-crypto",
  "rustlook-i18n",
+ "serde_json",
  "thiserror 2.0.21",
  "tokio",
  "tokio-native-tls",
  "tracing",
+ "url",
  "utf7-imap",
 ]
 
@@ -4024,10 +4062,13 @@ name = "rustlook-service"
 version = "0.4.0"
 dependencies = [
  "axum",
+ "base64 0.22.1",
  "chrono",
  "chrono-tz",
  "directories",
+ "flate2",
  "futures-util",
+ "hmac 0.12.1",
  "iana-time-zone",
  "native-tls",
  "reqwest",
@@ -4075,10 +4116,12 @@ dependencies = [
 name = "rustlook-store"
 version = "0.4.0"
 dependencies = [
+ "base64 0.22.1",
  "chrono",
  "rusqlite",
  "rustlook-core",
  "rustlook-i18n",
+ "serde",
  "serde_json",
  "sha2 0.10.9",
  "tempfile",
@@ -4177,7 +4220,25 @@ dependencies = [
  "new_debug_unreachable",
  "precomputed-hash",
  "rustc-hash",
- "servo_arc",
+ "servo_arc 0.5.0",
+ "smallvec",
+]
+
+[[package]]
+name = "selectors"
+version = "0.44.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d6845295259c08120cd6e56c8f4e1ac45b121c9ea348ab7d437dda0cd9917a4a"
+dependencies = [
+ "bitflags",
+ "cssparser",
+ "derive_more",
+ "hashbrown",
+ "log",
+ "new_debug_unreachable",
+ "precomputed-hash",
+ "rustc-hash",
+ "servo_arc 0.7.0",
  "smallvec",
 ]
 
@@ -4317,6 +4378,15 @@ name = "servo_arc"
 version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b4eceb519ec34d8290aaf6e46f435102f2bfa63f22b05a144fb16ab266d3b198"
+dependencies = [
+ "stable_deref_trait",
+]
+
+[[package]]
+name = "servo_arc"
+version = "0.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "826e62d583cf9fb7bdd724d1ec07db694839b807a20cf343fe3a7fb9b1fdfe82"
 dependencies = [
  "stable_deref_trait",
 ]

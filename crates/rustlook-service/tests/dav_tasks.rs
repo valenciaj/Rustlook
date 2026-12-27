@@ -31,6 +31,9 @@ async fn tasks_sync_both_ways() {
         status: TaskStatus::NeedsAction,
         percent: 0,
         completed: None,
+        parent_uid: None,
+        depends_on: vec![],
+        labels: vec![],
     };
     let todo_url = format!("{cal_url}t{tag}.ics");
     other.put(&todo_url, Kind::Calendar, todo_to_ics(&remote), None).await.unwrap();

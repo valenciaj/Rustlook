@@ -34,7 +34,7 @@ chrono = { version = "0.4", features = ["serde"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time"] }
-rusqlite = { version = "0.44", features = ["bundled-sqlcipher", "chrono"] }
+rusqlite = { version = "0.44", features = ["blob", "bundled-sqlcipher", "chrono", "hooks"] }
 axum = "0.8"
 tower = { version = "0.5", features = ["util"] }
 sha2 = "0.10"
