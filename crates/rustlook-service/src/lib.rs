@@ -21,6 +21,7 @@ pub mod config;
 pub mod crypto;
 pub mod dav;
 pub mod drafts;
+pub mod export;
 pub mod feeds;
 pub mod folders;
 pub mod graph;

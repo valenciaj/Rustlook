@@ -524,6 +524,10 @@ msgid ""
 "                         Import mail into the account (its address). Type:\n"
 "                         mbox (file or folder), thunderbird (profile) or\n"
 "                         pst (Outlook, needs readpst: pst-utils package)\n"
+"  export <type> <account> <folder>\n"
+"                         Export all the mail of the account inside a folder\n"
+"                         of this computer. Type: mbox (one file per mail\n"
+"                         folder) or eml (one file per message)\n"
 "  help                   Show this help\n"
 msgstr ""
 "Uso: rustlook [orden]\n"
@@ -539,6 +543,10 @@ msgstr ""
 "                         Importa correo en la cuenta (su dirección). Tipo:\n"
 "                         mbox (fichero o carpeta), thunderbird (perfil) o\n"
 "                         pst (Outlook, necesita readpst: paquete pst-utils)\n"
+"  export <tipo> <cuenta> <carpeta>\n"
+"                         Exporta todo el correo de la cuenta dentro de una\n"
+"                         carpeta de este equipo. Tipo: mbox (un fichero por\n"
+"                         carpeta de correo) o eml (un fichero por mensaje)\n"
 "  help                   Muestra esta ayuda\n"
 
 #: rustlook-app/src/cli.rs
@@ -4724,8 +4732,8 @@ msgid "Save as PDF…"
 msgstr "Guardar como PDF…"
 
 #: rustlook-app/src/print.rs
-msgid "Print or save as PDF"
-msgstr "Imprimir o guardar como PDF"
+msgid "Print or save as…"
+msgstr "Imprimir o guardar como…"
 
 #: rustlook-app/src/print.rs
 msgid "Print"
@@ -4748,8 +4756,8 @@ msgid "Date"
 msgstr "Fecha"
 
 #: rustlook-app/src/print.rs
-msgid "Could not print the message: {e}"
-msgstr "No se pudo imprimir el mensaje: {e}"
+msgid "Could not print or save the message: {e}"
+msgstr "No se pudo imprimir o guardar el mensaje: {e}"
 
 #: rustlook-app/src/print.rs
 msgid "The system has no web view to print with"
@@ -5294,6 +5302,146 @@ msgstr "el fichero está dañado o tiene otra clave"
 #: rustlook-crypto/src/lib.rs
 msgid "could not encrypt: {0}"
 msgstr "no se ha podido cifrar: {0}"
+
+#: rustlook-app/src/print.rs
+msgid "Save as message (.eml)…"
+msgstr "Guardar como mensaje (.eml)…"
+
+#: rustlook-app/src/print.rs
+msgid "Save as web page…"
+msgstr "Guardar como página web…"
+
+#: rustlook-app/src/print.rs
+msgid "Save as text…"
+msgstr "Guardar como texto…"
+
+#: rustlook-app/src/print.rs
+msgid "Save as"
+msgstr "Guardar como"
+
+#: rustlook-app/src/print.rs
+msgid "Email message"
+msgstr "Mensaje de correo"
+
+#: rustlook-app/src/print.rs
+msgid "Web page"
+msgstr "Página web"
+
+#: rustlook-app/src/print.rs
+msgid "Text"
+msgstr "Texto"
+
+#: rustlook-app/src/print.rs
+msgid "Message saved"
+msgstr "Mensaje guardado"
+
+#: rustlook-app/src/shortcuts.rs
+msgid "Export mail…"
+msgstr "Exportar correo…"
+
+#: rustlook-app/src/shortcuts.rs
+msgid "Save as message, or export the selected ones"
+msgstr "Guardar como mensaje, o exportar los seleccionados"
+
+#: rustlook-app/src/mail_view/export.rs
+msgid "All the mail of {account}"
+msgstr "Todo el correo de {account}"
+
+#: rustlook-app/src/mail_view/export.rs
+msgid "1 selected message"
+msgstr "1 mensaje seleccionado"
+
+#: rustlook-app/src/mail_view/export.rs
+msgid "{n} selected messages"
+msgstr "{n} mensajes seleccionados"
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "Export…"
+msgstr "Exportar…"
+
+#: rustlook-app/src/exporter.rs
+msgid "Encrypted messages stay encrypted. The rest can be read by anyone who has the files."
+msgstr "Los mensajes cifrados siguen cifrados. El resto lo puede leer quien tenga los ficheros."
+
+#: rustlook-app/src/exporter.rs
+msgid "Include its subfolders"
+msgstr "Incluir sus subcarpetas"
+
+#: rustlook-app/src/exporter.rs
+msgid "Format"
+msgstr "Formato"
+
+#: rustlook-app/src/exporter.rs
+msgid "Choose where to save…"
+msgstr "Elegir dónde guardar…"
+
+#: rustlook-app/src/exporter.rs
+msgid "Export mail"
+msgstr "Exportar correo"
+
+#: rustlook-app/src/exporter.rs
+msgid "One file per folder, with read, starred and labels. Thunderbird can open it"
+msgstr "Un fichero por carpeta, con leídos, destacados y etiquetas. Thunderbird puede abrirlo"
+
+#: rustlook-app/src/exporter.rs
+msgid "One file per message, exactly as it was received"
+msgstr "Un fichero por mensaje, tal como se recibió"
+
+#: rustlook-app/src/exporter.rs
+msgid "Folder to export to"
+msgstr "Carpeta donde exportar"
+
+#: rustlook-app/src/exporter.rs
+msgid "Export here"
+msgstr "Exportar aquí"
+
+#: rustlook-app/src/exporter.rs
+msgid "{done} of {total} messages"
+msgstr "{done} de {total} mensajes"
+
+#: rustlook-app/src/exporter.rs
+msgid "Export cancelled: nothing was saved."
+msgstr "Exportación cancelada: no se ha guardado nada."
+
+#: rustlook-app/src/exporter.rs
+msgid "Show in folder"
+msgstr "Mostrar en la carpeta"
+
+#: rustlook-app/src/exporter.rs
+msgid "Exported 1 message to {path}"
+msgstr "1 mensaje exportado a {path}"
+
+#: rustlook-app/src/exporter.rs
+msgid "Exported {n} messages to {path}"
+msgstr "{n} mensajes exportados a {path}"
+
+#: rustlook-app/src/exporter.rs
+msgid "{n} messages could not be exported: {reason}"
+msgstr "{n} mensajes no se han podido exportar: {reason}"
+
+#: rustlook-app/src/cli.rs
+msgid "unknown type: {other} (mbox or eml)"
+msgstr "tipo desconocido: {other} (mbox o eml)"
+
+#: rustlook-service/src/export.rs
+msgid "could not write {path}: {e}"
+msgstr "no se ha podido escribir {path}: {e}"
+
+#: rustlook-service/src/export.rs
+msgid "the folder {} does not exist"
+msgstr "la carpeta {} no existe"
+
+#: rustlook-service/src/export.rs
+msgid "the message is no longer on the server"
+msgstr "el mensaje ya no está en el servidor"
+
+#: rustlook-service/src/export.rs
+msgid "there is no mail to export"
+msgstr "no hay correo que exportar"
+
+#: rustlook-service/src/export.rs
+msgid "Messages"
+msgstr "Mensajes"
 
 #: rustlook-app/src/receipts.rs
 msgid "Read by {name} on {at}"

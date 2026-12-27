@@ -63,7 +63,7 @@ It is plain HTTP: outside a network you trust, put it behind a VPN or an HTTPS p
 | Tasks, contacts | `/tasks`, `/address-books`, `/contacts`, `/contact-groups` |
 | News | `/feeds`, `/feed-items` |
 | Attachments in S3 | `/storage`, `/shared-files` |
-| Importing | `/import` |
+| Importing and exporting mail | `/import`, `/export` |
 
 Only in the application, because they need its window: printing and saving as PDF, notifications
 and choosing Rustlook as the default mail program.

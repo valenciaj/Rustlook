@@ -28,6 +28,7 @@ mod default_mail;
 mod drop_files;
 mod event_dialog;
 mod event_reminders;
+mod exporter;
 mod feeds_prefs;
 mod feeds_view;
 mod guests;

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Queries for importing mail.
+//! Queries for importing and exporting mail.
 
 use crate::{Result, Store};
 use std::collections::HashSet;
@@ -16,5 +16,22 @@ impl Store {
             .query_map([account_id], |r| r.get::<_, String>(0))?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(ids.into_iter().map(|i| i.trim().trim_matches(['<', '>']).to_string()).collect())
+    }
+
+    /// Every message of a folder, also the snoozed ones, from oldest to newest.
+    pub fn folder_message_ids(&self, folder_id: i64) -> Result<Vec<i64>> {
+        let mut st =
+            self.conn.prepare("SELECT id FROM messages WHERE folder_id = ?1 ORDER BY date, id")?;
+        Ok(st.query_map([folder_id], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Is the raw message on this computer?
+    pub fn has_message_raw(&self, id: i64) -> Result<bool> {
+        Ok(self.conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM message_bodies WHERE message_id = ?1
+                            AND raw IS NOT NULL)",
+            [id],
+            |r| r.get(0),
+        )?)
     }
 }

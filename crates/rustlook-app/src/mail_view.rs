@@ -3,6 +3,7 @@
 //! (classic, wide or vertical, as in Thunderbird).
 
 mod drag;
+mod export;
 mod folders;
 mod reply;
 mod selection;
@@ -148,6 +149,7 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         ("view-list-bullet-symbolic", tr("Rules"), "app.rules"),
         ("folder-new-symbolic", tr("New folder…"), "app.new-folder"),
         ("document-open-symbolic", tr("Import mail…"), "app.import"),
+        (crate::exporter::ICON, tr("Export mail…"), "app.export"),
         ("alarm-symbolic", tr("Scheduled and follow-up"), "app.scheduled"),
         ("preferences-system-symbolic", tr("Preferences"), "app.preferences"),
         ("help-about-symbolic", tr("About Rustlook"), "app.about"),
@@ -255,6 +257,7 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
     view.setup_drag();
     view.setup_snooze();
     view.setup_folder_menu();
+    view.setup_export();
 
     {
         let v = view.clone();
@@ -336,6 +339,10 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
                 Command::Forward => return shortcuts::press(&v.reply_buttons[2]),
                 Command::Print => return v.print(crate::print::Output::Printer),
                 Command::SavePdf => return v.print(crate::print::Output::Pdf),
+                Command::SaveAs if selected => return v.export_selected(),
+                Command::SaveAs => {
+                    return v.print(crate::print::Output::File(crate::print::Format::Eml));
+                }
                 Command::SelectMode => {
                     v.selection.toggle().set_active(!v.selection.toggle().is_active());
                     return true;
@@ -1173,7 +1180,7 @@ impl MailView {
         });
     }
 
-    /// Prints the open message or saves it as a PDF. Returns whether there is one.
+    /// Prints the open message or saves it. Returns whether there is one.
     fn print(&self, output: crate::print::Output) -> bool {
         let id = self.current_message.borrow().as_ref().map(|(m, _)| m.id);
         if let Some(id) = id {

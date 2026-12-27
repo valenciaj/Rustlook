@@ -24,6 +24,7 @@ pub enum Command {
     Accounts,
     Rules,
     Import,
+    Export,
     Scheduled,
     Quit,
     ViewMail,
@@ -39,6 +40,7 @@ pub enum Command {
     Forward,
     Print,
     SavePdf,
+    SaveAs,
     Archive,
     Snooze,
     Delete,
@@ -122,7 +124,7 @@ const fn info(
 }
 
 /// Every command, in the order shown in Preferences.
-pub static COMMANDS: [Info; 48] = [
+pub static COMMANDS: [Info; 50] = [
     info(
         ViewMail,
         "mail-unread-symbolic",
@@ -191,6 +193,7 @@ pub static COMMANDS: [Info; 48] = [
     info(Accounts, "system-users-symbolic", "accounts", Scope::Menu, msg!("Accounts"), ""),
     info(Rules, "view-list-bullet-symbolic", "rules", Scope::Menu, msg!("Rules"), ""),
     info(Import, "document-open-symbolic", "import", Scope::Menu, msg!("Import mail…"), ""),
+    info(Export, crate::exporter::ICON, "export", Scope::Menu, msg!("Export mail…"), ""),
     info(
         Scheduled,
         "alarm-symbolic",
@@ -226,6 +229,14 @@ pub static COMMANDS: [Info; 48] = [
     ),
     info(Print, "document-print-symbolic", "mail-print", Scope::Mail, msg!("Print"), "<Control>p"),
     info(SavePdf, "document-save-symbolic", "mail-pdf", Scope::Mail, msg!("Save as PDF"), ""),
+    info(
+        SaveAs,
+        crate::exporter::ICON,
+        "mail-save-as",
+        Scope::Mail,
+        msg!("Save as message, or export the selected ones"),
+        "<Shift><Control>s",
+    ),
     info(
         Archive,
         "folder-download-symbolic",

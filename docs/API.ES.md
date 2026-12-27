@@ -64,7 +64,7 @@ Es HTTP sin cifrar: fuera de una red de confianza, ponla detrás de una VPN o de
 | Tareas, contactos | `/tasks`, `/address-books`, `/contacts`, `/contact-groups` |
 | Noticias | `/feeds`, `/feed-items` |
 | Adjuntos en S3 | `/storage`, `/shared-files` |
-| Importar | `/import` |
+| Importar y exportar correo | `/import`, `/export` |
 
 Solo en la aplicación, porque necesitan su ventana: imprimir y guardar en PDF, las notificaciones y
 elegir Rustlook como programa de correo por defecto.

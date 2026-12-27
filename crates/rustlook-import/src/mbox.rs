@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Reading mbox files (mboxo/mboxrd, those of Thunderbird, mutt or readpst).
+//! Reading mbox files (mboxo/mboxrd, those of Thunderbird, mutt or readpst) and writing them
+//! (mboxrd).
 //!
 //! They are read line by line so files of several GB are not loaded into memory.
 
 use crate::Result;
 use chrono::{DateTime, FixedOffset, NaiveDateTime, TimeZone, Utc};
 use std::fs::File;
-use std::io::{BufRead, BufReader, Read};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::Path;
 
 /// Message taken from an mbox, ready to upload over IMAP.
@@ -168,11 +169,14 @@ pub(crate) fn build(from_line: &[u8], lines: Vec<Vec<u8>>, unescape: bool) -> Mb
                     skipping_header = true;
                 } else if let Some(v) = header_value("Status", content) {
                     m.seen |= v.contains('R');
+                    // In an mbox it belongs to the program that wrote it, not to the message.
+                    skipping_header = unescape;
                 } else if let Some(v) = header_value("X-Status", content) {
                     m.answered |= v.contains('A');
                     m.flagged |= v.contains('F');
                     m.deleted |= v.contains('D');
                     m.draft |= v.contains('T');
+                    skipping_header = unescape;
                 }
                 if skipping_header {
                     continue;
@@ -219,6 +223,79 @@ pub fn single_message(data: &[u8], maildir_flags: &str) -> MboxMessage {
     m.deleted |= maildir_flags.contains('T');
     m.draft |= maildir_flags.contains('D');
     m
+}
+
+/// State of a message written to an mbox.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct MboxState<'a> {
+    /// Address of the sender, for the `From ` line.
+    pub sender: Option<&'a str>,
+    pub date: DateTime<Utc>,
+    pub seen: bool,
+    pub answered: bool,
+    pub flagged: bool,
+    pub draft: bool,
+    pub keywords: Vec<String>,
+}
+
+/// Headers with which the programs keep the state of a message in an mbox.
+fn is_state_header(line: &[u8]) -> bool {
+    let name = line.split(|&b| b == b':').next().unwrap_or_default();
+    [&b"Status"[..], b"X-Status", b"X-Mozilla-Status", b"X-Mozilla-Status2", b"X-Mozilla-Keys"]
+        .iter()
+        .any(|h| name.eq_ignore_ascii_case(h))
+}
+
+/// Adds a message to an mbox (mboxrd, with LF line endings). Its state goes both in
+/// Thunderbird's headers and in those of mutt, Evolution or Apple Mail.
+pub fn write_message(
+    out: &mut impl Write,
+    raw: &[u8],
+    state: &MboxState<'_>,
+) -> std::io::Result<()> {
+    let sender = state
+        .sender
+        .filter(|s| !s.is_empty() && !s.contains(|c: char| c.is_whitespace() || c.is_control()))
+        .unwrap_or("MAILER-DAEMON");
+    writeln!(out, "From {sender} {}", state.date.format("%a %b %e %H:%M:%S %Y"))?;
+    let bits =
+        u32::from(state.seen) | u32::from(state.answered) << 1 | u32::from(state.flagged) << 2;
+    writeln!(out, "X-Mozilla-Status: {bits:04x}\nX-Mozilla-Status2: 00000000")?;
+    let keywords: Vec<&str> =
+        state.keywords.iter().map(String::as_str).filter(|k| k.bytes().all(is_atom_char)).collect();
+    if !keywords.is_empty() {
+        writeln!(out, "X-Mozilla-Keys: {}", keywords.join(" "))?;
+    }
+    writeln!(out, "Status: {}O", if state.seen { "R" } else { "" })?;
+    let flags: String = [(state.answered, 'A'), (state.flagged, 'F'), (state.draft, 'T')]
+        .iter()
+        .filter_map(|(on, c)| on.then_some(*c))
+        .collect();
+    if !flags.is_empty() {
+        writeln!(out, "X-Status: {flags}")?;
+    }
+    let mut in_headers = true;
+    let mut skipping_header = false;
+    for line in raw.split_inclusive(|&b| b == b'\n') {
+        let line = trim_eol(line);
+        if in_headers {
+            if line.is_empty() {
+                in_headers = false;
+            } else if !(line[0] == b' ' || line[0] == b'\t') {
+                skipping_header = is_state_header(line);
+            }
+            if in_headers && skipping_header {
+                continue;
+            }
+        }
+        let quotes = line.iter().take_while(|&&b| b == b'>').count();
+        if line[quotes..].starts_with(b"From ") {
+            out.write_all(b">")?;
+        }
+        out.write_all(line)?;
+        out.write_all(b"\n")?;
+    }
+    out.write_all(b"\n")
 }
 
 /// Does it start like an mbox? (first line `From `).
@@ -287,6 +364,40 @@ x\n";
         let m = MboxReader::new(s.as_bytes()).next().unwrap().unwrap();
         assert_eq!(m.date.unwrap().to_rfc3339(), "2023-01-02T10:00:00+01:00");
         assert_eq!(m.raw, b"Date: Mon, 2 Jan 2023 10:00:00 +0100\r\nSubject: x\r\n\r\nhola\r\n");
+    }
+
+    #[test]
+    fn written_messages_are_read_back() {
+        let raw =
+            b"Message-ID: <uno@ejemplo.es>\r\nStatus: open\r\n folded\r\nSubject: Hola\r\n\r\n\
+            From aqu\xed\r\n>From all\xe1\r\n\r\nFrom x Thu Aug 23 22:49:51 2001\r\n\r\n";
+        let state = MboxState {
+            sender: Some("ana@ejemplo.es"),
+            date: Utc.with_ymd_and_hms(2023, 1, 2, 10, 0, 0).unwrap(),
+            seen: true,
+            flagged: true,
+            draft: true,
+            keywords: vec!["$label1".into(), "no vale".into()],
+            ..Default::default()
+        };
+        let mut out = Vec::new();
+        write_message(&mut out, raw, &state).unwrap();
+        // Without a line ending, and with a sender that would break the `From ` line.
+        let odd = MboxState { sender: Some("a b\nFrom"), date: state.date, ..Default::default() };
+        write_message(&mut out, b"Subject: Dos\n\nfin", &odd).unwrap();
+        assert!(out.starts_with(b"From ana@ejemplo.es Mon Jan  2 10:00:00 2023\n"));
+        assert!(!out.contains(&b'\r'));
+
+        let all: Vec<_> = MboxReader::new(&out[..]).collect::<Result<_>>().unwrap();
+        assert_eq!(all.len(), 2);
+        let a = &all[0];
+        assert!(a.seen && a.flagged && a.draft && !a.answered && !a.deleted);
+        assert_eq!(a.keywords, ["$label1"]);
+        assert_eq!(a.date.unwrap().to_rfc3339(), "2023-01-02T10:00:00+00:00");
+        let expected = String::from_utf8_lossy(raw).replace("Status: open\r\n folded\r\n", "");
+        assert_eq!(String::from_utf8_lossy(&a.raw), expected);
+        assert_eq!(all[1].raw, b"Subject: Dos\r\n\r\nfin\r\n");
+        assert!(!all[1].seen);
     }
 
     #[test]

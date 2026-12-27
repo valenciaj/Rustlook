@@ -16,7 +16,7 @@ use std::rc::Rc;
 const NEW_FOLDER: &str = "new-folder";
 
 /// Name for choosing among all the folders: with the ones it is inside of.
-fn full_name(f: &Folder) -> String {
+pub(super) fn full_name(f: &Folder) -> String {
     if f.role.is_some() { display_name(f) } else { readable_path(f) }
 }
 
@@ -85,6 +85,7 @@ impl MailView {
             items.push(("document-edit-symbolic", tr("Rename…"), "folder.rename"));
             items.push(("user-trash-symbolic", tr("Delete folder…"), "folder.delete"));
         }
+        items.push((crate::exporter::ICON, tr("Export…"), "folder.export"));
         if folder.role == Some(FolderRole::Trash) {
             items.push(("user-trash-symbolic", tr("Empty Trash…"), "folder.empty"));
         }
@@ -103,6 +104,7 @@ impl MailView {
         add("rename", Self::rename_folder_dialog);
         add("delete", Self::delete_folder_dialog);
         add("empty", Self::empty_trash_dialog);
+        add("export", |v, f| v.export_dialog(Some(Entry::Folder(f.id))));
 
         let menu = crate::icons::menu(&items);
         menu.insert_action_group("folder", Some(&actions));
