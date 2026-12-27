@@ -6,7 +6,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use rustlook_core::{
     Account, Address, Attachment, AuthMethod, AutoReply, Flags, Folder, FolderRole, MessageBody,
     MessageSummary, NewAccount, NewMessage, NewRule, Rule, RuleAction, RuleField, SearchCriteria,
-    Security, ServerConfig, Template,
+    Security, ServerConfig,
 };
 use rustlook_i18n::{tr, trf};
 use std::path::Path;
@@ -45,8 +45,11 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0031_incremental_sync.sql"),
     include_str!("../migrations/0036_notification_rules.sql"),
     include_str!("../migrations/0037_webhooks.sql"),
+    SIGNATURES_SQL,
 ];
 
+/// Creates the signatures.
+const SIGNATURES_SQL: &str = include_str!("../migrations/0035_signatures_blocks.sql");
 /// Schema version that creates the address book (`0006_calendar_contacts.sql`).
 const CONTACTS_VERSION: usize = 6;
 /// Schema version that creates the labels (`0011_labels.sql`).
@@ -149,6 +152,9 @@ impl Store {
                     )?;
                 }
             }
+            if *sql == SIGNATURES_SQL {
+                tx.execute("UPDATE signatures SET name = ?1", [tr("Main")])?;
+            }
             tx.pragma_update(None, "user_version", (i + 1) as i64)?;
             tx.commit()?;
         }
@@ -239,18 +245,6 @@ impl Store {
             return Err(Error::NotFound);
         }
         self.account(id)
-    }
-
-    /// Account signature; empty or `None` removes it.
-    pub fn set_signature(&self, account_id: i64, signature: Option<&str>) -> Result<()> {
-        let sig = signature.map(str::trim_end).filter(|s| !s.trim().is_empty());
-        match self
-            .conn
-            .execute("UPDATE accounts SET signature = ?2 WHERE id = ?1", params![account_id, sig])?
-        {
-            0 => Err(Error::NotFound),
-            _ => Ok(()),
-        }
     }
 
     // ---------- Auto-reply ----------
@@ -398,40 +392,6 @@ impl Store {
 
     pub fn delete_rule(&self, id: i64) -> Result<()> {
         match self.conn.execute("DELETE FROM rules WHERE id = ?1", [id])? {
-            0 => Err(Error::NotFound),
-            _ => Ok(()),
-        }
-    }
-
-    // ---------- Templates ----------
-
-    pub fn templates(&self) -> Result<Vec<Template>> {
-        let mut st =
-            self.conn.prepare("SELECT id, name, subject, body FROM templates ORDER BY name")?;
-        let rows = st.query_map([], |r| {
-            Ok(Template { id: r.get(0)?, name: r.get(1)?, subject: r.get(2)?, body: r.get(3)? })
-        })?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
-    }
-
-    /// Creates the template or, if there is already one with that name, replaces it.
-    pub fn save_template(&self, name: &str, subject: &str, body: &str) -> Result<Template> {
-        let name = name.trim();
-        if name.is_empty() {
-            return Err(Error::Invalid(tr("the template needs a name").into()));
-        }
-        let id = self.conn.query_row(
-            "INSERT INTO templates (name, subject, body) VALUES (?1, ?2, ?3)
-             ON CONFLICT (name) DO UPDATE SET subject = excluded.subject, body = excluded.body
-             RETURNING id",
-            params![name, subject, body],
-            |r| r.get(0),
-        )?;
-        Ok(Template { id, name: name.into(), subject: subject.into(), body: body.into() })
-    }
-
-    pub fn delete_template(&self, id: i64) -> Result<()> {
-        match self.conn.execute("DELETE FROM templates WHERE id = ?1", [id])? {
             0 => Err(Error::NotFound),
             _ => Ok(()),
         }
@@ -874,7 +834,9 @@ impl Store {
 
 const ACCOUNT_SELECT: &str = "SELECT id, display_name, email,
     imap_host, imap_port, imap_security, imap_username,
-    smtp_host, smtp_port, smtp_security, smtp_username, signature, auth FROM accounts";
+    smtp_host, smtp_port, smtp_security, smtp_username,
+    (SELECT s.body FROM signatures s WHERE s.account_id = accounts.id AND s.is_default), auth
+    FROM accounts";
 
 const FOLDER_SELECT: &str = "SELECT f.id, f.account_id, f.path, f.name, f.role,
     COALESCE(SUM(m.seen = 0 AND m.snoozed_until IS NULL), 0),
@@ -1089,6 +1051,7 @@ mod pim_files;
 mod receipts;
 mod reminders;
 mod schedule;
+mod snippets;
 mod snooze;
 mod spam;
 mod storage;

@@ -333,6 +333,52 @@ async fn signature_and_templates_api() {
 }
 
 #[tokio::test]
+async fn signatures_and_blocks_api() {
+    use serde_json::json;
+    let app = router(state(false));
+    let call = |method: &'static str, path: String, body| {
+        let app = app.clone();
+        async move { send(app, method, &path, None, body).await }
+    };
+    let url = "/v1/accounts/1/signatures".to_string();
+    let image = json!({"filename": "l.png", "content_type": "image/png", "content_id": "l", "data": "AAE="});
+    let list = json!([
+        {"name": "Trabajo", "html": "<b>Ana</b> <img src='cid:l'>", "images": [image], "default": true},
+        {"name": "Personal", "body": "Ana"},
+    ]);
+    let (s, v) = call("PUT", url.clone(), Some(list)).await;
+    assert_eq!((s, v[0]["images"][0]["data"].as_str()), (StatusCode::OK, Some("AAE=")), "{v}");
+    let (_, v) = get(app.clone(), &url, None).await;
+    assert_eq!((v[0]["body"].as_str(), &v[1]["html"]), (Some("Ana [image]"), &json!(null)));
+    let twice = json!([{"name": "a", "body": "x"}, {"name": "a", "body": "y"}]);
+    let (s, _) = call("PUT", url.clone(), Some(twice)).await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+    let (s, _) = call("PUT", url, Some(json!([{"body": "x"}]))).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let (s, _) = get(app.clone(), "/v1/accounts/99/signatures", None).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+
+    let blocks = "/v1/text-blocks".to_string();
+    let table =
+        json!({"name": "Tarifas", "html": "<table><tr><td>1 h</td><td>50 €</td></tr></table>"});
+    let (s, v) = call("POST", blocks.clone(), Some(table)).await;
+    assert_eq!((s, v["body"].as_str()), (StatusCode::OK, Some("| 1 h | 50 € |")));
+    let one = format!("{blocks}/{}", v["id"]);
+    let (s, _) = call("POST", blocks.clone(), Some(json!({"name": "Banco", "body": "ES00"}))).await;
+    assert_eq!(s, StatusCode::OK);
+    let (_, v) = get(app.clone(), &blocks, None).await;
+    assert_eq!((v[0]["name"].as_str(), v[1]["name"].as_str()), (Some("Banco"), Some("Tarifas")));
+    let (s, _) = call("PUT", one.clone(), Some(json!({"name": "Banco", "body": "x"}))).await;
+    assert_eq!(s, StatusCode::CONFLICT);
+    let (s, v) = call("PUT", one.clone(), Some(json!({"name": "Precios", "body": "x"}))).await;
+    assert_eq!((s, &v["html"]), (StatusCode::OK, &json!(null)));
+    let (s, _) = call("DELETE", one.clone(), None).await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    let (s, _) = call("DELETE", one, None).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
 async fn aliases_api() {
     let app = router(state(false));
     let url = "/v1/accounts/1/aliases";

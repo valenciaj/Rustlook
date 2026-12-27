@@ -708,7 +708,8 @@ paths:
     put:
       tags: [accounts]
       operationId: setSignature
-      summary: Changes the account's signature (null or empty removes it)
+      summary: Changes the text of the default signature (null or empty removes it)
+      description: The account's other signatures stay. If there was not a default one, it is created.
       parameters: [{ $ref: '#/components/parameters/Id' }]
       requestBody:
         required: true
@@ -728,6 +729,50 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /v1/accounts/{id}/signatures:
+    get:
+      tags: [accounts]
+      operationId: listSignatures
+      summary: Signatures of the account
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Signatures, in the user's order
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Signature' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [accounts]
+      operationId: setSignatures
+      summary: Replaces the account's signatures
+      description: >
+        Each one needs a name of its own and some text, and at most one can be the default.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              items: { $ref: '#/components/schemas/Signature' }
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Signature' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
   /v1/accounts/{id}/aliases:
     get:
       tags: [accounts]
@@ -960,6 +1005,73 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /v1/text-blocks:
+    get:
+      tags: [templates]
+      operationId: listTextBlocks
+      summary: Pieces of text to insert in any message
+      responses:
+        '200':
+          description: Blocks by name
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/TextBlock' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [templates]
+      operationId: saveTextBlock
+      summary: Creates a block or replaces the one with the same name
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewTextBlock' }
+      responses:
+        '200':
+          description: Block saved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TextBlock' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /v1/text-blocks/{id}:
+    put:
+      tags: [templates]
+      operationId: updateTextBlock
+      summary: Changes a block, its name included
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewTextBlock' }
+      responses:
+        '200':
+          description: Block saved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TextBlock' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+    delete:
+      tags: [templates]
+      operationId: deleteTextBlock
+      summary: Deletes a block
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '204': { description: Deleted }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /v1/templates:
     get:
       tags: [templates]
@@ -989,7 +1101,9 @@ paths:
               properties:
                 name: { type: string }
                 subject: { type: string, default: '' }
-                body: { type: string, default: '' }
+                body: { $ref: '#/components/schemas/SnippetBody' }
+                html: { $ref: '#/components/schemas/SnippetHtml' }
+                images: { $ref: '#/components/schemas/SnippetImages' }
       responses:
         '200':
           description: Template saved
@@ -5686,7 +5800,7 @@ components:
         smtp: { $ref: '#/components/schemas/ServerConfig' }
         signature:
           type: [string, 'null']
-          description: Plain-text signature
+          description: Plain text of the default signature
         auth:
           $ref: '#/components/schemas/AuthMethod'
     AuthMethod:
@@ -5795,14 +5909,58 @@ components:
           properties:
             id: { type: integer, format: int64 }
             enabled: { type: boolean }
+    SnippetBody:
+      type: string
+      description: Plain text. If it is empty, it is written from the HTML.
+      default: ''
+    SnippetHtml:
+      type: [string, 'null']
+      description: >
+        Version with formatting. Only what the composer can write is kept: styles, colours, lists,
+        quotes, tables, links and `cid:` images.
+    SnippetImages:
+      type: array
+      description: Images of the HTML, by their `content_id`. Those it does not show are left out.
+      items: { $ref: '#/components/schemas/AttachmentData' }
+    Signature:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+        body: { $ref: '#/components/schemas/SnippetBody' }
+        html: { $ref: '#/components/schemas/SnippetHtml' }
+        images: { $ref: '#/components/schemas/SnippetImages' }
+        default:
+          type: boolean
+          description: The one that new messages get
+          default: false
+    NewTextBlock:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+        body: { $ref: '#/components/schemas/SnippetBody' }
+        html: { $ref: '#/components/schemas/SnippetHtml' }
+        images: { $ref: '#/components/schemas/SnippetImages' }
+    TextBlock:
+      type: object
+      required: [id, name, body, html, images]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        body: { $ref: '#/components/schemas/SnippetBody' }
+        html: { $ref: '#/components/schemas/SnippetHtml' }
+        images: { $ref: '#/components/schemas/SnippetImages' }
     Template:
       type: object
-      required: [id, name, subject, body]
+      required: [id, name, subject, body, html, images]
       properties:
         id: { type: integer, format: int64 }
         name: { type: string }
         subject: { type: string }
-        body: { type: string }
+        body: { $ref: '#/components/schemas/SnippetBody' }
+        html: { $ref: '#/components/schemas/SnippetHtml' }
+        images: { $ref: '#/components/schemas/SnippetImages' }
     AccountUpdate:
       type: object
       required: [display_name, email, imap, smtp]
