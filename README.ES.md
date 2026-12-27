@@ -195,6 +195,7 @@ reminders = true             # avisar antes de los eventos
 default_reminder = true      # también los que no tienen aviso propio
 reminder_minutes = 15
 all_day_reminder_hour = 9    # el mismo día
+conflicts = "newest" # lo mismo cambiado aquí y en el servidor: newest (lo último), local o server
 [autoreply]
 repeat_days = 4
 [send_later]
@@ -227,8 +228,14 @@ En Preferencias > Calendarios y contactos:
 - **Google o Microsoft 365**: botón «Enlazar» junto a la cuenta de correo. Usa la misma
   sesión, sin pedir nada más.
 
-Se sincroniza al abrir Rustlook, cada cinco minutos y con el botón de la vista. Si algo
-cambia aquí y en el servidor a la vez, se queda la versión del servidor.
+Se sincroniza al abrir Rustlook, cada cinco minutos y con el botón de la vista.
+
+Si un evento, una tarea o un contacto cambia a la vez aquí y en el servidor, los cambios se
+combinan campo a campo: si aquí mueves una reunión y en el móvil le cambias la sala, se
+quedan las dos cosas. Si los dos lados cambiaron el mismo campo, se usa el cambio más
+reciente (o siempre lo de este ordenador o lo del servidor, en Preferencias > General >
+Calendario y contactos) y un aviso te deja revisar las dos versiones y elegir. Lo que se
+cambia en un lado y se borra en el otro se conserva.
 
 ### Correo no deseado
 

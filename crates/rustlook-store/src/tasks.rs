@@ -2,7 +2,7 @@
 //! Tasks (VTODO).
 
 use crate::pim::{UID_SQL, conflict, invalid, parse_ts, ts};
-use crate::{Error, Result, Store};
+use crate::{DavCollection, Error, Result, Store};
 use chrono::{DateTime, Utc};
 use rusqlite::{OptionalExtension, Row, params};
 use rustlook_core::{NewTask, Task, TaskStatus};
@@ -114,9 +114,10 @@ impl Store {
         let old = self.task(id)?;
         if old.task.calendar_id != t.calendar_id {
             self.check_task_calendar(t.calendar_id)?;
-            self.tombstone("tasks", "calendar", id)?;
+            self.tombstone(DavCollection::Tasks, id)?;
             self.conn.execute("UPDATE tasks SET href = NULL, etag = NULL WHERE id = ?1", [id])?;
         }
+        self.note_change(DavCollection::Tasks, id)?;
         let mut t = t.clone();
         if t.uid.trim().is_empty() {
             t.uid = old.task.uid;
@@ -136,7 +137,7 @@ impl Store {
     }
 
     pub fn delete_task(&self, id: i64) -> Result<()> {
-        self.tombstone("tasks", "calendar", id)?;
+        self.tombstone(DavCollection::Tasks, id)?;
         match self.conn.execute("DELETE FROM tasks WHERE id = ?1", [id])? {
             0 => Err(Error::NotFound),
             _ => Ok(()),

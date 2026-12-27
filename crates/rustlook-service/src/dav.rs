@@ -2,18 +2,21 @@
 //! Two-way CalDAV/CardDAV sync.
 //!
 //! For each collection: 1) delete on the server what was deleted here, 2) upload what
-//! changed here (`dirty`), 3) download what changed there. If both sides changed the
-//! same thing, the server wins (the upload fails with 412 and step 3 downloads its version).
+//! changed here (`dirty`), 3) download what changed there. If both sides changed an item, the
+//! server rejects the upload (412), step 3 merges its version with ours field by field and
+//! 4) the result is uploaded. If they changed the same field, `[calendar] conflicts` says which
+//! one is used and the other waits to be reviewed (`Store::sync_conflicts`).
 
-use crate::graph::{self, Graph, Item};
+use crate::graph::{self, Graph, Item, Listed};
 use crate::{Result, Service};
+use chrono::{DateTime, Utc};
 use rustlook_core::{
     AuthMethod, Credential, DavAccount, NewContact, NewEvent, NewTask, OAuthProvider,
 };
 use rustlook_dav::{Auth, Client, Collection, Kind, ical, vcard};
 use rustlook_i18n::{tr, trf};
 use rustlook_secrets::SecretKind;
-use rustlook_store::{DavCollection, SyncItem};
+use rustlook_store::{DavCollection, Gone, Saved, SyncItem};
 use serde::Serialize;
 use std::collections::HashMap;
 
@@ -26,6 +29,10 @@ pub struct DavSyncReport {
     pub uploaded: usize,
     /// Deleted (here or there).
     pub deleted: usize,
+    /// Changed on both sides and combined.
+    pub merged: usize,
+    /// Of those, the ones where both had changed the same: one version is waiting to be reviewed.
+    pub conflicts: usize,
 }
 
 fn store_kind(k: Kind) -> DavCollection {
@@ -266,12 +273,13 @@ impl Service {
 
         // 1) Deletions from here.
         let tombstones = self.store().tombstones(sk, local)?;
+        let mut changed_there: HashMap<String, serde_json::Value> = HashMap::new();
         for t in tombstones {
-            match remote.delete(kind, &t.href, t.etag.as_deref()).await {
-                Ok(true) => report.deleted += 1,
-                // It changed there: the server wins and it will be downloaded again.
-                Ok(false) => {}
-                Err(e) => return Err(e),
+            if remote.delete(kind, &t.href, t.etag.as_deref()).await? {
+                report.deleted += 1;
+            } else if let Some(base) = t.base {
+                // Step 3 sees whether what changed there matters.
+                changed_there.insert(same_url(&t.href), base);
             }
             self.store().remove_tombstone(t.id)?;
         }
@@ -280,11 +288,12 @@ impl Service {
         for &table in tables {
             self.upload(remote, kind, table, local, url, report).await?;
         }
+        let mut again = false;
 
         // 3) Changes from there.
         let listed = remote.list(kind, url).await?;
         let by_href: HashMap<String, &str> =
-            listed.iter().map(|(h, e, _)| (same_url(h), e.as_str())).collect();
+            listed.iter().map(|(h, e, _, _)| (same_url(h), e.as_str())).collect();
         let mut items: Vec<(DavCollection, SyncItem)> = Vec::new();
         for &table in tables {
             items.extend(self.store().sync_items(table, local)?.into_iter().map(|i| (table, i)));
@@ -295,22 +304,25 @@ impl Service {
             let key = same_url(href);
             if by_href.contains_key(&key) {
                 known.insert(key, item);
-            } else if !item.dirty {
-                self.store().delete_synced(*table, item.id)?;
-                report.deleted += 1;
+            } else {
+                match self.store().gone_remotely(*table, item.id)? {
+                    Gone::Deleted => report.deleted += 1,
+                    // Deleted there but changed here: it is created again.
+                    Gone::Kept => again = true,
+                }
             }
         }
         // After updating from a version without notices, everything is read once more.
         let reread = kind == Kind::Calendar && !self.store().calendar_reminders_read(local)?;
-        let changed: Vec<&(String, String, Option<Item>)> = listed
+        let changed: Vec<&Listed> = listed
             .iter()
-            .filter(|(h, e, _)| {
+            .filter(|(h, e, _, _)| {
                 reread || known.get(&same_url(h)).is_none_or(|i| i.etag.as_deref() != Some(e))
             })
             .collect();
-        let mut got: Vec<(String, String, Item)> = changed
+        let mut got: Vec<(String, String, Item, Option<DateTime<Utc>>)> = changed
             .iter()
-            .filter_map(|(h, e, i)| i.clone().map(|i| (h.clone(), e.clone(), i)))
+            .filter_map(|(h, e, i, m)| i.clone().map(|i| (h.clone(), e.clone(), i, *m)))
             .collect();
         if let Remote::Dav(client, _) = remote {
             let urls: Vec<String> =
@@ -325,7 +337,13 @@ impl Service {
                         Kind::AddressBook => vcard::parse_card(data).map(Item::Card),
                     };
                     match item {
-                        Some(i) => got.push((res.url, res.etag, i)),
+                        Some(i) => {
+                            let modified = match kind {
+                                Kind::Calendar => ical::modified(data),
+                                Kind::AddressBook => vcard::modified(data),
+                            };
+                            got.push((res.url, res.etag, i, modified));
+                        }
                         None => {
                             tracing::debug!(
                                 url = res.url,
@@ -336,61 +354,40 @@ impl Service {
                 }
             }
         }
-        for (href, etag, item) in got {
-            let saved = match item {
-                Item::Event(e) => self.store().upsert_remote_event(
-                    &href,
-                    Some(&etag),
-                    &NewEvent {
-                        calendar_id: local,
-                        uid: e.uid,
-                        summary: e.summary,
-                        description: e.description,
-                        location: e.location,
-                        start: e.start,
-                        end: e.end,
-                        all_day: e.all_day,
-                        rrule: e.rrule,
-                        reminder: e.reminder,
-                    },
-                ),
-                Item::Todo(t) => self.store().upsert_remote_task(
-                    &href,
-                    Some(&etag),
-                    &NewTask {
-                        calendar_id: local,
-                        uid: t.uid,
-                        summary: t.summary,
-                        description: t.description,
-                        due: t.due,
-                        all_day: t.all_day,
-                        priority: t.priority,
-                        status: t.status,
-                        percent: t.percent,
-                        completed: t.completed,
-                    },
-                ),
-                Item::Card(c) => self.store().upsert_remote_contact(
-                    &href,
-                    Some(&etag),
-                    &NewContact {
-                        address_book_id: local,
-                        uid: c.uid,
-                        full_name: c.full_name,
-                        emails: c.emails,
-                        phones: c.phones,
-                        organization: c.organization,
-                        notes: c.notes,
-                    },
-                ),
-            };
+        let policy = self.settings().calendar.conflicts;
+        for (href, etag, item, modified) in got {
+            let (table, data) = to_json(item, local)?;
+            let deleted_here = changed_there.remove(&same_url(&href));
+            if deleted_here.is_some_and(|base| rustlook_core::merge::same_content(&base, &data)) {
+                // Nothing we know of has changed there: the deletion stands.
+                if remote.delete(kind, &href, Some(&etag)).await? {
+                    report.deleted += 1;
+                    continue;
+                }
+            }
+            let saved =
+                self.store().save_remote(table, &href, Some(&etag), &data, modified, policy);
             match saved {
-                Ok(_) => report.downloaded += 1,
+                Ok(Saved::Stored) => report.downloaded += 1,
+                Ok(Saved::Merged { pending, clash }) => {
+                    report.downloaded += 1;
+                    report.merged += 1;
+                    report.conflicts += usize::from(clash);
+                    again |= pending;
+                }
+                Ok(Saved::Deleted) => {}
                 Err(e) => tracing::warn!(href, "could not store: {e}"),
             }
         }
         if reread {
             self.store().set_calendar_reminders_read(local)?;
+        }
+
+        // 4) What was merged.
+        if again {
+            for &table in tables {
+                self.upload(remote, kind, table, local, url, report).await?;
+            }
         }
         Ok(())
     }
@@ -407,75 +404,127 @@ impl Service {
     ) -> Result<()> {
         let items = self.store().sync_items(sk, local)?;
         for item in items.iter().filter(|i| i.dirty) {
-            let data = match self.render(sk, item.id) {
-                Ok(b) => b,
+            let data = match self.store().item_json(sk, item.id) {
+                Ok(d) => d,
+                // Deleted since the list was made.
+                Err(rustlook_store::Error::NotFound) => continue,
                 Err(e) => {
                     tracing::warn!(id = item.id, "could not prepare for upload: {e}");
                     continue;
                 }
             };
-            match remote.put(kind, url, item, &data).await? {
+            match remote.put(kind, url, item, &from_json(sk, &data)?).await? {
                 Some((href, etag)) => {
-                    self.store().mark_synced(sk, item.id, &href, etag.as_deref())?;
+                    let store = self.store();
+                    store.mark_uploaded(sk, local, item.id, &href, etag.as_deref(), &data)?;
                     report.uploaded += 1;
                 }
-                None => {
-                    // The server wins: it is left clean and step 3 overwrites it. If it was new and
-                    // one with that name already existed, it will be downloaded.
-                    let href =
-                        item.href.clone().unwrap_or_else(|| remote.new_href(kind, url, &item.uid));
-                    let etag = item.etag.as_deref().or(Some("conflict"));
-                    self.store().mark_synced(sk, item.id, &href, etag)?;
-                }
+                // It changed there: it stays pending, and downloading it merges both.
+                None => tracing::debug!(id = item.id, "changed on the server"),
             }
         }
 
         Ok(())
     }
+}
 
-    fn render(&self, sk: DavCollection, id: i64) -> Result<Item> {
-        Ok(match sk {
-            DavCollection::Tasks => {
-                let t = self.store().task(id)?.task;
-                Item::Todo(ical::IcalTodo {
-                    uid: t.uid,
-                    summary: t.summary,
-                    description: t.description,
-                    due: t.due,
-                    all_day: t.all_day,
-                    priority: t.priority,
-                    status: t.status,
-                    percent: t.percent,
-                    completed: t.completed,
-                })
-            }
-            DavCollection::Calendar => {
-                let e = self.store().event(id)?.event;
-                Item::Event(ical::IcalEvent {
-                    uid: e.uid,
-                    summary: e.summary,
-                    description: e.description,
-                    location: e.location,
-                    start: e.start,
-                    end: e.end,
-                    all_day: e.all_day,
-                    rrule: e.rrule,
-                    reminder: e.reminder,
-                })
-            }
-            DavCollection::AddressBook => {
-                let c = self.store().contact(id)?.contact;
-                Item::Card(vcard::Card {
-                    uid: c.uid,
-                    full_name: c.full_name,
-                    emails: c.emails,
-                    phones: c.phones,
-                    organization: c.organization,
-                    notes: c.notes,
-                })
-            }
-        })
-    }
+fn corrupt(e: serde_json::Error) -> crate::Error {
+    rustlook_store::Error::Corrupt(e.to_string()).into()
+}
+
+/// Item to upload, from the JSON of the store.
+fn from_json(sk: DavCollection, data: &serde_json::Value) -> Result<Item> {
+    use serde::Deserialize;
+    Ok(match sk {
+        DavCollection::Tasks => {
+            let t = NewTask::deserialize(data).map_err(corrupt)?;
+            Item::Todo(ical::IcalTodo {
+                uid: t.uid,
+                summary: t.summary,
+                description: t.description,
+                due: t.due,
+                all_day: t.all_day,
+                priority: t.priority,
+                status: t.status,
+                percent: t.percent,
+                completed: t.completed,
+            })
+        }
+        DavCollection::Calendar => {
+            let e = NewEvent::deserialize(data).map_err(corrupt)?;
+            Item::Event(ical::IcalEvent {
+                uid: e.uid,
+                summary: e.summary,
+                description: e.description,
+                location: e.location,
+                start: e.start,
+                end: e.end,
+                all_day: e.all_day,
+                rrule: e.rrule,
+                reminder: e.reminder,
+            })
+        }
+        DavCollection::AddressBook => {
+            let c = NewContact::deserialize(data).map_err(corrupt)?;
+            Item::Card(vcard::Card {
+                uid: c.uid,
+                full_name: c.full_name,
+                emails: c.emails,
+                phones: c.phones,
+                organization: c.organization,
+                notes: c.notes,
+            })
+        }
+    })
+}
+
+/// Downloaded item, as the store wants it, and its table. `local`: calendar or address book.
+fn to_json(item: Item, local: i64) -> Result<(DavCollection, serde_json::Value)> {
+    let (table, json) = match item {
+        Item::Event(e) => (
+            DavCollection::Calendar,
+            serde_json::to_value(NewEvent {
+                calendar_id: local,
+                uid: e.uid,
+                summary: e.summary,
+                description: e.description,
+                location: e.location,
+                start: e.start,
+                end: e.end,
+                all_day: e.all_day,
+                rrule: e.rrule,
+                reminder: e.reminder,
+            }),
+        ),
+        Item::Todo(t) => (
+            DavCollection::Tasks,
+            serde_json::to_value(NewTask {
+                calendar_id: local,
+                uid: t.uid,
+                summary: t.summary,
+                description: t.description,
+                due: t.due,
+                all_day: t.all_day,
+                priority: t.priority,
+                status: t.status,
+                percent: t.percent,
+                completed: t.completed,
+            }),
+        ),
+        Item::Card(c) => (
+            DavCollection::AddressBook,
+            serde_json::to_value(NewContact {
+                address_book_id: local,
+                uid: c.uid,
+                full_name: c.full_name,
+                emails: c.emails,
+                phones: c.phones,
+                organization: c.organization,
+                notes: c.notes,
+            }),
+        ),
+    };
+    Ok((table, json.map_err(corrupt)?))
 }
 
 /// Calendar and contacts server: CalDAV/CardDAV (with the Google mail account if linked) or
@@ -507,7 +556,7 @@ impl Remote {
         }
     }
 
-    /// `Ok(false)`: it changed on the server (the server wins).
+    /// `Ok(false)`: it changed on the server and was not deleted.
     async fn delete(&self, kind: Kind, href: &str, etag: Option<&str>) -> Result<bool> {
         let r = match self {
             Remote::Dav(c, _) => match c.delete(href, etag).await {
@@ -522,7 +571,7 @@ impl Remote {
         r.map(|_| true)
     }
 
-    /// Uploads an item. `None`: conflict (the server wins).
+    /// Uploads an item. `None`: it changed on the server and was not uploaded.
     async fn put(
         &self,
         kind: Kind,
@@ -556,16 +605,14 @@ impl Remote {
         }
     }
 
-    /// `(href, etag, data if already included)`.
-    async fn list(
-        &self,
-        kind: Kind,
-        collection: &str,
-    ) -> Result<Vec<(String, String, Option<Item>)>> {
+    async fn list(&self, kind: Kind, collection: &str) -> Result<Vec<Listed>> {
         match self {
-            Remote::Dav(c, _) => {
-                Ok(c.list(collection).await?.into_iter().map(|r| (r.url, r.etag, None)).collect())
-            }
+            Remote::Dav(c, _) => Ok(c
+                .list(collection)
+                .await?
+                .into_iter()
+                .map(|r| (r.url, r.etag, None, None))
+                .collect()),
             Remote::Graph(g, _) => Ok(g.list(kind, collection).await?),
         }
     }

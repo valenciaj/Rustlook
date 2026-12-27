@@ -125,6 +125,12 @@ fn choices(all_day: bool, current: Reminder) -> Vec<(String, Reminder)> {
     v
 }
 
+/// Name of a notice, as in the event dialog.
+pub fn name(all_day: bool, r: Reminder) -> String {
+    let list = choices(all_day, r);
+    list.into_iter().find(|(_, x)| *x == r).map(|(n, _)| n).unwrap_or_default()
+}
+
 /// "Notice" row of the event dialog.
 #[derive(Clone)]
 pub struct Picker {

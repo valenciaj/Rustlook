@@ -60,7 +60,7 @@ Es HTTP sin cifrar: fuera de una red de confianza, ponla detrás de una VPN o de
 | Organizar | `/messages/batch`, `/messages/{id}/flags`, `/move`, `/archive`, `/spam`, `/labels`, `/snooze`, `/unsubscribe`; `/labels`, `/virtual-folders`, `/rules`, `/archive`, `/spam` |
 | Escribir | `/messages/{id}/reply`, `/forward`, `/draft`; `/accounts/{id}/send`, `/drafts`, `/scheduled`, `/senders`, `/check-message`; `/mailto`, `/templates`, `/spelling`, `/follow-ups` |
 | Cifrado | `/crypto/keys` |
-| Calendario | `/calendars`, `/agenda`, `/events`, `/events/{id}/meeting`, `/messages/{id}/invitation`, `/dav-accounts` |
+| Calendario | `/calendars`, `/agenda`, `/events`, `/events/{id}/meeting`, `/messages/{id}/invitation`, `/dav-accounts`, `/sync-conflicts` |
 | Tareas, contactos | `/tasks`, `/address-books`, `/contacts` |
 | Noticias | `/feeds`, `/feed-items` |
 | Adjuntos en S3 | `/storage`, `/shared-files` |

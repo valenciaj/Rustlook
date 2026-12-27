@@ -125,16 +125,29 @@ async fn sync_both_ways() {
     assert!(svc.store().event(ev_id).is_err());
     assert_eq!(svc.store().contact(pepe_id).unwrap().contact.full_name, "Pepe García");
 
-    // Conflict: both change Pepe; the server wins.
+    // Both change Pepe's name: the last change, made here, is used and the other one waits.
     let etag =
         other.list(&book_url).await.unwrap().into_iter().find(|c| c.url == pepe_url).unwrap().etag;
-    let pepe3 = Card { full_name: "Pepe (servidor)".into(), ..pepe.clone() };
+    let pepe3 =
+        Card { full_name: "Pepe (servidor)".into(), organization: "ACME".into(), ..pepe.clone() };
     other.put(&pepe_url, Kind::AddressBook, to_vcf(&pepe3), Some(&etag)).await.unwrap();
     let mut c = svc.store().contact(pepe_id).unwrap().contact;
     c.full_name = "Pepe (aquí)".into();
     svc.store().update_contact(pepe_id, &c).unwrap();
-    svc.sync_dav(acc.id).await.unwrap();
-    assert_eq!(svc.store().contact(pepe_id).unwrap().contact.full_name, "Pepe (servidor)");
+    let r = svc.sync_dav(acc.id).await.unwrap();
+    assert_eq!((r.merged, r.conflicts, r.uploaded), (1, 1, 1), "{r:?}");
+    let c = svc.store().contact(pepe_id).unwrap().contact;
+    assert_eq!((c.full_name.as_str(), c.organization.as_str()), ("Pepe (aquí)", "ACME"));
+    let clash = svc.store().sync_conflicts().unwrap().remove(0);
+    assert_eq!((clash.item_id, clash.kept_local, clash.fields.len()), (pepe_id, true, 1));
+    assert_eq!(clash.fields[0].other, "Pepe (servidor)");
+    let r = svc.sync_dav(acc.id).await.unwrap();
+    assert_eq!((r.downloaded, r.uploaded, r.deleted), (0, 0, 0), "{r:?}");
+    // On second thoughts, the server's.
+    svc.store().resolve_conflict(clash.id, true).unwrap();
+    assert!(svc.store().sync_conflicts().unwrap().is_empty());
+    let r = svc.sync_dav(acc.id).await.unwrap();
+    assert_eq!((r.uploaded, r.merged), (1, 0), "{r:?}");
     let got = other
         .multiget(&book_url, Kind::AddressBook, std::slice::from_ref(&pepe_url))
         .await
@@ -159,6 +172,109 @@ async fn sync_both_ways() {
         secrets.get(&SecretKind::DavPassword { dav_account_id: acc.id }).await.unwrap().is_none()
     );
     other.delete(&book_url, None).await.unwrap();
+}
+
+/// Changes on both sides that do not clash, and deletions against changes.
+#[tokio::test]
+async fn combines_changes_of_both_sides() {
+    let Ok(base) = std::env::var("RUSTLOOK_TEST_DAV") else {
+        eprintln!("RUSTLOOK_TEST_DAV not set: test skipped");
+        return;
+    };
+    let tag = format!("m{}{}", std::process::id(), Utc::now().timestamp_subsec_nanos());
+    let other = Client::new(&base, "ana", "secreto").unwrap();
+    let cal_url = format!("{base}/ana/{tag}/");
+    other.create_collection(&cal_url, Kind::Calendar, &tag).await.unwrap();
+    let ev = |n: usize| IcalEvent {
+        uid: format!("{tag}-{n}"),
+        summary: format!("Cita {n}"),
+        description: String::new(),
+        location: "Sala 1".into(),
+        start: Utc.with_ymd_and_hms(2026, 12, 18, 9, 0, 0).unwrap(),
+        end: Utc.with_ymd_and_hms(2026, 12, 18, 10, 0, 0).unwrap(),
+        all_day: false,
+        rrule: None,
+        reminder: Default::default(),
+    };
+    let url = |n: usize| format!("{cal_url}{tag}-{n}.ics");
+    for n in 0..5 {
+        other.put(&url(n), Kind::Calendar, to_ics(&ev(n)), None).await.unwrap();
+    }
+    let svc = Service::in_memory(Arc::new(MemorySecrets::default())).unwrap();
+    let (acc, _) = svc.add_dav_account("Ana", &base, "ana", "secreto").await.unwrap();
+    let cal = svc
+        .store()
+        .dav_collections(DavCollection::Calendar, acc.id)
+        .unwrap()
+        .into_iter()
+        .find(|(_, u)| *u == cal_url)
+        .unwrap()
+        .0;
+    let ids: Vec<i64> = svc
+        .store()
+        .events_between(ev(0).start, ev(0).end, Some(cal))
+        .unwrap()
+        .into_iter()
+        .map(|e| (e.event.uid, e.id))
+        .collect::<std::collections::BTreeMap<_, _>>()
+        .into_values()
+        .collect();
+    let edit = |n: usize, f: &dyn Fn(&mut NewEvent)| {
+        let mut e = svc.store().event(ids[n]).unwrap().event;
+        f(&mut e);
+        svc.store().update_event(ids[n], &e).unwrap();
+    };
+    let put = async |n: usize, e: IcalEvent| {
+        let etag = other.list(&cal_url).await.unwrap().into_iter().find(|r| r.url == url(n));
+        let etag = etag.unwrap().etag;
+        other.put(&url(n), Kind::Calendar, to_ics(&e), Some(&etag)).await.unwrap();
+    };
+
+    // 0: different fields. 1: changed here, deleted there. 2: deleted here, changed there.
+    // 3: deleted here, and there it was only saved again. 4: the same change on both sides.
+    edit(0, &|e| e.location = "Sala 2".into());
+    put(0, IcalEvent { summary: "Cita movida".into(), ..ev(0) }).await;
+    edit(1, &|e| e.description = "Importante".into());
+    other.delete(&url(1), None).await.unwrap();
+    svc.store().delete_event(ids[2]).unwrap();
+    put(2, IcalEvent { location: "Sala 9".into(), ..ev(2) }).await;
+    svc.store().delete_event(ids[3]).unwrap();
+    // Radicale's ETag depends on the content.
+    let again = to_ics(&ev(3)).replace("END:VEVENT", "CATEGORIES:x\r\nEND:VEVENT");
+    let etag = other.list(&cal_url).await.unwrap().into_iter().find(|r| r.url == url(3)).unwrap();
+    other.put(&url(3), Kind::Calendar, again, Some(&etag.etag)).await.unwrap();
+    edit(4, &|e| e.location = "Sala 5".into());
+    put(4, IcalEvent { location: "Sala 5".into(), ..ev(4) }).await;
+
+    let r = svc.sync_dav(acc.id).await.unwrap();
+    assert_eq!((r.merged, r.conflicts, r.deleted), (2, 0, 1), "{r:?}");
+    assert!(svc.store().sync_conflicts().unwrap().is_empty());
+    let e = svc.store().event(ids[0]).unwrap().event;
+    assert_eq!((e.summary.as_str(), e.location.as_str()), ("Cita movida", "Sala 2"));
+    let mut there: Vec<_> = other
+        .multiget(&cal_url, Kind::Calendar, &(0..5).map(url).collect::<Vec<_>>())
+        .await
+        .unwrap()
+        .iter()
+        .filter_map(|r| parse_event(r.data.as_deref()?))
+        .map(|e| (e.summary, e.location, e.description))
+        .collect();
+    there.sort();
+    let t = |s: &str, l: &str, d: &str| (s.to_string(), l.to_string(), d.to_string());
+    assert_eq!(
+        there,
+        [
+            t("Cita 1", "Sala 1", "Importante"),
+            t("Cita 2", "Sala 9", ""),
+            t("Cita 4", "Sala 5", ""),
+            t("Cita movida", "Sala 2", ""),
+        ]
+    );
+    assert_eq!(svc.store().events_between(ev(0).start, ev(0).end, Some(cal)).unwrap().len(), 4);
+    // Settled: nothing else moves.
+    let r = svc.sync_dav(acc.id).await.unwrap();
+    assert_eq!((r.downloaded, r.uploaded, r.deleted), (0, 0, 0), "{r:?}");
+    other.delete(&cal_url, None).await.unwrap();
 }
 
 /// Test "Google": accepts `Bearer tok-g`, turns `/{email}/…` into `/ana/` and forwards to

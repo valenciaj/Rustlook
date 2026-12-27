@@ -192,6 +192,7 @@ reminders = true             # notify before the events
 default_reminder = true      # also those without their own notice
 reminder_minutes = 15
 all_day_reminder_hour = 9    # on the day itself
+conflicts = "newest" # same change here and on the server: newest, local or server
 [autoreply]
 repeat_days = 4
 [send_later]
@@ -224,8 +225,14 @@ In Preferences > Calendars and contacts:
 - **Google or Microsoft 365**: "Link" button next to the mail account. It uses the same
   sign-in, without asking for anything else.
 
-They sync when Rustlook opens, every five minutes and with the button in the view. If
-something changes here and on the server at the same time, the server's version stays.
+They sync when Rustlook opens, every five minutes and with the button in the view.
+
+If an event, a task or a contact is changed both here and on the server, the changes are
+combined field by field: moving a meeting here and changing its room on the phone keeps
+both. If both sides changed the same field, the most recent change is used (or always this
+computer's or the server's, in Preferences > General > Calendar and contacts) and a notice
+lets you review the two versions and choose. Something changed on one side and deleted on
+the other is kept.
 
 ### Junk mail
 

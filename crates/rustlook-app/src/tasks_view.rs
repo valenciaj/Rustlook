@@ -253,6 +253,10 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
             .vexpand(true)
             .build(),
     ));
+    {
+        let v = view.clone();
+        content.add_top_bar(&crate::conflicts::banner(service, move || v.refresh()));
+    }
     view.refresh();
     // On returning to the view, in case there were changes (API, sync, calendar).
     {

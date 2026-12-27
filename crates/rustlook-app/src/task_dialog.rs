@@ -19,6 +19,10 @@ const STATUSES: [(&str, TaskStatus); 4] = [
     (msg!("Cancelled"), TaskStatus::Cancelled),
 ];
 
+pub fn status_name(s: TaskStatus) -> &'static str {
+    STATUSES.iter().find(|x| x.1 == s).map(|x| tr(x.0)).unwrap_or_default()
+}
+
 /// Position in [`PRIORITIES`] of an iCalendar priority (1-4 high, 5 medium, 6-9 low).
 pub fn priority_index(p: u8) -> usize {
     match p {
@@ -261,7 +265,7 @@ pub fn present(
             ..old.clone()
         };
         let res = match existing.as_ref() {
-            Some(t) => svc.store().update_task(t.id, &new).map(|_| ()),
+            Some(t) => svc.store().save_task_form(t.id, &t.task, &new).map(|_| ()),
             None => svc.store().add_task(&new).map(|_| ()),
         };
         match res {

@@ -936,3 +936,76 @@ fn snoozed_messages_hide_and_come_back() {
     assert_eq!(s.messages(inbox, 10, 0).unwrap()[2].id, other);
     assert!(matches!(s.set_snoozed(999, None), Err(Error::NotFound)));
 }
+
+/// A change made while the previous one was being uploaded is not lost.
+#[test]
+fn changes_during_a_sync() {
+    use rustlook_core::{ConflictPolicy, NewContact};
+    let s = Store::open_in_memory().unwrap();
+    let acc = s.add_dav_account("Nube", "https://dav.example.com/", "ana").unwrap();
+    let book = s
+        .ensure_dav_collection(DavCollection::AddressBook, acc.id, "https://x/b/", "B", None)
+        .unwrap();
+    let c = NewContact {
+        address_book_id: book,
+        uid: "u".into(),
+        full_name: "Ana".into(),
+        ..Default::default()
+    };
+    let id = s.add_contact(&c).unwrap().id;
+    let table = DavCollection::AddressBook;
+    let sent = s.item_json(table, id).unwrap();
+    s.update_contact(id, &NewContact { notes: "n".into(), ..c.clone() }).unwrap();
+    s.mark_uploaded(table, book, id, "https://x/b/u.vcf", Some("1"), &sent).unwrap();
+    let item = s.sync_items(table, book).unwrap().remove(0);
+    assert_eq!((item.dirty, item.etag.as_deref()), (true, Some("1")));
+    // Another device changed the name: both changes stay, without a clash.
+    let mut there = sent.clone();
+    there["full_name"] = "Ana G.".into();
+    let save = |etag, v: &serde_json::Value| {
+        s.save_remote(table, "https://x/b/u.vcf", Some(etag), v, None, ConflictPolicy::Newest)
+            .unwrap()
+    };
+    assert_eq!(save("2", &there), Saved::Merged { pending: true, clash: false });
+    let now = s.contact(id).unwrap().contact;
+    assert_eq!((now.full_name.as_str(), now.notes.as_str()), ("Ana G.", "n"));
+
+    // A form opened before that sync only writes what was edited in it.
+    s.save_contact_form(id, &c, &NewContact { phones: vec!["600".into()], ..c.clone() }).unwrap();
+    let now = s.contact(id).unwrap().contact;
+    assert_eq!((now.full_name.as_str(), now.phones.len()), ("Ana G.", 1));
+
+    // Deleted while it was being uploaded: it will be deleted there and is not downloaded.
+    let sent = s.item_json(table, id).unwrap();
+    s.delete_contact(id).unwrap();
+    s.mark_uploaded(table, book, id, "https://x/b/u.vcf", Some("3"), &sent).unwrap();
+    let t = s.tombstones(table, book).unwrap();
+    assert_eq!((t.len(), t[0].etag.as_deref()), (1, Some("3")));
+    assert_eq!(save("3", &sent), Saved::Deleted);
+    assert!(s.contact(id).is_err());
+}
+
+#[test]
+fn flags_changed_here_survive_a_sync() {
+    let (s, inbox) = setup();
+    let id = s.messages(inbox, 10, 0).unwrap()[0].id;
+    let old = s.message(id).unwrap().flags;
+    let seen = Flags { seen: true, ..old };
+    s.change_flags(id, seen, false).unwrap();
+    // The sync had asked for the flags before.
+    assert!(!s.apply_remote_flags(id, old).unwrap());
+    let p = s.folder_pending_flags(inbox).unwrap().remove(0);
+    assert_eq!((p.before, p.now), (old, seen));
+    // Another change while the first one is being sent.
+    let both = Flags { flagged: true, ..seen };
+    s.change_flags(id, both, false).unwrap();
+    s.flags_sent(&p).unwrap();
+    let p = s.pending_flags(id).unwrap().unwrap();
+    assert_eq!((p.before, p.now), (seen, both));
+    s.flags_sent(&p).unwrap();
+    assert!(s.pending_flags(id).unwrap().is_none());
+    assert!(!s.apply_remote_flags(id, old).unwrap());
+    s.forget_sent_flags(inbox).unwrap();
+    assert!(s.apply_remote_flags(id, old).unwrap());
+    assert_eq!(s.message(id).unwrap().flags, old);
+}

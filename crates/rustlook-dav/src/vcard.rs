@@ -2,6 +2,7 @@
 //! vCard contacts (RFC 6350 and 2426): what Rustlook stores of a card.
 
 use crate::text::{escape, fold, parse_line, split_escaped, unescape, unfold};
+use chrono::{DateTime, NaiveDateTime, Utc};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Card {
@@ -56,6 +57,16 @@ pub fn parse_card(vcf: &str) -> Option<Card> {
     None
 }
 
+/// When the card was last changed. REV can be `20261201T100000Z` or `2026-12-01T10:00:00Z`.
+pub fn modified(vcf: &str) -> Option<DateTime<Utc>> {
+    let rev = unfold(vcf).iter().filter_map(|l| parse_line(l)).find(|p| p.name == "REV")?;
+    let v = rev.value.trim();
+    DateTime::parse_from_rfc3339(v)
+        .map(|t| t.to_utc())
+        .or_else(|_| NaiveDateTime::parse_from_str(v, "%Y%m%dT%H%M%SZ").map(|t| t.and_utc()))
+        .ok()
+}
+
 /// vCard 3.0 card (the one almost every server and phone understands).
 pub fn to_vcf(c: &Card) -> String {
     let mut out = String::new();
@@ -64,6 +75,7 @@ pub fn to_vcf(c: &Card) -> String {
     put("VERSION:3.0".into());
     put("PRODID:-//Rustlook//Rustlook//EN".into());
     put(format!("UID:{}", c.uid));
+    put(format!("REV:{}", Utc::now().format("%Y%m%dT%H%M%SZ")));
     put(format!("FN:{}", escape(&c.full_name)));
     // N is mandatory in 3.0: the whole name as the given name.
     put(format!("N:;{};;;", escape(&c.full_name)));
@@ -98,6 +110,15 @@ mod tests {
         assert_eq!(c.phones, ["+34600"]);
         assert_eq!(c.organization, "ACME, S.A.");
         assert_eq!(c.notes, "Hola\nadiós");
+    }
+
+    #[test]
+    fn last_change() {
+        let at = |rev: &str| modified(&format!("BEGIN:VCARD\r\n{rev}\r\nEND:VCARD\r\n"));
+        let t = "2026-12-01T10:00:00Z".parse().ok();
+        assert_eq!(at("REV:20261201T100000Z"), t);
+        assert_eq!(at("REV:2026-12-01T10:00:00Z"), t);
+        assert_eq!((at("REV:ayer"), at("NOTE:x")), (None, None));
     }
 
     #[test]

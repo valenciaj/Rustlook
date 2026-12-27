@@ -22,6 +22,7 @@ pub mod crypto;
 pub mod dav;
 pub mod drafts;
 pub mod feeds;
+pub mod flags;
 pub mod folders;
 pub mod graph;
 pub mod idle;
@@ -259,29 +260,6 @@ impl Service {
         if let Err(e) = self.secrets.delete(&kind).await {
             tracing::warn!(error = %e, id, "could not delete the secret from the keyring");
         }
-        Ok(())
-    }
-
-    /// Changes the flags of a message locally and on the server.
-    pub async fn set_message_flags(
-        &self,
-        message_id: i64,
-        flags: rustlook_core::Flags,
-    ) -> Result<()> {
-        let (account, path, uid) = {
-            let store = self.store();
-            let m = store.message(message_id)?;
-            if m.flags == flags {
-                return Ok(());
-            }
-            store.set_flags(message_id, flags)?;
-            let f = store.folder(m.folder_id)?;
-            (store.account(f.account_id)?, f.path, m.uid)
-        };
-        let mut client = self.imap_connect(&account).await?;
-        client.select(&path).await?;
-        client.store_flags(uid, flags).await?;
-        let _ = client.logout().await;
         Ok(())
     }
 

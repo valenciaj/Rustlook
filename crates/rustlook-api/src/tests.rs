@@ -1125,3 +1125,58 @@ async fn reads_and_changes_of_each_resource() {
     let (s, _) = send(app.clone(), "POST", "/v1/storage/move", None, Some(json!({}))).await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
 }
+
+/// Same field changed here and on the server: listed, and settled with either version.
+#[tokio::test]
+async fn sync_conflicts_api() {
+    use rustlook_core::{ConflictPolicy, NewContact};
+    use rustlook_store::DavCollection::AddressBook;
+    let st = state(false);
+    let ids: Vec<i64> = {
+        let s = st.service.store();
+        let acc = s.add_dav_account("Nube", "https://dav.example.com/", "ana").unwrap();
+        let book = s.ensure_dav_collection(AddressBook, acc.id, "https://x/b/", "B", None).unwrap();
+        let contact = |uid: &str, name: &str| NewContact {
+            address_book_id: book,
+            uid: uid.into(),
+            full_name: name.into(),
+            ..Default::default()
+        };
+        let save = |uid: &str, name: &str| {
+            let v = serde_json::to_value(contact(uid, name)).unwrap();
+            s.save_remote(AddressBook, uid, Some(name), &v, None, ConflictPolicy::Newest).unwrap();
+        };
+        ["a", "b"]
+            .iter()
+            .map(|uid| {
+                save(uid, "Ana");
+                let id = s.sync_items(AddressBook, book).unwrap().last().unwrap().id;
+                s.update_contact(id, &contact(uid, "Ana (aquí)")).unwrap();
+                save(uid, "Ana (servidor)");
+                id
+            })
+            .collect()
+    };
+    let app = router(st);
+    let (s, list) = get(app.clone(), "/v1/sync-conflicts", None).await;
+    assert_eq!((s, list.as_array().unwrap().len()), (StatusCode::OK, 2));
+    assert_eq!((&list[0]["kind"], &list[0]["title"]), (&"contact".into(), &"Ana (aquí)".into()));
+    assert_eq!(list[0]["fields"][0]["other"], "Ana (servidor)");
+    for (i, version) in ["local", "server"].iter().enumerate() {
+        let uri = format!("/v1/sync-conflicts/{}/resolve", list[i]["id"]);
+        let bad = serde_json::json!({"use": "ninguna"});
+        let (s, _) = send(app.clone(), "POST", &uri, None, Some(bad)).await;
+        assert_eq!(s, StatusCode::BAD_REQUEST);
+        let choice = serde_json::json!({"use": version});
+        let (s, _) = send(app.clone(), "POST", &uri, None, Some(choice.clone())).await;
+        assert_eq!(s, StatusCode::NO_CONTENT);
+        let (s, _) = send(app.clone(), "POST", &uri, None, Some(choice)).await;
+        assert_eq!(s, StatusCode::NOT_FOUND);
+    }
+    for (id, name) in ids.iter().zip(["Ana (aquí)", "Ana (servidor)"]) {
+        let (_, c) = get(app.clone(), &format!("/v1/contacts/{id}"), None).await;
+        assert_eq!(c["full_name"], name);
+    }
+    let (_, list) = get(app, "/v1/sync-conflicts", None).await;
+    assert_eq!(list, serde_json::json!([]));
+}

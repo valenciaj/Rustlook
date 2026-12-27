@@ -18,26 +18,26 @@ pub enum DavCollection {
 }
 
 impl DavCollection {
-    fn table(self) -> &'static str {
+    pub(crate) fn table(self) -> &'static str {
         match self {
             Self::Calendar | Self::Tasks => "calendars",
             Self::AddressBook => "address_books",
         }
     }
-    fn items(self) -> &'static str {
+    pub(crate) fn items(self) -> &'static str {
         match self {
             Self::Calendar => "events",
             Self::AddressBook => "contacts",
             Self::Tasks => "tasks",
         }
     }
-    fn fk(self) -> &'static str {
+    pub(crate) fn fk(self) -> &'static str {
         match self {
             Self::Calendar | Self::Tasks => "calendar_id",
             Self::AddressBook => "address_book_id",
         }
     }
-    fn kind(self) -> &'static str {
+    pub(crate) fn kind(self) -> &'static str {
         match self {
             Self::Calendar | Self::Tasks => "calendar",
             Self::AddressBook => "addressbook",
@@ -61,18 +61,23 @@ pub struct Tombstone {
     pub id: i64,
     pub href: String,
     pub etag: Option<String>,
+    /// The item as it was on the server (JSON).
+    pub base: Option<serde_json::Value>,
 }
 
 impl Store {
     /// If the item was already on the server, records that it must be deleted there.
-    pub(crate) fn tombstone(&self, table: &str, kind: &str, id: i64) -> Result<()> {
-        let fk = if table == "contacts" { "address_book_id" } else { "calendar_id" };
+    pub(crate) fn tombstone(&self, c: DavCollection, id: i64) -> Result<()> {
+        let now = self.item_json(c, id)?.to_string();
         self.conn.execute(
             &format!(
-                "INSERT INTO dav_deleted (kind, collection_id, href, etag)
-                 SELECT ?2, {fk}, href, etag FROM {table} WHERE id = ?1 AND href IS NOT NULL"
+                "INSERT INTO dav_deleted (kind, collection_id, href, etag, base)
+                 SELECT ?2, {}, href, etag, CASE WHEN dirty THEN base ELSE ?3 END
+                 FROM {} WHERE id = ?1 AND href IS NOT NULL",
+                c.fk(),
+                c.items()
             ),
-            params![id, kind],
+            params![id, c.kind(), now],
         )?;
         Ok(())
     }
@@ -244,34 +249,18 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// After uploading it: stores where it is and its version, and marks it as clean.
-    pub fn mark_synced(
-        &self,
-        c: DavCollection,
-        id: i64,
-        href: &str,
-        etag: Option<&str>,
-    ) -> Result<()> {
-        self.conn.execute(
-            &format!("UPDATE {} SET href = ?2, etag = ?3, dirty = 0 WHERE id = ?1", c.items()),
-            params![id, href, etag],
-        )?;
-        Ok(())
-    }
-
-    /// Deletes here something that is no longer on the server (without recording it for deletion
-    /// there).
-    pub fn delete_synced(&self, c: DavCollection, id: i64) -> Result<()> {
-        self.conn.execute(&format!("DELETE FROM {} WHERE id = ?1", c.items()), [id])?;
-        Ok(())
-    }
-
     pub fn tombstones(&self, c: DavCollection, collection: i64) -> Result<Vec<Tombstone>> {
         let mut st = self.conn.prepare(
-            "SELECT id, href, etag FROM dav_deleted WHERE kind = ?1 AND collection_id = ?2 ORDER BY id",
+            "SELECT id, href, etag, base FROM dav_deleted WHERE kind = ?1 AND collection_id = ?2 ORDER BY id",
         )?;
         let rows = st.query_map(params![c.kind(), collection], |r| {
-            Ok(Tombstone { id: r.get(0)?, href: r.get(1)?, etag: r.get(2)? })
+            let base: Option<String> = r.get(3)?;
+            Ok(Tombstone {
+                id: r.get(0)?,
+                href: r.get(1)?,
+                etag: r.get(2)?,
+                base: base.and_then(|b| serde_json::from_str(&b).ok()),
+            })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
@@ -370,7 +359,7 @@ impl Store {
         self.save_task(id, t, Some((href, etag)))
     }
 
-    fn find_remote(
+    pub(crate) fn find_remote(
         &self,
         c: DavCollection,
         collection: i64,

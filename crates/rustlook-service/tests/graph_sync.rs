@@ -307,7 +307,12 @@ async fn microsoft_calendar_and_contacts() {
     let r = svc.sync_dav(dav.id).await.unwrap();
     assert_eq!((r.uploaded, r.downloaded, r.deleted), (0, 0, 0), "{r:?}");
 
-    // Both change Luis: the server wins.
+    // Both change Luis: with this setting, the server's name is used and ours waits. The phone,
+    // changed only here, is uploaded.
+    let mut conf = svc.settings();
+    conf.calendar.conflicts = rustlook_core::ConflictPolicy::Server;
+    svc.set_settings(&conf);
+    svc.set_oauth_client(OAuthProvider::Microsoft, fake_tokens(scopes.clone()).await);
     {
         let mut db = st.lock().unwrap();
         let mut v = db.contacts["c-srv"].clone();
@@ -317,15 +322,36 @@ async fn microsoft_calendar_and_contacts() {
     }
     let mut c = svc.store().contact(luis).unwrap().contact;
     c.full_name = "Luis (aquí)".into();
+    c.phones = vec!["+34 611 111 111".into()];
     svc.store().update_contact(luis, &c).unwrap();
-    svc.sync_dav(dav.id).await.unwrap();
-    assert_eq!(svc.store().contact(luis).unwrap().contact.full_name, "Luis (servidor)");
+    let r = svc.sync_dav(dav.id).await.unwrap();
+    assert_eq!((r.merged, r.conflicts, r.uploaded), (1, 1, 1), "{r:?}");
+    let c = svc.store().contact(luis).unwrap().contact;
+    assert_eq!(
+        (c.full_name.as_str(), c.phones),
+        ("Luis (servidor)", vec!["+34 611 111 111".into()])
+    );
+    assert_eq!(st.lock().unwrap().contacts["c-srv"]["businessPhones"][0], "+34 611 111 111");
+    let clash = svc.store().sync_conflicts().unwrap().remove(0);
+    assert_eq!((clash.kept_local, &clash.fields[0].other), (false, &json!("Luis (aquí)")));
+
+    // Deleted there but changed here: it is created again.
+    let mut e = svc.store().event(ev_id).unwrap().event;
+    e.location = "Zoom".into();
+    svc.store().update_event(ev_id, &e).unwrap();
+    st.lock().unwrap().events.remove("ev-srv");
+    let r = svc.sync_dav(dav.id).await.unwrap();
+    assert_eq!((r.uploaded, r.deleted), (1, 0), "{r:?}");
+    let created = |st: &St| {
+        st.lock().unwrap().events.values().any(|e| e["location"]["displayName"] == "Zoom")
+    };
+    assert!(created(&st));
 
     // Deleting here deletes it there; deleting there deletes it here.
     svc.store().delete_event(ev_id).unwrap();
     st.lock().unwrap().contacts.remove("c-srv");
     let r = svc.sync_dav(dav.id).await.unwrap();
     assert_eq!(r.deleted, 2, "{r:?}");
-    assert!(!st.lock().unwrap().events.contains_key("ev-srv"));
+    assert!(!created(&st));
     assert!(svc.store().contact(luis).is_err());
 }

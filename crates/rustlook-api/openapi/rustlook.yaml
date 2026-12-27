@@ -2209,7 +2209,10 @@ paths:
       tags: [contacts]
       operationId: syncDavAccount
       summary: Syncs calendars and contacts both ways
-      description: If an item changed both here and on the server, the server wins.
+      description: >-
+        If an item changed both here and on the server, both changes are combined. If they
+        changed the same field, `calendar.conflicts` says which one is used and the other waits
+        in `/v1/sync-conflicts`.
       responses:
         '200':
           description: Result
@@ -2220,6 +2223,45 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '502': { $ref: '#/components/responses/DavServer' }
+  /v1/sync-conflicts:
+    get:
+      tags: [contacts]
+      operationId: listSyncConflicts
+      summary: Events, tasks and contacts where the same was changed here and on the server
+      description: >-
+        One version is already in use (see `calendar.conflicts`) and the other one is kept until
+        the clash is settled.
+      responses:
+        '200':
+          description: Clashes to review, oldest first
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/SyncConflict' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /v1/sync-conflicts/{id}/resolve:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [contacts]
+      operationId: resolveSyncConflict
+      summary: Settles a clash with one of the two versions
+      description: If the item changes, it is uploaded on the next sync.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [use]
+              properties:
+                use: { type: string, enum: [local, server], description: Version to use }
+      responses:
+        '204': { description: Settled }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
   /v1/spam:
     get:
       tags: [spam]
@@ -3660,6 +3702,11 @@ components:
               maximum: 23
               default: 9
               description: 'Hour (0-23) of the notice for those that last all day, on the day itself.'
+            conflicts:
+              type: string
+              enum: [newest, local, server]
+              default: "newest"
+              description: 'If the same was changed here and on the server, which one is used. The other is kept to be reviewed (`/v1/sync-conflicts`). `newest`: the last change. `local`: the one from this computer. `server`: the one from the server.'
         tasks:
           type: object
           description: 'Tasks.'
@@ -4141,11 +4188,34 @@ components:
         password: { type: string, format: password }
     DavSyncReport:
       type: object
-      required: [downloaded, uploaded, deleted]
+      required: [downloaded, uploaded, deleted, merged, conflicts]
       properties:
         downloaded: { type: integer }
         uploaded: { type: integer }
         deleted: { type: integer }
+        merged: { type: integer, description: Changed here and on the server and combined }
+        conflicts:
+          type: integer
+          description: Of those, how many had the same field changed (see `/v1/sync-conflicts`)
+    SyncConflict:
+      type: object
+      required: [id, kind, item_id, title, fields, kept_local, created_at]
+      properties:
+        id: { type: integer, format: int64 }
+        kind: { type: string, enum: [event, task, contact] }
+        item_id: { type: integer, format: int64, description: Id of the event, task or contact }
+        title: { type: string, description: Its title or name }
+        fields:
+          type: array
+          items:
+            type: object
+            required: [name, used, other]
+            properties:
+              name: { type: string, description: 'As in the item (`summary`, `start`…)' }
+              used: { description: Value in use }
+              other: { description: Value of the other version }
+        kept_local: { type: boolean, description: The version in use is the one from this computer }
+        created_at: { type: string, format: date-time }
     NewCalendar:
       type: object
       required: [name]
