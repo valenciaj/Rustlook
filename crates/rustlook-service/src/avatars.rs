@@ -172,7 +172,7 @@ impl Service {
             match folder.role {
                 Some(FolderRole::Sent | FolderRole::Drafts) => return Ok(true),
                 Some(FolderRole::Junk) => return Ok(false),
-                _ => store.account(folder.account_id)?.imap.host,
+                _ => store.account(folder.account_id)?.mail_host(),
             }
         };
         let input = Input {

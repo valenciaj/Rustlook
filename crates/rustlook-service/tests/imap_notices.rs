@@ -29,6 +29,7 @@ async fn notices_of_new_mail() {
         email: "ana@example.com".into(),
         imap: srv.clone(),
         smtp: srv,
+        jmap: None,
     };
     let acc = svc.add_account(&new, "secreto").await.unwrap();
     let tag = format!("N{}", std::process::id());

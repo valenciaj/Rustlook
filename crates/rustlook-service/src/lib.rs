@@ -32,6 +32,7 @@ pub mod graph;
 pub mod idle;
 pub mod import;
 pub mod invitations;
+mod jmap;
 pub mod labels;
 pub mod live;
 pub mod notes;
@@ -211,10 +212,18 @@ impl Service {
         self
     }
 
-    /// Connects over IMAP with the account (password or OAuth token from the keyring).
-    pub async fn imap_connect(&self, account: &Account) -> Result<rustlook_mail::imap::ImapClient> {
-        use rustlook_mail::imap::ImapClient;
+    /// Connects to the account's mail, over IMAP or JMAP, with its password or OAuth token from
+    /// the keyring.
+    pub async fn imap_connect(&self, account: &Account) -> Result<rustlook_mail::MailClient> {
+        use rustlook_mail::{imap::ImapClient, jmap::JmapClient};
         let credential = self.account_credential(account).await?;
+        if let Some(server) = &account.jmap {
+            let numbers =
+                jmap::AccountNumbers { store: self.store.clone(), account_id: account.id };
+            let client =
+                JmapClient::connect(server, &credential, Arc::new(numbers), self.insecure_tls);
+            return Ok(client.await?.into());
+        }
         let client = if self.insecure_tls {
             let tls = native_tls::TlsConnector::builder()
                 .danger_accept_invalid_certs(true)
@@ -225,7 +234,7 @@ impl Service {
         } else {
             ImapClient::connect(&account.imap, &credential).await?
         };
-        Ok(client)
+        Ok(client.into())
     }
 
     /// Current settings (those in `config.toml`).

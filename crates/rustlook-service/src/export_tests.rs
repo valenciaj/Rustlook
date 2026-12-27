@@ -32,6 +32,7 @@ fn service() -> (Service, i64, HashMap<&'static str, i64>) {
             email: "ana@example.com".into(),
             imap: server.clone(),
             smtp: server,
+            jmap: None,
         })
         .unwrap()
         .id;

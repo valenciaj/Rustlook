@@ -165,6 +165,11 @@ impl Service {
             user_agent: self.settings().compose.user_agent,
         };
         let message = receipt::build(&from, &contents)?;
+        if account.jmap.is_some() {
+            // The server chooses the identity by the sender, so the envelope has to carry one.
+            self.transmit(account, &message, false).await?;
+            return Ok(());
+        }
         let credential = self.account_credential(account).await?;
         let tls = if self.insecure_tls {
             Some(smtp::insecure_tls_for_tests(&account.smtp.host)?)

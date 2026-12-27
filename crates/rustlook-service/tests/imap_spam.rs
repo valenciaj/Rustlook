@@ -31,6 +31,7 @@ async fn learns_from_moves_and_filters_new_mail() {
                 email: "luis@example.com".into(),
                 imap: srv.clone(),
                 smtp: srv,
+                jmap: None,
             },
             "secreto",
         )

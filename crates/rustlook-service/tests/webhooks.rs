@@ -50,6 +50,7 @@ async fn mail_received_and_sent() {
         imap,
         smtp,
         auth: Default::default(),
+        jmap: None,
     };
     let acc = svc.add_account(&new, "secreto").await.unwrap();
     let hook = NewWebhook {

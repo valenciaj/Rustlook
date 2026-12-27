@@ -33,6 +33,7 @@ impl Mailbox {
                     email: "ana@example.com".into(),
                     imap: server.clone(),
                     smtp: server,
+                    jmap: None,
                 })
                 .unwrap();
             let c = s

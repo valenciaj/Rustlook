@@ -16,6 +16,7 @@ pub(crate) fn new_account() -> NewAccount {
         email: "ana@example.com".into(),
         imap: s.clone(),
         smtp: s,
+        jmap: None,
     }
 }
 

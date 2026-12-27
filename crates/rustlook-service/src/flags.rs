@@ -4,7 +4,7 @@
 
 use crate::{Result, Service};
 use rustlook_core::Flags;
-use rustlook_mail::imap::ImapClient;
+use rustlook_mail::MailClient;
 
 impl Service {
     /// Changes the flags of a message here and on the server. Without a connection, the change
@@ -42,7 +42,7 @@ impl Service {
     /// the server's flags, so that they come with these changes.
     pub(crate) async fn push_pending_flags(
         &self,
-        client: &mut ImapClient,
+        client: &mut MailClient,
         folder_id: i64,
     ) -> Result<()> {
         let pending = self.store().folder_pending_flags(folder_id)?;

@@ -3,7 +3,7 @@
 
 use crate::{Result, Service};
 use rustlook_core::{FolderRole, OutgoingMessage};
-use rustlook_mail::smtp;
+use rustlook_mail::{MailClient, smtp};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SendReport {
@@ -41,13 +41,7 @@ impl Service {
     ) -> Result<SendReport> {
         let account_id = account.id;
         let raw = message.formatted();
-        let credential = self.account_credential(account).await?;
-        let tls = if self.insecure_tls {
-            Some(smtp::insecure_tls_for_tests(&account.smtp.host)?)
-        } else {
-            None
-        };
-        smtp::send(&account.smtp, &credential, message, tls).await?;
+        let saved = self.transmit(account, message, true).await?;
         self.webhook_sent(account_id, &raw);
         let message_id = message.headers().get_raw("Message-ID").map(str::to_string);
 
@@ -62,6 +56,9 @@ impl Service {
             }
         }
 
+        if let Some(saved_to_sent) = saved {
+            return Ok(SendReport { message_id, saved_to_sent });
+        }
         let sent = self
             .store()
             .folders(account_id)?
@@ -78,6 +75,30 @@ impl Service {
             },
         };
         Ok(SendReport { message_id, saved_to_sent })
+    }
+
+    /// Hands the message over to the server that sends it, by SMTP or JMAP. With JMAP the server
+    /// keeps the copy in Sent, if `keep`: returns whether it did. With SMTP, `None`.
+    pub(crate) async fn transmit(
+        &self,
+        account: &rustlook_core::Account,
+        message: &smtp::Message,
+        keep: bool,
+    ) -> Result<Option<bool>> {
+        if account.jmap.is_some() {
+            let MailClient::Jmap(mut client) = self.imap_connect(account).await? else {
+                unreachable!("an account with a JMAP server connects to it")
+            };
+            return Ok(Some(client.send(message, keep).await?));
+        }
+        let credential = self.account_credential(account).await?;
+        let tls = if self.insecure_tls {
+            Some(smtp::insecure_tls_for_tests(&account.smtp.host)?)
+        } else {
+            None
+        };
+        smtp::send(&account.smtp, &credential, message, tls).await?;
+        Ok(None)
     }
 
     async fn append_raw(

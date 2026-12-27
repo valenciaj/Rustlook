@@ -11,7 +11,7 @@ use crate::{Error, Result, Service};
 use rustlook_core::{Folder, MessageSummary};
 use rustlook_i18n::{tr, trf};
 use rustlook_import::mbox::{MboxState, write_message};
-use rustlook_mail::imap::ImapClient;
+use rustlook_mail::MailClient;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs::File;
@@ -159,7 +159,7 @@ fn write_error(path: &Path, e: &std::io::Error) -> Error {
 /// Connection to download the messages of an account that are not on this computer.
 #[derive(Default)]
 struct Remote {
-    client: Option<ImapClient>,
+    client: Option<MailClient>,
     /// Failures in a row.
     failures: usize,
     error: String,

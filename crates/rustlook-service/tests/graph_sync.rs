@@ -261,6 +261,7 @@ fn ms_account() -> NewAccount {
         imap: s("outlook.office365.com"),
         smtp: s("smtp.office365.com"),
         auth: AuthMethod::OAuth { provider: OAuthProvider::Microsoft },
+        jmap: None,
     }
 }
 

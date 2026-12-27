@@ -37,6 +37,7 @@ async fn move_delete_archive_and_flags() {
                 email: USER.into(),
                 imap: srv.clone(),
                 smtp: srv,
+                jmap: None,
             },
             "secreto",
         )
@@ -84,6 +85,7 @@ async fn move_delete_archive_and_flags() {
             email: USER.into(),
             smtp: imap.clone(),
             imap,
+            jmap: None,
         }
     };
     svc.store().update_account(acc.id, &offline(1)).unwrap();

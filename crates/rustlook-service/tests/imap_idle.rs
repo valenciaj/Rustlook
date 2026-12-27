@@ -31,6 +31,7 @@ async fn synced() -> Option<(Arc<Service>, Account)> {
                 email: "ana@example.com".into(),
                 imap: srv.clone(),
                 smtp: srv,
+                jmap: None,
             },
             "secreto",
         )

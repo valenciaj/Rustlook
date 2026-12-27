@@ -141,6 +141,7 @@ mod tests {
             email: email.into(),
             imap: server.clone(),
             smtp: server,
+            jmap: None,
         };
         s.create_account(&new).unwrap().id
     }

@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Mail providers: IMAP (reading and sync) and SMTP (sending), with password or OAuth 2.0
-//! (XOAUTH2).
+//! (XOAUTH2), and JMAP for both.
 
+mod client;
 pub mod imap;
 pub mod invite;
+pub mod jmap;
 pub mod parse;
 pub mod picture;
 pub mod receipt;
@@ -27,6 +29,13 @@ pub enum Error {
     Closed,
     #[error("{}", trf!("SMTP error: {0}", .0))]
     Smtp(String),
+    #[error("{}", trf!("HTTP error: {0}", .0))]
+    Http(#[from] reqwest::Error),
+    #[error("{}", trf!("the server responded {0}", .0))]
+    HttpStatus(u16),
+    /// The JMAP server refused something. `kind` is the type of error of RFC 8620.
+    #[error("{}", trf!("the JMAP server refused: {0}", .detail))]
+    Jmap { kind: String, detail: String },
     #[error("{}", trf!("could not build the message: {0}", .0))]
     Build(String),
     #[error("{}", trf!("unexpected server response: {0}", .0))]
@@ -43,6 +52,7 @@ impl Error {
     }
 }
 
+pub use client::MailClient;
 pub use rustlook_core::Credential;
 use rustlook_i18n::{tr, trf};
 

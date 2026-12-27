@@ -64,6 +64,7 @@ async fn sync_against_real_server() {
                 email: USER.into(),
                 imap: srv.clone(),
                 smtp: srv.clone(),
+                jmap: None,
             },
             PASS,
         )

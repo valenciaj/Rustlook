@@ -14,9 +14,9 @@ Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.4.0.
 
 ## What it does
 
-- **Mail**: several IMAP/SMTP, Gmail and Outlook/Microsoft 365 accounts (OAuth, without
+- **Mail**: several IMAP/SMTP, JMAP, Gmail and Outlook/Microsoft 365 accounts (OAuth, without
   storing the password), with a unified inbox.
-  - Incremental sync (only what has changed) and instant notifications (IDLE).
+  - Incremental sync (only what has changed) and instant notifications (IDLE or JMAP).
   - Local full-text search, with filters by sender, recipient, date, attachments, size,
     label and account.
   - HTML mail without remote content, attachments and drafts.
@@ -610,6 +610,15 @@ password you choose. **Keep that password**: without it nobody can open the back
 - A backup from a newer version cannot be restored in an older one.
 
 In the API: `/v1/backups` makes and lists the automatic ones.
+### JMAP accounts
+
+JMAP is a newer protocol that receives and sends mail over HTTPS. Some servers have it, such as
+Fastmail, Stalwart or Cyrus. When adding the account, choose *Protocol > JMAP* and enter the address
+of the server (`https://example.com`) or, if the provider gives one, that of its session.
+
+- **Fastmail** does not accept your password: create an API token in its settings, with access to
+  mail and sending, and choose *Sign in with > API token*.
+- Only the mail uses JMAP. For calendars and contacts, add a CalDAV/CardDAV account.
 
 ### Google and Microsoft accounts
 

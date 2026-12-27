@@ -4,7 +4,7 @@
 use crate::{Error, Result, Service};
 use rustlook_core::{FolderRole, NewMessage, SpamTotals};
 use rustlook_i18n::tr;
-use rustlook_mail::imap::ImapClient;
+use rustlook_mail::MailClient;
 use rustlook_spam::{Count, Input};
 use std::collections::{BTreeSet, HashMap};
 
@@ -167,7 +167,7 @@ impl Service {
     pub(crate) async fn filter_spam(
         &self,
         account_id: i64,
-        client: &mut ImapClient,
+        client: &mut MailClient,
         arrived: &[(i64, NewMessage)],
     ) -> Result<Vec<i64>> {
         let junk = self

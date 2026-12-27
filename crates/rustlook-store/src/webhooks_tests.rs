@@ -21,6 +21,7 @@ fn account(s: &Store, email: &str) -> i64 {
         email: email.into(),
         imap: server.clone(),
         smtp: server,
+        jmap: None,
     })
     .unwrap()
     .id

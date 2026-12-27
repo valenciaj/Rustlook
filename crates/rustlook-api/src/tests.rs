@@ -22,6 +22,7 @@ pub(crate) fn state(require_token: bool) -> AppState {
             email: "ana@example.com".into(),
             imap: server("imap.example.com"),
             smtp: server("smtp.example.com"),
+            jmap: None,
         })
         .unwrap();
     let inbox = s.upsert_folder(acc.id, "INBOX", "Bandeja", Some(FolderRole::Inbox)).unwrap();
@@ -170,6 +171,28 @@ async fn create_and_delete_account() {
 }
 
 #[tokio::test]
+async fn jmap_accounts() {
+    let app = router(state(false));
+    let body = serde_json::json!({
+        "display_name": "Bea", "email": "bea@example.net", "password": "t",
+        "jmap": { "url": "https://example.net", "login": "token" }
+    });
+    let (s, v) = send(app.clone(), "POST", "/v1/accounts", None, Some(body.clone())).await;
+    assert_eq!(s, StatusCode::CREATED, "{v}");
+    assert_eq!(v["jmap"]["url"], "https://example.net");
+    assert!(v.get("imap").is_none() && v.get("smtp").is_none(), "{v}");
+
+    let path = format!("/v1/accounts/{}", v["id"]);
+    let mut change = body.clone();
+    change["jmap"] = serde_json::json!({ "url": "https://example.net", "username": "bea" });
+    let (s, v) = send(app.clone(), "PUT", &path, None, Some(change.clone())).await;
+    assert_eq!((s, &v["jmap"]["login"]), (StatusCode::OK, &"password".into()), "{v}");
+    change["jmap"]["url"] = "http://example.net".into();
+    let (s, _) = send(app, "PUT", &path, None, Some(change)).await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY, "the password would travel in the clear");
+}
+
+#[tokio::test]
 async fn send_validates_input() {
     let app = router(state(false));
     let (s, _) = send(
@@ -271,6 +294,7 @@ async fn update_account_keeps_password_when_omitted() {
                     security: Security::Starttls,
                     username: "luis".into(),
                 },
+                jmap: None,
             },
             "clave1",
         )

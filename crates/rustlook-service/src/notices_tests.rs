@@ -26,6 +26,7 @@ fn mailbox() -> Mailbox {
         email: "ana@example.com".into(),
         imap: server.clone(),
         smtp: server,
+        jmap: None,
     };
     let account = svc.store().create_account(&new).unwrap().id;
     let folder = |path: &str, role| svc.store().upsert_folder(account, path, path, role).unwrap();

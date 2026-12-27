@@ -52,7 +52,7 @@ impl Drop for SignIn {
 #[serde(tag = "status", rename_all = "snake_case")]
 enum Status {
     Pending { url: String },
-    Done { account: Account },
+    Done { account: Box<Account> },
     Failed { error: String },
 }
 
@@ -102,6 +102,7 @@ async fn start(
                 imap: account.imap.clone(),
                 smtp: account.smtp.clone(),
                 auth: account.auth,
+                jmap: None,
             };
             (Some(account), new, provider)
         }
@@ -117,6 +118,7 @@ async fn start(
                 imap,
                 smtp,
                 auth: AuthMethod::OAuth { provider },
+                jmap: None,
             };
             new.validate().map_err(rustlook_service::Error::from)?;
             (None, new, provider)
@@ -150,7 +152,7 @@ async fn start(
             Err(e) => Err(e.to_string()),
         };
         let status = match result {
-            Ok(account) => Status::Done { account },
+            Ok(account) => Status::Done { account: Box::new(account) },
             Err(error) => Status::Failed { error },
         };
         if let Some(s) = shared.lock().as_mut().filter(|s| s.url == id) {

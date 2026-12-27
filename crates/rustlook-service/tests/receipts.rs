@@ -40,6 +40,7 @@ async fn service() -> Option<(Service, Account)> {
         imap,
         smtp,
         auth: Default::default(),
+        jmap: None,
     };
     let account = svc.add_account(&new, "secreto").await.unwrap();
     let alias = Address { name: None, email: ALIAS.into() };
