@@ -41,13 +41,20 @@ fn message(raw: Option<&str>) -> NewMessage {
 #[tokio::test]
 async fn reply_forward_and_draft_ready_to_edit() {
     let st = state(false);
-    let (received, draft) = {
+    let (received, formatted, draft) = {
         let mut s = st.service.store();
         let alias = Address { name: None, email: "ventas@example.com".into() };
         s.set_aliases(1, &[alias]).unwrap();
         let received = s.upsert_message(1, &message(Some(RAW))).unwrap();
         let drafts = s.upsert_folder(1, "Drafts", "Drafts", Some(FolderRole::Drafts)).unwrap();
-        (received, s.upsert_message(drafts, &message(None)).unwrap())
+        let html = NewMessage {
+            uid: 8,
+            message_id: Some("<2@x>".into()),
+            body_html: Some("<b>Hola</b><script>x</script>".into()),
+            ..message(Some(RAW))
+        };
+        let formatted = s.upsert_message(1, &html).unwrap();
+        (received, formatted, s.upsert_message(drafts, &message(None)).unwrap())
     };
     let app = router(st);
     let (s, v) = get(app.clone(), "/v1/accounts/1/senders", None).await;
@@ -70,6 +77,18 @@ async fn reply_forward_and_draft_ready_to_edit() {
     assert_eq!((s, &c["forgotten_attachment"]), (StatusCode::OK, &json!(null)));
     let (_, v) = get(app.clone(), &format!("{url}/reply?all=true"), None).await;
     assert!(v["message"].to_string().contains("otro@example.org"));
+
+    // The HTML version, only if asked for and if the original has one.
+    assert_eq!(v["message"]["body_html"], json!(null));
+    for (what, id, has) in
+        [("reply", formatted, true), ("forward", formatted, true), ("reply", received, false)]
+    {
+        let (_, v) = get(app.clone(), &format!("/v1/messages/{id}/{what}?html=true"), None).await;
+        let html = v["message"]["body_html"].as_str().unwrap_or_default();
+        assert_eq!(html.contains("<b>Hola</b>"), has, "{what}: {v}");
+        assert!(!html.contains("script"), "{html}");
+        assert!(v["message"]["body_text"].as_str().unwrap().contains("Hola"));
+    }
 
     let (s, v) = get(app.clone(), &format!("{url}/forward"), None).await;
     assert_eq!(

@@ -107,6 +107,12 @@ impl RichText {
         })
     }
 
+    /// Is there anything written, apart from spaces?
+    pub fn has_text(&self) -> bool {
+        let written = |s: &Span| matches!(s, Span::Text { text, .. } if !text.trim().is_empty());
+        self.paragraphs.iter().any(|p| p.spans.iter().any(written))
+    }
+
     pub fn to_plain(&self) -> String {
         let mut lines = Vec::new();
         let mut number = 0;
@@ -185,7 +191,7 @@ fn close_list(out: &mut String, list: Option<ListKind>) {
     });
 }
 
-fn escape(s: &str) -> String {
+pub(crate) fn escape(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
 }
 
@@ -507,7 +513,7 @@ impl Reader {
 }
 
 /// Where a tag that starts at the beginning of `s` ends, skipping any `>` between quotes.
-fn tag_end(s: &str) -> Option<usize> {
+pub(crate) fn tag_end(s: &str) -> Option<usize> {
     let mut quote = None;
     for (i, c) in s.char_indices() {
         match (quote, c) {
@@ -525,7 +531,7 @@ fn find_ignore_case(s: &str, wanted: &str) -> Option<usize> {
 }
 
 /// Value of an attribute.
-fn attr(attrs: &str, wanted: &str) -> Option<String> {
+pub(crate) fn attr(attrs: &str, wanted: &str) -> Option<String> {
     let mut rest = attrs;
     loop {
         rest = rest.trim_start_matches(|c: char| c.is_whitespace() || c == '/');

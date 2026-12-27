@@ -26,6 +26,7 @@ Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.4.0.
   - Signatures, templates and rules.
   - Spelling checker while you write, with several languages at once and your own dictionary.
   - Write with formatting: bold, lists, links and embedded images.
+  - Replies and forwards keep the formatting of the original: tables, colors and images.
   - Aliases: several sender addresses per account; replies go out from the one that was written to.
   - Auto-reply, applied on the server for Google and Microsoft.
   - Signing and encryption with OpenPGP (PGP/MIME) and S/MIME.
@@ -177,6 +178,7 @@ autosave_seconds = 30
 suggestions = 6
 user_agent = true    # `User-Agent: Rustlook/<version>` header in sent mail
 format = "auto"      # auto (HTML only if there is any formatting), html or plain
+keep_original_format = true  # replies and forwards keep the original's formatting
 attachment_reminder = true  # warn if a message mentions an attachment and has none
 attachment_words = "attach, attached, …, adjunt*"  # `*`: any ending; empty: the original ones
 [spelling]

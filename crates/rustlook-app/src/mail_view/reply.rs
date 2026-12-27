@@ -32,7 +32,8 @@ impl MailView {
         self.set_reply_sensitive(false);
         glib::spawn_future_local(async move {
             let draft = run_bg(async move {
-                svc.prepare_reply(m.id, &body, all).await.map_err(|e| e.to_string())
+                let formatted = svc.settings().compose.quotes_html();
+                svc.prepare_reply(m.id, &body, all, formatted).await.map_err(|e| e.to_string())
             })
             .await;
             self.set_reply_sensitive(self.current_message.borrow().is_some());
@@ -57,9 +58,11 @@ impl MailView {
         self.set_reply_sensitive(false);
         glib::spawn_future_local(async move {
             // The attachments may have to be downloaded.
-            let draft =
-                run_bg(async move { svc.prepare_forward(m.id).await.map_err(|e| e.to_string()) })
-                    .await;
+            let draft = run_bg(async move {
+                let formatted = svc.settings().compose.quotes_html();
+                svc.prepare_forward(m.id, formatted).await.map_err(|e| e.to_string())
+            })
+            .await;
             self.set_reply_sensitive(self.current_message.borrow().is_some());
             match draft {
                 Ok(d) => {

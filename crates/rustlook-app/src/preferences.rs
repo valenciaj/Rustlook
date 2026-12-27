@@ -505,6 +505,7 @@ struct General {
     suggestions: adw::SpinRow,
     user_agent: adw::SwitchRow,
     format: adw::ComboRow,
+    keep_original_format: adw::SwitchRow,
     notify: adw::SwitchRow,
     notify_inactive: adw::SwitchRow,
     background: adw::SwitchRow,
@@ -628,6 +629,12 @@ impl General {
             )
             .with_icon("help-about-symbolic"),
             format: format_row(c.compose.format).with_icon("format-text-rich-symbolic"),
+            keep_original_format: switch(
+                tr("Keep the original's formatting"),
+                tr("When replying and forwarding, except in plain text"),
+                c.compose.keep_original_format,
+            )
+            .with_icon("mail-reply-sender-symbolic"),
             notify: switch(tr("Notify about new mail"), "", c.notifications.enabled)
                 .with_icon("preferences-system-notifications-symbolic"),
             notify_inactive: switch(
@@ -769,6 +776,7 @@ impl General {
             tr("Composing"),
             &[
                 g.format.upcast_ref(),
+                g.keep_original_format.upcast_ref(),
                 g.autosave.upcast_ref(),
                 g.suggestions.upcast_ref(),
                 g.user_agent.upcast_ref(),
@@ -882,6 +890,7 @@ impl General {
         self.receipts.apply(c);
         let format = ComposeFormat::ALL.get(self.format.selected() as usize);
         c.compose.format = format.copied().unwrap_or_default();
+        c.compose.keep_original_format = self.keep_original_format.is_active();
         c.notifications.enabled = self.notify.is_active();
         c.notifications.only_when_inactive = self.notify_inactive.is_active();
         c.background.keep_running = self.background.is_active();

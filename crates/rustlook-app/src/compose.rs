@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Compose window (new message, reply and forward).
 
+use crate::quote_view::QuoteView;
 use crate::rich_editor::Editor;
 use crate::run_bg;
 use crate::shortcuts::{self, Command};
 use adw::prelude::*;
 use gtk::glib;
 use rustlook_core::AttachmentData;
+use rustlook_core::config::ComposeFormat;
 use rustlook_core::reply::join_addresses;
 use rustlook_core::{OutgoingMessage, parse_recipients};
 use rustlook_i18n::{tr, trf};
@@ -58,7 +60,7 @@ fn present_dyn(
     parent: &gtk::Widget,
     service: &Arc<Service>,
     account_id: i64,
-    draft: OutgoingMessage,
+    mut draft: OutgoingMessage,
     draft_id: Option<String>,
     on_sent: Rc<dyn Fn(adw::Toast)>,
 ) {
@@ -91,7 +93,10 @@ fn present_dyn(
         .vexpand(true)
         .build();
     body.add_css_class("card");
-    let editor = Editor::attach(&body, service.settings().compose.format);
+    let format = service.settings().compose.format;
+    let editor = Editor::attach(&body, format);
+    // In plain text there is nothing to keep: the original goes in the text.
+    let quote = (format != ComposeFormat::Plain).then(|| QuoteView::new(&mut draft));
     let not_in_text = editor.load(&draft.body_text, draft.body_html.as_deref(), &draft.attachments);
     if let (None, Some(sig)) = (&draft_id, &signature) {
         let sig = signature_block(sig);
@@ -121,7 +126,14 @@ fn present_dyn(
         .build();
     content.append(&fields);
     content.append(&editor.bar);
-    content.append(&gtk::ScrolledWindow::builder().child(&body).vexpand(true).build());
+    let scroll = gtk::ScrolledWindow::builder().child(&body).vexpand(true).build();
+    content.append(&scroll);
+    let quoting = quote.as_ref().is_some_and(|q| q.widget.is_visible());
+    if let Some(q) = &quote {
+        // The original leaves room for some lines.
+        scroll.set_min_content_height(if quoting { 140 } else { -1 });
+        content.append(&q.widget);
+    }
     let attached: Rc<RefCell<Vec<AttachmentData>>> = Rc::new(RefCell::new(not_in_text));
     let att_box = gtk::FlowBox::builder()
         .selection_mode(gtk::SelectionMode::None)
@@ -231,7 +243,7 @@ fn present_dyn(
     let dialog = adw::Dialog::builder()
         .title(title)
         .content_width(640)
-        .content_height(620)
+        .content_height(if quoting { 820 } else { 620 })
         .child(&view)
         .build();
 
@@ -262,7 +274,7 @@ fn present_dyn(
         let (in_reply_to, references) = (draft.in_reply_to.clone(), draft.references.clone());
         let (sign, encrypt, method) = (sign.clone(), encrypt.clone(), method.clone());
         let (sender, service) = (sender.clone(), service.clone());
-        let receipt = later.receipt.clone();
+        let (receipt, quote) = (later.receipt.clone(), quote.clone());
         Rc::new(move |strict: bool| {
             let groups = service.store().contact_groups().unwrap_or_default();
             let addr = |e: &adw::EntryRow| match parse_recipients(&e.text(), &groups) {
@@ -271,6 +283,10 @@ fn present_dyn(
                 Err(err) => Err(err),
             };
             let text = editor.content();
+            let text = match &quote {
+                Some(q) => q.add_to(text),
+                None => text,
+            };
             Ok(OutgoingMessage {
                 to: addr(&to)?,
                 cc: addr(&cc)?,
@@ -358,6 +374,14 @@ fn present_dyn(
         let st = state.clone();
         let model = att_box.observe_children();
         model.connect_items_changed(move |_, _, _, _| st.dirty.set(true));
+    }
+    if let Some(q) = &quote {
+        let (st, att_box, attached) = (state.clone(), att_box.clone(), attached.clone());
+        q.connect(&editor, move |images| {
+            attached.borrow_mut().extend(images);
+            refresh_attachments(&att_box, &attached);
+            st.dirty.set(true);
+        });
     }
     let save: Rc<dyn Fn()> = {
         let (svc, st, collect, wt) =

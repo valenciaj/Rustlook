@@ -26,6 +26,7 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas. Última versión:
   - Firmas, plantillas y reglas.
   - Corrector ortográfico al escribir, con varios idiomas a la vez y tu propio diccionario.
   - Escribir con formato: negrita, listas, enlaces e imágenes en el texto.
+  - Al responder y reenviar se conserva el formato del original: tablas, colores e imágenes.
   - Alias: varias direcciones de envío por cuenta; las respuestas salen desde la que recibió el correo.
   - Respuesta automática, que en Google y Microsoft se aplica en el servidor.
   - Firma y cifrado con OpenPGP (PGP/MIME) y S/MIME.
@@ -180,6 +181,7 @@ autosave_seconds = 30
 suggestions = 6
 user_agent = true    # cabecera `User-Agent: Rustlook/<versión>` en lo que envías
 format = "auto"      # auto (HTML solo si hay formato), html o plain (texto plano)
+keep_original_format = true  # al responder y reenviar se conserva el formato del original
 attachment_reminder = true  # avisar si el mensaje menciona un adjunto y no lleva ninguno
 attachment_words = "attach, attached, …, adjunt*"  # `*`: cualquier final; vacío: las originales
 [spelling]

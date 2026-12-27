@@ -60,15 +60,15 @@ async fn reply_to_and_forwarded_attachments() {
     let emails = |l: &[rustlook_core::Address]| {
         l.iter().map(|a| a.email.clone()).collect::<Vec<_>>().join(" ")
     };
-    let one = svc.prepare_reply(id, "hola", false).await.unwrap();
+    let one = svc.prepare_reply(id, "hola", false, false).await.unwrap();
     assert!(one.reply_to_checked);
     assert_eq!(emails(&one.message.to), "ayuda@example.org");
     assert!(one.message.cc.is_empty());
-    let all = svc.prepare_reply(id, "hola", true).await.unwrap().message;
+    let all = svc.prepare_reply(id, "hola", true, false).await.unwrap().message;
     assert_eq!(emails(&all.to), "ayuda@example.org bea@example.org");
     assert_eq!(emails(&all.cc), "eva@example.org");
 
-    let forward = svc.prepare_forward(id).await.unwrap();
+    let forward = svc.prepare_forward(id, false).await.unwrap();
     assert!(forward.body_text.contains("Tu pedido"), "{}", forward.body_text);
     assert!(forward.to.is_empty());
     assert_eq!(forward.attachments.len(), 2);
@@ -77,10 +77,22 @@ async fn reply_to_and_forwarded_attachments() {
         forward.attachments.iter().find(|a| a.filename.as_deref() == Some("factura.pdf")).unwrap();
     assert_eq!(pdf.data, b"%PDF");
 
+    // With the formatting: the images shown in the quote are not attachments.
+    let one_html = svc.prepare_reply(id, "hola", false, true).await.unwrap().message;
+    assert_eq!(one_html.body_text, one.message.body_text);
+    let html = one_html.body_html.unwrap();
+    assert!(html.contains("<p>Tu pedido <img src=\"cid:foto\"></p>"), "{html}");
+    assert_eq!(one_html.attachments.len(), 1);
+    assert_eq!(one_html.attachments[0].content_id.as_deref(), Some("foto"));
+    let forward = svc.prepare_forward(id, true).await.unwrap();
+    assert!(forward.body_html.unwrap().contains("Tu pedido"));
+    let ids: Vec<_> = forward.attachments.iter().map(|a| a.content_id.as_deref()).collect();
+    assert_eq!((ids.len(), ids.contains(&Some("foto")), ids.contains(&None)), (2, true, true));
+
     // Without the local copy (attachments kept in S3), Reply-To is asked to the server.
     svc.store().drop_local_copies(id, false).unwrap();
     assert!(svc.store().message_raw(id).unwrap().is_none());
-    assert_eq!(svc.prepare_reply(id, "hola", false).await.unwrap(), one);
+    assert_eq!(svc.prepare_reply(id, "hola", false, false).await.unwrap(), one);
 
     // The same for exporting it: exactly as it was received.
     let dir = tempfile::tempdir().unwrap();
@@ -96,7 +108,7 @@ async fn reply_to_and_forwarded_attachments() {
     // And without a connection, the draft is for the sender and says so.
     new.imap.port = 1;
     svc.update_account(acc.id, &new, None).await.unwrap();
-    let offline = svc.prepare_reply(id, "hola", false).await.unwrap();
+    let offline = svc.prepare_reply(id, "hola", false, false).await.unwrap();
     assert!(!offline.reply_to_checked);
     assert_eq!(emails(&offline.message.to), "no-responder@example.org");
 }

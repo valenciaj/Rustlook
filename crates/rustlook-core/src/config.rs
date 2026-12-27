@@ -312,6 +312,15 @@ pub struct ComposeConfig {
     /// Words that mention an attachment (see [`crate::attachment_reminder::mention`]).
     pub attachment_words: String,
     pub format: ComposeFormat,
+    /// Keep the formatting of the original message when replying and forwarding.
+    pub keep_original_format: bool,
+}
+
+impl ComposeConfig {
+    /// Replies and forwards with an HTML version of the original?
+    pub fn quotes_html(&self) -> bool {
+        self.keep_original_format && self.format != ComposeFormat::Plain
+    }
 }
 
 /// Format of the messages written.
@@ -349,6 +358,7 @@ impl Default for ComposeConfig {
             attachment_reminder: true,
             attachment_words: crate::attachment_reminder::DEFAULT_WORDS.into(),
             format: ComposeFormat::Auto,
+            keep_original_format: true,
         }
     }
 }
