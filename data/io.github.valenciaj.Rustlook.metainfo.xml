@@ -43,6 +43,16 @@
     <mediatype>x-scheme-handler/mailto</mediatype>
   </provides>
   <releases>
+    <release version="0.5.1" date="2026-12-27">
+      <description>
+        <p>On macOS, a menu bar with every command, Cmd in place of Ctrl and unread messages on the
+        Dock icon. On Windows, an icon next to the clock, notifications and window buttons like those
+        of the system. No changes on Linux.</p>
+        <p xml:lang="es">En macOS, barra de menús con todas las órdenes, Cmd en lugar de Ctrl y mensajes
+        sin leer en el icono del Dock. En Windows, icono junto al reloj, avisos y botones de ventana
+        como los del sistema. Sin cambios en Linux.</p>
+      </description>
+    </release>
     <release version="0.5.0" date="2026-12-27">
       <description>
         <p>Encrypted backups, sync of settings and local data between devices, JMAP accounts, changes
