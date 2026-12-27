@@ -637,6 +637,61 @@ fn virtual_folders() {
 }
 
 #[test]
+fn search_filters() {
+    let (mut s, inbox) = setup();
+    let person = |name: &str, email: &str| Address { name: Some(name.into()), email: email.into() };
+    let mut m = msg(3, "Presupuesto", "Va la factura.", 20);
+    m.from = Some(person("Marta Vidal", "marta@acme.example"));
+    m.cc = vec![person("Luis Gil", "luis@example.com")];
+    m.size = 5_000_000;
+    s.upsert_message(inbox, &m).unwrap();
+    let find = |c: SearchCriteria| -> Vec<String> {
+        let c = SearchCriteria { include_trash: true, ..c };
+        s.search_with(&c, 50).unwrap().into_iter().map(|m| m.subject).collect()
+    };
+    let any = SearchCriteria::default;
+    let day = |d| chrono::NaiveDate::from_ymd_opt(2026, 12, d);
+
+    for sender in ["marta", "vidal marta", "marta@acme.example", "- acme"] {
+        assert_eq!(find(SearchCriteria { sender: sender.into(), ..any() }), ["Presupuesto"]);
+    }
+    // Each one only looks at its field.
+    assert!(find(SearchCriteria { sender: "luis".into(), ..any() }).is_empty());
+    assert_eq!(find(SearchCriteria { recipient: "luis".into(), ..any() }), ["Presupuesto"]);
+    assert_eq!(find(SearchCriteria { recipient: "ana".into(), ..any() }).len(), 3);
+
+    // The messages are at 10:00 UTC on days 1, 2 and 20; both ends are included.
+    assert_eq!(find(SearchCriteria { date_from: day(20), ..any() }), ["Presupuesto"]);
+    assert_eq!(find(SearchCriteria { date_to: day(19), ..any() }).len(), 2);
+    let c = SearchCriteria { date_from: day(20), date_to: day(20), ..any() };
+    assert_eq!(find(c.clone()), ["Presupuesto"]);
+    assert_eq!(find(SearchCriteria { min_size: Some(5_000_000), ..any() }), ["Presupuesto"]);
+    assert_eq!(find(SearchCriteria { max_size: Some(4_999_999), ..any() }).len(), 2);
+
+    // Combined with text, and nothing if one does not match.
+    let text = SearchCriteria { query: "factura".into(), sender: "marta".into(), ..c };
+    assert_eq!(find(text.clone()), ["Presupuesto"]);
+    assert!(find(SearchCriteria { max_size: Some(1), ..text.clone() }).is_empty());
+    let wrong = SearchCriteria { date_to: day(1), ..text.clone() };
+    assert!(matches!(s.search_with(&wrong, 50), Err(Error::Invalid(_))));
+
+    // They are kept in virtual folders.
+    let full = SearchCriteria {
+        recipient: "ana".into(),
+        min_size: Some(1),
+        max_size: Some(5_000_000),
+        ..text
+    };
+    let f = NewSavedSearch { name: "F".into(), criteria: full.clone() };
+    let id = s.add_saved_search(&f).unwrap().id;
+    assert_eq!(s.saved_search(id).unwrap().criteria, full);
+    assert_eq!(s.count_unread(&full).unwrap(), 1);
+    let other = SearchCriteria { date_to: None, sender: "jose".into(), ..full };
+    let f = NewSavedSearch { name: "F".into(), criteria: other.clone() };
+    assert_eq!(s.update_saved_search(id, &f).unwrap().criteria, other);
+}
+
+#[test]
 fn spam_training_is_idempotent_and_reversible() {
     use rustlook_core::SpamTotals;
     let s = Store::open_in_memory().unwrap();

@@ -17,7 +17,8 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas. Última versión:
 - **Correo**: varias cuentas IMAP/SMTP, Gmail y Outlook/Microsoft 365 (OAuth, sin
   guardar la contraseña), con bandeja unificada.
   - Sincronización incremental y avisos al instante (IDLE).
-  - Búsqueda local de texto completo.
+  - Búsqueda local de texto completo, con filtros por remitente, destinatario, fecha,
+    adjuntos, tamaño, etiqueta y cuenta.
   - Correo HTML sin contenido remoto, adjuntos y borradores.
   - Los adjuntos se abren con doble clic en tu programa por defecto, con aviso si son peligrosos.
   - Responder (a la dirección Reply-To si la hay), responder a todos y reenviar con adjuntos.
@@ -336,7 +337,11 @@ otras carpetas y el orden. En la API: `GET /v1/folders/{id}/threads` y
   Thunderbird y en otros equipos; las cinco de serie son las mismas de Thunderbird.
 - **Carpetas virtuales**: búsquedas guardadas que aparecen en la barra lateral. Se crean
   desde la lupa de la lista (botón «Guardar como carpeta virtual») o en Preferencias >
-  Etiquetas. Combinan texto, cuenta, etiqueta, no leídos, destacados, adjuntos y fecha.
+  Etiquetas. Admiten los mismos filtros que la búsqueda.
+- **Filtros de búsqueda**: el botón «Filtros», junto al texto de la búsqueda. Remitente,
+  destinatario, cuenta, etiqueta, fechas, adjuntos, tamaño, no leídos y destacados, solos o
+  combinados con el texto. Una línea bajo la búsqueda dice qué se está filtrando, con un
+  botón para quitarlo. En la API: `GET /v1/search`.
 - En cualquier búsqueda, `de:`, `para:`, `asunto:` y `cuerpo:` limitan un término a ese
   campo (p. ej. `de:acme asunto:factura`). También valen en inglés: `from:`, `to:`,
   `subject:` y `body:`.

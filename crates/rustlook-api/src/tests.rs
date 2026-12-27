@@ -104,6 +104,22 @@ async fn local_mode_without_token() {
     assert_eq!(v["text"], "cuerpo");
     let (_, v) = get(app.clone(), "/v1/search?q=mundo", None).await;
     assert_eq!(v.as_array().unwrap().len(), 1);
+    let (_, m) = get(app.clone(), "/v1/messages/1", None).await;
+    let (day, size) = (&m["date"].as_str().unwrap()[..10], &m["size"]);
+    for (query, status, found) in [
+        (format!("date_from={day}&min_size={size}&max_size={size}"), 200, 1),
+        ("q=mundo&attachments_only=true".into(), 200, 1),
+        ("sender=nadie".into(), 200, 0),
+        ("account_id=1&include_trash=false".into(), 200, 1),
+        ("q=".into(), 200, 0),
+        ("include_trash=false".into(), 400, 0),
+        ("date_from=ayer".into(), 400, 0),
+        ("min_size=2&max_size=1".into(), 422, 0),
+    ] {
+        let (s, v) = get(app.clone(), &format!("/v1/search?{query}"), None).await;
+        assert_eq!(s.as_u16(), status, "{query}: {v}");
+        assert_eq!(v.as_array().map_or(0, Vec::len), found, "{query}: {v}");
+    }
     let (s, _) = get(app, "/v1/accounts/99/folders", None).await;
     assert_eq!(s, StatusCode::NOT_FOUND);
 }
@@ -626,10 +642,11 @@ async fn labels_and_virtual_folders() {
     .await;
     assert_eq!(s, StatusCode::NOT_FOUND);
 
-    let folder =
-        serde_json::json!({"name": "Viajes sin leer", "label_id": trips, "unread_only": true});
+    let folder = serde_json::json!({"name": "Viajes sin leer", "label_id": trips, "unread_only": true,
+            "date_to": "2030-01-31", "max_size": 1_000_000});
     let (s, v) = send(app(), "POST", "/v1/virtual-folders", None, Some(folder)).await;
     assert_eq!((s, &v["unread_only"]), (StatusCode::CREATED, &serde_json::json!(true)));
+    assert_eq!((&v["date_to"], &v["sender"]), (&"2030-01-31".into(), &"".into()));
     let id = v["id"].as_i64().unwrap();
     let (_, v) = get(app(), &format!("/v1/virtual-folders/{id}/messages"), None).await;
     assert_eq!(v.as_array().unwrap().len(), 1);

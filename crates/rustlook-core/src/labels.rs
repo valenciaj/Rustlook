@@ -5,6 +5,7 @@
 //! Thunderbird: the five built-in ones use `$label1`…`$label5`, so labels set
 //! in Thunderbird show up here and vice versa.
 
+use chrono::{Datelike, NaiveDate};
 use rustlook_i18n::{msg, tr, trf};
 use serde::{Deserialize, Serialize};
 
@@ -109,7 +110,7 @@ pub struct SavedSearch {
     pub position: i64,
 }
 
-/// Criteria of a virtual folder.
+/// Criteria of a search or a virtual folder.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SearchCriteria {
@@ -127,6 +128,39 @@ pub struct SearchCriteria {
     pub newer_than_days: Option<u32>,
     /// Include Trash and Junk.
     pub include_trash: bool,
+    /// Words of the sender's name or address.
+    pub sender: String,
+    /// Words of the name or address of someone in To or Cc.
+    pub recipient: String,
+    /// From this day on, in local time.
+    pub date_from: Option<NaiveDate>,
+    /// Until the end of this day, in local time.
+    pub date_to: Option<NaiveDate>,
+    /// Smallest and largest size of the whole message, in bytes.
+    pub min_size: Option<i64>,
+    pub max_size: Option<i64>,
+}
+
+impl SearchCriteria {
+    /// Checks that the ranges make sense.
+    pub fn validate(&self) -> crate::Result<()> {
+        let bad = |m: &str| Err(crate::Error::Invalid(m.into()));
+        // Dates are compared as text, which needs four-digit years.
+        let days = [self.date_from, self.date_to];
+        if days.iter().flatten().any(|d| !(1..=9998).contains(&d.year())) {
+            return bad(tr("the date is out of range"));
+        }
+        if matches!(days, [Some(from), Some(to)] if from > to) {
+            return bad(tr("the first date is after the last one"));
+        }
+        if [self.min_size, self.max_size].into_iter().flatten().any(|n| n < 0) {
+            return bad(tr("the size cannot be negative"));
+        }
+        if matches!((self.min_size, self.max_size), (Some(min), Some(max)) if min > max) {
+            return bad(tr("the minimum size is larger than the maximum"));
+        }
+        Ok(())
+    }
 }
 
 /// Data to create or change a virtual folder.
@@ -145,6 +179,7 @@ impl NewSavedSearch {
                 tr("the folder name must have 1 to 64 characters").into(),
             ));
         }
+        self.criteria.validate()?;
         Ok(name.to_string())
     }
 }
@@ -178,5 +213,26 @@ mod tests {
         }))
         .unwrap();
         assert!(s.criteria.unread_only && s.criteria.query.is_empty());
+    }
+
+    #[test]
+    fn criteria_ranges() {
+        let day = |s: &str| Some(s.parse::<NaiveDate>().unwrap());
+        let ok = SearchCriteria {
+            date_from: day("2026-12-01"),
+            date_to: day("2026-12-01"),
+            min_size: Some(5),
+            max_size: Some(5),
+            ..Default::default()
+        };
+        assert!(ok.validate().is_ok());
+        for bad in [
+            SearchCriteria { date_to: day("2026-11-30"), ..ok.clone() },
+            SearchCriteria { date_to: day("9999-01-01"), ..ok.clone() },
+            SearchCriteria { max_size: Some(4), ..ok.clone() },
+            SearchCriteria { min_size: Some(-1), ..ok.clone() },
+        ] {
+            assert!(bad.validate().is_err(), "{bad:?}");
+        }
     }
 }

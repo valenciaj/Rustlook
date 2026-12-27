@@ -8,11 +8,12 @@ mod selection;
 mod snooze;
 
 use crate::run_bg;
+use crate::search_filters::{self, FilterBar, FilterForm};
 use crate::shortcuts::{self, Command, Scope};
 use adw::prelude::*;
 use gtk::glib;
 use rustlook_core::config::Layout;
-use rustlook_core::{Account, Folder, FolderRole, Label, MessageSummary};
+use rustlook_core::{Account, Folder, FolderRole, Label, MessageSummary, SearchCriteria};
 use rustlook_i18n::{msg, tr, trf};
 
 /// Selectable sidebar entry.
@@ -78,6 +79,10 @@ struct MailView {
     /// Known labels (to draw the list without a query per row).
     labels: RefCell<Vec<Label>>,
     search: gtk::SearchEntry,
+    /// Filters of the search, next to its text.
+    filters: Rc<FilterForm>,
+    /// What is being filtered, under the search.
+    filter_bar: FilterBar,
     current_message: RefCell<Option<(MessageSummary, String)>>,
     /// Several messages at once.
     selection: selection::Selection,
@@ -177,10 +182,17 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         .tooltip_text(tr("Save as virtual folder"))
         .css_classes(["flat"])
         .build();
+    let filters = FilterForm::new(&accounts, &[]);
+    let filter_button = search_filters::button(&filters);
+    let filter_bar = FilterBar::new();
     let search_box = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     search_box.append(&search);
+    search_box.append(&filter_button);
     search_box.append(&save_search);
-    let search_bar = gtk::SearchBar::builder().child(&search_box).build();
+    let search_area = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    search_area.append(&search_box);
+    search_area.append(&filter_bar.area);
+    let search_bar = gtk::SearchBar::builder().child(&search_area).build();
     search_bar.connect_entry(&search);
     let search_toggle = gtk::ToggleButton::builder().icon_name("system-search-symbolic").build();
     shortcuts::tooltip(&search_toggle, tr("Search"), Command::Search);
@@ -245,6 +257,8 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         reader_labels: gtk::Box::new(gtk::Orientation::Horizontal, 6),
         labels: RefCell::default(),
         search,
+        filters,
+        filter_bar,
         current_message: RefCell::default(),
         idle_tasks: RefCell::default(),
         selection,
@@ -260,8 +274,12 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
             if let Some(row) = row {
                 let entry = v.entries.borrow().get(row.index() as usize).copied().flatten();
                 if let Some(entry) = entry {
-                    v.current.set(Some(entry));
-                    v.search.set_text("");
+                    // Reloading the sidebar (e.g. after a sync) selects the same row again:
+                    // the search stays.
+                    if v.current.replace(Some(entry)) != Some(entry) {
+                        v.search.set_text("");
+                        v.filters.clear();
+                    }
                     v.load_messages();
                 }
             }
@@ -370,8 +388,32 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         view.search.connect_search_changed(move |_| v.load_messages());
         let v = view.clone();
         save_search.connect_clicked(move |b| {
-            let query = v.search.text().trim().to_string();
-            crate::labels::folder_editor(b, &v.service, None, &query, || {});
+            // Searches look in Trash too, but nobody expects that of a folder.
+            let c = SearchCriteria { include_trash: false, ..v.search_criteria() };
+            crate::labels::folder_editor(b, &v.service, None, c, || {});
+        });
+        let weak = Rc::downgrade(&view);
+        view.filters.connect_changed(move || {
+            if let Some(v) = weak.upgrade() {
+                v.load_messages();
+            }
+        });
+        let weak = Rc::downgrade(&view);
+        view.filter_bar.clear.connect_clicked(move |_| {
+            if let Some(v) = weak.upgrade() {
+                v.filters.clear();
+                v.load_messages();
+                v.search.grab_focus();
+            }
+        });
+        // Closing the search removes its text; the filters go with it.
+        let weak = Rc::downgrade(&view);
+        search_bar.connect_search_mode_enabled_notify(move |bar| {
+            let Some(v) = weak.upgrade() else { return };
+            if !bar.is_search_mode() && v.filters.active() {
+                v.filters.clear();
+                v.load_messages();
+            }
         });
     }
     // Preferences → Labels asks to reload when labels or virtual folders change.
@@ -759,6 +801,7 @@ impl MailView {
                 entries.push(Some(Entry::Label(l.id)));
             }
         }
+        self.filters.set_choices(&accounts, &labels);
         *self.labels.borrow_mut() = labels;
         let settings = self.service.settings().labels;
         let virtual_folders = self.service.store().saved_searches().unwrap_or_default();
@@ -790,14 +833,25 @@ impl MailView {
         }
     }
 
+    /// What is being searched for: the text and the filters.
+    fn search_criteria(&self) -> SearchCriteria {
+        SearchCriteria { query: self.search.text().trim().into(), ..self.filters.criteria() }
+    }
+
     fn load_messages(&self) {
-        let query = self.search.text();
-        let query = query.trim();
+        let filtered = self.filters.active();
+        let criteria = self.search_criteria();
+        let searching = filtered || !criteria.query.is_empty();
+        self.filter_bar.show(filtered.then(|| self.filters.describe()));
         let page = i64::from(self.service.settings().mail.page_size);
         let store = self.service.store();
-        let (list, empty) = if !query.is_empty() {
+        let mut error = None;
+        let (list, empty) = if searching {
             self.list_page.set_title(tr("Results"));
-            let r = store.search(query, None, page).unwrap_or_default();
+            let r = store.search_with(&criteria, page).unwrap_or_else(|e| {
+                error = Some(e.to_string());
+                Vec::new()
+            });
             (r, tr("No results"))
         } else if let Some(Entry::Unified) = self.current.get() {
             self.list_page.set_title(tr(UNIFIED_TITLE));
@@ -833,7 +887,7 @@ impl MailView {
             (Vec::new(), tr("Empty folder"))
         };
         drop(store);
-        let kept = self.keep_selection(query);
+        let kept = self.keep_selection(searching.then_some(criteria));
         let focused = self.take_focus();
         self.messages.remove_all();
         let labels = self.labels.borrow();
@@ -841,7 +895,7 @@ impl MailView {
             if self.service.settings().labels.show_in_list { &labels } else { &[] };
         // Searches, drafts and snoozed messages are not grouped into conversations.
         let snoozed = self.current.get() == Some(Entry::Snoozed);
-        let threads = if query.is_empty() && !self.in_drafts() && !snoozed {
+        let threads = if !searching && !self.in_drafts() && !snoozed {
             crate::thread_view::group(&self.service, list)
         } else {
             crate::thread_view::group_none(list)
@@ -865,9 +919,10 @@ impl MailView {
         let list = threads.iter().map(crate::thread_view::to_open).collect();
         *self.thread_rows.borrow_mut() = threads;
         drop(labels);
-        self.messages.set_placeholder(Some(
-            &adw::StatusPage::builder().title(empty).icon_name("folder-symbolic").build(),
-        ));
+        let empty = adw::StatusPage::builder().title(empty).icon_name("folder-symbolic").build();
+        // E.g. a range of dates the wrong way round.
+        empty.set_description(error.as_deref());
+        self.messages.set_placeholder(Some(&empty));
         *self.message_rows.borrow_mut() = list;
         let all = self.service.settings().threads.expanded;
         for (b, key) in expanders {

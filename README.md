@@ -17,7 +17,8 @@ Status: the four phases of the [plan](PLAN.md) are done. Latest version: 0.4.0.
 - **Mail**: several IMAP/SMTP, Gmail and Outlook/Microsoft 365 accounts (OAuth, without
   storing the password), with a unified inbox.
   - Incremental sync and instant notifications (IDLE).
-  - Local full-text search.
+  - Local full-text search, with filters by sender, recipient, date, attachments, size,
+    label and account.
   - HTML mail without remote content, attachments and drafts.
   - Attachments open with a double click in your default program, with a warning for dangerous files.
   - Reply (to the Reply-To address if there is one), reply to all and forward with attachments.
@@ -328,7 +329,11 @@ order. In the API: `GET /v1/folders/{id}/threads` and `GET /v1/messages/{id}/thr
   on other computers; the five built-in ones are the same as Thunderbird's.
 - **Virtual folders**: saved searches that appear in the sidebar. Create them from the
   list's magnifying glass ("Save as virtual folder" button) or in Preferences > Labels.
-  They combine text, account, label, unread, starred, attachments and date.
+  They can use the same filters as the search.
+- **Search filters**: the "Filters" button next to the search text. Sender, recipient,
+  account, label, dates, attachments, size, unread and starred, alone or combined with the
+  text. A line under the search says what is being filtered, with a button to remove it. In
+  the API: `GET /v1/search`.
 - In any search, `from:`, `to:`, `subject:` and `body:` restrict a term to that field
   (e.g. `from:acme subject:invoice`). The Spanish `de:`, `para:`, `asunto:` and `cuerpo:`
   work too.
