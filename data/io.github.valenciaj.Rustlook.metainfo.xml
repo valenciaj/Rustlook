@@ -43,6 +43,15 @@
     <mediatype>x-scheme-handler/mailto</mediatype>
   </provides>
   <releases>
+    <release version="0.5.2" date="2026-12-28">
+      <description>
+        <p>Changing an event or a task no longer removes from the server what other programs added,
+        such as guests, attachments, time zones and the days of a series changed on their own.</p>
+        <p xml:lang="es">Al cambiar un evento o una tarea ya no se borra del servidor lo que añadieron
+        otros programas, como invitados, adjuntos, zonas horarias y los días de una serie cambiados por
+        separado.</p>
+      </description>
+    </release>
     <release version="0.5.1" date="2026-12-27">
       <description>
         <p>On macOS, a menu bar with every command, Cmd in place of Ctrl and unread messages on the
