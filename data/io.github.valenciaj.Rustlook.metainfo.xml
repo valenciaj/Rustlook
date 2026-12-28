@@ -43,6 +43,18 @@
     <mediatype>x-scheme-handler/mailto</mediatype>
   </provides>
   <releases>
+    <release version="0.5.3" date="2026-12-28">
+      <description>
+        <p>Messages leave the list right away when they are deleted, archived or moved. The dividers
+        between folders, message list and message can be dragged. Preferences, Accounts, Rules and
+        more are at the bottom of the left column, and the message buttons have their own row. The
+        window buttons are back at the right edge in wide windows.</p>
+        <p xml:lang="es">Los mensajes salen de la lista al instante al borrarlos, archivarlos o
+        moverlos. Se pueden arrastrar los separadores entre carpetas, lista y mensaje. Preferencias,
+        Cuentas, Reglas y otras opciones están al pie de la columna izquierda, y los botones del mensaje
+        tienen su propia fila. Los botones de la ventana vuelven al borde derecho en ventanas anchas.</p>
+      </description>
+    </release>
     <release version="0.5.2" date="2026-12-28">
       <description>
         <p>Changing an event or a task no longer removes from the server what other programs added,
