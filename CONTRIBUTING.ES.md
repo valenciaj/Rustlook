@@ -26,11 +26,11 @@ Rustlook se escribe en inglés y se traduce con gettext, con un fichero por idio
 `crates/rustlook-i18n/po/`. El castellano se mantiene completo junto con el código. Cualquier otro
 idioma es bienvenido, aunque no esté terminado: un texto sin traducir sale en inglés.
 
-**En la web.** El proyecto va a estar en [Weblate](https://weblate.org), donde se traduce en el
-navegador sin instalar nada, y Weblate envía los pull requests. Aún no está abierto; el enlace
-estará aquí.
+**En la web.** Traduce en el navegador, sin instalar nada, en
+[Rustlook en Weblate](https://hosted.weblate.org/projects/Rustlook/). Weblate envía los pull
+requests.
 
-**Con un fichero.** Se puede hacer ya:
+**Con un fichero.** Si prefieres trabajar en tu ordenador:
 
 1. Copia `crates/rustlook-i18n/po/rustlook.pot` a `<idioma>.po` en la misma carpeta: `fr.po`,
    `pt_BR.po`, `zh_Hans.po`. Si el fichero ya existe, continúalo.
