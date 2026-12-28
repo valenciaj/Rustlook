@@ -289,11 +289,24 @@ pub struct ViewConfig {
     pub layout: Layout,
     /// Pictures (or initials) of the people in the list and in the open message.
     pub avatars: bool,
+    /// Width of the folders, in pixels (0 = automatic). Like the two below, it changes when the
+    /// dividers between the panes are moved.
+    pub folders_width: u32,
+    /// Width of the message list with three columns, in pixels (0 = automatic).
+    pub list_width: u32,
+    /// Height of the message list when the message is below, in percent (0 = automatic).
+    pub list_height: u32,
 }
 
 impl Default for ViewConfig {
     fn default() -> Self {
-        Self { layout: Layout::default(), avatars: true }
+        Self {
+            layout: Layout::default(),
+            avatars: true,
+            folders_width: 0,
+            list_width: 0,
+            list_height: 0,
+        }
     }
 }
 
@@ -1019,6 +1032,9 @@ impl Config {
         self.follow_up.keep_done_days = self.follow_up.keep_done_days.min(3650);
         self.appearance.font_scale = self.appearance.font_scale.clamp(75, 200);
         self.appearance.font_family = self.appearance.font_family.trim().to_string();
+        self.view.folders_width = self.view.folders_width.min(10_000);
+        self.view.list_width = self.view.list_width.min(10_000);
+        self.view.list_height = self.view.list_height.min(100);
         if self.feeds.update_minutes > 0 {
             self.feeds.update_minutes = self.feeds.update_minutes.clamp(5, 7 * 24 * 60);
         }

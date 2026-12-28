@@ -5150,6 +5150,24 @@ components:
               type: boolean
               default: true
               description: 'Pictures (or initials) of the people in the message list and in the open message.'
+            folders_width:
+              type: integer
+              minimum: 0
+              maximum: 10000
+              default: 0
+              description: 'Width of the folders, in pixels. `0`: automatic. It changes when the divider is moved in the application.'
+            list_width:
+              type: integer
+              minimum: 0
+              maximum: 10000
+              default: 0
+              description: 'Width of the message list with three columns, in pixels. `0`: automatic.'
+            list_height:
+              type: integer
+              minimum: 0
+              maximum: 100
+              default: 0
+              description: 'Height of the message list when the message is below it, in percent. `0`: automatic.'
         feeds:
           type: object
           description: 'News (RSS/Atom).'

@@ -148,7 +148,8 @@ Status: the four phases of the [plan](PLAN.md) are done.
 
 ### The application
 
-- **Your way**: light or dark theme, density, font and size, and three layouts for the mail panes.
+- **Your way**: light or dark theme, density, font and size, and three layouts for the mail panes, with dividers
+  you can drag.
 - **Command palette** (Ctrl+Shift+P): type a few letters to run any command or go to a folder.
 - **Keyboard shortcuts** of one key or two in a row, which you can change.
 - **Notifications your way**: by type and, for mail, by account, folder, sender and priority.
@@ -281,6 +282,9 @@ idle = true          # instant new mail
 page_size = 200
 [view]
 layout = "vertical" # classic (list on top, message below), wide or vertical (3 columns)
+folders_width = 0    # pixels; these three change by dragging the dividers. 0: automatic
+list_width = 0       # pixels, with 3 columns
+list_height = 0      # percent, with the message below
 [reading]
 mark_read_on_open = true
 prefer_html = true

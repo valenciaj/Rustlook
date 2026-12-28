@@ -64,6 +64,7 @@ mod notes_view;
 mod notifications;
 mod oauth_login;
 mod open_attachment;
+mod overflow;
 mod palette;
 mod phishing_view;
 mod piece_dialog;

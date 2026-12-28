@@ -151,7 +151,7 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas.
 ### La aplicación
 
 - **A tu gusto**: tema claro u oscuro, densidad, letra y tamaño, y tres distribuciones de los
-  paneles del correo.
+  paneles del correo, con separadores que puedes arrastrar.
 - **Paleta de comandos** (Ctrl+Mayús+P): escribe unas letras para usar cualquier orden o ir a una
   carpeta.
 - **Atajos de teclado** de una tecla o de dos seguidas, que puedes cambiar.
@@ -289,6 +289,9 @@ idle = true          # correo nuevo al instante
 page_size = 200
 [view]
 layout = "vertical" # classic (lista arriba, mensaje debajo), wide o vertical (3 columnas)
+folders_width = 0    # píxeles; estos tres cambian al arrastrar los separadores. 0: automático
+list_width = 0       # píxeles, con 3 columnas
+list_height = 0      # porcentaje, con el mensaje debajo
 [reading]
 mark_read_on_open = true
 prefer_html = true

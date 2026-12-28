@@ -191,6 +191,9 @@ const OWN: &[&str] = &[
     "background/explain",
     "calendar/view",
     "import/readpst",
+    "view/folders_width",
+    "view/list_width",
+    "view/list_height",
 ];
 
 fn is_own(path: &str) -> bool {
@@ -400,6 +403,7 @@ mod tests {
         c.keyboard.shortcuts.insert("mail-reply".into(), "<Control>r".into());
         c.api.port = 1;
         c.storage.bucket = "mine".into();
+        c.view.list_width = 500;
         let all = settings_by_path(&c);
         assert_eq!(all["appearance/theme"], "dark");
         assert!(all.contains_key("spelling/words/y/o"));
