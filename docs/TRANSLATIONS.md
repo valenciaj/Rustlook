@@ -14,20 +14,21 @@ How the translation platform is set up. For translating, see [CONTRIBUTING.md](.
 
 ## Set it up (once)
 
-1. Sign up at [hosted.weblate.org](https://hosted.weblate.org) with GitHub and connect the GitHub
-   account there. Install the Hosted Weblate application only on this repository. It can write to
-   the repository and open pull requests.
-2. Create the project `Rustlook`, with the address of the repository as its website, and in it a
-   component from the repository, with the settings below.
-3. On the page of the project, choose *Request approval for Libre hosting* (the free plan). Without
-   that approval, Weblate removes the project when its trial ends.
-4. Put the link to the project in `CONTRIBUTING.md` and `CONTRIBUTING.ES.md`.
+1. Sign up at [hosted.weblate.org](https://hosted.weblate.org) with GitHub.
+2. On [the hosting page](https://hosted.weblate.org/hosting/), start with *Set up your libre
+   project*. Without a plan, Weblate does not let you create projects.
+3. Create the project `Rustlook`, with the address of the repository as its website.
+4. Add a component: *From GitHub* > *Browse connected repositories*. Install there the GitHub
+   application of Weblate only on this repository. It can write to the repository and open pull
+   requests.
+5. Change the settings of the component as below, and install the add-on.
+6. On the page of the project, choose *Request approval for Libre hosting*. Without that approval,
+   Weblate removes the project when its 14-day trial ends.
 
 | Setting | Value |
 |---|---|
-| Version control system | GitHub pull request |
 | Repository branch | `main` |
-| Push branch | `weblate` |
+| Push branch | Empty: the GitHub application chooses it |
 | File format | gettext PO file |
 | File mask | `crates/rustlook-i18n/po/*.po` |
 | Template for new translations | `crates/rustlook-i18n/po/rustlook.pot` |
@@ -35,8 +36,7 @@ How the translation platform is set up. For translating, see [CONTRIBUTING.md](.
 | Source language | English |
 | Translation license | GPL-3.0-or-later |
 | Contributor license agreement | The text below |
-| Enforced checks | Python brace format |
-| Add-ons | *Update PO files to match POT (msgmerge)* and *Squash Git commits* |
+| Add-ons | *Update PO files to match POT (msgmerge)* |
 
 The filter leaves Spanish out because it is translated along with the code: if Weblate also wrote to
 `es.po`, there would be conflicts.

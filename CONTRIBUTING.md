@@ -26,11 +26,10 @@ Rustlook is written in English and translated with gettext, with one file per la
 `crates/rustlook-i18n/po/`. Spanish is kept complete along with the code. Any other language is
 welcome, even if it is not finished: a text without a translation is shown in English.
 
-**On the web.** The project is going to be on [Weblate](https://weblate.org), where you translate
-in the browser without installing anything, and Weblate sends the pull requests. It is not open
-yet; the link will be here.
+**On the web.** Translate in the browser, without installing anything, in
+[Rustlook on Weblate](https://hosted.weblate.org/projects/Rustlook/). Weblate sends the pull requests.
 
-**With a file.** You can do this today:
+**With a file.** If you prefer to work on your computer:
 
 1. Copy `crates/rustlook-i18n/po/rustlook.pot` to `<language>.po` in the same folder: `fr.po`,
    `pt_BR.po`, `zh_Hans.po`. If the file already exists, continue it.
