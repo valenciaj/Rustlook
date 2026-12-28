@@ -13,7 +13,7 @@ The API runs while Rustlook is open, at `http://127.0.0.1:8765`:
 
 ```sh
 curl http://127.0.0.1:8765/health
-# {"status":"ok","version":"0.5.2"}
+# {"status":"ok","version":"0.5.3"}
 curl http://127.0.0.1:8765/v1/accounts
 ```
 

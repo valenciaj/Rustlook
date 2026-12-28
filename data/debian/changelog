@@ -1,3 +1,16 @@
+rustlook (0.5.3-1) noble; urgency=medium
+
+  * Messages leave the list right away when they are deleted, archived or
+    moved, and come back if the server refuses the change.
+  * The dividers between folders, message list and message can be dragged.
+    Buttons that do not fit go to a "More actions" menu.
+  * Command palette, Accounts, Rules, Preferences, Keyboard shortcuts and About
+    at the bottom of the left column.
+  * The message buttons have their own row above the message, and the window
+    buttons no longer stop short of the right edge in wide windows.
+
+ -- Rustlook Project <valenciaj@users.noreply.github.com>  Mon, 28 Dec 2026 13:00:00 +0100
+
 rustlook (0.5.2-1) noble; urgency=medium
 
   * Changing an event or a task no longer removes from the server what other
