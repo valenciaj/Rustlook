@@ -173,7 +173,7 @@ fn parse_reminder(ics: &str, e: &IcalEvent) -> Reminder {
 }
 
 /// The notice closest to the start.
-fn closest(minutes: Vec<i64>) -> Reminder {
+pub(crate) fn closest(minutes: Vec<i64>) -> Reminder {
     match minutes.into_iter().min_by_key(|m| (m.abs(), *m)) {
         Some(m) => {
             let max = i64::from(MAX_REMINDER_MINUTES);
@@ -184,7 +184,7 @@ fn closest(minutes: Vec<i64>) -> Reminder {
 }
 
 /// Minutes before the start at which a VALARM goes off.
-fn alarm_minutes(alarm: &[Property], e: &IcalEvent) -> Option<i64> {
+pub(crate) fn alarm_minutes(alarm: &[Property], e: &IcalEvent) -> Option<i64> {
     let get = |n: &str| alarm.iter().find(|p| p.name == n);
     let action = get("ACTION").map(|p| p.value.trim().to_ascii_uppercase());
     if matches!(action.as_deref(), Some("EMAIL" | "NONE")) {
@@ -380,6 +380,11 @@ fn build(props: &[Property], time: impl Fn(&Property) -> Option<Time>) -> Option
     })
 }
 
+/// TRIGGER line of an alarm, in minutes before the start.
+pub(crate) fn trigger(minutes: i64) -> String {
+    format!("TRIGGER:{}PT{}M", if minutes > 0 { "-" } else { "" }, minutes.unsigned_abs())
+}
+
 /// Full iCalendar object with a VEVENT.
 pub fn to_ics(e: &IcalEvent) -> String {
     object(&[], |put| put_event(e, None, put))
@@ -420,7 +425,7 @@ fn put_event(e: &IcalEvent, zone: Option<chrono_tz::Tz>, put: &mut dyn FnMut(Str
         put("BEGIN:VALARM".into());
         put("ACTION:DISPLAY".into());
         put(format!("DESCRIPTION:{}", escape(&e.summary)));
-        put(format!("TRIGGER:{}PT{}M", if m > 0 { "-" } else { "" }, m.unsigned_abs()));
+        put(trigger(m.into()));
         put("END:VALARM".into());
     }
     put("END:VEVENT".into());

@@ -463,10 +463,10 @@ impl Client {
             else {
                 continue;
             };
-            let body = r
-                .descendants()
-                .find(|n| n.has_tag_name((data_ns, data)))
-                .map(|n| n.descendants().filter_map(|t| t.text()).collect::<String>());
+            let body = r.descendants().find(|n| n.has_tag_name((data_ns, data))).map(|n| {
+                // Only the texts: the element itself also answers with its first one.
+                n.descendants().filter(|t| t.is_text()).filter_map(|t| t.text()).collect()
+            });
             out.push(Resource {
                 url: self.abs(href.trim())?.to_string(),
                 etag: etag.trim().to_string(),

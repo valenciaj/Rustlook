@@ -121,6 +121,21 @@ async fn sync_both_ways() {
     assert_eq!((r.downloaded, r.uploaded, r.deleted), (0, 0, 0), "{r:?}");
     assert_eq!(svc.store().contact(ana.id).unwrap().contact.full_name, "Ana");
 
+    // What another program added to the event stays when it is changed here.
+    let etag = got[0].etag.clone();
+    let guest = "ATTENDEE;CN=Luis;PARTSTAT=ACCEPTED:mailto:luis@example.org";
+    let rich = got[0].data.as_deref().unwrap();
+    let rich = rich.replace("END:VEVENT", &format!("{guest}\r\nEND:VEVENT"));
+    other.put(&ev_url, Kind::Calendar, rich, Some(&etag)).await.unwrap();
+    svc.sync_dav(acc.id).await.unwrap();
+    e.location = "Sala 2".into();
+    svc.store().update_event(ev_id, &e).unwrap();
+    svc.sync_dav(acc.id).await.unwrap();
+    let got =
+        other.multiget(&cal_url, Kind::Calendar, std::slice::from_ref(&ev_url)).await.unwrap();
+    let ics = got[0].data.as_deref().unwrap().replace("\r\n ", "");
+    assert!(ics.contains(guest) && ics.contains("LOCATION:Sala 2"), "{ics}");
+
     // Changes there: delete the event and change Pepe.
     other.delete(&ev_url, None).await.unwrap();
     let etag = cards.iter().find(|c| c.url == pepe_url).unwrap().etag.clone();
