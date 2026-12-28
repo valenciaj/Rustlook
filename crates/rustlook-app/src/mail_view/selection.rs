@@ -12,7 +12,7 @@ use gtk::gdk::ModifierType as Mods;
 use gtk::glib;
 use rustlook_core::{FolderRole, MessageSummary, SearchCriteria, Thread};
 use rustlook_i18n::{tr, trf};
-use rustlook_service::bulk::{BulkAction, BulkReport};
+use rustlook_service::bulk::BulkAction;
 use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::rc::Rc;
@@ -700,25 +700,28 @@ impl MailView {
     }
 
     pub(super) fn run_bulk(self: &Rc<Self>, ids: Vec<i64>, action: BulkAction) {
+        if super::leaving::takes_away(action) {
+            return self.take_away(&ids, action);
+        }
         if self.selection.busy.replace(true) {
             return;
         }
+        self.work_started();
         let (v, svc) = (self.clone(), self.service.clone());
         glib::spawn_future_local(async move {
             let sent = ids.clone();
             let r = run_bg(async move { svc.bulk(&sent, action).await.map_err(|e| e.to_string()) })
                 .await;
+            v.work_ended();
             v.selection.busy.set(false);
             let toast = |text: &str, seconds| {
                 v.toasts.add_toast(adw::Toast::builder().title(text).timeout(seconds).build());
             };
             match r {
                 Ok(report) => {
-                    v.bulk_done(&ids, action, &report);
+                    v.bulk_done(&ids);
                     if let Some(text) = report.failure() {
                         toast(&text, 8);
-                    } else if let Some(text) = done_text(action, report.done) {
-                        toast(&text, 5);
                     }
                 }
                 Err(e) => {
@@ -729,25 +732,19 @@ impl MailView {
         });
     }
 
-    fn bulk_done(self: &Rc<Self>, ids: &[i64], action: BulkAction, report: &BulkReport) {
+    fn bulk_done(self: &Rc<Self>, ids: &[i64]) {
         let open = self.current_message.borrow().as_ref().map(|(m, _)| m.id);
         if let Some(id) = open.filter(|id| ids.contains(id)) {
             let gone = self.service.store().message(id).is_err();
             if gone { self.clear_reader() } else { self.refresh_open_message(id) }
         }
-        // Dragging a message that is not selected leaves the selection as it was.
-        let selected = self.selected_messages().iter().all(|m| ids.contains(&m.id));
-        // What failed stays selected, to try again.
         self.load_messages();
         self.refresh_folder_counts();
-        if selected && done_text(action, report.done).is_some() && report.failed == 0 {
-            self.unselect();
-        }
     }
 }
 
 /// What to say afterwards; nothing if it can be seen in the list.
-fn done_text(action: BulkAction, n: usize) -> Option<String> {
+pub(super) fn done_text(action: BulkAction, n: usize) -> Option<String> {
     let one = n == 1;
     Some(match action {
         BulkAction::Archive if one => tr("1 message archived").into(),

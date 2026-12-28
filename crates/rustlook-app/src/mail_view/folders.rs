@@ -137,11 +137,10 @@ impl MailView {
         done: impl FnOnce(&Rc<Self>, T) + 'static,
     ) {
         let v = self.clone();
-        v.spinner.set_visible(true);
+        v.work_started();
         glib::spawn_future_local(async move {
             let res = run_bg(async move { work.await.map_err(|e| e.to_string()) }).await;
-            // A sync may be running, with the same spinner.
-            v.spinner.set_visible(!v.sync_button.is_sensitive());
+            v.work_ended();
             // Also after a failure: part of it may have been done.
             v.close_missing_message();
             v.load_folders();
@@ -244,13 +243,13 @@ impl MailView {
     fn delete_folder_dialog(self: &Rc<Self>, folder: Folder) {
         let v = self.clone();
         let svc = self.service.clone();
-        self.spinner.set_visible(true);
+        self.work_started();
         glib::spawn_future_local(async move {
             let id = folder.id;
             let res =
                 run_bg(async move { svc.folder_deletion(id).await.map_err(|e| e.to_string()) })
                     .await;
-            v.spinner.set_visible(!v.sync_button.is_sensitive());
+            v.work_ended();
             let what = match res {
                 Ok(w) => w,
                 Err(e) => return v.toast(&e),

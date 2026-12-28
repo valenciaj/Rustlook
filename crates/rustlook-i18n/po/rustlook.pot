@@ -3834,26 +3834,6 @@ msgid "(the body has not been downloaded yet)"
 msgstr ""
 
 #: rustlook-app/src/mail_view.rs
-msgid "Archived"
-msgstr ""
-
-#: rustlook-app/src/mail_view.rs
-msgid "Deleted"
-msgstr ""
-
-#: rustlook-app/src/mail_view.rs
-msgid "Moved"
-msgstr ""
-
-#: rustlook-app/src/mail_view.rs
-msgid "Moved to junk. The filter has learned."
-msgstr ""
-
-#: rustlook-app/src/mail_view.rs
-msgid "Returned to the inbox. The filter has learned."
-msgstr ""
-
-#: rustlook-app/src/mail_view.rs
 msgid "Manage labels…"
 msgstr ""
 
