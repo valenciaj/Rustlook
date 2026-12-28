@@ -216,6 +216,7 @@ msgstr ""
 #: rustlook-app/src/accounts.rs
 #: rustlook-app/src/crypto_prefs.rs
 #: rustlook-app/src/mail_view.rs
+#: rustlook-app/src/module_rail.rs
 #: rustlook-app/src/shortcuts.rs
 #: rustlook-app/src/webhook_prefs.rs
 #: rustlook-core/src/webhooks.rs
@@ -3728,12 +3729,14 @@ msgid "Labels (keys 1 to 9)"
 msgstr ""
 
 #: rustlook-app/src/mail_view.rs
+#: rustlook-app/src/module_rail.rs
 #: rustlook-app/src/palette.rs
 #: rustlook-app/src/shortcuts.rs
 msgid "Command palette"
 msgstr ""
 
 #: rustlook-app/src/mail_view.rs
+#: rustlook-app/src/module_rail.rs
 #: rustlook-app/src/rules.rs
 #: rustlook-app/src/shortcuts.rs
 msgid "Rules"

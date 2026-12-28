@@ -84,14 +84,17 @@ pub fn build(stack: &adw::ViewStack) -> gtk::Widget {
         rail.append(&button);
     }
     rail.append(&gtk::Box::builder().vexpand(true).build());
-    let title = tr("Preferences");
-    let prefs = action_button("preferences-system-symbolic", title, "app.preferences");
-    shortcuts::tooltip(&prefs, title, Command::Preferences);
-    rail.append(&prefs);
-    let title = tr("Keyboard shortcuts");
-    let keys = action_button("input-keyboard-symbolic", title, "app.shortcuts");
-    shortcuts::tooltip(&keys, title, Command::Shortcuts);
-    rail.append(&keys);
+    for (command, icon, title, action) in [
+        (Command::Palette, "system-run-symbolic", tr("Command palette"), "app.palette"),
+        (Command::Accounts, "system-users-symbolic", tr("Accounts"), "app.accounts"),
+        (Command::Rules, "view-list-bullet-symbolic", tr("Rules"), "app.rules"),
+        (Command::Preferences, "preferences-system-symbolic", tr("Preferences"), "app.preferences"),
+        (Command::Shortcuts, "input-keyboard-symbolic", tr("Keyboard shortcuts"), "app.shortcuts"),
+    ] {
+        let button = action_button(icon, title, action);
+        shortcuts::tooltip(&button, title, command);
+        rail.append(&button);
+    }
     rail.append(&action_button("help-about-symbolic", tr("About Rustlook"), "app.about"));
     // The empty part moves the window, like the header bars next to it.
     gtk::WindowHandle::builder().child(&rail).build().upcast()
