@@ -6,6 +6,7 @@ mod drag;
 mod export;
 mod folders;
 mod goto;
+mod leaving;
 mod reply;
 mod selection;
 mod snooze;
@@ -35,6 +36,7 @@ enum Entry {
     Snoozed,
 }
 use rustlook_service::Service;
+use rustlook_service::bulk::BulkAction;
 use rustlook_service::idle::MailChange;
 use rustlook_service::notices::MailNotice;
 use std::cell::{Cell, RefCell};
@@ -71,7 +73,10 @@ struct MailView {
     /// What was asked for during a sync, for when it ends.
     sync_queue: RefCell<Vec<MailChange>>,
     sync_button: gtk::Button,
+    /// Turns while anything is being done in the background.
     spinner: gtk::Spinner,
+    /// How many things are being done.
+    tasks: Cell<u32>,
     /// Reply, reply to all and forward.
     reply_buttons: [gtk::Button; 3],
     actions: gtk::Box,
@@ -95,6 +100,8 @@ struct MailView {
     current_message: RefCell<Option<(MessageSummary, String)>>,
     /// Several messages at once.
     selection: selection::Selection,
+    /// Messages that are being deleted, archived or moved.
+    leaving: leaving::Leaving,
 }
 
 pub fn build(service: &Arc<Service>) -> gtk::Widget {
@@ -259,6 +266,7 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         current: Cell::new(None),
         sync_button,
         spinner,
+        tasks: Cell::new(0),
         reply_buttons,
         actions,
         unread_button,
@@ -277,6 +285,7 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         idle_tasks: RefCell::default(),
         sync_queue: RefCell::default(),
         selection,
+        leaving: leaving::Leaving::default(),
     });
     *view.this.borrow_mut() = Rc::downgrade(&view);
     view.setup_selection();
@@ -762,6 +771,17 @@ impl MailView {
         }
     }
 
+    /// Shows the spinner until the matching [`work_ended`](Self::work_ended).
+    fn work_started(&self) {
+        self.tasks.set(self.tasks.get() + 1);
+        self.spinner.set_visible(true);
+    }
+
+    fn work_ended(&self) {
+        self.tasks.set(self.tasks.get().saturating_sub(1));
+        self.spinner.set_visible(self.tasks.get() > 0);
+    }
+
     /// Syncs every folder of every account.
     fn sync(self: Rc<Self>) {
         let all = |a: &rustlook_core::Account| MailChange { account_id: a.id, folders: None };
@@ -779,7 +799,7 @@ impl MailView {
             return;
         }
         self.sync_button.set_sensitive(false);
-        self.spinner.set_visible(true);
+        self.work_started();
         let accounts: Vec<(MailChange, String)> = {
             let known = self.accounts.borrow();
             let email = |id| known.iter().find(|a| a.id == id).map(|a| a.email.clone());
@@ -813,7 +833,7 @@ impl MailView {
             })
             .await;
             self.sync_button.set_sensitive(true);
-            self.spinner.set_visible(false);
+            self.work_ended();
             let (new_messages, archived, changed, notices, errors) = res;
             if changed {
                 self.load_folders();
@@ -923,10 +943,11 @@ impl MailView {
         let criteria = self.search_criteria();
         let searching = filtered || !criteria.query.is_empty();
         self.filter_bar.show(filtered.then(|| self.filters.describe()));
-        let page = i64::from(self.service.settings().mail.page_size);
+        // Those that are leaving are taken out below: others come in their place.
+        let page = i64::from(self.service.settings().mail.page_size) + self.leaving.len() as i64;
         let store = self.service.store();
         let mut error = None;
-        let (list, empty) = if searching {
+        let (mut list, empty) = if searching {
             self.list_page.set_title(tr("Results"));
             let r = store.search_with(&criteria, page).unwrap_or_else(|e| {
                 error = Some(e.to_string());
@@ -967,6 +988,7 @@ impl MailView {
             (Vec::new(), tr("Empty folder"))
         };
         drop(store);
+        list.retain(|m| !self.leaving.is_leaving(m));
         let kept = self.keep_selection(searching.then_some(criteria));
         let focused = self.take_focus();
         self.messages.remove_all();
@@ -1048,7 +1070,8 @@ impl MailView {
         let key = crate::thread_view::key(&t);
         if open {
             self.expanded.borrow_mut().insert(key);
-            let tree = crate::thread_view::full_thread(&self.service, &t);
+            let mut tree = crate::thread_view::full_thread(&self.service, &t);
+            tree.retain(|(_, m, _)| !self.leaving.is_leaving(m));
             let mut rows = self.message_rows.borrow_mut();
             let mut threads = self.thread_rows.borrow_mut();
             for (k, (depth, m, folder)) in tree.into_iter().enumerate() {
@@ -1399,58 +1422,51 @@ impl MailView {
             return;
         }
         let Some((m, _)) = self.current_message.borrow().clone() else { return };
-        // Current state: after opening it, the message is read.
-        let current = self.service.store().message(m.id).map(|x| x.flags).unwrap_or(m.flags);
-        let svc = self.service.clone();
         let id = m.id;
-        self.actions.set_sensitive(false);
-        let (done_msg, removes) = match action {
-            Action::Archive => (tr("Archived"), true),
-            Action::Delete => (tr("Deleted"), true),
-            Action::Move(_) => (tr("Moved"), true),
-            Action::Spam(true) => (tr("Moved to junk. The filter has learned."), true),
-            Action::Spam(false) => (tr("Returned to the inbox. The filter has learned."), true),
+        let takes_away = match action {
+            Action::Archive => Some(BulkAction::Archive),
+            Action::Delete => Some(BulkAction::Delete),
+            Action::Move(folder_id) => Some(BulkAction::Move { folder_id }),
+            Action::Spam(true) => Some(BulkAction::Spam),
+            Action::Spam(false) => Some(BulkAction::NotSpam),
             Action::ToggleSeen
             | Action::ToggleFlag
             | Action::ToggleLabel(_)
-            | Action::ClearLabels => ("", false),
+            | Action::ClearLabels => None,
         };
+        if let Some(action) = takes_away {
+            return self.take_away(&[id], action);
+        }
+        // Current state: after opening it, the message is read.
+        let current = self.service.store().message(id).map(|x| x.flags).unwrap_or(m.flags);
+        let svc = self.service.clone();
+        self.actions.set_sensitive(false);
+        self.work_started();
         glib::spawn_future_local(async move {
             let res = run_bg(async move {
-                match action {
-                    Action::Archive => svc.archive_message(id).await,
-                    Action::Delete => svc.delete_message(id).await,
-                    Action::Move(f) => svc.move_message(id, f).await,
-                    Action::Spam(is_spam) => svc.mark_spam(id, is_spam).await,
-                    Action::ToggleSeen => {
-                        svc.set_message_flags(
-                            id,
-                            rustlook_core::Flags { seen: !current.seen, ..current },
-                        )
-                        .await
-                    }
+                let flags = match action {
+                    Action::ToggleSeen => rustlook_core::Flags { seen: !current.seen, ..current },
                     Action::ToggleFlag => {
-                        svc.set_message_flags(
-                            id,
-                            rustlook_core::Flags { flagged: !current.flagged, ..current },
-                        )
-                        .await
+                        rustlook_core::Flags { flagged: !current.flagged, ..current }
                     }
-                    Action::ToggleLabel(l) => svc.toggle_message_label(id, l).await.map(|_| ()),
-                    Action::ClearLabels => svc.set_message_labels(id, &[]).await,
-                }
-                .map_err(|e| e.to_string())
+                    Action::ToggleLabel(l) => {
+                        return svc.toggle_message_label(id, l).await.map(|_| ());
+                    }
+                    Action::ClearLabels => return svc.set_message_labels(id, &[]).await,
+                    // Done above.
+                    Action::Archive | Action::Delete | Action::Move(_) | Action::Spam(_) => {
+                        return Ok(());
+                    }
+                };
+                svc.set_message_flags(id, flags).await
             })
             .await;
+            self.work_ended();
             self.update_reader_actions();
             match res {
-                Err(e) => self.toasts.add_toast(adw::Toast::builder().title(e).timeout(6).build()),
-                Ok(()) if removes => {
-                    self.clear_reader();
-                    self.load_messages();
-                    self.refresh_folder_counts();
-                    self.toasts.add_toast(adw::Toast::new(done_msg));
-                }
+                Err(e) => self
+                    .toasts
+                    .add_toast(adw::Toast::builder().title(e.to_string()).timeout(6).build()),
                 Ok(()) => {
                     self.refresh_open_message(id);
                     self.load_messages();
@@ -1462,6 +1478,10 @@ impl MailView {
 
     /// Shows the current flags and labels of the open message.
     fn refresh_open_message(self: &Rc<Self>, id: i64) {
+        // Another one may have been opened since the action started.
+        if self.current_message.borrow().as_ref().is_none_or(|(m, _)| m.id != id) {
+            return;
+        }
         // Careful: do not chain another store() inside the if-let (the temporary guard lives for
         // the whole block and would deadlock the mutex).
         let updated = self.service.store().message(id);

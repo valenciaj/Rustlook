@@ -1872,26 +1872,6 @@ msgid "Unstar"
 msgstr "Quitar destacado"
 
 #: rustlook-app/src/mail_view.rs
-msgid "Archived"
-msgstr "Archivado"
-
-#: rustlook-app/src/mail_view.rs
-msgid "Deleted"
-msgstr "Borrado"
-
-#: rustlook-app/src/mail_view.rs
-msgid "Moved"
-msgstr "Movido"
-
-#: rustlook-app/src/mail_view.rs
-msgid "Moved to junk. The filter has learned."
-msgstr "Movido a correo no deseado. El filtro ha aprendido."
-
-#: rustlook-app/src/mail_view.rs
-msgid "Returned to the inbox. The filter has learned."
-msgstr "Devuelto a la bandeja de entrada. El filtro ha aprendido."
-
-#: rustlook-app/src/mail_view.rs
 msgid "Manage labels…"
 msgstr "Gestionar etiquetas…"
 
