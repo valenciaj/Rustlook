@@ -152,7 +152,7 @@ Status: the four phases of the [plan](PLAN.md) are done.
 - **Command palette** (Ctrl+Shift+P): type a few letters to run any command or go to a folder.
 - **Keyboard shortcuts** of one key or two in a row, which you can change.
 - **Notifications your way**: by type and, for mail, by account, folder, sender and priority.
-- **Every setting** is in Preferences, and also in a text file.
+- **Every setting** is in Preferences (at the bottom of the left column), and also in a text file.
 - **Works offline**, and stays open in the background when the window is closed, so that
   notifications arrive (Menu > Quit ends it).
 - **Same settings on all your devices**: also signatures, templates, rules, labels, notes and whatever
