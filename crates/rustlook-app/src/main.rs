@@ -365,7 +365,8 @@ pub fn show_main(window: &adw::ApplicationWindow, service: &Arc<Service>) {
 
 /// Mail, Calendar, Contacts, Tasks, Notes and News, with the switcher in a rail on the left.
 fn modules(window: &adw::ApplicationWindow, service: &Arc<Service>, account: i64) -> gtk::Widget {
-    let stack = adw::ViewStack::new();
+    // Without `hexpand` a wide window leaves a gap to the right of the window buttons.
+    let stack = adw::ViewStack::builder().hexpand(true).build();
     stack.add_titled_with_icon(
         &mail_view::build(service),
         Some("mail"),

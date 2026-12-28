@@ -42,7 +42,9 @@ mod imp {
             let popover = gtk::Popover::builder().child(&self.list).build();
             self.more.set_popover(Some(&popover));
             let weak = obj.downgrade();
-            popover.connect_show(move |_| {
+            // Before it opens: filled while it appears, it closed again
+            // from the second time on.
+            self.more.set_create_popup_func(move |_| {
                 if let Some(bar) = weak.upgrade() {
                     bar.imp().fill_menu();
                 }
@@ -192,10 +194,11 @@ impl OverflowBar {
         if let Some(b) = w.dynamic_cast_ref::<gtk::Button>() {
             b.connect_clicked(move |_| close());
         } else if let Some(b) = w.dynamic_cast_ref::<gtk::MenuButton>() {
-            // Its own menu opens over this one, and both close together.
+            // Its own menu opens over this one, and both close together: this one afterwards,
+            // when GTK has finished closing the other.
             b.connect_active_notify(move |b| {
                 if !b.is_active() {
-                    close();
+                    glib::idle_add_local_once(close.clone());
                 }
             });
         }

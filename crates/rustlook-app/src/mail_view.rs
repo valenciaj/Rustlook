@@ -228,19 +228,23 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
     list_view.set_content(Some(&scrolled(&messages)));
     list_view.add_bottom_bar(selection.bar());
     let list_page = adw::NavigationPage::builder().title(tr("Mail")).child(&list_view).build();
-    let reader_header = adw::HeaderBar::new();
+    // The buttons of the message go in a row of their own, above its subject and sender.
+    let message_bar = gtk::Box::builder().css_classes(["toolbar"]).build();
     for b in &reply_buttons {
-        reader_header.pack_start(b);
+        message_bar.append(b);
     }
-    reader_header.pack_start(&actions);
+    message_bar.append(&actions);
     let print_button = crate::print::button();
     // Both need an open message.
     reply_buttons[0].bind_property("sensitive", &print_button, "sensitive").sync_create().build();
-    reader_header.pack_end(&print_button);
-    let reader_page = adw::NavigationPage::builder()
-        .title(tr("Message"))
-        .child(&toolbar(&reader_header, &reader))
-        .build();
+    message_bar.append(&print_button);
+    let reader_header = adw::HeaderBar::new();
+    let reader_view = adw::ToolbarView::new();
+    reader_view.add_top_bar(&reader_header);
+    reader_view.add_top_bar(&message_bar);
+    reader_view.set_content(Some(&reader));
+    let reader_page =
+        adw::NavigationPage::builder().title(tr("Message")).child(&reader_view).build();
     for page in [&folders_page, &list_page, &reader_page] {
         page.set_width_request(MIN_PANE_WIDTH);
     }
@@ -613,6 +617,8 @@ impl MailView {
             true => w.add_css_class(name),
             false => w.remove_css_class(name),
         };
+        // Below the list there are no window buttons, and the subject is already in the message.
+        rh.set_visible(layout == Layout::Vertical);
         class(folders.upcast_ref(), "sidebar-pane", layout != Layout::Wide);
         class(list.upcast_ref(), "sidebar-pane", layout == Layout::Vertical);
         let divider = |size, start: &gtk::Widget, end: &gtk::Widget| {

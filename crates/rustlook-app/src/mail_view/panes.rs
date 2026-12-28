@@ -52,7 +52,7 @@ impl Size {
     }
 
     /// Setting for a divider that was left at `position`.
-    fn from_position(self, position: i32, total: i32) -> u32 {
+    fn setting_at(self, position: i32, total: i32) -> u32 {
         let (position, total) = (i64::from(position.max(1)), i64::from(total.max(1)));
         let n = match self {
             Size::ListHeight => (position * 100 + total / 2) / total,
@@ -116,13 +116,13 @@ impl Divider {
         for gesture in controllers.iter::<glib::Object>().flatten() {
             let Ok(gesture) = gesture.downcast::<gtk::GestureDrag>() else { continue };
             let weak = Rc::downgrade(&d);
-            gesture.connect_drag_begin(move |_, _, _| {
+            // Claimed only if the press was on this divider, not on what is inside the panes.
+            gesture.connect_sequence_state_changed(move |_, _, state| {
                 if let Some(d) = weak.upgrade() {
-                    d.dragging.set(true);
+                    d.dragging.set(state == gtk::EventSequenceState::Claimed);
                     d.moved.set(false);
                 }
             });
-            // Also when it is cancelled, as with every press outside the divider.
             let weak = Rc::downgrade(&d);
             gesture.connect_end(move |_, _| {
                 if let Some(d) = weak.upgrade() {
@@ -174,7 +174,7 @@ impl Divider {
 
     /// Keeps the place where the person has left the divider.
     fn keep(self: &Rc<Self>) {
-        self.setting.set(self.size.from_position(self.paned.position(), self.total()));
+        self.setting.set(self.size.setting_at(self.paned.position(), self.total()));
         if let Some(earlier) = self.save.take() {
             earlier.remove();
         }
@@ -213,11 +213,11 @@ mod tests {
 
     #[test]
     fn widths_are_pixels_and_heights_a_percentage() {
-        assert_eq!(Size::ListWidth.from_position(612, 900), 612);
+        assert_eq!(Size::ListWidth.setting_at(612, 900), 612);
         assert_eq!(Size::ListWidth.position(612, 2000), 612);
-        assert_eq!(Size::ListHeight.from_position(400, 800), 50);
+        assert_eq!(Size::ListHeight.setting_at(400, 800), 50);
         assert_eq!(Size::ListHeight.position(50, 1200), 600);
         // 0 would mean automatic.
-        assert_eq!(Size::ListHeight.from_position(0, 800), 1);
+        assert_eq!(Size::ListHeight.setting_at(0, 800), 1);
     }
 }
