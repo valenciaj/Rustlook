@@ -156,7 +156,8 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas.
   carpeta.
 - **Atajos de teclado** de una tecla o de dos seguidas, que puedes cambiar.
 - **Avisos a tu medida**: por tipo y, en el correo, por cuenta, carpeta, remitente y prioridad.
-- **Todos los ajustes** están en Preferencias, y también en un fichero de texto.
+- **Todos los ajustes** están en Preferencias (abajo en la columna izquierda), y también en un
+  fichero de texto.
 - **Funciona sin conexión** y sigue abierta en segundo plano al cerrar la ventana, para que
   lleguen los avisos (Menú > Salir la termina).
 - **Los mismos ajustes en todos tus dispositivos**: también firmas, plantillas, reglas, etiquetas,

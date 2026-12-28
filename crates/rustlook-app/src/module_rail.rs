@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Narrow column of icons on the left to switch between Mail, Calendar, Contacts, Tasks,
-//! Notes and News, as in Outlook. The names are in the tooltips.
+//! Notes and News, as in Outlook, with the settings at the bottom. The names are in the tooltips.
 
 use crate::shortcuts::{self, Command};
 use adw::prelude::*;
@@ -32,7 +32,19 @@ fn title(command: Command) -> &'static str {
     }
 }
 
-/// One button per page of `stack`, with the icon of the page.
+/// Button at the bottom that runs an action of the main menu.
+fn action_button(icon: &str, title: &'static str, action: &str) -> gtk::Button {
+    let button = gtk::Button::builder()
+        .focus_on_click(false)
+        .icon_name(icon)
+        .action_name(action)
+        .tooltip_text(title)
+        .build();
+    button.update_property(&[gtk::accessible::Property::Label(title)]);
+    button
+}
+
+/// One button per page of `stack`, with the icon of the page, and the settings at the bottom.
 pub fn build(stack: &adw::ViewStack) -> gtk::Widget {
     let rail = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
@@ -71,6 +83,16 @@ pub fn build(stack: &adw::ViewStack) -> gtk::Widget {
         });
         rail.append(&button);
     }
+    rail.append(&gtk::Box::builder().vexpand(true).build());
+    let title = tr("Preferences");
+    let prefs = action_button("preferences-system-symbolic", title, "app.preferences");
+    shortcuts::tooltip(&prefs, title, Command::Preferences);
+    rail.append(&prefs);
+    let title = tr("Keyboard shortcuts");
+    let keys = action_button("input-keyboard-symbolic", title, "app.shortcuts");
+    shortcuts::tooltip(&keys, title, Command::Shortcuts);
+    rail.append(&keys);
+    rail.append(&action_button("help-about-symbolic", tr("About Rustlook"), "app.about"));
     // The empty part moves the window, like the header bars next to it.
     gtk::WindowHandle::builder().child(&rail).build().upcast()
 }

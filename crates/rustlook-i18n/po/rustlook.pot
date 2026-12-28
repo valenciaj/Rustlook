@@ -2781,6 +2781,7 @@ msgstr ""
 
 #: rustlook-app/src/feeds_view.rs
 #: rustlook-app/src/mail_view.rs
+#: rustlook-app/src/module_rail.rs
 #: rustlook-app/src/preferences.rs
 #: rustlook-app/src/shortcuts.rs
 #: rustlook-app/src/tray.rs
@@ -3367,6 +3368,7 @@ msgstr ""
 
 #: rustlook-app/src/macos.rs
 #: rustlook-app/src/mail_view.rs
+#: rustlook-app/src/module_rail.rs
 msgid "About Rustlook"
 msgstr ""
 
@@ -3758,6 +3760,7 @@ msgid "Scheduled and follow-up"
 msgstr ""
 
 #: rustlook-app/src/mail_view.rs
+#: rustlook-app/src/module_rail.rs
 #: rustlook-app/src/shortcuts.rs
 msgid "Keyboard shortcuts"
 msgstr ""
