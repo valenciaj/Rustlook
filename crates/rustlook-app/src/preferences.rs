@@ -773,7 +773,8 @@ impl General {
             }
             page.add(&gr);
         };
-        group(tr("Layout"), &[g.layout.upcast_ref(), g.avatars.upcast_ref()]);
+        let panes = pane_sizes_row(service);
+        group(tr("Layout"), &[g.layout.upcast_ref(), panes.upcast_ref(), g.avatars.upcast_ref()]);
         group(tr("System"), &[crate::default_mail::row().upcast_ref()]);
         group(
             tr("Mail"),
@@ -924,6 +925,40 @@ impl General {
         c.view.avatars = self.avatars.is_active();
         self.spelling.apply(c);
     }
+}
+
+/// Undoes what was changed by dragging the dividers of the mail view.
+fn pane_sizes_row(service: &Arc<Service>) -> adw::ActionRow {
+    let v = service.settings().view;
+    let button = gtk::Button::builder()
+        .label(tr("Restore"))
+        .valign(gtk::Align::Center)
+        .sensitive((v.folders_width, v.list_width, v.list_height) != (0, 0, 0))
+        .build();
+    let row = adw::ActionRow::builder()
+        .title(tr("Pane sizes"))
+        .subtitle(tr("Drag the dividers between folders, list and message to change them."))
+        .build()
+        .with_icon("object-flip-horizontal-symbolic");
+    row.add_suffix(&button);
+    let service = service.clone();
+    button.connect_clicked(move |b| {
+        let saved = service.change_settings(|c| {
+            let mut c = c.clone();
+            (c.view.folders_width, c.view.list_width, c.view.list_height) = (0, 0, 0);
+            Ok(c)
+        });
+        match saved {
+            Ok(_) => {
+                b.set_sensitive(false);
+                crate::mail_view::refresh_layout();
+            }
+            Err(e) => {
+                error_dialog(b, &trf!("Could not save the configuration: {e}", e = e));
+            }
+        }
+    });
+    row
 }
 
 fn refresh_tokens(list: &gtk::ListBox, service: &Arc<Service>) {

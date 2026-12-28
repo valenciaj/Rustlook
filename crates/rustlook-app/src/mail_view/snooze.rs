@@ -2,6 +2,7 @@
 //! Snoozing from the mail view: the open message or the selected ones.
 
 use super::MailView;
+use crate::overflow::OverflowBar;
 use chrono::{DateTime, Utc};
 use rustlook_core::MessageSummary;
 use rustlook_i18n::{tr, trf};
@@ -36,9 +37,9 @@ impl MailView {
             return false;
         }
         if self.selection.active() {
-            self.selection.snooze_menu().popup();
+            OverflowBar::popup(self.selection.snooze_menu());
         } else {
-            self.snooze_menu.popup();
+            OverflowBar::popup(&self.snooze_menu);
         }
         true
     }

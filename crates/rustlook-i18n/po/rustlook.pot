@@ -877,6 +877,7 @@ msgstr ""
 
 #: rustlook-app/src/backup_ui.rs
 #: rustlook-app/src/keyboard_prefs.rs
+#: rustlook-app/src/preferences.rs
 msgid "Restore"
 msgstr ""
 
@@ -4273,6 +4274,10 @@ msgstr ""
 msgid "Open Anyway"
 msgstr ""
 
+#: rustlook-app/src/overflow.rs
+msgid "More actions"
+msgstr ""
+
 #: rustlook-app/src/palette.rs
 msgid "Type a command or a folder"
 msgstr ""
@@ -4815,6 +4820,14 @@ msgstr ""
 
 #: rustlook-app/src/preferences.rs
 msgid "Forget"
+msgstr ""
+
+#: rustlook-app/src/preferences.rs
+msgid "Pane sizes"
+msgstr ""
+
+#: rustlook-app/src/preferences.rs
+msgid "Drag the dividers between folders, list and message to change them."
 msgstr ""
 
 #: rustlook-app/src/preferences.rs

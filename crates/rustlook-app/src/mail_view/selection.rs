@@ -5,6 +5,7 @@
 //! Selecting a conversation selects all its messages in the list; an expanded row, only its own.
 
 use super::{Action, Entry, MailView};
+use crate::overflow::OverflowBar;
 use crate::run_bg;
 use crate::shortcuts::{self, Command};
 use adw::prelude::*;
@@ -41,7 +42,7 @@ pub(super) struct Selection {
     listed: RefCell<Option<Listed>>,
     bar: gtk::Revealer,
     count: gtk::Label,
-    buttons: gtk::Box,
+    buttons: OverflowBar,
     read: gtk::Button,
     star: gtk::Button,
     spam: gtk::Button,
@@ -70,7 +71,8 @@ impl Selection {
             .css_classes(["heading"])
             .build();
         let button = |icon: &str| gtk::Button::builder().icon_name(icon).build();
-        let buttons = gtk::Box::builder().halign(gtk::Align::Center).build();
+        let buttons = OverflowBar::default();
+        buttons.set_halign(gtk::Align::Center);
         let content = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .spacing(6)

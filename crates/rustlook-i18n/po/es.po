@@ -2263,6 +2263,18 @@ msgstr "Fotos de las personas"
 msgid "Those of your contacts and those that come in the message. They are not looked up on the internet."
 msgstr "Las de tus contactos y las que vienen en el mensaje. No se buscan en internet."
 
+#: rustlook-app/src/overflow.rs
+msgid "More actions"
+msgstr "Más acciones"
+
+#: rustlook-app/src/preferences.rs
+msgid "Pane sizes"
+msgstr "Tamaño de los paneles"
+
+#: rustlook-app/src/preferences.rs
+msgid "Drag the dividers between folders, list and message to change them."
+msgstr "Para cambiarlo, arrastra los separadores entre carpetas, lista y mensaje."
+
 #: rustlook-app/src/preferences.rs
 msgid "Pane layout"
 msgstr "Distribución de los paneles"

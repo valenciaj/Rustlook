@@ -7,11 +7,14 @@ mod export;
 mod folders;
 mod goto;
 mod leaving;
+mod panes;
 mod reply;
 mod selection;
 mod snooze;
 
+use self::panes::{Divider, Size};
 use crate::notifications;
+use crate::overflow::OverflowBar;
 use crate::run_bg;
 use crate::search_filters::{self, FilterBar, FilterForm};
 use crate::shortcuts::{self, Command, Scope};
@@ -43,6 +46,9 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
+/// So that no pane disappears when its divider is moved.
+const MIN_PANE_WIDTH: i32 = 180;
+
 struct MailView {
     service: Arc<Service>,
     accounts: RefCell<Vec<Account>>,
@@ -66,6 +72,7 @@ struct MailView {
     headers: [adw::HeaderBar; 3],
     /// Layout currently applied.
     layout: Cell<Option<Layout>>,
+    dividers: RefCell<Vec<Rc<Divider>>>,
     reader: gtk::Box,
     current: Cell<Option<Entry>>,
     /// IDLE connection; cut when the view closes (e.g. when editing the account).
@@ -79,7 +86,7 @@ struct MailView {
     tasks: Cell<u32>,
     /// Reply, reply to all and forward.
     reply_buttons: [gtk::Button; 3],
-    actions: gtk::Box,
+    actions: OverflowBar,
     unread_button: gtk::Button,
     star_button: gtk::Button,
     spam_button: gtk::Button,
@@ -125,7 +132,8 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         shortcuts::tooltip(&button, text, command);
         button
     });
-    let actions = gtk::Box::builder().spacing(2).sensitive(false).build();
+    let actions = OverflowBar::default();
+    actions.set_sensitive(false);
     let archive_button = gtk::Button::builder().icon_name("folder-download-symbolic").build();
     shortcuts::tooltip(&archive_button, tr("Archive message"), Command::Archive);
     let delete_button = gtk::Button::builder().icon_name("user-trash-symbolic").build();
@@ -244,6 +252,9 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
     reader_view.set_content(Some(&reader));
     let reader_page =
         adw::NavigationPage::builder().title(tr("Message")).child(&reader_view).build();
+    for page in [&folders_page, &list_page, &reader_page] {
+        page.set_width_request(MIN_PANE_WIDTH);
+    }
     let toasts = adw::ToastOverlay::new();
 
     let view = Rc::new(MailView {
@@ -262,6 +273,7 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         folders_page,
         headers: [folders_header, list_header, reader_header],
         layout: Cell::new(None),
+        dividers: RefCell::default(),
         reader,
         current: Cell::new(None),
         sync_button,
@@ -525,7 +537,7 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
 fn popup(selected: &gtk::MenuButton, open: &gtk::MenuButton) -> bool {
     let button = if selected.is_mapped() { selected } else { open };
     if button.is_sensitive() {
-        button.popup();
+        OverflowBar::popup(button);
     }
     button.is_sensitive()
 }
@@ -571,60 +583,13 @@ fn add_change(queue: &mut Vec<MailChange>, c: MailChange) {
 
 /// Takes the pages out of the previous layout's containers.
 fn detach(w: &gtk::Widget) {
-    if let Some(split) = w.downcast_ref::<adw::NavigationSplitView>() {
-        for page in [split.sidebar(), split.content()].into_iter().flatten() {
-            detach(page.upcast_ref());
-        }
-        split.set_sidebar(None::<&adw::NavigationPage>);
-        split.set_content(None::<&adw::NavigationPage>);
-    } else if let Some(paned) = w.downcast_ref::<gtk::Paned>() {
+    if let Some(paned) = w.downcast_ref::<gtk::Paned>() {
         for child in [paned.start_child(), paned.end_child()].into_iter().flatten() {
             detach(&child);
         }
         paned.set_start_child(None::<&gtk::Widget>);
         paned.set_end_child(None::<&gtk::Widget>);
-    } else if let Some(page) = w.downcast_ref::<adw::NavigationPage>() {
-        // Only our own wrappers; the view's pages are kept.
-        if page.tag().as_deref() == Some(WRAPPER) {
-            if let Some(child) = page.child() {
-                detach(&child);
-            }
-            page.set_child(None::<&gtk::Widget>);
-        }
     }
-}
-
-const WRAPPER: &str = "rustlook-wrapper";
-
-/// Page without a title of its own that wraps a container inside a `NavigationSplitView`.
-fn wrapper(child: &impl IsA<gtk::Widget>) -> adw::NavigationPage {
-    adw::NavigationPage::builder().title("Rustlook").tag(WRAPPER).child(child).build()
-}
-
-/// Split pane that, the first time it has a size, gives `fraction` to the first child.
-fn paned(
-    orientation: gtk::Orientation,
-    start: &impl IsA<gtk::Widget>,
-    end: &impl IsA<gtk::Widget>,
-    fraction: f64,
-) -> gtk::Paned {
-    let p = gtk::Paned::builder()
-        .orientation(orientation)
-        .start_child(start)
-        .end_child(end)
-        .shrink_start_child(false)
-        .shrink_end_child(false)
-        .wide_handle(true)
-        .build();
-    let placed = Cell::new(false);
-    p.connect_max_position_notify(move |p| {
-        let max = p.max_position();
-        if !placed.get() && max > 0 && max < i32::MAX {
-            placed.set(true);
-            p.set_position((f64::from(max) * fraction) as i32);
-        }
-    });
-    p
 }
 
 impl Drop for MailView {
@@ -640,6 +605,7 @@ impl MailView {
     fn apply_layout(&self) {
         let layout = self.service.settings().view.layout;
         if self.layout.get() == Some(layout) {
+            self.dividers.borrow().iter().for_each(|d| d.reload());
             return;
         }
         self.layout.set(Some(layout));
@@ -648,49 +614,45 @@ impl MailView {
             self.toasts.set_child(None::<&gtk::Widget>);
         }
         let (folders, list, reader) = (&self.folders_page, &self.list_page, &self.reader_page);
-        // Window buttons: left ones in the top-left pane and right ones in the top-right pane. With
-        // three columns the NavigationSplitView places them.
+        // Window buttons: left ones in the top-left pane and right ones in the top-right pane.
         let [fh, lh, rh] = &self.headers;
-        let buttons = |h: &adw::HeaderBar, start: bool, end: bool| {
-            h.set_show_start_title_buttons(start);
-            h.set_show_end_title_buttons(end);
+        let right = if layout == Layout::Vertical { rh } else { lh };
+        for h in [fh, lh, rh] {
+            h.set_show_start_title_buttons(h == fh);
+            h.set_show_end_title_buttons(h == right);
+        }
+        // The same colours as in the other views, which use a `NavigationSplitView`.
+        let class = |w: &gtk::Widget, name, on| match on {
+            true => w.add_css_class(name),
+            false => w.remove_css_class(name),
         };
         // Below the list there are no window buttons, and the subject is already in the message.
         rh.set_visible(layout == Layout::Vertical);
-        let root: gtk::Widget = match layout {
+        class(folders.upcast_ref(), "sidebar-pane", layout != Layout::Wide);
+        class(list.upcast_ref(), "sidebar-pane", layout == Layout::Vertical);
+        let divider = |size, start: &gtk::Widget, end: &gtk::Widget| {
+            let d = Divider::new(&self.service, size, start, end);
+            let paned = d.widget().clone();
+            self.dividers.borrow_mut().push(d);
+            paned
+        };
+        self.dividers.borrow_mut().clear();
+        let (folders, list, reader) =
+            (folders.upcast_ref(), list.upcast_ref(), reader.upcast_ref());
+        let root = match layout {
             Layout::Vertical => {
-                buttons(fh, true, true);
-                buttons(lh, true, true);
-                buttons(rh, true, true);
-                let inner = adw::NavigationSplitView::builder()
-                    .sidebar(list)
-                    .content(reader)
-                    .sidebar_width_fraction(0.4)
-                    .max_sidebar_width(480.0)
-                    .build();
-                adw::NavigationSplitView::builder()
-                    .sidebar(folders)
-                    .content(&wrapper(&inner))
-                    .build()
-                    .upcast()
+                let right = divider(Size::ListWidth, list, reader);
+                right.add_css_class("content-pane");
+                divider(Size::FoldersWidth, folders, right.upcast_ref())
             }
             Layout::Classic => {
-                buttons(fh, true, true);
-                buttons(lh, true, true);
-                buttons(rh, false, false);
-                let right = paned(gtk::Orientation::Vertical, list, reader, 0.4);
-                adw::NavigationSplitView::builder()
-                    .sidebar(folders)
-                    .content(&wrapper(&right))
-                    .build()
-                    .upcast()
+                let right = divider(Size::ListHeight, list, reader);
+                right.add_css_class("content-pane");
+                divider(Size::FoldersWidth, folders, right.upcast_ref())
             }
             Layout::Wide => {
-                buttons(fh, true, false);
-                buttons(lh, false, true);
-                buttons(rh, false, false);
-                let top = paned(gtk::Orientation::Horizontal, folders, list, 0.22);
-                paned(gtk::Orientation::Vertical, &top, reader, 0.4).upcast()
+                let top = divider(Size::FoldersWidth, folders, list);
+                divider(Size::ListHeight, top.upcast_ref(), reader)
             }
         };
         self.toasts.set_child(Some(&root));
