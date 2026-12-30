@@ -54,6 +54,8 @@ tags:
     description: Junk mail filter that learns
   - name: encryption
     description: OpenPGP keys and S/MIME certificates, signing and encryption
+  - name: translation
+    description: Language of the messages (Jev) and their translation (OpenAI)
   - name: storage
     description: S3-compatible storage for attachments and files shared with a link
   - name: devices
@@ -1869,6 +1871,48 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/Unprocessable' }
         '502': { $ref: '#/components/responses/StorageServer' }
+  /v1/translation:
+    get:
+      tags: [translation]
+      operationId: translationStatus
+      summary: Whether translation is set up
+      responses:
+        '200':
+          description: Status
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [enabled, model, has_jev_key, has_openai_key]
+                properties:
+                  enabled: { type: boolean }
+                  model: { type: string }
+                  has_jev_key: { type: boolean, description: The TypeSafe API key is in the keyring }
+                  has_openai_key: { type: boolean, description: The OpenAI API key is in the keyring }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /v1/translation/keys:
+    put:
+      tags: [translation]
+      operationId: setTranslationKeys
+      summary: Stores the API keys in the keyring
+      description: >-
+        They are never returned. A key that is not sent stays as it is, and an empty one is
+        deleted. The other settings are in `translation`, in `/v1/settings`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                jev: { type: [string, 'null'], format: password, writeOnly: true, description: Of TypeSafe }
+                openai: { type: [string, 'null'], format: password, writeOnly: true }
+      responses:
+        '204': { description: Stored }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /v1/storage/secret:
     put:
       tags: [storage]
@@ -3268,6 +3312,58 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Unprocessable' }
         '502': { $ref: '#/components/responses/MailServer' }
+  /v1/messages/{id}/language:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [translation]
+      operationId: messageLanguage
+      summary: Language of the message
+      description: >
+        Sends the beginning of the message to Jev (TypeSafe), only the first time. Nothing is sent
+        if `translation.enabled` is off in the settings, nor for sent, draft or encrypted messages.
+      responses:
+        '200':
+          description: The language, or null if it is turned off or there is nothing to tell it from
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - { $ref: '#/components/schemas/MessageLanguage' }
+                  - { type: 'null' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '502': { $ref: '#/components/responses/TranslationService' }
+  /v1/messages/{id}/translation:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [translation]
+      operationId: translateMessage
+      summary: Translates the message into the language of the application
+      description: >
+        Sends its whole text to OpenAI, which charges for it. The HTML is translated if
+        `reading.prefer_html` is on and there is any; otherwise, the text. The message does not
+        change. Until Rustlook is closed, asking again with the same model is free. It responds
+        422 if `translation.enabled` is off, if the key is missing, or for sent, draft or
+        encrypted messages.
+      parameters:
+        - name: model
+          in: query
+          description: 'Model of OpenAI, whether it is in `translation.models` or not. Without it, `translation.model`.'
+          schema: { type: string }
+      responses:
+        '200':
+          description: The translation
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Translation' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '502': { $ref: '#/components/responses/TranslationService' }
   /v1/messages/{id}/receipts:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     get:
@@ -4590,6 +4686,11 @@ components:
       content:
         application/json:
           schema: { $ref: '#/components/schemas/SharedFile' }
+    TranslationService:
+      description: Jev or OpenAI failed or does not accept the API key
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
     MailServer:
       description: Error talking to the mail server
       content:
@@ -5318,6 +5419,27 @@ components:
               description: 'Folder where they are left. Empty: none has been chosen, so none are made. Read-only here.'
             every_days: { type: integer, minimum: 1, maximum: 365, default: 1, description: 'Days between backups.' }
             keep: { type: integer, minimum: 1, maximum: 100, default: 7, description: 'How many are kept: the oldest ones are deleted.' }
+        translation:
+          type: object
+          description: 'Translation of received messages. The API keys are not here but in the keyring.'
+          properties:
+            enabled:
+              type: boolean
+              default: false
+              description: 'Ask Jev (TypeSafe) for the language of the messages that are opened. This sends it their beginning.'
+            model:
+              type: string
+              default: "gpt-6-luna"
+              description: 'Model of OpenAI used by default.'
+            models:
+              type: array
+              items: { type: string }
+              description: 'Models to choose from, with any name. `model` is always added.'
+            view:
+              type: string
+              enum: [replace, above, side_by_side]
+              default: "replace"
+              description: 'How a translation is shown: instead of the original, above it, or next to it.'
     Backup:
       type: object
       required: [path, created_at, size]
@@ -5453,6 +5575,22 @@ components:
         folder_id: { type: integer, description: 'Destination; required by `move`.' }
         label_id: { type: integer, description: 'Required by `add_label` and `remove_label`.' }
         until: { type: string, format: date-time, description: 'When they come back; required by `snooze`.' }
+    MessageLanguage:
+      type: object
+      required: [language, name, foreign]
+      properties:
+        language: { type: string, description: 'ISO 639-1 code, or `other`' }
+        name: { type: string, description: 'In the language of the application. Empty for `other`' }
+        foreign: { type: boolean, description: It is not the language of the application }
+    Translation:
+      type: object
+      required: [language, model, subject, text, html]
+      properties:
+        language: { type: string, description: 'The one of the application: `en`, `es`...' }
+        model: { type: string }
+        subject: { type: string }
+        text: { type: [string, 'null'] }
+        html: { type: [string, 'null'], description: With the same tags as the original }
     Unsubscribe:
       type: object
       required: [method]

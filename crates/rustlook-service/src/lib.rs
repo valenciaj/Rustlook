@@ -55,6 +55,7 @@ pub mod storage_move;
 pub mod sync;
 pub mod task_lists;
 pub mod tasks;
+pub mod translate;
 pub mod unsubscribe;
 pub mod webhooks;
 
@@ -90,6 +91,9 @@ pub enum Error {
     /// An attachment of the storage could not be encrypted or decrypted.
     #[error(transparent)]
     Crypto(#[from] rustlook_crypto::Error),
+    /// The service that detects the language or the one that translates failed.
+    #[error("{0}")]
+    Translation(String),
     #[error(transparent)]
     Graph(#[from] graph::Error),
     #[error("{}", trf!("could not prepare the data directory: {0}", .0))]
@@ -151,6 +155,7 @@ pub struct Service {
     webhooks: webhooks::State,
     /// See `dangerous_sites.rs`.
     dangerous_sites: RwLock<Option<rustlook_phishing::DangerousList>>,
+    translation: translate::State,
 }
 
 impl Service {
@@ -213,6 +218,7 @@ impl Service {
             noticed: Mutex::default(),
             webhooks,
             dangerous_sites: RwLock::default(),
+            translation: translate::State::default(),
         }
     }
 

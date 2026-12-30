@@ -23,7 +23,7 @@ Status: the four phases of the [plan](PLAN.md) are done.
 - [macOS (experimental)](#macos-experimental)
 - [Windows (experimental)](#windows-experimental)
 - [Quick start](#quick-start)
-- [Guide](#guide): [Calendars and contacts](#calendars-and-contacts) · [Junk mail](#junk-mail) · [Tasks](#tasks) · [Notes](#notes) · [Several messages at once](#several-messages-at-once) · [Archive](#archive) · [News (RSS and Atom)](#news-rss-and-atom) · [Keyboard shortcuts](#keyboard-shortcuts) · [Signing and encrypting (OpenPGP and S/MIME)](#signing-and-encrypting-openpgp-and-smime) · [Conversations](#conversations) · [Labels and virtual folders](#labels-and-virtual-folders) · [Importing from Thunderbird and Outlook](#importing-from-thunderbird-and-outlook) · [Exporting and saving messages](#exporting-and-saving-messages) · [Send later and follow-up](#send-later-and-follow-up) · [Read receipts](#read-receipts) · [Snoozing messages](#snoozing-messages) · [Notifications](#notifications) · [Writing with formatting](#writing-with-formatting) · [Opening attachments](#opening-attachments) · [Drag and drop](#drag-and-drop) · [Sync between your devices](#sync-between-your-devices) · [S3 storage for attachments and links](#s3-storage-for-attachments-and-links) · [Backups](#backups) · [JMAP accounts](#jmap-accounts) · [Google and Microsoft accounts](#google-and-microsoft-accounts)
+- [Guide](#guide): [Calendars and contacts](#calendars-and-contacts) · [Junk mail](#junk-mail) · [Tasks](#tasks) · [Notes](#notes) · [Several messages at once](#several-messages-at-once) · [Archive](#archive) · [News (RSS and Atom)](#news-rss-and-atom) · [Keyboard shortcuts](#keyboard-shortcuts) · [Signing and encrypting (OpenPGP and S/MIME)](#signing-and-encrypting-openpgp-and-smime) · [Conversations](#conversations) · [Labels and virtual folders](#labels-and-virtual-folders) · [Importing from Thunderbird and Outlook](#importing-from-thunderbird-and-outlook) · [Exporting and saving messages](#exporting-and-saving-messages) · [Send later and follow-up](#send-later-and-follow-up) · [Read receipts](#read-receipts) · [Snoozing messages](#snoozing-messages) · [Notifications](#notifications) · [Writing with formatting](#writing-with-formatting) · [Translating messages](#translating-messages) · [Opening attachments](#opening-attachments) · [Drag and drop](#drag-and-drop) · [Sync between your devices](#sync-between-your-devices) · [S3 storage for attachments and links](#s3-storage-for-attachments-and-links) · [Backups](#backups) · [JMAP accounts](#jmap-accounts) · [Google and Microsoft accounts](#google-and-microsoft-accounts)
 
 ## What it does
 
@@ -39,6 +39,7 @@ Status: the four phases of the [plan](PLAN.md) are done.
 - **Pictures of people** in the list and in the message: those of your contacts and the ones that come
   in the message (`Face`, `X-Face` or an attached vCard). They are never looked up on the internet.
 - **HTML mail** without JavaScript or remote content; loading remote images is up to you.
+- **Translation** (optional) of the messages in other languages, with your OpenAI key.
 - **Attachments** open with a double click in your default program, with a warning for dangerous
   files, or are saved.
 - **Print** messages or save them as PDF, `.eml`, web page or text.
@@ -644,6 +645,27 @@ At the top of the window:
   Edit*, as many as you want, and one of them can be the default.
 
 A message with formatting also carries a plain text version, where tables are drawn with characters.
+
+### Translating messages
+
+When you open a message that is not in the language of Rustlook, a strip offers to translate it. It
+is off by default, and set up in Preferences > Translation:
+
+- **Detecting the language**: done by [Jev](https://docs.typesafe.ai), the TypeSafe model. It needs
+  your TypeSafe API key.
+- **Translating**: done by OpenAI, with your API key. The list starts with GPT-6 Luna, GPT-6.1 Terra,
+  GPT-6.2 Sol and GPT-6.3 Astra, from the cheapest to the most capable; add any other by typing its
+  name in the OpenAI API, or remove those you do not use. The marked one is used by the button, and
+  the others are in its menu.
+- **Showing it**: instead of the original (a button switches between them), above it or next to it.
+
+What leaves the computer: Jev receives the beginning of each message you open, and OpenAI the whole
+text, but only when you press *Translate*. Encrypted messages, drafts and the ones you sent are never
+sent. Both services charge you for the use. The keys are stored in the keyring.
+
+The formatting, links and images are always those of the original: the translation can only change the
+text. Replies, printing and search still use the original, and a translation is forgotten when
+Rustlook is closed. In the API: `/v1/messages/{id}/language` and `/v1/messages/{id}/translation`.
 
 ### Opening attachments
 
