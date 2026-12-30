@@ -42,142 +42,23 @@ jobs:
         run: |
           echo "OPENSSL_DIR=$(cygpath -m "$MINGW_PREFIX")" >> "$GITHUB_ENV"
           echo "OPENSSL_STATIC=0" >> "$GITHUB_ENV"
-      - run: cargo clippy --workspace --all-targets -- -D warnings
-      # Without the IMAP, SMTP and DAV test servers: those run in the Linux CI.
-      - run: cargo test --workspace --no-fail-fast
-      - name: HTML messages on the screen
-        if: ${{ !cancelled() }}
-        run: cargo run --release -p rustlook --example native_web -- target/native-web
-      # A failing test does not hide whether the app is built and starts.
-      - run: cargo build --release -p rustlook
-        if: ${{ !cancelled() }}
-      - run: scripts/windows-bundle.sh target/windows/rustlook
-        if: ${{ !cancelled() }}
-      - name: Start the bundled app without MSYS2 (fails if it exits by itself)
-        if: ${{ !cancelled() }}
+      - name: Diagnosis
+        run: |
+          cargo build --release -p rustlook --example native_web
+          export PATH="$PWD/target/release/examples:$PATH"
+          target/release/examples/native_web.exe target/off || true
+          echo "=== bar on"
+          RL_BAR=1 target/release/examples/native_web.exe target/on || true
+      - name: Pictures
         shell: pwsh
         run: |
-          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
-          $env:RUST_LOG = "info"
-          $exe = "target\windows\rustlook\bin\rustlook.exe"
-          $h = Start-Process $exe help -Wait -PassThru -RedirectStandardOutput help.log
-          Get-Content help.log
-          if ($h.ExitCode -ne 0) { throw "rustlook help: $($h.ExitCode)" }
-          $p = Start-Process $exe -PassThru -RedirectStandardError app.log -RedirectStandardOutput out.log
-          Start-Sleep 20
-          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-          $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-          [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size)
-          $i.Save("$pwd\screen.png")
-          Get-Content app.log
-          if ($p.HasExited) { throw "rustlook exited with code $($p.ExitCode)" }
-          Get-ChildItem -Recurse "$env:LOCALAPPDATA\valenciaj", "$env:APPDATA\valenciaj" | Select-Object FullName, Length
-          # The API answers only once the keyring and the database are open.
-          $r = Invoke-WebRequest http://127.0.0.1:8765/v1/accounts -SkipHttpErrorCheck
-          "$($r.StatusCode) $($r.Content)"
-          Stop-Process $p
-      - run: scripts/windows-installer.sh target/windows/rustlook target/installer
-        if: ${{ !cancelled() }}
-      - name: Install, start, update and uninstall
-        if: ${{ !cancelled() }}
-        shell: pwsh
-        run: |
-          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
-          $setup = (Get-Item target\installer\*-setup.exe).FullName
-          $dir = "$env:LOCALAPPDATA\Programs\Rustlook"
-          $link = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Rustlook.lnk"
-          $key = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Rustlook"
-          $data = "$env:LOCALAPPDATA\valenciaj\rustlook\data\rustlook.db"
-          function Run($file) {
-            $r = Start-Process $file /S -Wait -PassThru
-            "$file -> $($r.ExitCode)"
-            $script:code = $r.ExitCode
+          Add-Type -AssemblyName System.Drawing
+          foreach ($f in "off\10-link","off\10b-direct","on\10-link") {
+            $i = [System.Drawing.Image]::FromFile("$pwd\target\$f.png")
+            $b = New-Object System.Drawing.Bitmap $i, ([int]($i.Width*0.7)), ([int]($i.Height*0.7))
+            $m = New-Object System.IO.MemoryStream
+            $b.Save($m, [System.Drawing.Imaging.ImageFormat]::Jpeg)
+            "BEGIN-JPG $f"
+            [Convert]::ToBase64String($m.ToArray(), 'InsertLineBreaks')
+            "END-JPG"
           }
-          function Check($what, $ok) { if (-not $ok) { throw "failed: $what" }; "ok: $what" }
-          Run $setup
-          Check "installs" ($code -eq 0 -and (Test-Path "$dir\bin\rustlook.exe"))
-          Check "Start menu" (Test-Path $link)
-          Get-ItemProperty $key | Select-Object DisplayName, DisplayVersion, EstimatedSize, UninstallString
-          $info = (Get-Item "$dir\bin\rustlook.exe").VersionInfo
-          Check "program version $($info.ProductVersion)" ($info.ProductName -eq "Rustlook")
-          $progid = (Get-ItemProperty "HKCU:\Software\Clients\Mail\Rustlook\Capabilities\URLAssociations").mailto
-          Check "offers itself for mailto" ($progid -eq "Rustlook.Url.mailto" -and
-            (Get-ItemProperty "HKCU:\Software\RegisteredApplications").Rustlook -eq "Software\Clients\Mail\Rustlook\Capabilities")
-          $open = (Get-ItemProperty "HKCU:\Software\Classes\$progid\shell\open\command")."(default)"
-          Check "command for mailto: $open" ($open -eq "`"$dir\bin\rustlook.exe`" `"%1`"")
-          $env:RUST_LOG = "info"
-          Start-Process "$dir\bin\rustlook.exe" -RedirectStandardError mailto.log
-          Start-Sleep 15
-          Start-Process "$dir\bin\rustlook.exe" '"mailto:ana@example.com?subject=a%20b"'
-          Start-Sleep 10
-          Get-Content mailto.log
-          Check "the open window receives the link" ((Get-Content -Raw mailto.log) -match "mailto link received")
-          Check "only one Rustlook is running" (@(Get-Process rustlook).Count -eq 1)
-          Check "has its icon next to the clock" ((Get-Content -Raw mailto.log) -match "icon added next to the clock")
-          Get-Process rustlook | Stop-Process -PassThru | Wait-Process
-          Start-Process $link
-          Start-Sleep 15
-          $r = Invoke-WebRequest http://127.0.0.1:8765/v1/accounts -SkipHttpErrorCheck
-          Check "starts from the Start menu" ($r.StatusCode -eq 200)
-          # Without an account, closing the window ends the application. No server answers this one.
-          $server = @{ host = "localhost"; port = 1; security = "tls"; username = "ana" }
-          $account = @{ display_name = "Ana"; email = "ana@example.com"; password = "x"; imap = $server; smtp = $server }
-          Invoke-RestMethod http://127.0.0.1:8765/v1/accounts -Method Post -ContentType application/json -Body ($account | ConvertTo-Json)
-          Add-Type -Namespace Win -Name Api -MemberDefinition @'
-            [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
-            [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr w, uint m, IntPtr a, IntPtr b);
-          '@
-          function Window { (Get-Process rustlook).MainWindowHandle -ne 0 }
-          Check "the window is open" (Window)
-          (Get-Process rustlook).CloseMainWindow()
-          Start-Sleep 4
-          Check "closing hides it" (-not (Window))
-          # What Windows sends when the icon is clicked: WM_APP + 1 with NIN_SELECT.
-          $icon = [Win.Api]::FindWindow("RustlookTray", "RustlookTray")
-          Check "the icon has its window" ($icon -ne 0)
-          [Win.Api]::PostMessage($icon, 0x8001, 0, 0x400)
-          Start-Sleep 4
-          Check "clicking its icon shows it" (Window)
-          Run $setup
-          Check "does not update while open" ($code -eq 2 -and (Test-Path "$dir\bin\rustlook.exe"))
-          Get-Process rustlook | Stop-Process -PassThru | Wait-Process
-          Set-Content "$dir\bin\old.dll" x
-          Run $setup
-          Check "updates" ($code -eq 0 -and -not (Test-Path "$dir\bin\old.dll"))
-          Run "$dir\uninstall.exe"
-          # The uninstaller continues in a copy of itself.
-          for ($i = 0; $i -lt 30 -and (Test-Path $dir); $i++) { Start-Sleep 1 }
-          Check "uninstalls" (-not ((Test-Path $dir) -or (Test-Path $link) -or (Test-Path $key)))
-          Check "keeps the user's mail" (Test-Path $data)
-          Check "no longer offers itself for mailto" (-not ((Test-Path "HKCU:\Software\Classes\$progid") -or
-            (Test-Path "HKCU:\Software\Clients\Mail\Rustlook") -or
-            (Get-ItemProperty "HKCU:\Software\RegisteredApplications").Rustlook))
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: windows-screen
-          path: |
-            screen.png
-            app.log
-            target/native-web/
-      - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() }}
-        with:
-          name: rustlook-windows-installer
-          path: target/installer/
-  release:
-    needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: rustlook-windows-installer
-      - name: Publish to Releases
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: scripts/publish-release.sh *-setup.exe

@@ -285,6 +285,14 @@ mod check {
         let after = pixels(&screen, Colour::Red);
         println!("red pixels: {before} before, {after} on a link");
         check("shows the address of the link", after > before + 2000);
+        {
+            let judge: link_address::Judge = std::rc::Rc::new(|_: &str| LinkRisk::Dangerous);
+            let area = second.clone().upcast::<gtk::Widget>();
+            link_address::show_over(&area, Some("https://direct.example.com/"), &judge, 500.0);
+            let screen = screenshot(&folder.join("10b-direct.png")).await;
+            println!("DIAG direct red {}", pixels(&screen, Colour::Red));
+            link_address::remove_from(&area);
+        }
 
         point(0.5, 0.5, true).await;
         let opened = OPENED.lock().unwrap().clone();

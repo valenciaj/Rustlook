@@ -255,6 +255,7 @@ impl View {
             return;
         }
         *self.link.borrow_mut() = link;
+        eprintln!("DIAG point_at {:?} area {}", self.link, self.area.borrow().upgrade().is_some());
         let Some(area) = self.area.borrow().upgrade() else { return };
         let area = area.downgrade();
         let (link, judge) = (self.link.borrow().clone(), self.judge.borrow().clone());
@@ -523,13 +524,38 @@ mod platform {
     /// What browsers write in their status bar is the link under the pointer.
     fn watch_links(view: &Rc<View>) -> windows_core::Result<()> {
         let webview: ICoreWebView2_12 = view.webview.webview().cast()?;
+        if std::env::var_os("RL_BAR").is_some() {
+            let r = unsafe { webview.Settings().and_then(|s| s.SetIsStatusBarEnabled(true)) };
+            eprintln!("DIAG bar on {r:?}");
+        }
+        {
+            let weak = Rc::downgrade(view);
+            glib::timeout_add_local(std::time::Duration::from_secs(2), move || {
+                let Some(view) = weak.upgrade() else { return glib::ControlFlow::Break };
+                let done = webview2_com::ExecuteScriptCompletedHandler::create(Box::new(|r, t| {
+                    eprintln!("DIAG script {r:?} {t}");
+                    Ok(())
+                }));
+                let script = windows_core::HSTRING::from(
+                    "String((document.elementFromPoint(200,200)||{}).href)+' hover '+\
+                     [...document.querySelectorAll('a:hover')].map(a=>a.href).join()",
+                );
+                let r = unsafe { view.webview.webview().ExecuteScript(&script, &done) };
+                if r.is_err() {
+                    eprintln!("DIAG script call {r:?}");
+                }
+                glib::ControlFlow::Continue
+            });
+        }
         let weak = Rc::downgrade(view);
         let handler = StatusBarTextChangedEventHandler::create(Box::new(move |webview, _| {
             let (Some(view), Some(webview)) = (weak.upgrade(), webview) else { return Ok(()) };
             let mut text = PWSTR::null();
             // SAFETY: it points to a live variable, and the text is ours to free.
             unsafe { webview.cast::<ICoreWebView2_12>()?.StatusBarText(&mut text)? };
-            view.point_at(Some(take_pwstr(text)));
+            let text = take_pwstr(text);
+            eprintln!("DIAG event {text:?}");
+            view.point_at(Some(text));
             Ok(())
         }));
         let mut token = Default::default();
