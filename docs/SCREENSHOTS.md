@@ -2,7 +2,7 @@
 
 [Versión en castellano](SCREENSHOTS.ES.md)
 
-The 140 screenshots taken while Rustlook was being built, by topic, with those of the same feature together. They show the application on the day of each one, so the oldest may not look like the current version. Those in the [README](../README.md) are up to date and in `docs/screenshots/`. Most are in Spanish.
+The 142 screenshots taken while Rustlook was being built, by topic, with those of the same feature together. They show the application on the day of each one, so the oldest may not look like the current version. Those in the [README](../README.md) are up to date and in `docs/screenshots/`. Most are in Spanish.
 
 The people, the messages and the addresses are made up. Click a screenshot to see it in full.
 
@@ -10,7 +10,7 @@ The people, the messages and the addresses are made up. Click a screenshot to se
 
 - [Main window over time](#main-window-over-time) (16)
 - [Accounts](#accounts) (13)
-- [Reading and searching mail](#reading-and-searching-mail) (17)
+- [Reading and searching mail](#reading-and-searching-mail) (19)
 - [Writing and sending](#writing-and-sending) (20)
 - [Organising the inbox](#organising-the-inbox) (18)
 - [Security, storage and backups](#security-storage-and-backups) (10)
@@ -90,9 +90,13 @@ The people, the messages and the addresses are made up. Click a screenshot to se
 |---|---|---|
 | <a href="screenshots/history/reading/export-save-as.png"><img src="screenshots/history/reading/export-save-as.png" alt="&quot;Save as&quot; and exporting mail" width="260"></a> | <a href="screenshots/history/reading/translate.png"><img src="screenshots/history/reading/translate.png" alt="Translating a message, in its four views" width="260"></a> | <a href="screenshots/history/reading/translate-preferences.png"><img src="screenshots/history/reading/translate-preferences.png" alt="Translation preferences" width="260"></a> |
 
-| Address of the link under the pointer<br>30 Dec 2026 | Colours of the address of a link<br>30 Dec 2026 |   |
+| Address of the link under the pointer<br>30 Dec 2026 | Colours of the address of a link<br>30 Dec 2026 | Thin images, before and after the fix<br>30 Dec 2026 |
 |---|---|---|
-| <a href="screenshots/history/reading/link-address.png"><img src="screenshots/history/reading/link-address.png" alt="Address of the link under the pointer" width="260"></a> | <a href="screenshots/history/reading/link-address-colours.png"><img src="screenshots/history/reading/link-address-colours.png" alt="Colours of the address of a link" width="260"></a> |   |
+| <a href="screenshots/history/reading/link-address.png"><img src="screenshots/history/reading/link-address.png" alt="Address of the link under the pointer" width="260"></a> | <a href="screenshots/history/reading/link-address-colours.png"><img src="screenshots/history/reading/link-address-colours.png" alt="Colours of the address of a link" width="260"></a> | <a href="screenshots/history/reading/thin-images.png"><img src="screenshots/history/reading/thin-images.png" alt="Thin images, before and after the fix" width="260"></a> |
+
+| Reader emptied in a folder without messages<br>30 Dec 2026 |   |   |
+|---|---|---|
+| <a href="screenshots/history/reading/empty-reader.png"><img src="screenshots/history/reading/empty-reader.png" alt="Reader emptied in a folder without messages" width="260"></a> |   |   |
 
 ## Writing and sending
 

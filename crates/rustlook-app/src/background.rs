@@ -3,6 +3,7 @@
 //! go on and their notifications arrive. "Quit" (menu or Ctrl+Q) is what ends it.
 
 use crate::icons::RowIcon;
+use crate::prefs_dialog::PrefsDialog;
 use adw::prelude::*;
 use gtk::{gio, glib};
 use rustlook_core::config::Config;
@@ -34,6 +35,7 @@ pub fn install(window: &adw::ApplicationWindow, service: &Arc<Service>) {
             return glib::Propagation::Proceed;
         }
         if hides() {
+            PrefsDialog::close_current();
             w.set_visible(false);
             // On macOS, every application does the same.
             if !cfg!(target_os = "macos") {
@@ -62,7 +64,8 @@ pub fn install(window: &adw::ApplicationWindow, service: &Arc<Service>) {
 
 /// Shows the window that is already open, if any. Returns whether there was one.
 pub fn show_open_window(app: &adw::Application) -> bool {
-    let window = app.windows().into_iter().next();
+    // Not the one of Preferences.
+    let window = app.windows().into_iter().find(|w| w.is::<adw::ApplicationWindow>());
     if let Some(w) = &window {
         bring_back(w);
     }
@@ -84,6 +87,7 @@ pub fn hold() -> Option<gio::ApplicationHoldGuard> {
 /// Closes the window for good. The application ends when nothing holds it any more.
 pub fn quit(window: &adw::ApplicationWindow) {
     let app = window.application();
+    PrefsDialog::close_current();
     window.set_visible(false);
     // Closing the dialogs saves the draft being written and the settings being changed.
     while let Some(dialog) = window.visible_dialog() {

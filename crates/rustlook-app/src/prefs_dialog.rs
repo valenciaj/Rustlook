@@ -12,7 +12,7 @@ use adw::subclass::prelude::*;
 use gtk::gdk::{Key, ModifierType};
 use gtk::glib;
 use rustlook_i18n::{msg, tr};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 /// Pages of the column by their name, in order. One that is missing here goes at the end.
 const SECTIONS: &[(&str, &[&str])] = &[
@@ -34,6 +34,13 @@ const SECTIONS: &[(&str, &[&str])] = &[
     (msg!("Your data"), &["devices", "storage", "backups", "import"]),
     (msg!("Advanced"), &["cloud", "api"]),
 ];
+
+thread_local! {
+    /// The one that is open.
+    static OPEN: glib::WeakRef<PrefsDialog> = glib::WeakRef::new();
+    /// Size it was left with, and whether it was maximised, until Rustlook ends.
+    static SIZE: Cell<(i32, i32, bool)> = const { Cell::new((920, 680, false)) };
+}
 
 /// Results shown at most.
 const MAX_RESULTS: usize = 40;
@@ -205,7 +212,7 @@ mod imp {
     impl ObjectSubclass for PrefsDialog {
         const NAME: &'static str = "RustlookPrefsDialog";
         type Type = super::PrefsDialog;
-        type ParentType = adw::Dialog;
+        type ParentType = adw::Window;
     }
 
     impl ObjectImpl for PrefsDialog {
@@ -215,13 +222,15 @@ mod imp {
         }
     }
     impl WidgetImpl for PrefsDialog {}
-    impl AdwDialogImpl for PrefsDialog {}
+    impl WindowImpl for PrefsDialog {}
+    impl AdwWindowImpl for PrefsDialog {}
 }
 
 glib::wrapper! {
     pub struct PrefsDialog(ObjectSubclass<imp::PrefsDialog>)
-        @extends adw::Dialog, gtk::Widget,
-        @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget, gtk::ShortcutManager;
+        @extends adw::Window, gtk::Window, gtk::Widget,
+        @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget, gtk::Native, gtk::Root,
+            gtk::ShortcutManager;
 }
 
 impl PrefsDialog {
@@ -235,11 +244,12 @@ impl PrefsDialog {
         }
         CSS.with(|c| _ = c.get_or_init(load_css));
         let w = self.imp();
-        self.set_title(tr("Preferences"));
-        self.set_content_width(920);
-        self.set_content_height(680);
+        self.set_title(Some(tr("Preferences")));
+        let (width, height, maximized) = SIZE.get();
+        self.set_default_size(width, height);
+        self.set_maximized(maximized);
         // The smallest it can get: without it, the breakpoint is not allowed.
-        self.set_size_request(340, 240);
+        self.set_size_request(360, 300);
 
         w.search.set_placeholder_text(Some(tr("Search settings")));
         w.search.set_margin_start(12);
@@ -276,8 +286,8 @@ impl PrefsDialog {
         w.split.set_max_sidebar_width(280.0);
         w.split.set_sidebar_width_fraction(0.3);
         w.toasts.set_child(Some(&w.split));
-        self.set_child(Some(&w.toasts));
-        self.set_focus(Some(&w.search));
+        self.set_content(Some(&w.toasts));
+        gtk::prelude::GtkWindowExt::set_focus(self, Some(&w.search));
 
         let narrow = adw::BreakpointCondition::new_length(
             adw::BreakpointConditionLengthType::MaxWidth,
@@ -330,7 +340,7 @@ impl PrefsDialog {
         });
         let d = self.downgrade();
         w.search.connect_stop_search(move |entry| match d.upgrade() {
-            Some(d) if entry.text().is_empty() => _ = d.close(),
+            Some(d) if entry.text().is_empty() => d.close(),
             _ => entry.set_text(""),
         });
         let keys = gtk::EventControllerKey::new();
@@ -364,6 +374,10 @@ impl PrefsDialog {
                 ModifierType::CONTROL_MASK
             };
             let Some(d) = d.upgrade() else { return glib::Propagation::Proceed };
+            if key == Key::Escape {
+                d.close();
+                return glib::Propagation::Stop;
+            }
             if state.contains(main) && matches!(key, Key::f | Key::F) {
                 d.imp().split.set_show_content(false);
                 d.imp().search.grab_focus();
@@ -372,6 +386,51 @@ impl PrefsDialog {
             glib::Propagation::Proceed
         });
         self.add_controller(keys);
+    }
+
+    /// The one that is already open, if any.
+    pub fn current() -> Option<Self> {
+        OPEN.with(|o| o.upgrade()).filter(|d| d.is_visible())
+    }
+
+    /// Opens it over `window`, which can still be used.
+    pub fn show_over(&self, window: &adw::ApplicationWindow) {
+        self.set_application(window.application().as_ref());
+        self.set_transient_for(Some(window));
+        OPEN.with(|o| o.set(Some(self)));
+        self.connect_close_request(|d| {
+            let (width, height) = d.default_size();
+            SIZE.set((width, height, d.is_maximized()));
+            glib::Propagation::Proceed
+        });
+        self.present();
+    }
+
+    /// Calls `f` when going to another window, and with `true` when it closes.
+    pub fn connect_left(&self, f: impl Fn(bool) + 'static) {
+        let f = std::rc::Rc::new(f);
+        let left = f.clone();
+        self.connect_is_active_notify(move |d| {
+            if !d.is_active() && d.is_visible() {
+                left(false);
+            }
+        });
+        self.connect_close_request(move |_| {
+            f(true);
+            glib::Propagation::Proceed
+        });
+    }
+
+    /// Closes the one that is open, which saves it, whatever it has on top.
+    pub fn close_current() {
+        let Some(open) = Self::current() else { return };
+        while let Some(dialog) = open.visible_dialog() {
+            dialog.force_close();
+            if open.visible_dialog().as_ref() == Some(&dialog) {
+                break;
+            }
+        }
+        open.close();
     }
 
     /// Adds a page, which goes where [`SECTIONS`] says according to its name.
@@ -420,6 +479,12 @@ impl PrefsDialog {
                 .build();
             row.set_header(Some(&heading));
         });
+        self.open_page(open);
+    }
+
+    /// Opens the page `open`, or the first.
+    pub fn open_page(&self, open: Option<&str>) {
+        let w = self.imp();
         let at = open.and_then(|n| {
             w.pages.borrow().iter().position(|p| p.name().is_some_and(|name| name == n))
         });

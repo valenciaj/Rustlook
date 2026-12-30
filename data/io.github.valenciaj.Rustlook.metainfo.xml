@@ -43,6 +43,19 @@
     <mediatype>x-scheme-handler/mailto</mediatype>
   </provides>
   <releases>
+    <release version="0.6.1" date="2026-12-30">
+      <description>
+        <p>Preferences is now a window that can be resized, with its pages in a column, by topic, and
+        a search box that finds any setting.
+        The task lists are now called groups, and all the tasks are shown by group. Tracking pixels
+        no longer appear as big squares, and the reader is emptied when the list has no messages.</p>
+        <p xml:lang="es">Preferencias es ahora una ventana que se puede redimensionar, con sus páginas
+        en una columna, por temas, y un buscador que
+        encuentra cualquier ajuste. Las listas de tareas se llaman ahora grupos, y todas las tareas se
+        ven por grupo. Las imágenes de seguimiento ya no salen como grandes cuadrados, y el visor se
+        vacía cuando la lista no tiene mensajes.</p>
+      </description>
+    </release>
     <release version="0.6.0" date="2026-12-30">
       <description>
         <p>Messages in other languages can be translated with OpenAI, using your own keys; it is off

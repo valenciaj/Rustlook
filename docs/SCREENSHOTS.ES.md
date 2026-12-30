@@ -2,7 +2,7 @@
 
 [English version](SCREENSHOTS.md)
 
-Las 140 capturas hechas mientras se construía Rustlook, por temas y, en cada tema, las de una misma función juntas. Enseñan la aplicación el día de cada captura, así que las más antiguas pueden no parecerse a la versión actual. Las del [README](../README.ES.md) están al día y en `docs/screenshots/`.
+Las 142 capturas hechas mientras se construía Rustlook, por temas y, en cada tema, las de una misma función juntas. Enseñan la aplicación el día de cada captura, así que las más antiguas pueden no parecerse a la versión actual. Las del [README](../README.ES.md) están al día y en `docs/screenshots/`.
 
 Las personas, los correos y las direcciones son inventados. Pulsa una captura para verla entera.
 
@@ -10,7 +10,7 @@ Las personas, los correos y las direcciones son inventados. Pulsa una captura pa
 
 - [La ventana principal a lo largo del tiempo](#la-ventana-principal-a-lo-largo-del-tiempo) (16)
 - [Cuentas](#cuentas) (13)
-- [Leer y buscar correo](#leer-y-buscar-correo) (17)
+- [Leer y buscar correo](#leer-y-buscar-correo) (19)
 - [Escribir y enviar](#escribir-y-enviar) (20)
 - [Organizar la bandeja](#organizar-la-bandeja) (18)
 - [Seguridad, almacenamiento y copias](#seguridad-almacenamiento-y-copias) (10)
@@ -90,9 +90,13 @@ Las personas, los correos y las direcciones son inventados. Pulsa una captura pa
 |---|---|---|
 | <a href="screenshots/history/reading/export-save-as.png"><img src="screenshots/history/reading/export-save-as.png" alt="«Guardar como» y exportar correo" width="260"></a> | <a href="screenshots/history/reading/translate.png"><img src="screenshots/history/reading/translate.png" alt="Traducir un mensaje, en sus cuatro vistas" width="260"></a> | <a href="screenshots/history/reading/translate-preferences.png"><img src="screenshots/history/reading/translate-preferences.png" alt="Preferencias de traducción" width="260"></a> |
 
-| Dirección del enlace bajo el puntero<br>30/12/2026 | Colores de la dirección de un enlace<br>30/12/2026 |   |
+| Dirección del enlace bajo el puntero<br>30/12/2026 | Colores de la dirección de un enlace<br>30/12/2026 | Imágenes finas, antes y después del arreglo<br>30/12/2026 |
 |---|---|---|
-| <a href="screenshots/history/reading/link-address.png"><img src="screenshots/history/reading/link-address.png" alt="Dirección del enlace bajo el puntero" width="260"></a> | <a href="screenshots/history/reading/link-address-colours.png"><img src="screenshots/history/reading/link-address-colours.png" alt="Colores de la dirección de un enlace" width="260"></a> |   |
+| <a href="screenshots/history/reading/link-address.png"><img src="screenshots/history/reading/link-address.png" alt="Dirección del enlace bajo el puntero" width="260"></a> | <a href="screenshots/history/reading/link-address-colours.png"><img src="screenshots/history/reading/link-address-colours.png" alt="Colores de la dirección de un enlace" width="260"></a> | <a href="screenshots/history/reading/thin-images.png"><img src="screenshots/history/reading/thin-images.png" alt="Imágenes finas, antes y después del arreglo" width="260"></a> |
+
+| Visor vacío en una carpeta sin mensajes<br>30/12/2026 |   |   |
+|---|---|---|
+| <a href="screenshots/history/reading/empty-reader.png"><img src="screenshots/history/reading/empty-reader.png" alt="Visor vacío en una carpeta sin mensajes" width="260"></a> |   |   |
 
 ## Escribir y enviar
 
