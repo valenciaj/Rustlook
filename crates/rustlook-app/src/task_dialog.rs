@@ -72,7 +72,7 @@ pub fn present(
     let main = adw::PreferencesGroup::new();
     let title = adw::EntryRow::builder().title(tr("Title")).build();
     let calendar = adw::ComboRow::builder()
-        .title(tr("List"))
+        .title(tr("Group"))
         .model(&gtk::StringList::new(
             &calendars.iter().map(|c| c.calendar.name.as_str()).collect::<Vec<_>>(),
         ))
