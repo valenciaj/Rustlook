@@ -220,6 +220,8 @@ To publish a version: bump the version in `Cargo.toml`, add the entry to
 `data/debian/changelog` and to the metainfo, and create the tag `vX.Y.Z` (with
 `git push origin vX.Y.Z` or from GitHub > Releases > *Draft a new release*).
 The CI attaches the Linux, Windows and macOS installers to the Release.
+They are only built then: pull requests just run the tests. To try the packages before a release, start
+their workflows by hand from the Actions tab (*Run workflow*).
 
 ## macOS (experimental)
 
