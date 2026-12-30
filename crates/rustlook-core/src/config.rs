@@ -38,6 +38,83 @@ pub struct Config {
     pub notes: NotesConfig,
     pub receipts: ReceiptsConfig,
     pub backup: BackupConfig,
+    pub translation: TranslationConfig,
+}
+
+/// How a translated message is shown.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TranslationView {
+    /// Instead of the original, with a button to switch between them.
+    #[default]
+    Replace,
+    /// The translation on top and the original below.
+    Above,
+    /// The original on the left and the translation on the right.
+    SideBySide,
+}
+
+impl TranslationView {
+    pub const ALL: [TranslationView; 3] =
+        [TranslationView::Replace, TranslationView::Above, TranslationView::SideBySide];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            TranslationView::Replace => tr("Instead of the original"),
+            TranslationView::Above => tr("Above the original"),
+            TranslationView::SideBySide => tr("Next to the original"),
+        }
+    }
+}
+
+/// Models of OpenAI offered at first, from the cheapest to the most capable.
+pub const TRANSLATION_MODELS: [&str; 4] =
+    ["gpt-6-luna", "gpt-6.1-terra", "gpt-6.2-sol", "gpt-6.3-astra"];
+
+/// Translation of received messages (Preferences → Translation). The language is detected with
+/// Jev (TypeSafe) and OpenAI translates. The API keys are not here but in the keyring.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TranslationConfig {
+    /// Ask Jev for the language of the messages that are opened. This sends it their beginning.
+    pub enabled: bool,
+    /// Model used by the button, as OpenAI calls it.
+    pub model: String,
+    /// Models to choose from. Any name can be added.
+    pub models: Vec<String>,
+    pub view: TranslationView,
+}
+
+impl Default for TranslationConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            model: TRANSLATION_MODELS[0].into(),
+            models: TRANSLATION_MODELS.map(String::from).to_vec(),
+            view: TranslationView::Replace,
+        }
+    }
+}
+
+impl TranslationConfig {
+    /// Without blanks or repeated names, and with the chosen model among those of the list.
+    fn clamp(&mut self) {
+        let mut models: Vec<String> = Vec::new();
+        for m in std::mem::take(&mut self.models) {
+            let m = m.trim();
+            if !m.is_empty() && !models.iter().any(|x| x == m) {
+                models.push(m.into());
+            }
+        }
+        self.model = self.model.trim().to_string();
+        if self.model.is_empty() {
+            self.model = models.first().map_or(TRANSLATION_MODELS[0], String::as_str).into();
+        }
+        if !models.contains(&self.model) {
+            models.push(self.model.clone());
+        }
+        self.models = models;
+    }
 }
 
 /// Where the devices of the user leave what they share.
@@ -353,6 +430,32 @@ impl Default for MailConfig {
     }
 }
 
+/// What to open when the open message is deleted, archived, moved or snoozed.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AfterRemoving {
+    /// The one below in the list or, if it was the last one, the one above.
+    #[default]
+    Next,
+    /// The one above in the list or, if it was the first one, the one below.
+    Previous,
+    /// None: the reader stays empty.
+    Nothing,
+}
+
+impl AfterRemoving {
+    pub const ALL: [AfterRemoving; 3] =
+        [AfterRemoving::Next, AfterRemoving::Previous, AfterRemoving::Nothing];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            AfterRemoving::Next => tr("Open the next one"),
+            AfterRemoving::Previous => tr("Open the previous one"),
+            AfterRemoving::Nothing => tr("Open nothing"),
+        }
+    }
+}
+
 /// Reading messages.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -365,6 +468,10 @@ pub struct ReadingConfig {
     pub remote_images: bool,
     /// Warn when a message looks like phishing or its sender seems forged.
     pub phishing_warnings: bool,
+    /// Download the list of dangerous sites once a day, to mark the links that go to them.
+    pub dangerous_sites: bool,
+    /// What to open when the open message leaves the list.
+    pub after_removing: AfterRemoving,
 }
 
 impl Default for ReadingConfig {
@@ -374,6 +481,8 @@ impl Default for ReadingConfig {
             prefer_html: true,
             remote_images: false,
             phishing_warnings: true,
+            dangerous_sites: true,
+            after_removing: AfterRemoving::default(),
         }
     }
 }
@@ -392,7 +501,7 @@ pub struct ThreadsConfig {
     pub newest_first: bool,
     /// Nested view: each thread expands in the list as a reply tree.
     pub nested: bool,
-    /// Threads expanded when the folder is opened.
+    /// Threads expanded in the list from the start; otherwise, collapsed.
     pub expanded: bool,
 }
 
@@ -1059,6 +1168,7 @@ impl Config {
         self.backup.folder = self.backup.folder.trim().to_string();
         self.backup.every_days = self.backup.every_days.clamp(1, 365);
         self.backup.keep = self.backup.keep.clamp(1, 100);
+        self.translation.clamp();
         self
     }
 }
@@ -1266,6 +1376,23 @@ mod tests {
         (c.backup.every_days, c.backup.keep) = (0, 0);
         let b = c.clamped().backup;
         assert_eq!((b.every_days, b.keep), (1, 1));
+    }
+
+    #[test]
+    fn translation_models() {
+        let c = Config::default();
+        assert!(!c.translation.enabled);
+        assert_eq!(c.clone().clamped(), c);
+        let set = |model: &str, models: &[&str]| {
+            let models = models.iter().map(|m| m.to_string()).collect();
+            let translation =
+                TranslationConfig { model: model.into(), models, ..Default::default() };
+            let t = Config { translation, ..Default::default() }.clamped().translation;
+            (t.model, t.models.join(","))
+        };
+        assert_eq!(set(" mine ", &["a", " a", ""]), ("mine".into(), "a,mine".into()));
+        assert_eq!(set("", &["b", "a"]), ("b".into(), "b,a".into()));
+        assert_eq!(set("", &[]), ("gpt-6-luna".into(), "gpt-6-luna".into()));
     }
 
     #[test]

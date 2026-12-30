@@ -63,11 +63,13 @@ impl MailView {
         if let Some(old) = self.snooze_toast.take() {
             old.dismiss();
         }
+        let next = self.messages_after(&ids);
         self.snooze_changed(&ids);
         if let Some(text) = report.failure() {
             return self.toasts.add_toast(toast(&text));
         }
         self.unselect();
+        self.open_listed(&next);
         let text = match (until, report.done) {
             (Some(t), 1) => trf!("Snoozed: back {}", crate::send_later::when(t)),
             (Some(t), n) => {

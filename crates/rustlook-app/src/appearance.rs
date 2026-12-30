@@ -48,6 +48,7 @@ pub fn apply(a: &AppearanceConfig) {
     if cfg!(windows) {
         css.push_str(WINDOWS_CSS);
     }
+    css.push_str(crate::link_address::CSS);
     PROVIDER.with(|p| {
         let provider = p.get_or_init(|| {
             let provider = gtk::CssProvider::new();

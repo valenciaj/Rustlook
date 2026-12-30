@@ -14,7 +14,7 @@ La API funciona mientras Rustlook está abierto, en `http://127.0.0.1:8765`:
 
 ```sh
 curl http://127.0.0.1:8765/health
-# {"status":"ok","version":"0.5.3"}
+# {"status":"ok","version":"0.6.0"}
 curl http://127.0.0.1:8765/v1/accounts
 ```
 
@@ -45,7 +45,7 @@ Es HTTP sin cifrar: fuera de una red de confianza, ponla detrás de una VPN o de
 | 404 | No existe |
 | 409 | Ya existe |
 | 422 | Se entiende, pero no se puede hacer |
-| 502 | Ha fallado el servidor de correo, de calendario o de almacenamiento |
+| 502 | Ha fallado el servidor de correo, de calendario, de almacenamiento o de traducción |
 
 - Las listas de mensajes admiten `limit` (hasta 500) y, por carpeta, `offset`.
 
@@ -56,13 +56,14 @@ Es HTTP sin cifrar: fuera de una red de confianza, ponla detrás de una VPN o de
 | Ajustes, tokens, copias de seguridad | `/settings`, `/tokens`, `/backups` |
 | Cuentas | `/accounts`, `/oauth/sign-in`, y por cuenta: `/sync`, `/aliases`, `/signature`, `/signatures`, `/autoreply`, `/crypto` |
 | Carpetas, contadores | `/accounts/{id}/folders`, `/folders/{id}`, `/unread`, `/unified/{role}/messages` |
-| Leer | `/folders/{id}/messages`, `/folders/{id}/threads`, `/search`, `/messages/{id}`, y por mensaje: `/body`, `/attachments`, `/source`, `/opened`, `/thread`, `/phishing`, `/receipts` |
+| Leer | `/folders/{id}/messages`, `/folders/{id}/threads`, `/search`, `/messages/{id}`, y por mensaje: `/body`, `/attachments`, `/source`, `/opened`, `/thread`, `/phishing`, `/receipts`, `/language`, `/translation` |
 | Organizar | `/messages/batch`, `/messages/{id}/flags`, `/move`, `/archive`, `/spam`, `/labels`, `/snooze`, `/unsubscribe`; `/labels`, `/virtual-folders`, `/rules`, `/notification-rules`, `/archive`, `/spam` |
 | Escribir | `/messages/{id}/reply`, `/forward`, `/draft`; `/accounts/{id}/send`, `/drafts`, `/scheduled`, `/senders`, `/check-message`; `/mailto`, `/templates`, `/text-blocks`, `/spelling`, `/follow-ups` |
 | Cifrado | `/crypto/keys` |
 | Calendario | `/calendars`, `/calendars/{id}/ics`, `/agenda`, `/events`, `/events/{id}/meeting`, `/messages/{id}/invitation`, `/dav-accounts`, `/sync-conflicts` |
 | Tareas, notas, contactos | `/tasks`, `/notes`, `/note-groups`, `/task-lists`, `/address-books`, `/address-books/{id}/vcf`, `/contacts`, `/contacts/{id}/photo`, `/contacts/duplicates`, `/contacts/merge`, `/contact-categories`, `/contact-groups` |
 | Noticias | `/feeds`, `/feed-items` |
+| Claves de traducción | `/translation`, `/translation/keys` |
 | Adjuntos en S3 | `/storage`, `/shared-files` |
 | Sincronizar dispositivos | `/device-sync` |
 | Importar y exportar correo | `/import`, `/export` |

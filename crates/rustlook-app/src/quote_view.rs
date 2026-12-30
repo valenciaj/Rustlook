@@ -73,7 +73,7 @@ impl QuoteView {
         if let Some(o) = &original {
             let html = crate::attachments::inline_images_data(&o.html, &o.images);
             // What is remote is not loaded: here it would tell the sender about the reply.
-            let page = crate::html_view::new(&html, false);
+            let page = crate::html_view::new(&html, false, crate::link_address::no_judge());
             page.set_height_request(HEIGHT);
             widget.append(&page);
         }

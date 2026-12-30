@@ -7,7 +7,7 @@
 
 use crate::icons::RowIcon;
 use adw::prelude::*;
-use rustlook_core::config::{ComposeFormat, Config, Layout, WeekStart};
+use rustlook_core::config::{AfterRemoving, ComposeFormat, Config, Layout, WeekStart};
 use rustlook_core::device_sync::rebase_settings;
 use rustlook_core::{AuthMethod, OAuthProvider};
 use rustlook_i18n::{tr, trf};
@@ -196,6 +196,7 @@ pub fn present_at(window: &adw::ApplicationWindow, service: &Arc<Service>, open:
     let sending = crate::send_later::page(&dialog, service, &loaded);
     let storage = crate::storage_prefs::StoragePrefs::build(&dialog, service, &loaded);
     crate::device_sync::page(&dialog, service);
+    let translation = crate::translation_prefs::TranslationPrefs::build(&dialog, service, &loaded);
     let backup = crate::backup_prefs::BackupPrefs::build(&dialog, service, &loaded);
 
     // Save on close, only if something changed.
@@ -230,7 +231,9 @@ pub fn present_at(window: &adw::ApplicationWindow, service: &Arc<Service>, open:
             sending.apply(&mut c);
             storage.apply(&mut c);
             backup.apply(&mut c);
+            translation.apply(&mut c);
             storage.save_secret();
+            translation.save_keys();
             if c == loaded {
                 return;
             }
@@ -513,6 +516,8 @@ struct General {
     prefer_html: adw::SwitchRow,
     remote_images: adw::SwitchRow,
     phishing: adw::SwitchRow,
+    dangerous_sites: adw::SwitchRow,
+    after_removing: adw::ComboRow,
     autosave: adw::SpinRow,
     suggestions: adw::SpinRow,
     user_agent: adw::SwitchRow,
@@ -618,6 +623,24 @@ impl General {
                 c.reading.phishing_warnings,
             )
             .with_icon("dialog-warning-symbolic"),
+            dangerous_sites: switch(
+                tr("Mark links to dangerous sites"),
+                tr("Downloads a list once a day. Your links are not sent anywhere"),
+                c.reading.dangerous_sites,
+            )
+            .with_icon("security-low-symbolic"),
+            after_removing: {
+                let names = AfterRemoving::ALL.map(AfterRemoving::label);
+                let row = adw::ComboRow::builder()
+                    .title(tr("After deleting a message"))
+                    .subtitle(tr("Also after archiving, moving or snoozing it"))
+                    .model(&gtk::StringList::new(&names))
+                    .build()
+                    .with_icon("user-trash-symbolic");
+                let pos = AfterRemoving::ALL.iter().position(|a| *a == c.reading.after_removing);
+                row.set_selected(pos.unwrap_or(0) as u32);
+                row
+            },
             autosave: spin(
                 tr("Save draft every (seconds)"),
                 tr("0: only on close"),
@@ -787,6 +810,8 @@ impl General {
                 g.prefer_html.upcast_ref(),
                 g.remote_images.upcast_ref(),
                 g.phishing.upcast_ref(),
+                g.dangerous_sites.upcast_ref(),
+                g.after_removing.upcast_ref(),
             ],
         );
         page.add(&g.threads.group);
@@ -894,6 +919,11 @@ impl General {
         c.reading.prefer_html = self.prefer_html.is_active();
         c.reading.remote_images = self.remote_images.is_active();
         c.reading.phishing_warnings = self.phishing.is_active();
+        c.reading.dangerous_sites = self.dangerous_sites.is_active();
+        c.reading.after_removing = AfterRemoving::ALL
+            .get(self.after_removing.selected() as usize)
+            .copied()
+            .unwrap_or_default();
         c.compose.autosave_seconds = n(&self.autosave);
         c.compose.suggestions = n(&self.suggestions);
         c.compose.user_agent = self.user_agent.is_active();

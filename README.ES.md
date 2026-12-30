@@ -23,7 +23,7 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas.
 - [macOS (experimental)](#macos-experimental)
 - [Windows (experimental)](#windows-experimental)
 - [Uso rápido](#uso-rápido)
-- [Guía de uso](#guía-de-uso): [Calendarios y contactos](#calendarios-y-contactos) · [Correo no deseado](#correo-no-deseado) · [Tareas](#tareas) · [Notas](#notas) · [Varios mensajes a la vez](#varios-mensajes-a-la-vez) · [Archivo](#archivo) · [Noticias (RSS y Atom)](#noticias-rss-y-atom) · [Atajos de teclado](#atajos-de-teclado) · [Firmar y cifrar (OpenPGP y S/MIME)](#firmar-y-cifrar-openpgp-y-smime) · [Conversaciones](#conversaciones) · [Etiquetas y carpetas virtuales](#etiquetas-y-carpetas-virtuales) · [Importar de Thunderbird y Outlook](#importar-de-thunderbird-y-outlook) · [Exportar y guardar mensajes](#exportar-y-guardar-mensajes) · [Enviar más tarde y seguimiento](#enviar-más-tarde-y-seguimiento) · [Confirmaciones de lectura](#confirmaciones-de-lectura) · [Posponer mensajes](#posponer-mensajes) · [Avisos](#avisos) · [Escribir con formato](#escribir-con-formato) · [Abrir adjuntos](#abrir-adjuntos) · [Arrastrar y soltar](#arrastrar-y-soltar) · [Sincronizar tus dispositivos](#sincronizar-tus-dispositivos) · [Almacenamiento S3 para adjuntos y enlaces](#almacenamiento-s3-para-adjuntos-y-enlaces) · [Copias de seguridad](#copias-de-seguridad) · [Cuentas JMAP](#cuentas-jmap) · [Cuentas de Google y Microsoft](#cuentas-de-google-y-microsoft)
+- [Guía de uso](#guía-de-uso): [Calendarios y contactos](#calendarios-y-contactos) · [Correo no deseado](#correo-no-deseado) · [Tareas](#tareas) · [Notas](#notas) · [Varios mensajes a la vez](#varios-mensajes-a-la-vez) · [Archivo](#archivo) · [Noticias (RSS y Atom)](#noticias-rss-y-atom) · [Atajos de teclado](#atajos-de-teclado) · [Firmar y cifrar (OpenPGP y S/MIME)](#firmar-y-cifrar-openpgp-y-smime) · [Conversaciones](#conversaciones) · [Etiquetas y carpetas virtuales](#etiquetas-y-carpetas-virtuales) · [Importar de Thunderbird y Outlook](#importar-de-thunderbird-y-outlook) · [Exportar y guardar mensajes](#exportar-y-guardar-mensajes) · [Enviar más tarde y seguimiento](#enviar-más-tarde-y-seguimiento) · [Confirmaciones de lectura](#confirmaciones-de-lectura) · [Posponer mensajes](#posponer-mensajes) · [Avisos](#avisos) · [Escribir con formato](#escribir-con-formato) · [Traducir mensajes](#traducir-mensajes) · [Abrir adjuntos](#abrir-adjuntos) · [Arrastrar y soltar](#arrastrar-y-soltar) · [Sincronizar tus dispositivos](#sincronizar-tus-dispositivos) · [Almacenamiento S3 para adjuntos y enlaces](#almacenamiento-s3-para-adjuntos-y-enlaces) · [Copias de seguridad](#copias-de-seguridad) · [Cuentas JMAP](#cuentas-jmap) · [Cuentas de Google y Microsoft](#cuentas-de-google-y-microsoft)
 
 ## Qué hace
 
@@ -39,6 +39,7 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas.
 - **Fotos de las personas** en la lista y en el mensaje: las de tus contactos y las que vienen en el
   mensaje (`Face`, `X-Face` o una vCard adjunta). Nunca se buscan en internet.
 - **Correo HTML** sin JavaScript ni contenido remoto; tú decides si se cargan las imágenes remotas.
+- **Traducción** (opcional) de los mensajes en otros idiomas, con tu clave de OpenAI.
 - **Adjuntos** que se abren con doble clic en tu programa por defecto, con aviso si son peligrosos,
   o se guardan.
 - **Imprimir** mensajes o guardarlos como PDF, `.eml`, página web o texto.
@@ -73,8 +74,8 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas.
 
 ### Organizar la bandeja
 
-- **Carpetas**: crearlas, renombrarlas y borrarlas, con subcarpetas, y vaciar la papelera (clic
-  derecho en una carpeta).
+- **Carpetas**: crearlas, renombrarlas y borrarlas, con subcarpetas, y vaciar la papelera y el correo
+  no deseado (clic derecho en una carpeta).
 - **Etiquetas** de colores, con las teclas 1 a 9, guardadas en el servidor y compatibles con Thunderbird.
 - **Carpetas virtuales**: búsquedas guardadas que siempre están al día.
 - **Reglas** por remitente, destinatario o asunto: mover, etiquetar, marcar como leído, destacar o borrar.
@@ -101,6 +102,10 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas.
   están en el llavero del sistema.
 - **Firma y cifrado** con OpenPGP (PGP/MIME) y S/MIME, creando las claves o importando las tuyas.
 - **Avisos** de phishing y de remitentes falsos, calculados en el equipo y sin enviar nada.
+- **La dirección de cada enlace**, en la esquina del mensaje al pasar el ratón, como en un navegador:
+  amarilla si no es el sitio del remitente y roja si es uno peligroso conocido. La lista, de
+  [Phishing.Database](https://github.com/Phishing-Database/Phishing.Database) (MIT), se descarga una
+  vez al día y se consulta en el equipo.
 - **Filtro de correo no deseado** que aprende de lo que marcas, también en el equipo.
 - **Copias de seguridad** de todo en un solo fichero cifrado, a mano o automáticas, para restaurar
   aquí o en otro equipo.
@@ -297,6 +302,8 @@ mark_read_on_open = true
 prefer_html = true
 remote_images = false
 phishing_warnings = true
+dangerous_sites = true
+after_removing = "next"  # tras borrar, archivar, mover o posponer: next (siguiente), previous (anterior) o nothing (nada)
 [compose]
 autosave_seconds = 30
 suggestions = 6
@@ -530,8 +537,8 @@ primero sin leer. La flecha de la izquierda despliega el hilo como árbol de res
 (vista anidada). En el lector, una tira con toda la conversación, incluidas tus
 respuestas de Enviados, permite saltar de un mensaje a otro.
 
-En Preferencias > General > Conversaciones: agrupar o no, vista anidada, hilos
-desplegados al abrir, agrupar también por asunto («Re: Informe» con «Informe»), incluir
+En Preferencias > General > Conversaciones: agrupar o no, vista anidada, correos
+anidados colapsados o expandidos, agrupar también por asunto («Re: Informe» con «Informe»), incluir
 otras carpetas y el orden. En la API: `GET /v1/folders/{id}/threads` y
 `GET /v1/messages/{id}/thread`.
 
@@ -656,6 +663,27 @@ Arriba en la ventana:
 
 Un mensaje con formato lleva también una versión en texto plano, con las tablas dibujadas con
 caracteres.
+
+### Traducir mensajes
+
+Al abrir un mensaje que no está en el idioma de Rustlook, una franja ofrece traducirlo. Viene apagado,
+y se configura en Preferencias > Traducción:
+
+- **Detectar el idioma**: lo hace [Jev](https://docs.typesafe.ai), el modelo de TypeSafe. Necesita tu
+  clave de API de TypeSafe.
+- **Traducir**: lo hace OpenAI, con tu clave de API. La lista empieza con GPT-6 Luna, GPT-6.1 Terra,
+  GPT-6.2 Sol y GPT-6.3 Astra, del más barato al más capaz; añade cualquier otro escribiendo su nombre
+  en la API de OpenAI, o quita los que no uses. El marcado es el que usa el botón, y los demás están en
+  su menú.
+- **Mostrarla**: en lugar del original (un botón cambia de uno a otra), encima o al lado.
+
+Qué sale del ordenador: Jev recibe el principio de cada mensaje que abres, y OpenAI el texto completo,
+pero solo cuando pulsas *Traducir*. Los mensajes cifrados, los borradores y los que has enviado tú no se
+envían nunca. Los dos servicios te cobran el uso. Las claves se guardan en el llavero.
+
+El formato, los enlaces y las imágenes son siempre los del original: la traducción solo puede cambiar el
+texto. Las respuestas, la impresión y la búsqueda siguen usando el original, y la traducción se olvida al
+cerrar Rustlook. En la API: `/v1/messages/{id}/language` y `/v1/messages/{id}/translation`.
 
 ### Abrir adjuntos
 

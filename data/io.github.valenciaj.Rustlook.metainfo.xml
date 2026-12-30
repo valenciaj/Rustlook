@@ -43,6 +43,18 @@
     <mediatype>x-scheme-handler/mailto</mediatype>
   </provides>
   <releases>
+    <release version="0.6.0" date="2026-12-30">
+      <description>
+        <p>Messages in other languages can be translated with OpenAI, using your own keys; it is off
+        by default. Pointing at a link shows its address, in yellow or red if it is not to be
+        trusted. Deleting the open message opens the next one, conversations can start collapsed or
+        expanded, and the Junk folder can be emptied.</p>
+        <p xml:lang="es">Los mensajes en otros idiomas se pueden traducir con OpenAI, con tus propias
+        claves; viene desactivado. Al señalar un enlace se ve su dirección, en amarillo o rojo si no es
+        de fiar. Al borrar el mensaje abierto se abre el siguiente, las conversaciones pueden empezar
+        colapsadas o expandidas, y se puede vaciar la carpeta de spam.</p>
+      </description>
+    </release>
     <release version="0.5.3" date="2026-12-28">
       <description>
         <p>Messages leave the list right away when they are deleted, archived or moved. The dividers

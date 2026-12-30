@@ -200,3 +200,15 @@ fn hostile_input_is_bounded() {
     let r = html(&long).unwrap();
     assert!(matches!(&r.reasons[0], R::MisleadingLink { actual, .. } if actual.ends_with('…')));
 }
+
+#[test]
+fn links_outside_the_senders_site() {
+    let leaves = |from: &str, link: &str| leaves_site(from, &link.parse().unwrap());
+    assert!(!leaves("news@mail.Example.com", "https://www.example.com/x"));
+    assert!(!leaves("ana@intranet", "http://intranet/x"));
+    assert!(leaves("ana@example.com", "https://example.org/"));
+    assert!(leaves("ana@example.com", "http://203.0.113.7/"));
+    assert!(leaves("ana@one.github.io", "https://two.github.io/"));
+    assert!(!leaves("ana@example.com", "mailto:luis@example.org"));
+    assert!(!leaves("", "https://example.org/"));
+}

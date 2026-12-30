@@ -74,7 +74,7 @@ struct Emptied {
 }
 
 async fn empty(State(st): State<AppState>, Path(id): Path<i64>) -> Result<Json<Emptied>, ApiError> {
-    Ok(Json(Emptied { deleted: st.service.empty_trash(id).await? }))
+    Ok(Json(Emptied { deleted: st.service.empty_folder(id).await? }))
 }
 
 #[cfg(test)]

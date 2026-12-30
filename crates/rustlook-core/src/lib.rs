@@ -10,6 +10,7 @@ pub mod duplicates;
 pub mod feeds;
 pub mod invitation;
 pub mod labels;
+pub mod links;
 pub mod mailto;
 pub mod merge;
 pub mod model;
@@ -27,6 +28,7 @@ pub mod schedule;
 pub mod snippets;
 pub mod task_graph;
 pub mod thread;
+pub mod translate;
 pub mod webhooks;
 
 pub use aliases::*;

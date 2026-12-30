@@ -19,9 +19,9 @@ use gtk::glib;
 use rustlook_core::FolderRole;
 use rustlook_core::config::KeyboardConfig;
 use rustlook_i18n::{msg, tr, trf};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Command {
@@ -147,7 +147,7 @@ const PRIMARY: Mods = if MAC { Mods::META_MASK } else { Mods::CONTROL_MASK };
 pub static COMMANDS: &[Info] = &[
     info(
         Palette,
-        "system-run-symbolic",
+        "utilities-terminal-symbolic",
         "palette",
         Scope::Menu,
         msg!("Command palette"),
@@ -912,6 +912,9 @@ fn first_key(
     let keys = STATE.with(|s| s.borrow().keys.iter().filter(|b| filter(b)).cloned().collect());
     let found = pressed(c, key, mods, 0, keys);
     let (single, longer): (Vec<_>, Vec<_>) = found.into_iter().partition(|b| b.steps.len() == 1);
+    if HELD.get().is_some_and(|h| h.repeated) && single.iter().any(|b| once(b.command)) {
+        return glib::Propagation::Stop;
+    }
     if single.iter().any(|b| run(b.command)) {
         return glib::Propagation::Stop;
     }
@@ -920,6 +923,39 @@ fn first_key(
         set_pending(longer);
     }
     stop_if(wait)
+}
+
+/// The last key pressed and not yet released.
+#[derive(Clone, Copy)]
+struct Held {
+    code: u32,
+    at: Instant,
+    repeated: bool,
+}
+
+thread_local!(static HELD: Cell<Option<Held>> = const { Cell::new(None) });
+
+/// Longer than any delay before a key starts to repeat. The release may have gone to another
+/// window: after this, it is another press.
+const REPEAT: Duration = Duration::from_secs(1);
+
+/// Commands that a key held down runs only once: the next message opens right away, so it would
+/// empty the folder.
+fn once(c: Command) -> bool {
+    matches!(c, Command::Delete | Command::Archive | Command::Spam | Command::NotSpam)
+}
+
+/// Finds out whether a key is being held down. GTK does not say.
+fn watch_held(window: &adw::ApplicationWindow) {
+    let keys = gtk::EventControllerKey::new();
+    keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+    keys.connect_key_pressed(|_, _, code, _| {
+        let repeated = HELD.get().is_some_and(|h| h.code == code && h.at.elapsed() < REPEAT);
+        HELD.set(Some(Held { code, at: Instant::now(), repeated }));
+        glib::Propagation::Proceed
+    });
+    keys.connect_key_released(|_, _, _, _| HELD.set(None));
+    window.add_controller(keys);
 }
 
 /// How long the second key is waited for.
@@ -977,6 +1013,7 @@ fn in_other_list(focus: &gtk::Widget) -> bool {
 
 /// Keys of the main window.
 pub fn install(window: &adw::ApplicationWindow) {
+    watch_held(window);
     // Second key of a shortcut: before anyone else, whatever has the focus.
     let second = gtk::EventControllerKey::new();
     second.set_propagation_phase(gtk::PropagationPhase::Capture);

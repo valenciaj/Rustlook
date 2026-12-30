@@ -46,6 +46,7 @@ mod invitation_view;
 mod key_hint;
 mod keyboard_prefs;
 mod labels;
+mod link_address;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "macos")]
@@ -94,6 +95,8 @@ mod task_relations;
 mod tasks_view;
 mod thread_prefs;
 mod thread_view;
+mod translation_bar;
+mod translation_prefs;
 #[cfg(windows)]
 mod tray;
 #[cfg(not(target_os = "linux"))]
@@ -265,6 +268,7 @@ async fn start(window: adw::ApplicationWindow) {
     unread::start(&service);
     shortcuts::install(&window);
     backup_ui::start_auto(&service);
+    phishing_view::keep_dangerous_sites(&service);
     show_main(&window, &service);
 }
 

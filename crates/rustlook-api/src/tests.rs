@@ -1281,6 +1281,67 @@ async fn storage_not_set_up() {
 }
 
 #[tokio::test]
+async fn translation_endpoints() {
+    use serde_json::json;
+    let st = state(false);
+    // Nobody listens there.
+    let nowhere = || "http://127.0.0.1:1".to_string();
+    st.service.set_translation_endpoints(rustlook_service::translate::TranslationEndpoints {
+        jev: nowhere(),
+        openai: nowhere(),
+    });
+    let app = || router(st.clone());
+    let plain = st.service.store().search("Hola", None, 10).unwrap()[0].clone();
+    let text = "Guten Tag, anbei die Rechnung.".to_string();
+    let m = NewMessage {
+        uid: 2,
+        message_id: None,
+        in_reply_to: None,
+        references: vec![],
+        subject: "Rechnung".into(),
+        from: None,
+        to: vec![],
+        cc: vec![],
+        date: Utc.with_ymd_and_hms(2026, 12, 2, 0, 0, 0).unwrap(),
+        flags: Flags::default(),
+        size: 0,
+        body_text: Some(text),
+        body_html: None,
+        raw: None,
+        attachments: vec![],
+        keywords: vec![],
+    };
+    let id = st.service.store().upsert_message(plain.folder_id, &m).unwrap();
+    let language = format!("/v1/messages/{id}/language");
+    let translation = format!("/v1/messages/{id}/translation?model=mine");
+
+    // Turned off, nothing is asked.
+    let (s, v) = get(app(), &language, None).await;
+    assert_eq!((s, v), (StatusCode::OK, serde_json::Value::Null));
+    let (s, _) = send(app(), "POST", &translation, None, None).await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(get(app(), "/v1/messages/999/language", None).await.0, StatusCode::NOT_FOUND);
+
+    let change = json!({"translation": {"enabled": true, "model": "mine", "view": "above"}});
+    let (s, v) = send(app(), "PATCH", "/v1/settings", None, Some(change)).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(v["translation"]["models"].as_array().unwrap().len(), 5);
+    // Without keys.
+    assert_eq!(get(app(), &language, None).await.0, StatusCode::UNPROCESSABLE_ENTITY);
+    let keys = json!({"jev": "a", "openai": "b"});
+    let (s, _) = send(app(), "PUT", "/v1/translation/keys", None, Some(keys)).await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    assert_eq!(get(app(), &language, None).await.0, StatusCode::BAD_GATEWAY);
+    assert_eq!(send(app(), "POST", &translation, None, None).await.0, StatusCode::BAD_GATEWAY);
+    let (s, _) = send(app(), "PUT", "/v1/translation/keys", None, Some(json!({"jev": ""}))).await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    let (s, v) = get(app(), "/v1/translation", None).await;
+    let status =
+        json!({"enabled": true, "model": "mine", "has_jev_key": false, "has_openai_key": true});
+    assert_eq!((s, v), (StatusCode::OK, status));
+}
+
+#[tokio::test]
 async fn unsubscribe_endpoints() {
     let st = state(false);
     let app = || router(st.clone());

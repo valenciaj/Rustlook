@@ -34,6 +34,37 @@ pub fn key(t: &Thread) -> String {
     first.message_id.clone().unwrap_or_else(|| format!("#{}", first.id))
 }
 
+/// Which threads are expanded in the list. It survives reloads, e.g. after a sync.
+#[derive(Default)]
+pub struct Expansion {
+    /// The setting: threads start expanded.
+    default: bool,
+    /// Threads (by [`key`]) that the user left the other way.
+    changed: std::collections::HashSet<String>,
+}
+
+impl Expansion {
+    /// Changing the setting applies to every thread, including those opened or closed by hand.
+    pub fn set_default(&mut self, expanded: bool) {
+        if self.default != expanded {
+            self.default = expanded;
+            self.changed.clear();
+        }
+    }
+
+    pub fn is_open(&self, key: &str) -> bool {
+        self.default != self.changed.contains(key)
+    }
+
+    pub fn set_open(&mut self, key: String, open: bool) {
+        if open == self.default {
+            self.changed.remove(&key);
+        } else {
+            self.changed.insert(key);
+        }
+    }
+}
+
 /// Message opened when clicking a thread: the first unread one or, if there is none, the last.
 pub fn to_open(t: &Thread) -> MessageSummary {
     t.messages.iter().find(|m| !m.flags.seen).unwrap_or_else(|| t.latest()).clone()
@@ -365,4 +396,29 @@ pub fn child_row(depth: usize, m: &MessageSummary, folder: Option<&str>) -> gtk:
     }
     b.append(&gtk::Label::builder().label(date).css_classes(["dim-label", "caption"]).build());
     gtk::ListBoxRow::builder().child(&b).css_classes(["thread-child"]).build()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Expansion;
+
+    #[test]
+    fn threads_follow_the_setting_until_changed_by_hand() {
+        let mut e = Expansion::default();
+        assert!(!e.is_open("a"));
+        e.set_open("a".into(), true);
+        e.set_default(false); // The list reloads.
+        assert!(e.is_open("a") && !e.is_open("b"));
+
+        e.set_default(true);
+        assert!(e.is_open("a") && e.is_open("b"));
+        e.set_open("a".into(), false);
+        e.set_default(true); // Collapsed by hand, it stays collapsed on reload.
+        assert!(!e.is_open("a") && e.is_open("b"));
+
+        // Back to collapsed: none stays open.
+        e.set_open("b".into(), true);
+        e.set_default(false);
+        assert!(!e.is_open("a") && !e.is_open("b"));
+    }
 }

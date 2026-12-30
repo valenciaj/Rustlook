@@ -2268,6 +2268,14 @@ msgid "More actions"
 msgstr "Más acciones"
 
 #: rustlook-app/src/preferences.rs
+msgid "After deleting a message"
+msgstr "Después de borrar un mensaje"
+
+#: rustlook-app/src/preferences.rs
+msgid "Also after archiving, moving or snoozing it"
+msgstr "También al archivarlo, moverlo o posponerlo"
+
+#: rustlook-app/src/preferences.rs
 msgid "Pane sizes"
 msgstr "Tamaño de los paneles"
 
@@ -3188,12 +3196,20 @@ msgid "Expands each thread in the list as a reply tree"
 msgstr "Despliega cada hilo en la lista como árbol de respuestas"
 
 #: rustlook-app/src/thread_prefs.rs
-msgid "Threads expanded"
-msgstr "Hilos desplegados"
+msgid "Show nested messages"
+msgstr "Mostrar los correos anidados"
 
 #: rustlook-app/src/thread_prefs.rs
-msgid "When opening a folder"
-msgstr "Al abrir una carpeta"
+msgid "The arrow of each conversation changes only that one"
+msgstr "La flecha de cada conversación cambia solo esa"
+
+#: rustlook-app/src/thread_prefs.rs
+msgid "Collapsed"
+msgstr "Colapsados"
+
+#: rustlook-app/src/thread_prefs.rs
+msgid "Expanded"
+msgstr "Expandidos"
 
 #: rustlook-app/src/thread_view.rs
 msgid "{} messages in the conversation"
@@ -3214,6 +3230,18 @@ msgstr "Plegar la conversación"
 #: rustlook-app/src/thread_view.rs
 msgid "Junk mail"
 msgstr "No deseado"
+
+#: rustlook-core/src/config.rs
+msgid "Open the next one"
+msgstr "Abrir el siguiente"
+
+#: rustlook-core/src/config.rs
+msgid "Open the previous one"
+msgstr "Abrir el anterior"
+
+#: rustlook-core/src/config.rs
+msgid "Open nothing"
+msgstr "No abrir ninguno"
 
 #: rustlook-core/src/config.rs
 msgid "System default"
@@ -4479,6 +4507,10 @@ msgstr "Eliminar carpeta…"
 msgid "Empty Trash…"
 msgstr "Vaciar la papelera…"
 
+#: rustlook-app/src/mail_view/folders.rs
+msgid "Empty Junk…"
+msgstr "Vaciar el correo no deseado…"
+
 #: rustlook-app/src/mail_view.rs
 msgid "New folder…"
 msgstr "Nueva carpeta…"
@@ -4528,12 +4560,24 @@ msgid "Empty the Trash?"
 msgstr "¿Vaciar la papelera?"
 
 #: rustlook-app/src/mail_view/folders.rs
+msgid "Empty Junk?"
+msgstr "¿Vaciar el correo no deseado?"
+
+#: rustlook-app/src/mail_view/folders.rs
 msgid "Empty Trash"
 msgstr "Vaciar la papelera"
 
 #: rustlook-app/src/mail_view/folders.rs
+msgid "Empty Junk"
+msgstr "Vaciar el correo no deseado"
+
+#: rustlook-app/src/mail_view/folders.rs
 msgid "The Trash is empty"
 msgstr "La papelera está vacía"
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "Junk is empty"
+msgstr "El correo no deseado está vacío"
 
 #: rustlook-app/src/mail_view/folders.rs
 msgid "It has no messages."
@@ -4592,8 +4636,8 @@ msgid "the folder still has messages, so it has not been deleted"
 msgstr "la carpeta todavía tiene mensajes, así que no se ha eliminado"
 
 #: rustlook-service/src/folders.rs
-msgid "only the Trash can be emptied"
-msgstr "solo se puede vaciar la papelera"
+msgid "only the Trash and Junk can be emptied"
+msgstr "solo se pueden vaciar la papelera y el correo no deseado"
 
 #: rustlook-app/src/compose.rs
 msgid "Forward"
@@ -4738,6 +4782,15 @@ msgstr "Comprueba quién lo envía antes de abrir enlaces o dar datos."
 #: rustlook-app/src/preferences.rs
 msgid "Warn about phishing and forged senders"
 msgstr "Avisar de phishing y remitentes falsos"
+
+msgid "Mark links to dangerous sites"
+msgstr "Marcar los enlaces a sitios peligrosos"
+
+msgid "Downloads a list once a day. Your links are not sent anywhere"
+msgstr "Descarga una lista una vez al día. Tus enlaces no se envían a nadie"
+
+msgid "Dangerous site: {address}"
+msgstr "Sitio peligroso: {address}"
 
 #: rustlook-app/src/preferences.rs
 msgid "Checked on this computer, without sending anything"
@@ -7724,3 +7777,282 @@ msgstr "Al apuntar al icono que está junto al reloj"
 
 msgid "In the Dock"
 msgstr "En el Dock"
+
+msgid "Instead of the original"
+msgstr "En lugar del original"
+
+msgid "Above the original"
+msgstr "Encima del original"
+
+msgid "Next to the original"
+msgstr "Al lado del original"
+
+msgid "Arabic"
+msgstr "árabe"
+
+msgid "Bulgarian"
+msgstr "búlgaro"
+
+msgid "Bengali"
+msgstr "bengalí"
+
+msgid "Catalan"
+msgstr "catalán"
+
+msgid "Czech"
+msgstr "checo"
+
+msgid "Danish"
+msgstr "danés"
+
+msgid "German"
+msgstr "alemán"
+
+msgid "Greek"
+msgstr "griego"
+
+msgid "English"
+msgstr "inglés"
+
+msgid "Spanish"
+msgstr "castellano"
+
+msgid "Estonian"
+msgstr "estonio"
+
+msgid "Basque"
+msgstr "euskera"
+
+msgid "Persian"
+msgstr "persa"
+
+msgid "Finnish"
+msgstr "finés"
+
+msgid "French"
+msgstr "francés"
+
+msgid "Irish"
+msgstr "irlandés"
+
+msgid "Galician"
+msgstr "gallego"
+
+msgid "Hebrew"
+msgstr "hebreo"
+
+msgid "Hindi"
+msgstr "hindi"
+
+msgid "Croatian"
+msgstr "croata"
+
+msgid "Hungarian"
+msgstr "húngaro"
+
+msgid "Indonesian"
+msgstr "indonesio"
+
+msgid "Icelandic"
+msgstr "islandés"
+
+msgid "Italian"
+msgstr "italiano"
+
+msgid "Japanese"
+msgstr "japonés"
+
+msgid "Korean"
+msgstr "coreano"
+
+msgid "Lithuanian"
+msgstr "lituano"
+
+msgid "Latvian"
+msgstr "letón"
+
+msgid "Dutch"
+msgstr "neerlandés"
+
+msgid "Norwegian"
+msgstr "noruego"
+
+msgid "Polish"
+msgstr "polaco"
+
+msgid "Portuguese"
+msgstr "portugués"
+
+msgid "Romanian"
+msgstr "rumano"
+
+msgid "Russian"
+msgstr "ruso"
+
+msgid "Slovak"
+msgstr "eslovaco"
+
+msgid "Slovenian"
+msgstr "esloveno"
+
+msgid "Serbian"
+msgstr "serbio"
+
+msgid "Swedish"
+msgstr "sueco"
+
+msgid "Thai"
+msgstr "tailandés"
+
+msgid "Turkish"
+msgstr "turco"
+
+msgid "Ukrainian"
+msgstr "ucraniano"
+
+msgid "Urdu"
+msgstr "urdu"
+
+msgid "Vietnamese"
+msgstr "vietnamita"
+
+msgid "Chinese"
+msgstr "chino"
+
+msgid "OpenAI did not finish the translation: {e}"
+msgstr "OpenAI no terminó la traducción: {e}"
+
+msgid "OpenAI refused to translate this message"
+msgstr "OpenAI se ha negado a traducir este mensaje"
+
+msgid "OpenAI answered something that is not a translation"
+msgstr "OpenAI ha respondido algo que no es una traducción"
+
+msgid "OpenAI left part of the message without translating"
+msgstr "OpenAI ha dejado parte del mensaje sin traducir"
+
+msgid "Rustlook: TypeSafe API key"
+msgstr "Rustlook: clave de API de TypeSafe"
+
+msgid "Rustlook: OpenAI API key"
+msgstr "Rustlook: clave de API de OpenAI"
+
+msgid "the {service} API key is missing (Preferences → Translation)"
+msgstr "falta la clave de API de {service} (Preferencias → Traducción)"
+
+msgid "could not reach {service}: {e}"
+msgstr "no se pudo conectar con {service}: {e}"
+
+msgid "Jev answered something that is not a language"
+msgstr "Jev ha respondido algo que no es un idioma"
+
+msgid "translation is turned off (Preferences → Translation)"
+msgstr "la traducción está apagada (Preferencias → Traducción)"
+
+msgid "this message cannot be translated"
+msgstr "este mensaje no se puede traducir"
+
+msgid "the message is too long to translate"
+msgstr "el mensaje es demasiado largo para traducirlo"
+
+msgid "the name of the model is not valid"
+msgstr "el nombre del modelo no es válido"
+
+msgid "{service} does not accept the API key"
+msgstr "{service} no acepta la clave de API"
+
+msgid "{service}: too many requests, or no credit left"
+msgstr "{service}: demasiadas peticiones, o no queda saldo"
+
+msgid "Translate"
+msgstr "Traducir"
+
+msgid "Translate with another model"
+msgstr "Traducir con otro modelo"
+
+msgid "This message is in another language."
+msgstr "Este mensaje está en otro idioma."
+
+msgid "This message is in {language}."
+msgstr "Este mensaje está en {language}."
+
+msgid "The language of the message is not known: {e}"
+msgstr "No se sabe el idioma del mensaje: {e}"
+
+msgid "Translated from {language} with {model}."
+msgstr "Traducido del {language} con {model}."
+
+msgid "Translated with {model}."
+msgstr "Traducido con {model}."
+
+msgid "Could not translate: {e}"
+msgstr "No se pudo traducir: {e}"
+
+msgid "Show translation"
+msgstr "Ver la traducción"
+
+msgid "Show original"
+msgstr "Ver el original"
+
+msgid "Hide translation"
+msgstr "Ocultar la traducción"
+
+msgid "Original"
+msgstr "Original"
+
+msgid "Translation"
+msgstr "Traducción"
+
+msgid "Translation: {subject}"
+msgstr "Traducción: {subject}"
+
+msgid "Remove from the list"
+msgstr "Quitar de la lista"
+
+msgid "Detect the language with Jev"
+msgstr "Detectar el idioma con Jev"
+
+msgid "If a message is not in the language of Rustlook, it offers to translate it"
+msgstr "Si un mensaje no está en el idioma de Rustlook, ofrece traducirlo"
+
+msgid "TypeSafe API key (Jev)"
+msgstr "Clave de API de TypeSafe (Jev)"
+
+msgid "OpenAI API key"
+msgstr "Clave de API de OpenAI"
+
+msgid "Show the translation"
+msgstr "Mostrar la traducción"
+
+msgid "Jev (TypeSafe) receives the beginning of each message you open, to tell its language. OpenAI receives the whole text, but only when you press Translate. Encrypted messages are never sent."
+msgstr "Jev (TypeSafe) recibe el principio de cada mensaje que abres, para saber su idioma. OpenAI recibe el texto completo, pero solo cuando pulsas Traducir. Los mensajes cifrados no se envían nunca."
+
+msgid "API keys"
+msgstr "Claves de API"
+
+msgid "Yours, from each service, which charges you for the use. They are stored in the keyring."
+msgstr "Las tuyas, de cada servicio, que te cobra el uso. Se guardan en el llavero."
+
+msgid "OpenAI models"
+msgstr "Modelos de OpenAI"
+
+msgid "The marked one is used by the Translate button; the others are in its menu."
+msgstr "El marcado es el que usa el botón Traducir; los demás están en su menú."
+
+msgid "Add another model (its name in the OpenAI API)"
+msgstr "Añadir otro modelo (su nombre en la API de OpenAI)"
+
+msgid "TypeSafe API key (stored; type to change it)"
+msgstr "Clave de API de TypeSafe (guardada; escribe para cambiarla)"
+
+msgid "OpenAI API key (stored; type to change it)"
+msgstr "Clave de API de OpenAI (guardada; escribe para cambiarla)"
+
+msgid "Check the keys"
+msgstr "Comprobar las claves"
+
+msgid "And that OpenAI has the marked model. It costs nothing"
+msgstr "Y que OpenAI tiene el modelo marcado. No cuesta nada"
+
+msgid "Both keys work"
+msgstr "Las dos claves funcionan"

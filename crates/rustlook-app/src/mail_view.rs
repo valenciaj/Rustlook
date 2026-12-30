@@ -63,8 +63,8 @@ struct MailView {
     thread_rows: RefCell<Vec<rustlook_core::Thread>>,
     /// The view itself, for the signals created when loading the list.
     this: RefCell<std::rc::Weak<MailView>>,
-    /// Expanded threads (by their first message), to keep them when the list reloads.
-    expanded: RefCell<std::collections::HashSet<String>>,
+    /// Whether threads start expanded (the setting) and which ones the user left the other way.
+    expansion: RefCell<crate::thread_view::Expansion>,
     list_page: adw::NavigationPage,
     reader_page: adw::NavigationPage,
     folders_page: adw::NavigationPage,
@@ -170,7 +170,7 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         actions.append(w);
     }
     let menu = crate::icons::menu(&[
-        ("system-run-symbolic", tr("Command palette"), "app.palette"),
+        ("utilities-terminal-symbolic", tr("Command palette"), "app.palette"),
         ("system-users-symbolic", tr("Accounts"), "app.accounts"),
         ("view-list-bullet-symbolic", tr("Rules"), "app.rules"),
         ("folder-new-symbolic", tr("New folder…"), "app.new-folder"),
@@ -267,7 +267,7 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         message_rows: RefCell::default(),
         thread_rows: RefCell::default(),
         this: RefCell::default(),
-        expanded: RefCell::default(),
+        expansion: RefCell::default(),
         list_page,
         reader_page,
         folders_page,
@@ -531,6 +531,13 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
     view.load_folders();
     view.clone().sync();
     toasts.upcast()
+}
+
+/// How much to distrust the links of a message: it depends on who sends it.
+fn link_judge(service: &Arc<Service>, m: &MessageSummary) -> crate::link_address::Judge {
+    let from = m.from.as_ref().map(|a| a.email.clone()).unwrap_or_default();
+    let service = service.clone();
+    Rc::new(move |link| service.link_risk(&from, link))
 }
 
 /// Opens the menu of the selected messages, if there are any, or else that of the open one.
@@ -994,9 +1001,10 @@ impl MailView {
         empty.set_description(error.as_deref());
         self.messages.set_placeholder(Some(&empty));
         *self.message_rows.borrow_mut() = list;
-        let all = self.service.settings().threads.expanded;
+        self.expansion.borrow_mut().set_default(self.service.settings().threads.expanded);
         for (b, key) in expanders {
-            if all || self.expanded.borrow().contains(&key) {
+            let open = self.expansion.borrow().is_open(&key);
+            if open {
                 b.set_active(true);
             }
         }
@@ -1029,9 +1037,8 @@ impl MailView {
         }
         let Some(t) = self.thread_rows.borrow().get(idx as usize).cloned() else { return };
         let at = idx as usize + 1;
-        let key = crate::thread_view::key(&t);
+        self.expansion.borrow_mut().set_open(crate::thread_view::key(&t), open);
         if open {
-            self.expanded.borrow_mut().insert(key);
             let mut tree = crate::thread_view::full_thread(&self.service, &t);
             tree.retain(|(_, m, _)| !self.leaving.is_leaving(m));
             let mut rows = self.message_rows.borrow_mut();
@@ -1044,7 +1051,6 @@ impl MailView {
                 threads.insert(at + k, t.clone());
             }
         } else {
-            self.expanded.borrow_mut().remove(&key);
             // The expanded rows following the thread's row are removed.
             self.change_selection(|| {
                 loop {
@@ -1120,24 +1126,17 @@ impl MailView {
             &self.move_popover(self.account_of_folder(m.folder_id), Some(m.folder_id)),
         ));
         self.label_menu.set_popover(Some(&self.label_popover(&m.labels)));
-        let body_view: gtk::Widget = match html {
-            Some(html) => {
-                let html = crate::attachments::inline_images(&html, &self.service, &atts);
-                crate::html_view::new(&html, reading.remote_images)
-            }
-            None => {
-                let buffer = gtk::TextBuffer::new(None);
-                buffer.set_text(&text);
-                let tv = gtk::TextView::builder()
-                    .buffer(&buffer)
-                    .editable(false)
-                    .cursor_visible(false)
-                    .wrap_mode(gtk::WrapMode::WordChar)
-                    .css_classes([crate::appearance::PLAIN_BODY_CLASS])
-                    .build();
-                scrolled(&tv).upcast()
-            }
-        };
+        let translation = crate::translation_bar::Translation::new(
+            &self.service,
+            m.id,
+            &subject,
+            &self.toasts,
+            crate::translation_bar::Body {
+                html: html.map(|h| crate::attachments::inline_images(&h, &self.service, &atts)),
+                text: text.clone(),
+            },
+            link_judge(&self.service, &m),
+        );
         self.reader.append(&subject);
         self.reader.append(&crate::avatars::header(&self.service, &m, &meta));
         self.show_reader_labels(&m.labels);
@@ -1165,6 +1164,7 @@ impl MailView {
         let notice = crate::phishing_view::Notice::new(&self.service, m.id);
         self.reader.append(&notice.area);
         notice.check(None);
+        self.reader.append(&translation.bar);
         self.reader.append(&crate::invitation_view::slot(&self.service, m.id));
         // What follows is replaced if the message is signed or encrypted.
         let slot = gtk::Box::builder()
@@ -1175,9 +1175,9 @@ impl MailView {
         if let Some(bar) = crate::attachments::bar(&self.service, &atts) {
             slot.append(&bar);
         }
-        slot.append(&body_view);
+        slot.append(&translation.area);
         self.reader.append(&slot);
-        self.open_protected(m.id, &slot, notice, reading.prefer_html, reading.remote_images);
+        self.open_protected(m.id, &slot, notice, translation, reading.prefer_html);
 
         if !m.flags.seen && mark {
             // In a thread, the row stays bold while anything is unread. Each expanded row keeps its
@@ -1236,8 +1236,8 @@ impl MailView {
         id: i64,
         slot: &gtk::Box,
         notice: crate::phishing_view::Notice,
+        translation: crate::translation_bar::Translation,
         prefer_html: bool,
-        remote: bool,
     ) {
         let (svc, v, slot) = (self.service.clone(), self.clone(), slot.clone());
         glib::spawn_future_local(async move {
@@ -1245,7 +1245,8 @@ impl MailView {
             let r =
                 run_bg(async move { s2.open_protected(id).await.map_err(|e| e.to_string()) }).await;
             // Is the same message still open?
-            if v.current_message.borrow().as_ref().map(|(m, _)| m.id) != Some(id) {
+            let open = v.current_message.borrow().as_ref().map(|(m, _)| m.clone());
+            if open.is_none_or(|m| m.id != id) {
                 return;
             }
             let opened = match r {
@@ -1271,25 +1272,11 @@ impl MailView {
             }
             let text = opened.text.clone().unwrap_or_default();
             let html = opened.html.filter(|_| prefer_html || text.trim().is_empty());
-            let body: gtk::Widget = match html {
-                Some(h) => {
-                    let h = crate::attachments::inline_images_data(&h, &opened.attachments);
-                    crate::html_view::new(&h, remote)
-                }
-                None => {
-                    let buffer = gtk::TextBuffer::new(None);
-                    buffer.set_text(&text);
-                    let tv = gtk::TextView::builder()
-                        .buffer(&buffer)
-                        .editable(false)
-                        .cursor_visible(false)
-                        .wrap_mode(gtk::WrapMode::WordChar)
-                        .css_classes([crate::appearance::PLAIN_BODY_CLASS])
-                        .build();
-                    scrolled(&tv).upcast()
-                }
-            };
-            slot.append(&body);
+            let html =
+                html.map(|h| crate::attachments::inline_images_data(&h, &opened.attachments));
+            let body = crate::translation_bar::Body { text: text.clone(), html };
+            translation.replace_original(body, opened.protection.encrypted);
+            slot.append(&translation.area);
             // Reply quotes the decrypted text.
             if let Some((_, t)) = v.current_message.borrow_mut().as_mut() {
                 *t = text;
@@ -1737,6 +1724,28 @@ fn set_bold(w: &gtk::Widget, bold: bool) {
             l.set_attributes(Some(&attrs));
         }
     }
+}
+
+/// Body of a message: its HTML or, without it, its text.
+pub(crate) fn body_view(
+    text: &str,
+    html: Option<&str>,
+    remote_images: bool,
+    judge: crate::link_address::Judge,
+) -> gtk::Widget {
+    if let Some(html) = html {
+        return crate::html_view::new(html, remote_images, judge);
+    }
+    let buffer = gtk::TextBuffer::new(None);
+    buffer.set_text(text);
+    let tv = gtk::TextView::builder()
+        .buffer(&buffer)
+        .editable(false)
+        .cursor_visible(false)
+        .wrap_mode(gtk::WrapMode::WordChar)
+        .css_classes([crate::appearance::PLAIN_BODY_CLASS])
+        .build();
+    scrolled(&tv).upcast()
 }
 
 fn scrolled(child: &impl IsA<gtk::Widget>) -> gtk::ScrolledWindow {

@@ -8,9 +8,24 @@
 mod auth;
 mod domains;
 mod links;
+mod list;
+
+pub use list::DangerousList;
 
 use domains::{lookalike, registrable};
 use rustlook_core::{PhishingLevel, PhishingReason, PhishingReport};
+
+/// Does the link leave the sender's own site? Unknown senders and links that are not web pages do
+/// not count.
+pub fn leaves_site(sender: &str, link: &url::Url) -> bool {
+    let Some(from) = domain_of(sender).map(str::to_lowercase) else { return false };
+    let Some(host) = link.host_str().filter(|_| matches!(link.scheme(), "http" | "https")) else {
+        return false;
+    };
+    // Internal networks have names without a known ending.
+    let site = |h: &str| registrable(h).unwrap_or_else(|| h.to_string());
+    site(&from) != site(host)
+}
 
 /// Reasons shown at most: a message full of bad links does not need them all.
 const MAX_REASONS: usize = 6;

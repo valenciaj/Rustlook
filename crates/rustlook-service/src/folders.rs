@@ -291,12 +291,12 @@ impl Service {
         Ok(())
     }
 
-    /// Deletes permanently everything in the Trash, including its subfolders. Returns how many
-    /// messages it had, without counting those of the subfolders.
-    pub async fn empty_trash(&self, id: i64) -> Result<usize> {
+    /// Deletes permanently everything in the Trash or Junk, including its subfolders. Returns how
+    /// many messages it had, without counting those of the subfolders.
+    pub async fn empty_folder(&self, id: i64) -> Result<usize> {
         let (folder, account) = self.folder_and_account(id)?;
-        if folder.role != Some(FolderRole::Trash) {
-            return Err(invalid(tr("only the Trash can be emptied")));
+        if !matches!(folder.role, Some(FolderRole::Trash | FolderRole::Junk)) {
+            return Err(invalid(tr("only the Trash and Junk can be emptied")));
         }
         let _guard = self.folder_list.lock().await;
         let (mut client, delimiter, remote) = self.folder_connection(&account).await?;
