@@ -170,7 +170,7 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         actions.append(w);
     }
     let menu = crate::icons::menu(&[
-        ("system-run-symbolic", tr("Command palette"), "app.palette"),
+        ("utilities-terminal-symbolic", tr("Command palette"), "app.palette"),
         ("system-users-symbolic", tr("Accounts"), "app.accounts"),
         ("view-list-bullet-symbolic", tr("Rules"), "app.rules"),
         ("folder-new-symbolic", tr("New folder…"), "app.new-folder"),

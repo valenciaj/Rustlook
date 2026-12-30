@@ -85,7 +85,7 @@ pub fn build(stack: &adw::ViewStack) -> gtk::Widget {
     }
     rail.append(&gtk::Box::builder().vexpand(true).build());
     for (command, icon, title, action) in [
-        (Command::Palette, "system-run-symbolic", tr("Command palette"), "app.palette"),
+        (Command::Palette, "utilities-terminal-symbolic", tr("Command palette"), "app.palette"),
         (Command::Accounts, "system-users-symbolic", tr("Accounts"), "app.accounts"),
         (Command::Rules, "view-list-bullet-symbolic", tr("Rules"), "app.rules"),
         (Command::Preferences, "preferences-system-symbolic", tr("Preferences"), "app.preferences"),
