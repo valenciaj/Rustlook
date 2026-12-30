@@ -1,9 +1,9 @@
+# Not for PRs, which only run the tests on Linux (ci.yml): here they run once merged into main.
 name: Windows
 on:
   push:
     branches: [main]
     tags: ['v*']
-  pull_request:
   workflow_dispatch:
 permissions:
   contents: read
