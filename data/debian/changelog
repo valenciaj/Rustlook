@@ -1,7 +1,8 @@
 rustlook (0.6.1-1) noble; urgency=medium
 
   * Preferences has its pages in a column, by topic, and a search box that
-    finds any setting. The long General page is split by topic.
+    finds any setting. The long General page is split by topic. It is now a
+    window of its own, which can be resized.
   * The task lists are now called groups, and "All tasks" shows the tasks by
     group, each with a button to add to it.
   * Thin images and tracking pixels are no longer stretched into big squares.
