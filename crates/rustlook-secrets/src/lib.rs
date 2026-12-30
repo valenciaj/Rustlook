@@ -68,6 +68,10 @@ pub enum SecretKind {
     DeviceSyncCode,
     /// Password of the automatic backups.
     BackupPassword,
+    /// API key of TypeSafe, which detects the language of the messages (Jev).
+    JevKey,
+    /// API key of OpenAI, which translates them.
+    OpenAiKey,
 }
 
 impl SecretKind {
@@ -81,6 +85,8 @@ impl SecretKind {
             SecretKind::CryptoSecret { key_id } => ("crypto-secret", key_id),
             SecretKind::StorageKey => ("storage-key", 0),
             SecretKind::BackupPassword => ("backup-password", 0),
+            SecretKind::JevKey => ("jev-key", 0),
+            SecretKind::OpenAiKey => ("openai-key", 0),
             SecretKind::DeviceSyncCode => ("device-sync-code", 0),
         }
     }
@@ -95,6 +101,8 @@ impl SecretKind {
             "crypto-secret" => SecretKind::CryptoSecret { key_id: id },
             "storage-key" => SecretKind::StorageKey,
             "backup-password" => SecretKind::BackupPassword,
+            "jev-key" => SecretKind::JevKey,
+            "openai-key" => SecretKind::OpenAiKey,
             "device-sync-code" => SecretKind::DeviceSyncCode,
             _ => return None,
         })
@@ -107,6 +115,8 @@ impl SecretKind {
             SecretKind::DeviceSyncCode => a.push(("kind", "device-sync-code".into())),
             SecretKind::StorageKey => a.push(("kind", "storage-key".into())),
             SecretKind::BackupPassword => a.push(("kind", "backup-password".into())),
+            SecretKind::JevKey => a.push(("kind", "jev-key".into())),
+            SecretKind::OpenAiKey => a.push(("kind", "openai-key".into())),
             SecretKind::DatabaseKey => a.push(("kind", "database-key".into())),
             SecretKind::AccountPassword { account_id } => {
                 a.push(("kind", "account-password".into()));
@@ -207,6 +217,8 @@ mod tests {
             SecretKind::CryptoSecret { key_id: 7 },
             SecretKind::StorageKey,
             SecretKind::BackupPassword,
+            SecretKind::JevKey,
+            SecretKind::OpenAiKey,
         ] {
             let (name, id) = k.parts();
             assert_eq!(SecretKind::from_parts(name, id), Some(k.clone()));

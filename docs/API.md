@@ -44,7 +44,7 @@ It is plain HTTP: outside a network you trust, put it behind a VPN or an HTTPS p
 | 404 | It does not exist |
 | 409 | It already exists |
 | 422 | It is understood but cannot be done |
-| 502 | The mail, calendar or storage server failed |
+| 502 | The mail, calendar, storage or translation server failed |
 
 - Lists of messages take `limit` (up to 500) and, by folder, `offset`.
 
@@ -55,13 +55,14 @@ It is plain HTTP: outside a network you trust, put it behind a VPN or an HTTPS p
 | Settings, tokens, backups | `/settings`, `/tokens`, `/backups` |
 | Accounts | `/accounts`, `/oauth/sign-in`, and by account: `/sync`, `/aliases`, `/signature`, `/signatures`, `/autoreply`, `/crypto` |
 | Folders, counts | `/accounts/{id}/folders`, `/folders/{id}`, `/unread`, `/unified/{role}/messages` |
-| Reading | `/folders/{id}/messages`, `/folders/{id}/threads`, `/search`, `/messages/{id}`, and by message: `/body`, `/attachments`, `/source`, `/opened`, `/thread`, `/phishing`, `/receipts` |
+| Reading | `/folders/{id}/messages`, `/folders/{id}/threads`, `/search`, `/messages/{id}`, and by message: `/body`, `/attachments`, `/source`, `/opened`, `/thread`, `/phishing`, `/receipts`, `/language`, `/translation` |
 | Organising | `/messages/batch`, `/messages/{id}/flags`, `/move`, `/archive`, `/spam`, `/labels`, `/snooze`, `/unsubscribe`; `/labels`, `/virtual-folders`, `/rules`, `/notification-rules`, `/archive`, `/spam` |
 | Writing | `/messages/{id}/reply`, `/forward`, `/draft`; `/accounts/{id}/send`, `/drafts`, `/scheduled`, `/senders`, `/check-message`; `/mailto`, `/templates`, `/text-blocks`, `/spelling`, `/follow-ups` |
 | Encryption | `/crypto/keys` |
 | Calendar | `/calendars`, `/calendars/{id}/ics`, `/agenda`, `/events`, `/events/{id}/meeting`, `/messages/{id}/invitation`, `/dav-accounts`, `/sync-conflicts` |
 | Tasks, notes, contacts | `/tasks`, `/notes`, `/note-groups`, `/task-lists`, `/address-books`, `/address-books/{id}/vcf`, `/contacts`, `/contacts/{id}/photo`, `/contacts/duplicates`, `/contacts/merge`, `/contact-categories`, `/contact-groups` |
 | News | `/feeds`, `/feed-items` |
+| Translation keys | `/translation`, `/translation/keys` |
 | Attachments in S3 | `/storage`, `/shared-files` |
 | Sync between devices | `/device-sync` |
 | Importing and exporting mail | `/import`, `/export` |

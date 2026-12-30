@@ -50,6 +50,7 @@ mod spec;
 mod storage;
 mod tasks;
 mod threads;
+mod translation;
 mod unsubscribe;
 mod webhooks;
 
@@ -109,6 +110,7 @@ pub fn router(state: AppState) -> Router {
         .merge(invitations::routes())
         .merge(schedule::routes())
         .merge(unsubscribe::routes())
+        .merge(translation::routes())
         .merge(receipts::routes())
         .merge(snooze::routes())
         .merge(webhooks::routes())
@@ -239,9 +241,12 @@ impl From<rustlook_service::Error> for ApiError {
             E::Import(e) => ApiError(StatusCode::UNPROCESSABLE_ENTITY, e.to_string()),
             E::Mail(e) => ApiError(StatusCode::BAD_GATEWAY, e.to_string()),
             // The OAuth provider failed or it must be authorised again from the app.
-            e @ (E::OAuth(_) | E::ReauthRequired(_) | E::Dav(_) | E::Storage(_) | E::Crypto(_)) => {
-                ApiError(StatusCode::BAD_GATEWAY, e.to_string())
-            }
+            e @ (E::OAuth(_)
+            | E::ReauthRequired(_)
+            | E::Dav(_)
+            | E::Storage(_)
+            | E::Crypto(_)
+            | E::Translation(_)) => ApiError(StatusCode::BAD_GATEWAY, e.to_string()),
             other => {
                 tracing::error!(error = %other, "service error");
                 ApiError(StatusCode::INTERNAL_SERVER_ERROR, "internal error".into())

@@ -4531,6 +4531,7 @@ msgstr ""
 
 #: rustlook-app/src/preferences.rs
 #: rustlook-app/src/storage_prefs.rs
+#: rustlook-app/src/translation_prefs.rs
 msgid "Connecting…"
 msgstr ""
 
@@ -6187,6 +6188,7 @@ msgid "Uploads, reads and deletes a small test file"
 msgstr ""
 
 #: rustlook-app/src/storage_prefs.rs
+#: rustlook-app/src/translation_prefs.rs
 msgid "Check"
 msgstr ""
 
@@ -6195,6 +6197,7 @@ msgid "The storage works"
 msgstr ""
 
 #: rustlook-app/src/storage_prefs.rs
+#: rustlook-app/src/translation_prefs.rs
 #, python-brace-format
 msgid "It does not work: {e}"
 msgstr ""
@@ -6765,6 +6768,137 @@ msgstr ""
 msgid "Junk mail"
 msgstr ""
 
+#: rustlook-app/src/translation_bar.rs
+msgid "Translate"
+msgstr ""
+
+#: rustlook-app/src/translation_bar.rs
+msgid "Translate with another model"
+msgstr ""
+
+#: rustlook-app/src/translation_bar.rs
+msgid "This message is in another language."
+msgstr ""
+
+#: rustlook-app/src/translation_bar.rs
+#, python-brace-format
+msgid "This message is in {language}."
+msgstr ""
+
+#: rustlook-app/src/translation_bar.rs
+#, python-brace-format
+msgid "The language of the message is not known: {e}"
+msgstr ""
+
+#: rustlook-app/src/translation_bar.rs
+#, python-brace-format
+msgid "Translated from {language} with {model}."
+msgstr ""
+
+#: rustlook-app/src/translation_bar.rs
+#, python-brace-format
+msgid "Translated with {model}."
+msgstr ""
+
+#: rustlook-app/src/translation_bar.rs
+#, python-brace-format
+msgid "Could not translate: {e}"
+msgstr ""
+
+#: rustlook-app/src/translation_bar.rs
+msgid "Show translation"
+msgstr ""
+
+#: rustlook-app/src/translation_bar.rs
+msgid "Show original"
+msgstr ""
+
+#: rustlook-app/src/translation_bar.rs
+msgid "Hide translation"
+msgstr ""
+
+#: rustlook-app/src/translation_bar.rs
+msgid "Original"
+msgstr ""
+
+#: rustlook-app/src/translation_bar.rs
+#: rustlook-app/src/translation_prefs.rs
+msgid "Translation"
+msgstr ""
+
+#: rustlook-app/src/translation_bar.rs
+#, python-brace-format
+msgid "Translation: {subject}"
+msgstr ""
+
+#: rustlook-app/src/translation_prefs.rs
+msgid "Remove from the list"
+msgstr ""
+
+#: rustlook-app/src/translation_prefs.rs
+msgid "Detect the language with Jev"
+msgstr ""
+
+#: rustlook-app/src/translation_prefs.rs
+msgid "If a message is not in the language of Rustlook, it offers to translate it"
+msgstr ""
+
+#: rustlook-app/src/translation_prefs.rs
+msgid "TypeSafe API key (Jev)"
+msgstr ""
+
+#: rustlook-app/src/translation_prefs.rs
+msgid "OpenAI API key"
+msgstr ""
+
+#: rustlook-app/src/translation_prefs.rs
+msgid "Show the translation"
+msgstr ""
+
+#: rustlook-app/src/translation_prefs.rs
+msgid "Jev (TypeSafe) receives the beginning of each message you open, to tell its language. OpenAI receives the whole text, but only when you press Translate. Encrypted messages are never sent."
+msgstr ""
+
+#: rustlook-app/src/translation_prefs.rs
+msgid "API keys"
+msgstr ""
+
+#: rustlook-app/src/translation_prefs.rs
+msgid "Yours, from each service, which charges you for the use. They are stored in the keyring."
+msgstr ""
+
+#: rustlook-app/src/translation_prefs.rs
+msgid "OpenAI models"
+msgstr ""
+
+#: rustlook-app/src/translation_prefs.rs
+msgid "The marked one is used by the Translate button; the others are in its menu."
+msgstr ""
+
+#: rustlook-app/src/translation_prefs.rs
+msgid "Add another model (its name in the OpenAI API)"
+msgstr ""
+
+#: rustlook-app/src/translation_prefs.rs
+msgid "TypeSafe API key (stored; type to change it)"
+msgstr ""
+
+#: rustlook-app/src/translation_prefs.rs
+msgid "OpenAI API key (stored; type to change it)"
+msgstr ""
+
+#: rustlook-app/src/translation_prefs.rs
+msgid "Check the keys"
+msgstr ""
+
+#: rustlook-app/src/translation_prefs.rs
+msgid "And that OpenAI has the marked model. It costs nothing"
+msgstr ""
+
+#: rustlook-app/src/translation_prefs.rs
+msgid "Both keys work"
+msgstr ""
+
 #: rustlook-app/src/tray.rs
 #, python-brace-format
 msgid "Rustlook: {n} unread"
@@ -6930,6 +7064,18 @@ msgstr ""
 #: rustlook-core/src/aliases.rs
 #, python-brace-format
 msgid "the address {email} is repeated"
+msgstr ""
+
+#: rustlook-core/src/config.rs
+msgid "Instead of the original"
+msgstr ""
+
+#: rustlook-core/src/config.rs
+msgid "Above the original"
+msgstr ""
+
+#: rustlook-core/src/config.rs
+msgid "Next to the original"
 msgstr ""
 
 #: rustlook-core/src/config.rs
@@ -7796,6 +7942,16 @@ msgid "Rustlook: storage secret key"
 msgstr ""
 
 #: rustlook-service/src/backup.rs
+#: rustlook-service/src/translate.rs
+msgid "Rustlook: TypeSafe API key"
+msgstr ""
+
+#: rustlook-service/src/backup.rs
+#: rustlook-service/src/translate.rs
+msgid "Rustlook: OpenAI API key"
+msgstr ""
+
+#: rustlook-service/src/backup.rs
 msgid "Rustlook: password of the backups"
 msgstr ""
 
@@ -8260,6 +8416,239 @@ msgstr ""
 
 #: rustlook-service/src/task_lists.rs
 msgid "This list is also a calendar with events, so it cannot be deleted from here."
+msgstr ""
+
+#: rustlook-service/src/translate.rs
+msgid "Arabic"
+msgstr ""
+
+#: rustlook-service/src/translate.rs
+msgid "Bulgarian"
+msgstr ""
+
+#: rustlook-service/src/translate.rs
+msgid "Bengali"
+msgstr ""
+
+#: rustlook-service/src/translate.rs
+msgid "Catalan"
+msgstr ""
+
+#: rustlook-service/src/translate.rs
+msgid "Czech"
+msgstr ""
+
+#: rustlook-service/src/translate.rs
+msgid "Danish"
+msgstr ""
+
+#: rustlook-service/src/translate.rs
+msgid "German"
+msgstr ""
+
+#: rustlook-service/src/translate.rs
+msgid "Greek"
+msgstr ""
+
+#: rustlook-service/src/translate.rs
+msgid "English"
+msgstr ""
+
+#: rustlook-service/src/translate.rs
+msgid "Spanish"
+msgstr ""
+
+#: rustlook-service/src/translate.rs
+msgid "Estonian"
+msgstr ""
+
+#: rustlook-service/src/translate.rs
+msgid "Basque"
+msgstr ""
+
+#: rustlook-service/src/translate.rs
+msgid "Persian"
+msgstr ""
+
+#: rustlook-service/src/translate.rs
+msgid "Finnish"
+msgstr ""
+
+#: rustlook-service/src/translate.rs
+msgid "French"
+msgstr ""
+
+#: rustlook-service/src/translate.rs
+msgid "Irish"
+msgstr ""
+
+#: rustlook-service/src/translate.rs
+msgid "Galician"
+msgstr ""
+
+#: rustlook-service/src/translate.rs
+msgid "Hebrew"
+msgstr ""
+
+#: rustlook-service/src/translate.rs
+msgid "Hindi"
+msgstr ""
+
+#: rustlook-service/src/translate.rs
+msgid "Croatian"
+msgstr ""
+
+#: rustlook-service/src/translate.rs
+msgid "Hungarian"
+msgstr ""
+
+#: rustlook-service/src/translate.rs
+msgid "Indonesian"
+msgstr ""
+
+#: rustlook-service/src/translate.rs
+msgid "Icelandic"
+msgstr ""
+
+#: rustlook-service/src/translate.rs
+msgid "Italian"
+msgstr ""
+
+#: rustlook-service/src/translate.rs
+msgid "Japanese"
+msgstr ""
+
+#: rustlook-service/src/translate.rs
+msgid "Korean"
+msgstr ""
+
+#: rustlook-service/src/translate.rs
+msgid "Lithuanian"
+msgstr ""
+
+#: rustlook-service/src/translate.rs
+msgid "Latvian"
+msgstr ""
+
+#: rustlook-service/src/translate.rs
+msgid "Dutch"
+msgstr ""
+
+#: rustlook-service/src/translate.rs
+msgid "Norwegian"
+msgstr ""
+
+#: rustlook-service/src/translate.rs
+msgid "Polish"
+msgstr ""
+
+#: rustlook-service/src/translate.rs
+msgid "Portuguese"
+msgstr ""
+
+#: rustlook-service/src/translate.rs
+msgid "Romanian"
+msgstr ""
+
+#: rustlook-service/src/translate.rs
+msgid "Russian"
+msgstr ""
+
+#: rustlook-service/src/translate.rs
+msgid "Slovak"
+msgstr ""
+
+#: rustlook-service/src/translate.rs
+msgid "Slovenian"
+msgstr ""
+
+#: rustlook-service/src/translate.rs
+msgid "Serbian"
+msgstr ""
+
+#: rustlook-service/src/translate.rs
+msgid "Swedish"
+msgstr ""
+
+#: rustlook-service/src/translate.rs
+msgid "Thai"
+msgstr ""
+
+#: rustlook-service/src/translate.rs
+msgid "Turkish"
+msgstr ""
+
+#: rustlook-service/src/translate.rs
+msgid "Ukrainian"
+msgstr ""
+
+#: rustlook-service/src/translate.rs
+msgid "Urdu"
+msgstr ""
+
+#: rustlook-service/src/translate.rs
+msgid "Vietnamese"
+msgstr ""
+
+#: rustlook-service/src/translate.rs
+msgid "Chinese"
+msgstr ""
+
+#: rustlook-service/src/translate.rs
+#, python-brace-format
+msgid "OpenAI did not finish the translation: {e}"
+msgstr ""
+
+#: rustlook-service/src/translate.rs
+msgid "OpenAI refused to translate this message"
+msgstr ""
+
+#: rustlook-service/src/translate.rs
+msgid "OpenAI answered something that is not a translation"
+msgstr ""
+
+#: rustlook-service/src/translate.rs
+#, python-brace-format
+msgid "the {service} API key is missing (Preferences → Translation)"
+msgstr ""
+
+#: rustlook-service/src/translate.rs
+#, python-brace-format
+msgid "could not reach {service}: {e}"
+msgstr ""
+
+#: rustlook-service/src/translate.rs
+msgid "Jev answered something that is not a language"
+msgstr ""
+
+#: rustlook-service/src/translate.rs
+msgid "translation is turned off (Preferences → Translation)"
+msgstr ""
+
+#: rustlook-service/src/translate.rs
+msgid "this message cannot be translated"
+msgstr ""
+
+#: rustlook-service/src/translate.rs
+msgid "the message is too long to translate"
+msgstr ""
+
+#: rustlook-service/src/translate.rs
+msgid "OpenAI left part of the message without translating"
+msgstr ""
+
+#: rustlook-service/src/translate.rs
+msgid "the name of the model is not valid"
+msgstr ""
+
+#: rustlook-service/src/translate.rs
+#, python-brace-format
+msgid "{service} does not accept the API key"
+msgstr ""
+
+#: rustlook-service/src/translate.rs
+#, python-brace-format
+msgid "{service}: too many requests, or no credit left"
 msgstr ""
 
 #: rustlook-service/src/unsubscribe.rs

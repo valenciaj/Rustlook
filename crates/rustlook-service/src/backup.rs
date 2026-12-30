@@ -151,6 +151,8 @@ fn secrets_of(store: &Store) -> Result<Vec<(SecretKind, String)>> {
         ));
     }
     all.push((SecretKind::StorageKey, tr("Rustlook: storage secret key").into()));
+    all.push((SecretKind::JevKey, tr("Rustlook: TypeSafe API key").into()));
+    all.push((SecretKind::OpenAiKey, tr("Rustlook: OpenAI API key").into()));
     all.push((SecretKind::BackupPassword, tr("Rustlook: password of the backups").into()));
     Ok(all)
 }

@@ -54,6 +54,7 @@ pub mod storage_move;
 pub mod sync;
 pub mod task_lists;
 pub mod tasks;
+pub mod translate;
 pub mod unsubscribe;
 pub mod webhooks;
 
@@ -89,6 +90,9 @@ pub enum Error {
     /// An attachment of the storage could not be encrypted or decrypted.
     #[error(transparent)]
     Crypto(#[from] rustlook_crypto::Error),
+    /// The service that detects the language or the one that translates failed.
+    #[error("{0}")]
+    Translation(String),
     #[error(transparent)]
     Graph(#[from] graph::Error),
     #[error("{}", trf!("could not prepare the data directory: {0}", .0))]
@@ -148,6 +152,7 @@ pub struct Service {
     /// Message-IDs that must not be notified (again): see `notices.rs`.
     noticed: Mutex<HashSet<String>>,
     webhooks: webhooks::State,
+    translation: translate::State,
 }
 
 impl Service {
@@ -209,6 +214,7 @@ impl Service {
             backup: tokio::sync::Mutex::new(()),
             noticed: Mutex::default(),
             webhooks,
+            translation: translate::State::default(),
         }
     }
 

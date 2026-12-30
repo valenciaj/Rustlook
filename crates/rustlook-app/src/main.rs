@@ -94,6 +94,8 @@ mod task_relations;
 mod tasks_view;
 mod thread_prefs;
 mod thread_view;
+mod translation_bar;
+mod translation_prefs;
 #[cfg(windows)]
 mod tray;
 #[cfg(not(target_os = "linux"))]

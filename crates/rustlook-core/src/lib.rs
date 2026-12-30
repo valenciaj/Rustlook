@@ -27,6 +27,7 @@ pub mod schedule;
 pub mod snippets;
 pub mod task_graph;
 pub mod thread;
+pub mod translate;
 pub mod webhooks;
 
 pub use aliases::*;
