@@ -428,19 +428,25 @@ mod platform {
         window.set_transient_for(toasts.root().and_downcast::<gtk::Window>().as_ref());
 
         let (weak, button) = (area.downgrade(), go.downgrade());
-        let shown = crate::native_web::show(&area, doc.page, crate::html_view::HOOKS, move || {
-            if let Some(button) = button.upgrade() {
-                button.set_sensitive(false);
-            }
-            if let Some(area) = weak.upgrade() {
-                area.set_child(Some(
-                    &adw::StatusPage::builder()
-                        .icon_name("dialog-error-symbolic")
-                        .title(tr("The system has no web view to print with"))
-                        .build(),
-                ));
-            }
-        });
+        let shown = crate::native_web::show(
+            &area,
+            doc.page,
+            crate::html_view::HOOKS,
+            crate::link_address::no_judge(),
+            move || {
+                if let Some(button) = button.upgrade() {
+                    button.set_sensitive(false);
+                }
+                if let Some(area) = weak.upgrade() {
+                    area.set_child(Some(
+                        &adw::StatusPage::builder()
+                            .icon_name("dialog-error-symbolic")
+                            .title(tr("The system has no web view to print with"))
+                            .build(),
+                    ));
+                }
+            },
+        );
         let (toasts, win, title) = (toasts.clone(), window.downgrade(), doc.title);
         go.connect_clicked(move |go| {
             let Some(window) = win.upgrade() else { return };

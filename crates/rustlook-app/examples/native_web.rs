@@ -9,6 +9,10 @@
 #[allow(dead_code)]
 mod native_web;
 
+#[cfg(not(target_os = "linux"))]
+#[path = "../src/link_address.rs"]
+mod link_address;
+
 #[cfg(target_os = "linux")]
 fn main() {
     eprintln!("On Linux, messages are shown with WebKitGTK.");
@@ -21,9 +25,11 @@ fn main() {
 
 #[cfg(not(target_os = "linux"))]
 mod check {
+    use super::link_address;
     use super::native_web::{self, Hooks, Shown};
     use adw::prelude::*;
     use gtk::{gdk, gio, glib};
+    use rustlook_core::links::LinkRisk;
     use std::path::{Path, PathBuf};
     use std::sync::Mutex;
     use std::time::Duration;
@@ -69,7 +75,8 @@ mod check {
         .replace("Green", "rgb(0,170,0)")
         .replace("Blue", "rgb(0,0,220)");
         let area = adw::Bin::builder().vexpand(true).hexpand(true).build();
-        let shown = native_web::show(&area, html, HOOKS, || {
+        let judge = std::rc::Rc::new(|_: &str| LinkRisk::Dangerous);
+        let shown = native_web::show(&area, html, HOOKS, judge, || {
             eprintln!("there is no web view");
             std::process::exit(1);
         });
@@ -102,8 +109,19 @@ mod check {
         gdk::Texture::from_filename(file).expect("there is no screenshot")
     }
 
-    /// Clicks that place of the screen (from 0 to 1) and, on Windows, presses Ctrl+K afterwards.
-    async fn click(x: f64, y: f64) {
+    /// Moves the pointer to that place of the screen (from 0 to 1). With `click`, it also clicks
+    /// and, on Windows, presses Ctrl+K afterwards.
+    async fn point(x: f64, y: f64, click: bool) {
+        let press = if click {
+            "[W.U]::mouse_event(2, 0, 0, 0, [System.UIntPtr]::Zero); \
+             [W.U]::mouse_event(4, 0, 0, 0, [System.UIntPtr]::Zero); \
+             Start-Sleep 2; [System.Windows.Forms.SendKeys]::SendWait('^k')"
+        } else {
+            // A real movement: placing the pointer is not always noticed.
+            "[W.U]::mouse_event(1, 2, 2, 0, [System.UIntPtr]::Zero)"
+        };
+        let events =
+            if click { ".mouseMoved, .leftMouseDown, .leftMouseUp" } else { ".mouseMoved" };
         let windows = format!(
             "Add-Type -Name U -Namespace W -MemberDefinition '\
              [DllImport(\"user32.dll\")] public static extern bool SetCursorPos(int x, int y); \
@@ -112,16 +130,16 @@ mod check {
              Add-Type -AssemblyName System.Windows.Forms; \
              $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; \
              [void][W.U]::SetCursorPos([int]($b.Width * {x}), [int]($b.Height * {y})); \
-             Start-Sleep 1; \
-             [W.U]::mouse_event(2, 0, 0, 0, [System.UIntPtr]::Zero); \
-             [W.U]::mouse_event(4, 0, 0, 0, [System.UIntPtr]::Zero); \
-             Start-Sleep 2; [System.Windows.Forms.SendKeys]::SendWait('^k')"
+             Start-Sleep 1; {press}"
         );
         let macos = format!(
             "import CoreGraphics; import Foundation; \
              let b = CGDisplayBounds(CGMainDisplayID()); \
              let p = CGPoint(x: b.width * {x}, y: b.height * {y}); \
-             for t in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] {{ \
+             let near = CGPoint(x: p.x + 3, y: p.y + 3); \
+             CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: near, \
+             mouseButton: .left)?.post(tap: .cghidEventTap); usleep(300000); \
+             for t in [CGEventType]([{events}]) {{ \
              CGEvent(mouseEventSource: nil, mouseType: t, mouseCursorPosition: p, \
              mouseButton: .left)?.post(tap: .cghidEventTap); usleep(300000) }}"
         );
@@ -150,8 +168,13 @@ mod check {
         glib::timeout_future(Duration::from_secs(2)).await;
     }
 
-    /// Part of the screen with that colour, in thousandths. Screens change colours slightly.
+    /// Part of the screen with that colour, in thousandths.
     fn amount(screen: &gdk::Texture, colour: Colour) -> usize {
+        pixels(screen, colour) * 1000 / (screen.width() * screen.height()) as usize
+    }
+
+    /// Pixels of that colour. Screens change colours slightly.
+    fn pixels(screen: &gdk::Texture, colour: Colour) -> usize {
         let (width, height) = (screen.width() as usize, screen.height() as usize);
         let mut data = vec![0; width * height * 4];
         screen.download(&mut data, width * 4);
@@ -164,7 +187,7 @@ mod check {
             };
             high > 130 && low < 100 && high - low > 80
         });
-        found.count() * 1000 / (width * height)
+        found.count()
     }
 
     async fn run(window: adw::ApplicationWindow, folder: PathBuf) {
@@ -255,7 +278,15 @@ mod check {
         check("follows the size of the window", more > full * 5 / 4);
 
         // The window covers most of the screen, and the whole page is a link.
-        click(0.5, 0.5).await;
+        // The address of the link is red.
+        let before = pixels(&screen, Colour::Red);
+        point(0.5, 0.5, false).await;
+        let screen = screenshot(&folder.join("10-link.png")).await;
+        let after = pixels(&screen, Colour::Red);
+        println!("red pixels: {before} before, {after} on a link");
+        check("shows the address of the link", after > before + 2000);
+
+        point(0.5, 0.5, true).await;
         let opened = OPENED.lock().unwrap().clone();
         println!("{opened:?}");
         let links = opened.iter().filter(|o| *o == "https://example.com/big").count();
@@ -263,7 +294,7 @@ mod check {
         if cfg!(windows) {
             check("shortcuts work after a click", opened.contains(&"key <Control>k".into()));
         }
-        let screen = screenshot(&folder.join("10-clicked.png")).await;
+        let screen = screenshot(&folder.join("11-clicked.png")).await;
         check("and the message stays", amount(&screen, Colour::Blue) > full * 5 / 4);
 
         window.close();
@@ -283,6 +314,13 @@ mod check {
                 .default_width(800)
                 .default_height(600)
                 .build();
+            let style = gtk::CssProvider::new();
+            style.load_from_string(link_address::CSS);
+            gtk::style_context_add_provider_for_display(
+                &gdk::Display::default().expect("there is a screen"),
+                &style,
+                gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+            );
             window.present();
             // Closing the window must not end the program before it says how it went.
             std::mem::forget(app.hold());

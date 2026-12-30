@@ -5,6 +5,7 @@
 //! WebKitGTK is only packaged for Linux: on macOS and Windows, the system's own web view is used
 //! (`native_web.rs`) and, if there is none, the message is shown as plain text.
 
+use crate::link_address::Judge;
 #[cfg(not(target_os = "linux"))]
 use adw::prelude::BinExt;
 use gtk::prelude::*;
@@ -69,10 +70,10 @@ pub const HOOKS: crate::native_web::Hooks = crate::native_web::Hooks {
 };
 
 #[cfg(not(target_os = "linux"))]
-pub fn new(html: &str, remote_images: bool) -> gtk::Widget {
+pub fn new(html: &str, remote_images: bool, judge: Judge) -> gtk::Widget {
     let area = adw::Bin::builder().vexpand(true).hexpand(true).build();
     let (weak, source) = (area.downgrade(), html.to_string());
-    crate::native_web::show(&area, page(html, remote_images), HOOKS, move || {
+    crate::native_web::show(&area, page(html, remote_images), HOOKS, judge, move || {
         if let Some(area) = weak.upgrade() {
             area.set_child(Some(&as_text(&source)));
         }
@@ -81,8 +82,8 @@ pub fn new(html: &str, remote_images: bool) -> gtk::Widget {
 }
 
 #[cfg(target_os = "linux")]
-pub fn new(html: &str, remote_images: bool) -> gtk::Widget {
-    web_view(&page(html, remote_images)).upcast()
+pub fn new(html: &str, remote_images: bool, judge: Judge) -> gtk::Widget {
+    crate::link_address::overlay(&web_view(&page(html, remote_images)), judge)
 }
 
 /// View with a page from [`wrap_html`].

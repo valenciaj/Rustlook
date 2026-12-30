@@ -365,6 +365,8 @@ pub struct ReadingConfig {
     pub remote_images: bool,
     /// Warn when a message looks like phishing or its sender seems forged.
     pub phishing_warnings: bool,
+    /// Download the list of dangerous sites once a day, to mark the links that go to them.
+    pub dangerous_sites: bool,
 }
 
 impl Default for ReadingConfig {
@@ -374,6 +376,7 @@ impl Default for ReadingConfig {
             prefer_html: true,
             remote_images: false,
             phishing_warnings: true,
+            dangerous_sites: true,
         }
     }
 }

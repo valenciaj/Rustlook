@@ -10,6 +10,35 @@ use rustlook_service::Service;
 use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+/// Keeps the list of dangerous sites up to date.
+pub fn keep_dangerous_sites(service: &Arc<Service>) {
+    let service = service.clone();
+    crate::RUNTIME.spawn(async move {
+        if let Err(e) = service.load_dangerous_sites() {
+            tracing::warn!(error = %e, "could not read the list of dangerous sites");
+        }
+        // Not while everything else is starting.
+        tokio::time::sleep(Duration::from_secs(20)).await;
+        const MINUTE: Duration = Duration::from_secs(60);
+        let mut next = Instant::now();
+        loop {
+            // Looked at every minute, so that turning it on in Preferences takes effect right away.
+            if service.settings().reading.dangerous_sites && Instant::now() >= next {
+                let hours = match service.update_dangerous_sites().await {
+                    Ok(_) => 24,
+                    Err(e) => {
+                        tracing::warn!(error = %e, "could not update the list of dangerous sites");
+                        1
+                    }
+                };
+                next = Instant::now() + MINUTE * 60 * hours;
+            }
+            tokio::time::sleep(MINUTE).await;
+        }
+    });
+}
 
 /// Text and HTML of a message that had to be decrypted.
 pub type Opened = (Option<String>, Option<String>);

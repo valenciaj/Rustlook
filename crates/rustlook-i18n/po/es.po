@@ -4755,6 +4755,15 @@ msgstr "Comprueba quién lo envía antes de abrir enlaces o dar datos."
 msgid "Warn about phishing and forged senders"
 msgstr "Avisar de phishing y remitentes falsos"
 
+msgid "Mark links to dangerous sites"
+msgstr "Marcar los enlaces a sitios peligrosos"
+
+msgid "Downloads a list once a day. Your links are not sent anywhere"
+msgstr "Descarga una lista una vez al día. Tus enlaces no se envían a nadie"
+
+msgid "Dangerous site: {address}"
+msgstr "Sitio peligroso: {address}"
+
 #: rustlook-app/src/preferences.rs
 msgid "Checked on this computer, without sending anything"
 msgstr "Se comprueba en este ordenador, sin enviar nada"

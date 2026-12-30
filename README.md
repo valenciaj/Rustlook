@@ -100,6 +100,10 @@ Status: the four phases of the [plan](PLAN.md) are done.
   system's keyring.
 - **Signing and encryption** with OpenPGP (PGP/MIME) and S/MIME, creating the keys or importing yours.
 - **Warnings** about phishing and forged senders, worked out on the computer without sending anything.
+- **The address of each link**, in the corner of the message when you point at it, like in a browser:
+  yellow if it is not the sender's site, and red if it is a known dangerous one. The list, from
+  [Phishing.Database](https://github.com/Phishing-Database/Phishing.Database) (MIT), is downloaded
+  once a day and looked up on the computer.
 - **Junk mail filter** that learns from what you mark, also on the computer.
 - **Backups** of everything in one encrypted file, by hand or automatic, to restore here or on
   another computer.
@@ -290,6 +294,7 @@ mark_read_on_open = true
 prefer_html = true
 remote_images = false
 phishing_warnings = true
+dangerous_sites = true
 [compose]
 autosave_seconds = 30
 suggestions = 6

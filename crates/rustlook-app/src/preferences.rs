@@ -513,6 +513,7 @@ struct General {
     prefer_html: adw::SwitchRow,
     remote_images: adw::SwitchRow,
     phishing: adw::SwitchRow,
+    dangerous_sites: adw::SwitchRow,
     autosave: adw::SpinRow,
     suggestions: adw::SpinRow,
     user_agent: adw::SwitchRow,
@@ -618,6 +619,12 @@ impl General {
                 c.reading.phishing_warnings,
             )
             .with_icon("dialog-warning-symbolic"),
+            dangerous_sites: switch(
+                tr("Mark links to dangerous sites"),
+                tr("Downloads a list once a day. Your links are not sent anywhere"),
+                c.reading.dangerous_sites,
+            )
+            .with_icon("security-low-symbolic"),
             autosave: spin(
                 tr("Save draft every (seconds)"),
                 tr("0: only on close"),
@@ -787,6 +794,7 @@ impl General {
                 g.prefer_html.upcast_ref(),
                 g.remote_images.upcast_ref(),
                 g.phishing.upcast_ref(),
+                g.dangerous_sites.upcast_ref(),
             ],
         );
         page.add(&g.threads.group);
@@ -894,6 +902,7 @@ impl General {
         c.reading.prefer_html = self.prefer_html.is_active();
         c.reading.remote_images = self.remote_images.is_active();
         c.reading.phishing_warnings = self.phishing.is_active();
+        c.reading.dangerous_sites = self.dangerous_sites.is_active();
         c.compose.autosave_seconds = n(&self.autosave);
         c.compose.suggestions = n(&self.suggestions);
         c.compose.user_agent = self.user_agent.is_active();

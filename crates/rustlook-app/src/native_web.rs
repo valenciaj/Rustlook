@@ -9,9 +9,12 @@
 //! - macOS: a borderless window attached to the main one, because GTK keeps for itself the mouse
 //!   events of its own windows. It never takes the keyboard.
 //!
+//! The system says which link is under the pointer, and `link_address.rs` shows its address.
+//!
 //! The pages come from the internet: no JavaScript, no cookies kept, and no navigation. A page
 //! is served from memory with a `sandbox` policy, and links are handed to [`Hooks::open`].
 
+use crate::link_address::{self, Judge};
 use gtk::gdk::{Key, ModifierType};
 use gtk::prelude::*;
 use gtk::{gdk, glib};
@@ -64,6 +67,9 @@ struct View {
     root: glib::WeakRef<gtk::Widget>,
     area: RefCell<glib::WeakRef<gtk::Widget>>,
     shown: Cell<Option<Place>>,
+    /// Link under the pointer.
+    link: RefCell<Option<String>>,
+    judge: RefCell<Judge>,
     clock: RefCell<Option<(gdk::FrameClock, glib::SignalHandlerId)>>,
 }
 
@@ -115,6 +121,7 @@ pub fn show(
     area: &impl IsA<gtk::Widget>,
     html: String,
     hooks: Hooks,
+    judge: Judge,
     failed: impl Fn() + 'static,
 ) -> Shown {
     let html = Rc::new(html);
@@ -130,7 +137,7 @@ pub fn show(
         // Later: starting a view runs the system's event loop, which must not happen while GTK
         // is laying out its widgets.
         let (area, view) = (area.downgrade(), view.clone());
-        let (html, failed) = (html.clone(), failed.clone());
+        let (html, failed, judge) = (html.clone(), failed.clone(), judge.clone());
         glib::idle_add_local_once(move || {
             let Some(area) = area.upgrade().filter(|a| a.is_mapped()) else { return };
             if view.borrow().upgrade().is_some() {
@@ -141,6 +148,7 @@ pub fn show(
                 Ok(v) if area.is_mapped() => {
                     *view.borrow_mut() = Rc::downgrade(&v);
                     *v.area.borrow_mut() = area.downgrade();
+                    *v.judge.borrow_mut() = judge;
                     v.load(html.to_string());
                     v.sync();
                 }
@@ -159,6 +167,7 @@ pub fn show(
             view.place(None);
         }
     });
+    area.connect_destroy(link_address::remove_from);
     area.connect_unrealize(move |_| {
         if let Some(view) = current.take().upgrade() {
             *view.area.borrow_mut() = glib::WeakRef::new();
@@ -197,6 +206,8 @@ impl View {
             root: root.downgrade(),
             area: RefCell::new(glib::WeakRef::new()),
             shown: Cell::new(None),
+            link: RefCell::default(),
+            judge: RefCell::new(link_address::no_judge()),
             clock: RefCell::new(None),
         });
         platform::connect(&view, hooks);
@@ -234,10 +245,33 @@ impl View {
         self.place(area.and_then(|a| place_of(&a)));
     }
 
+    /// Shows the address of the link that is now under the pointer.
+    fn point_at(&self, link: Option<String>) {
+        // The start of the page's own address is left out on Windows.
+        let own = |l: &str| is_own(l) || l.starts_with(origin().trim_start_matches("http://"));
+        let link = link.filter(|l| !l.is_empty() && !own(l));
+        // macOS repeats it each time the pointer moves.
+        if *self.link.borrow() == link {
+            return;
+        }
+        *self.link.borrow_mut() = link;
+        let Some(area) = self.area.borrow().upgrade() else { return };
+        let area = area.downgrade();
+        let (link, judge) = (self.link.borrow().clone(), self.judge.borrow().clone());
+        let from_bottom = platform::pointer_from_bottom(self);
+        // Later: this may be called while GTK or the web view are in the middle of something.
+        glib::idle_add_local_once(move || {
+            if let Some(area) = area.upgrade() {
+                link_address::show_over(&area, link.as_deref(), &judge, from_bottom);
+            }
+        });
+    }
+
     fn place(&self, place: Option<Place>) {
         if self.shown.replace(place) == place {
             return;
         }
+        self.point_at(None);
         if let Err(e) = self.host.place(&self.webview, place) {
             tracing::warn!(error = %e, "could not move the web view");
         }
@@ -380,15 +414,19 @@ mod platform {
     use webview2_com::Microsoft::Web::WebView2::Win32::{
         COREWEBVIEW2_KEY_EVENT_KIND, COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN,
         COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN, COREWEBVIEW2_PRINT_DIALOG_KIND_SYSTEM,
-        ICoreWebView2_7, ICoreWebView2_16,
+        ICoreWebView2_7, ICoreWebView2_12, ICoreWebView2_16,
     };
-    use webview2_com::{AcceleratorKeyPressedEventHandler, PrintToPdfCompletedHandler};
-    use windows_core::{Interface, PCWSTR};
+    use webview2_com::{
+        AcceleratorKeyPressedEventHandler, PrintToPdfCompletedHandler,
+        StatusBarTextChangedEventHandler, take_pwstr,
+    };
+    use windows_core::{Interface, PCWSTR, PWSTR};
+    use windows_sys::Win32::Foundation::{POINT, RECT};
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
         GetFocus, GetKeyState, MAPVK_VK_TO_CHAR, MapVirtualKeyW, VK_CONTROL, VK_F1, VK_F24,
         VK_MENU, VK_RETURN, VK_SHIFT,
     };
-    use windows_sys::Win32::UI::WindowsAndMessaging::IsChild;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetWindowRect, IsChild};
     use wry::dpi::{PhysicalPosition, PhysicalSize};
     use wry::raw_window_handle::{
         HandleError, HasWindowHandle, RawWindowHandle, Win32WindowHandle, WindowHandle,
@@ -469,6 +507,10 @@ mod platform {
             }
             Ok(())
         }));
+        if let Err(e) = watch_links(view) {
+            tracing::warn!(error = %e, "the address of the links will not be shown");
+        }
+
         let mut token = Default::default();
         // SAFETY: the controller keeps its own reference to the handler.
         let added =
@@ -476,6 +518,35 @@ mod platform {
         if let Err(e) = added {
             tracing::warn!(error = %e, "shortcuts will not work while a message has the focus");
         }
+    }
+
+    /// What browsers write in their status bar is the link under the pointer.
+    fn watch_links(view: &Rc<View>) -> windows_core::Result<()> {
+        let webview: ICoreWebView2_12 = view.webview.webview().cast()?;
+        let weak = Rc::downgrade(view);
+        let handler = StatusBarTextChangedEventHandler::create(Box::new(move |webview, _| {
+            let (Some(view), Some(webview)) = (weak.upgrade(), webview) else { return Ok(()) };
+            let mut text = PWSTR::null();
+            // SAFETY: it points to a live variable, and the text is ours to free.
+            unsafe { webview.cast::<ICoreWebView2_12>()?.StatusBarText(&mut text)? };
+            view.point_at(Some(take_pwstr(text)));
+            Ok(())
+        }));
+        let mut token = Default::default();
+        // SAFETY: the view keeps its own reference to the handler.
+        unsafe { webview.add_StatusBarTextChanged(&handler, &mut token) }
+    }
+
+    /// Distance from the pointer to the bottom of the page, in logical pixels.
+    pub fn pointer_from_bottom(view: &View) -> f64 {
+        let (mut pointer, mut page) = (POINT { x: 0, y: 0 }, RECT::default());
+        // SAFETY: both point to live variables.
+        let known = unsafe {
+            GetCursorPos(&mut pointer) != 0
+                && GetWindowRect(view.webview.hwnd().0 as _, &mut page) != 0
+        };
+        let scale = view.shown.get().map_or(1.0, |p| p.scale);
+        if known { f64::from(page.bottom - pointer.y) / scale } else { f64::MAX }
     }
 
     pub fn print(webview: &WebView) -> Result<(), Box<dyn std::error::Error>> {
@@ -549,14 +620,17 @@ mod platform {
 mod platform {
     use super::*;
     use objc2::rc::Retained;
-    use objc2::runtime::{AnyObject, NSObject};
-    use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
+    use objc2::runtime::{AnyObject, NSObject, Sel};
+    use objc2::{
+        AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel,
+    };
     use objc2_app_kit::{
-        NSBackingStoreType, NSPrintInfo, NSPrintJobSavingURL, NSPrintOperation, NSPrintSaveJob,
-        NSPrintingPaginationMode, NSWindow, NSWindowCollectionBehavior, NSWindowOrderingMode,
-        NSWindowStyleMask,
+        NSBackingStoreType, NSEvent, NSPrintInfo, NSPrintJobSavingURL, NSPrintOperation,
+        NSPrintSaveJob, NSPrintingPaginationMode, NSTrackingArea, NSTrackingAreaOptions, NSWindow,
+        NSWindowCollectionBehavior, NSWindowOrderingMode, NSWindowStyleMask,
     };
     use objc2_foundation::{NSCopying, NSPoint, NSRect, NSSize, NSString, NSURL};
+    use std::cell::OnceCell;
     use std::ffi::c_void;
     use std::ptr::NonNull;
     use wry::WebViewExtMacOS;
@@ -570,7 +644,26 @@ mod platform {
         parent: Retained<NSWindow>,
         window: Retained<NSWindow>,
         attached: Cell<bool>,
+        /// The web view does not keep its delegate.
+        links: OnceCell<Retained<LinkWatcher>>,
     }
+
+    define_class!(
+        // SAFETY: `NSWindow` can be subclassed and there is no `Drop`.
+        #[unsafe(super(NSWindow))]
+        #[thread_kind = MainThreadOnly]
+        #[name = "RustlookPageWindow"]
+        struct PageWindow;
+
+        impl PageWindow {
+            /// It never takes the keyboard, but WebKit ignores the pointer in pages whose window
+            /// is not the active one.
+            #[unsafe(method(isKeyWindow))]
+            fn is_key_window(&self) -> bool {
+                true
+            }
+        }
+    );
 
     impl HasWindowHandle for Host {
         fn window_handle(&self) -> Result<WindowHandle<'_>, HandleError> {
@@ -594,19 +687,19 @@ mod platform {
             let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(1.0, 1.0));
             // SAFETY: called on the main thread; the window is released only by `Retained`.
             let window = unsafe {
-                let window = NSWindow::initWithContentRect_styleMask_backing_defer(
-                    NSWindow::alloc(thread),
-                    frame,
-                    NSWindowStyleMask::Borderless,
-                    NSBackingStoreType::Buffered,
-                    false,
-                );
+                let window: Retained<PageWindow> = msg_send![
+                    PageWindow::alloc(thread),
+                    initWithContentRect: frame,
+                    styleMask: NSWindowStyleMask::Borderless,
+                    backing: NSBackingStoreType::Buffered,
+                    defer: false,
+                ];
                 window.setReleasedWhenClosed(false);
-                window
+                window.into_super()
             };
             window.setHasShadow(false);
             window.setCollectionBehavior(NSWindowCollectionBehavior::FullScreenAuxiliary);
-            Ok(Self { parent, window, attached: Cell::new(false) })
+            Ok(Self { parent, window, attached: Cell::new(false), links: OnceCell::new() })
         }
 
         pub fn place(&self, webview: &WebView, place: Option<Place>) -> wry::Result<()> {
@@ -654,6 +747,126 @@ mod platform {
 
     pub fn configure(builder: WebViewBuilder<'_>) -> WebViewBuilder<'_> {
         builder
+    }
+
+    struct LinkState {
+        webview: Retained<AnyObject>,
+        /// `wry`'s delegate, which goes on doing its work.
+        delegate: Option<Retained<AnyObject>>,
+        view: Weak<View>,
+    }
+
+    define_class!(
+        // SAFETY: `NSObject` can be subclassed freely and there is no `Drop`.
+        #[unsafe(super(NSObject))]
+        #[thread_kind = MainThreadOnly]
+        #[name = "RustlookLinkWatcher"]
+        #[ivars = LinkState]
+        /// Says which link is under the pointer. With JavaScript turned off, only a
+        /// private method of the delegate tells it; if a macOS did not have it, nothing is shown.
+        struct LinkWatcher;
+
+        impl LinkWatcher {
+            // SAFETY: the signature of `WKUIDelegatePrivate`.
+            #[unsafe(method(_webView:mouseDidMoveOverElement:withFlags:userInfo:))]
+            fn moved_over(
+                &self,
+                _: &AnyObject,
+                element: Option<&AnyObject>,
+                _: usize,
+                _: *mut AnyObject,
+            ) {
+                let url = element.and_then(|e| {
+                    // SAFETY: the method is checked first, and returns an `NSURL` or nil.
+                    unsafe {
+                        let known: bool =
+                            msg_send![e, respondsToSelector: sel!(absoluteLinkURL)];
+                        let url: Option<Retained<NSURL>> =
+                            if known { msg_send![e, absoluteLinkURL] } else { None };
+                        url
+                    }
+                });
+                self.point_at(url.and_then(|u| u.absoluteString()).map(|u| u.to_string()));
+            }
+
+            #[unsafe(method(mouseEntered:))]
+            fn entered(&self, _: &NSEvent) {}
+
+            #[unsafe(method(mouseMoved:))]
+            fn moved(&self, event: &NSEvent) {
+                // SAFETY: every view has this method.
+                let _: () = unsafe { msg_send![&*self.ivars().webview, mouseMoved: event] };
+            }
+
+            #[unsafe(method(mouseExited:))]
+            fn exited(&self, _: &NSEvent) {
+                self.point_at(None);
+            }
+
+            #[unsafe(method(respondsToSelector:))]
+            fn responds(&self, selector: Sel) -> bool {
+                // SAFETY: the signature of `NSObject`.
+                unsafe {
+                    let own: bool = msg_send![super(self), respondsToSelector: selector];
+                    own || self
+                        .ivars()
+                        .delegate
+                        .as_ref()
+                        .is_some_and(|d| msg_send![&**d, respondsToSelector: selector])
+                }
+            }
+
+            #[unsafe(method(forwardingTargetForSelector:))]
+            fn forward(&self, _: Sel) -> *const AnyObject {
+                self.ivars().delegate.as_ref().map_or(std::ptr::null(), Retained::as_ptr)
+            }
+        }
+    );
+
+    impl LinkWatcher {
+        fn new(thread: MainThreadMarker, view: &Rc<View>) -> Retained<Self> {
+            let webview = view.webview.webview();
+            // SAFETY: the property holds an object or nil.
+            let delegate = unsafe { msg_send![&*webview, UIDelegate] };
+            let state = LinkState {
+                webview: Retained::into_super(webview.clone()).into(),
+                delegate,
+                view: Rc::downgrade(view),
+            };
+            let this = Self::alloc(thread).set_ivars(state);
+            // SAFETY: `init` of `NSObject`.
+            let this: Retained<Self> = unsafe { msg_send![super(this), init] };
+            // WebKit only follows the pointer in the active window, and this one never is.
+            let options = NSTrackingAreaOptions::MouseMoved
+                | NSTrackingAreaOptions::MouseEnteredAndExited
+                | NSTrackingAreaOptions::InVisibleRect
+                | NSTrackingAreaOptions::ActiveInActiveApp;
+            // SAFETY: the owner has the methods for those events. The area does not keep it, but
+            // the view and its areas go away before it: see the order of the fields of `View`.
+            unsafe {
+                let area = NSTrackingArea::initWithRect_options_owner_userInfo(
+                    NSTrackingArea::alloc(),
+                    NSRect::ZERO,
+                    options,
+                    Some(&this),
+                    None,
+                );
+                webview.addTrackingArea(&area);
+                let _: () = msg_send![&*webview, setUIDelegate: &*this];
+            }
+            this
+        }
+
+        fn point_at(&self, url: Option<String>) {
+            if let Some(view) = self.ivars().view.upgrade() {
+                view.point_at(url);
+            }
+        }
+    }
+
+    /// Distance from the pointer to the bottom of the page.
+    pub fn pointer_from_bottom(view: &View) -> f64 {
+        NSEvent::mouseLocation().y - view.host.window.frame().origin.y
     }
 
     struct WaiterState {
@@ -764,6 +977,10 @@ mod platform {
 
     /// The page never has the keyboard: copies its selection when GTK does not use the key.
     pub fn connect(view: &Rc<View>, _: Hooks) {
+        if let Some(thread) = MainThreadMarker::new() {
+            let _ = view.host.links.set(LinkWatcher::new(thread, view));
+        }
+
         let keys = gtk::EventControllerKey::new();
         let weak = Rc::downgrade(view);
         keys.connect_key_pressed(move |_, key, _, mods| {

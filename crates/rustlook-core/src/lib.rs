@@ -10,6 +10,7 @@ pub mod duplicates;
 pub mod feeds;
 pub mod invitation;
 pub mod labels;
+pub mod links;
 pub mod mailto;
 pub mod merge;
 pub mod model;

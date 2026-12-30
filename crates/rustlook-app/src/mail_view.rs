@@ -533,6 +533,13 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
     toasts.upcast()
 }
 
+/// How much to distrust the links of a message: it depends on who sends it.
+fn link_judge(service: &Arc<Service>, m: &MessageSummary) -> crate::link_address::Judge {
+    let from = m.from.as_ref().map(|a| a.email.clone()).unwrap_or_default();
+    let service = service.clone();
+    Rc::new(move |link| service.link_risk(&from, link))
+}
+
 /// Opens the menu of the selected messages, if there are any, or else that of the open one.
 fn popup(selected: &gtk::MenuButton, open: &gtk::MenuButton) -> bool {
     let button = if selected.is_mapped() { selected } else { open };
@@ -1123,7 +1130,7 @@ impl MailView {
         let body_view: gtk::Widget = match html {
             Some(html) => {
                 let html = crate::attachments::inline_images(&html, &self.service, &atts);
-                crate::html_view::new(&html, reading.remote_images)
+                crate::html_view::new(&html, reading.remote_images, link_judge(&self.service, &m))
             }
             None => {
                 let buffer = gtk::TextBuffer::new(None);
@@ -1245,9 +1252,9 @@ impl MailView {
             let r =
                 run_bg(async move { s2.open_protected(id).await.map_err(|e| e.to_string()) }).await;
             // Is the same message still open?
-            if v.current_message.borrow().as_ref().map(|(m, _)| m.id) != Some(id) {
-                return;
-            }
+            let open = v.current_message.borrow().as_ref().map(|(m, _)| m.clone());
+            let Some(m) = open.filter(|m| m.id == id) else { return };
+            let judge = link_judge(&svc, &m);
             let opened = match r {
                 Ok(Some(o)) => o,
                 Ok(None) => return,
@@ -1274,7 +1281,7 @@ impl MailView {
             let body: gtk::Widget = match html {
                 Some(h) => {
                     let h = crate::attachments::inline_images_data(&h, &opened.attachments);
-                    crate::html_view::new(&h, remote)
+                    crate::html_view::new(&h, remote, judge)
                 }
                 None => {
                     let buffer = gtk::TextBuffer::new(None);

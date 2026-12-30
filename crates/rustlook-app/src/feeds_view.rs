@@ -185,7 +185,7 @@ fn web_page(url: &str) -> gtk::Widget {
         true
     });
     view.load_uri(url);
-    view.upcast()
+    crate::link_address::overlay(&view, crate::link_address::no_judge())
 }
 
 /// Without WebKitGTK (macOS and Windows), a button that opens the item in the browser.
@@ -383,7 +383,11 @@ impl FeedsView {
                 let feed =
                     self.service.store().feed(i.feed_id).map(|f| f.title).unwrap_or_default();
                 let content = self.service.store().feed_item_content(id).unwrap_or_default();
-                crate::html_view::new(&summary_html(&i, &feed, &content), cfg.remote_images)
+                crate::html_view::new(
+                    &summary_html(&i, &feed, &content),
+                    cfg.remote_images,
+                    crate::link_address::no_judge(),
+                )
             }
         };
         self.reader.append(&widget);

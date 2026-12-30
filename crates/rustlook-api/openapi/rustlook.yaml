@@ -4786,6 +4786,10 @@ components:
               type: boolean
               default: true
               description: 'Warn when a message looks like phishing or its sender seems forged.'
+            dangerous_sites:
+              type: boolean
+              default: true
+              description: 'Download the list of dangerous sites once a day, to mark the links that go to them.'
         threads:
           type: object
           description: 'Conversation threads.'

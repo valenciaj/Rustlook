@@ -52,7 +52,15 @@ jobs:
       - run: cargo build --release -p rustlook
       - name: HTML messages on the screen
         # The virtual machine has no GPU and emulating OpenGL blocks the window: cairo.
-        run: GSK_RENDERER=cairo cargo run --release -p rustlook --example native_web -- target/native-web
+        # Scroll bars as with a trackpad: with the others, WebKit follows the pointer more often.
+        run: |
+          defaults write -g AppleShowScrollBars -string WhenScrolling
+          GSK_RENDERER=cairo cargo run --release -p rustlook --example native_web -- target/native-web
+      - name: TEMPORARY screenshot in the log
+        if: always()
+        run: |
+          sips -Z 1100 -s format jpeg -s formatOptions 60 target/native-web/10-link.png --out link.jpg
+          echo "BEGIN-JPG"; base64 -b 200 -i link.jpg; echo "END-JPG"
       - run: scripts/macos-bundle.sh target/macos
       - name: Install the .dmg, start the app without conda and call its API
         run: |
