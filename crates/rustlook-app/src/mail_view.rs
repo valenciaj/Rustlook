@@ -105,6 +105,8 @@ struct MailView {
     /// What is being filtered, under the search.
     filter_bar: FilterBar,
     current_message: RefCell<Option<(MessageSummary, String)>>,
+    /// What the list was showing when the open message was opened.
+    opened_from: RefCell<Option<selection::Listed>>,
     /// Several messages at once.
     selection: selection::Selection,
     /// Messages that are being deleted, archived or moved.
@@ -294,6 +296,7 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         filters,
         filter_bar,
         current_message: RefCell::default(),
+        opened_from: RefCell::default(),
         idle_tasks: RefCell::default(),
         sync_queue: RefCell::default(),
         selection,
@@ -1008,10 +1011,29 @@ impl MailView {
                 b.set_active(true);
             }
         }
+        if self.message_rows.borrow().is_empty() && !self.stays_open_without_rows() {
+            self.clear_reader();
+        }
         self.restore_selection(kept);
         if let Some(at) = focused {
             self.focus_row(at);
         }
+    }
+
+    /// With the list empty, does the open message stay in the reader? Only if it was opened from
+    /// this same search, virtual folder or label and has just stopped matching: reading the last
+    /// one of an "Unread" folder must not close it.
+    fn stays_open_without_rows(&self) -> bool {
+        let listed = self.listed();
+        let by_criteria = matches!(
+            listed,
+            Some((_, Some(_)) | (Some(Entry::Label(_) | Entry::Virtual(_)), None))
+        );
+        if !by_criteria || *self.opened_from.borrow() != listed {
+            return false;
+        }
+        let open = self.current_message.borrow().as_ref().map(|(m, _)| m.id);
+        open.is_some_and(|id| self.service.store().message(id).is_ok())
     }
 
     /// On reload (e.g. after a sync) the open message stays selected.
@@ -1117,6 +1139,7 @@ impl MailView {
             None => (tr("(the body has not been downloaded yet)").into(), None),
         };
         *self.current_message.borrow_mut() = Some((m.clone(), text.clone()));
+        *self.opened_from.borrow_mut() = self.listed();
         self.set_reply_sensitive(true);
         self.update_reader_actions();
         // Opening it marks it as read (if so configured).
