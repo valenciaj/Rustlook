@@ -13,6 +13,7 @@ use rustlook_core::device_sync::rebase_settings;
 use rustlook_core::{AuthMethod, OAuthProvider};
 use rustlook_i18n::{tr, trf};
 use rustlook_service::{Service, config};
+use std::cell::RefCell;
 use std::net::IpAddr;
 use std::sync::Arc;
 
@@ -22,6 +23,12 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>) {
 
 /// Opens Preferences on the page `page` (its name), if given.
 pub fn present_at(window: &adw::ApplicationWindow, service: &Arc<Service>, open: Option<&str>) {
+    if let Some(dialog) = PrefsDialog::current() {
+        if open.is_some() {
+            dialog.open_page(open);
+        }
+        return dialog.present();
+    }
     let path = match config::default_config_path() {
         Ok(p) => p,
         Err(e) => return error_dialog(window, &e.to_string()),
@@ -205,16 +212,20 @@ pub fn present_at(window: &adw::ApplicationWindow, service: &Arc<Service>, open:
     );
     dialog.ready(open);
 
-    // Save on close, only if something changed.
+    // Saved on going to another window and on closing, only if something changed.
     {
         let (w, svc) = (window.clone(), service.clone());
-        dialog.connect_closed(move |_| {
+        let saved = RefCell::new(loaded);
+        dialog.connect_left(move |closing| {
+            let loaded = saved.borrow().clone();
             let mut c: Config = loaded.clone();
             c.api.enabled = enabled.is_active();
             c.api.network = network.is_active();
             c.api.port = port.value() as u16;
             match bind.text().trim().parse::<IpAddr>() {
                 Ok(ip) => c.api.bind = ip,
+                // It may be half written.
+                Err(_) if !closing => return,
                 Err(_) => {
                     return error_dialog(
                         &w,
@@ -245,18 +256,19 @@ pub fn present_at(window: &adw::ApplicationWindow, service: &Arc<Service>, open:
             }
             // Everything takes effect right away except the API, which applies on restart.
             // Only what was changed here: something may have arrived from another device meanwhile.
-            let saved = svc.change_settings(|now| Ok(rebase_settings(&loaded, &c, now)));
+            let result = svc.change_settings(|now| Ok(rebase_settings(&loaded, &c, now)));
             // List and sidebar (labels, virtual folders) with the new settings.
             crate::labels::refresh_mail();
             crate::mail_view::refresh_layout();
             crate::calendar_view::refresh_open();
-            if let Err(e) = saved {
-                error_dialog(&w, &trf!("Could not save the configuration: {e}", e = e));
+            match result {
+                Ok(_) => _ = saved.replace(c),
+                Err(e) => error_dialog(&w, &trf!("Could not save the configuration: {e}", e = e)),
             }
         });
     }
 
-    dialog.present(Some(window));
+    dialog.show_over(window);
 }
 
 /// CalDAV/CardDAV accounts: list (sync, remove) and adding.

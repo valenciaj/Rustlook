@@ -8,6 +8,7 @@
 //! The first menu, the one of the application, comes with GTK (see `macos.rs`).
 
 use crate::background;
+use crate::prefs_dialog::PrefsDialog;
 use crate::shortcuts::{self, COMMANDS, Command, Scope};
 use adw::prelude::*;
 use gtk::{gio, glib};
@@ -190,6 +191,14 @@ fn window(app: &gtk::Application) -> Option<adw::ApplicationWindow> {
     app.windows().into_iter().find_map(|w| w.downcast().ok())
 }
 
+/// The Preferences window if it is the one in use, or else the main one.
+fn in_front(main: &adw::ApplicationWindow) -> gtk::Window {
+    match PrefsDialog::current() {
+        Some(p) if p.is_active() => p.upcast(),
+        _ => main.clone().upcast(),
+    }
+}
+
 /// Adds the actions and the menu bar. Call it when the application starts.
 pub fn install(app: &adw::Application) {
     let add = |name: &str, f: Box<dyn Fn(&adw::ApplicationWindow)>| {
@@ -215,15 +224,20 @@ pub fn install(app: &adw::Application) {
     }
     add(
         "window-close",
-        Box::new(|w| match w.visible_dialog() {
-            Some(d) => {
-                d.close();
-            }
-            None => w.close(),
+        Box::new(|w| match (in_front(w), w.visible_dialog()) {
+            (front, None) => front.close(),
+            (front, Some(_)) if front != *w.upcast_ref::<gtk::Window>() => front.close(),
+            (_, Some(d)) => _ = d.close(),
         }),
     );
-    add("window-minimise", Box::new(|w| w.minimize()));
-    add("window-zoom", Box::new(|w| if w.is_maximized() { w.unmaximize() } else { w.maximize() }));
+    add("window-minimise", Box::new(|w| in_front(w).minimize()));
+    add(
+        "window-zoom",
+        Box::new(|w| {
+            let w = in_front(w);
+            if w.is_maximized() { w.unmaximize() } else { w.maximize() }
+        }),
+    );
     add(
         "help",
         Box::new(|w| {
