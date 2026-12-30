@@ -44,11 +44,10 @@ jobs:
           echo "OPENSSL_STATIC=0" >> "$GITHUB_ENV"
       - name: Diagnosis
         run: |
-          cargo build --release -p rustlook --example native_web
-          export PATH="$PWD/target/release/examples:$PATH"
-          target/release/examples/native_web.exe target/off || true
+          export CARGO_PROFILE_DEV_DEBUG=0
+          cargo run -p rustlook --example native_web -- target/off || true
           echo "=== bar on"
-          RL_BAR=1 target/release/examples/native_web.exe target/on || true
+          RL_BAR=1 cargo run -p rustlook --example native_web -- target/on || true
       - name: Pictures
         shell: pwsh
         run: |
