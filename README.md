@@ -16,6 +16,8 @@ Status: the four phases of the [plan](PLAN.md) are done.
 |---|---|---|
 | <img src="docs/screenshots/calendar-en.png" alt="Calendar with the agenda for the coming days" width="260"> | <img src="docs/screenshots/tasks-en.png" alt="Task list with due dates and priority" width="260"> | <img src="docs/screenshots/dark-en.png" alt="Mail view with the dark theme" width="260"> |
 
+More: [all the screenshots](docs/SCREENSHOTS.md), by topic.
+
 ## Contents
 
 - [What it does](#what-it-does): [Reading and finding mail](#reading-and-finding-mail) · [Writing and sending](#writing-and-sending) · [Organising the inbox](#organising-the-inbox) · [Security and privacy](#security-and-privacy) · [Calendar, contacts, tasks, notes and news](#calendar-contacts-tasks-notes-and-news) · [The application](#the-application)
