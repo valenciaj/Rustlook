@@ -185,7 +185,7 @@ fn web_page(url: &str) -> gtk::Widget {
         true
     });
     view.load_uri(url);
-    view.upcast()
+    crate::link_address::overlay(&view)
 }
 
 /// Without WebKitGTK (macOS and Windows), a button that opens the item in the browser.

@@ -82,7 +82,7 @@ pub fn new(html: &str, remote_images: bool) -> gtk::Widget {
 
 #[cfg(target_os = "linux")]
 pub fn new(html: &str, remote_images: bool) -> gtk::Widget {
-    web_view(&page(html, remote_images)).upcast()
+    crate::link_address::overlay(&web_view(&page(html, remote_images)))
 }
 
 /// View with a page from [`wrap_html`].

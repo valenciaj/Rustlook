@@ -101,6 +101,7 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas.
   están en el llavero del sistema.
 - **Firma y cifrado** con OpenPGP (PGP/MIME) y S/MIME, creando las claves o importando las tuyas.
 - **Avisos** de phishing y de remitentes falsos, calculados en el equipo y sin enviar nada.
+- **La dirección de cada enlace**, en la esquina del mensaje al pasar el ratón, como en un navegador.
 - **Filtro de correo no deseado** que aprende de lo que marcas, también en el equipo.
 - **Copias de seguridad** de todo en un solo fichero cifrado, a mano o automáticas, para restaurar
   aquí o en otro equipo.

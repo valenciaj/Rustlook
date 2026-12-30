@@ -46,6 +46,8 @@ mod invitation_view;
 mod key_hint;
 mod keyboard_prefs;
 mod labels;
+#[cfg(target_os = "linux")]
+mod link_address;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "macos")]

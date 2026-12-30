@@ -102,8 +102,19 @@ mod check {
         gdk::Texture::from_filename(file).expect("there is no screenshot")
     }
 
-    /// Clicks that place of the screen (from 0 to 1) and, on Windows, presses Ctrl+K afterwards.
-    async fn click(x: f64, y: f64) {
+    /// Moves the pointer to that place of the screen (from 0 to 1). With `click`, it also clicks
+    /// and, on Windows, presses Ctrl+K afterwards.
+    async fn point(x: f64, y: f64, click: bool) {
+        let press = if click {
+            "[W.U]::mouse_event(2, 0, 0, 0, [System.UIntPtr]::Zero); \
+             [W.U]::mouse_event(4, 0, 0, 0, [System.UIntPtr]::Zero); \
+             Start-Sleep 2; [System.Windows.Forms.SendKeys]::SendWait('^k')"
+        } else {
+            // A real movement: placing the pointer is not always noticed.
+            "[W.U]::mouse_event(1, 2, 2, 0, [System.UIntPtr]::Zero)"
+        };
+        let events =
+            if click { ".mouseMoved, .leftMouseDown, .leftMouseUp" } else { ".mouseMoved" };
         let windows = format!(
             "Add-Type -Name U -Namespace W -MemberDefinition '\
              [DllImport(\"user32.dll\")] public static extern bool SetCursorPos(int x, int y); \
@@ -112,16 +123,16 @@ mod check {
              Add-Type -AssemblyName System.Windows.Forms; \
              $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; \
              [void][W.U]::SetCursorPos([int]($b.Width * {x}), [int]($b.Height * {y})); \
-             Start-Sleep 1; \
-             [W.U]::mouse_event(2, 0, 0, 0, [System.UIntPtr]::Zero); \
-             [W.U]::mouse_event(4, 0, 0, 0, [System.UIntPtr]::Zero); \
-             Start-Sleep 2; [System.Windows.Forms.SendKeys]::SendWait('^k')"
+             Start-Sleep 1; {press}"
         );
         let macos = format!(
             "import CoreGraphics; import Foundation; \
              let b = CGDisplayBounds(CGMainDisplayID()); \
              let p = CGPoint(x: b.width * {x}, y: b.height * {y}); \
-             for t in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] {{ \
+             let near = CGPoint(x: p.x + 3, y: p.y + 3); \
+             CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: near, \
+             mouseButton: .left)?.post(tap: .cghidEventTap); usleep(300000); \
+             for t in [CGEventType]([{events}]) {{ \
              CGEvent(mouseEventSource: nil, mouseType: t, mouseCursorPosition: p, \
              mouseButton: .left)?.post(tap: .cghidEventTap); usleep(300000) }}"
         );
@@ -148,6 +159,35 @@ mod check {
             .await
             .expect("could not click");
         glib::timeout_future(Duration::from_secs(2)).await;
+    }
+
+    /// Part of the bottom left of the page, in thousandths, that is no longer of its colour.
+    fn covered(screen: &gdk::Texture, page: Colour) -> usize {
+        let (width, height) = (screen.width() as usize, screen.height() as usize);
+        let mut data = vec![0; width * height * 4];
+        screen.download(&mut data, width * 4);
+        let is_page = |x: usize, y: usize| {
+            let p = &data[(y * width + x) * 4..][..4];
+            match page {
+                Colour::Blue => p[0] > 130 && p[1].max(p[2]) < 100,
+                Colour::Green => p[1] > 130 && p[0].max(p[2]) < 100,
+                Colour::Red => p[2] > 130 && p[0].max(p[1]) < 100,
+            }
+        };
+        // The page is the only thing with that colour: its edges are the first and last pixels.
+        let (mut left, mut right, mut bottom) = (width, 0, 0);
+        for y in 0..height {
+            for x in (0..width).filter(|x| is_page(*x, y)) {
+                (left, right, bottom) = (left.min(x), right.max(x), y);
+            }
+        }
+        if left >= right {
+            return 0;
+        }
+        let (columns, rows) = ((right - left) / 8, height / 60);
+        let corner = (bottom.saturating_sub(rows)..bottom)
+            .flat_map(|y| (left..left + columns).map(move |x| (x, y)));
+        corner.filter(|(x, y)| !is_page(*x, *y)).count() * 1000 / (columns * rows).max(1)
     }
 
     /// Part of the screen with that colour, in thousandths. Screens change colours slightly.
@@ -255,7 +295,14 @@ mod check {
         check("follows the size of the window", more > full * 5 / 4);
 
         // The window covers most of the screen, and the whole page is a link.
-        click(0.5, 0.5).await;
+        let before = covered(&screen, Colour::Blue);
+        point(0.5, 0.5, false).await;
+        let screen = screenshot(&folder.join("10-link.png")).await;
+        let after = covered(&screen, Colour::Blue);
+        println!("corner: {before}/1000 before, {after}/1000 on a link");
+        check("shows the address of the link", after > before + 300);
+
+        point(0.5, 0.5, true).await;
         let opened = OPENED.lock().unwrap().clone();
         println!("{opened:?}");
         let links = opened.iter().filter(|o| *o == "https://example.com/big").count();
@@ -263,7 +310,7 @@ mod check {
         if cfg!(windows) {
             check("shortcuts work after a click", opened.contains(&"key <Control>k".into()));
         }
-        let screen = screenshot(&folder.join("10-clicked.png")).await;
+        let screen = screenshot(&folder.join("11-clicked.png")).await;
         check("and the message stays", amount(&screen, Colour::Blue) > full * 5 / 4);
 
         window.close();
