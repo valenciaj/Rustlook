@@ -255,6 +255,10 @@ impl View {
             return;
         }
         *self.link.borrow_mut() = link;
+        self.show_address();
+    }
+
+    fn show_address(&self) {
         let Some(area) = self.area.borrow().upgrade() else { return };
         let area = area.downgrade();
         let (link, judge) = (self.link.borrow().clone(), self.judge.borrow().clone());
@@ -271,9 +275,14 @@ impl View {
         if self.shown.replace(place) == place {
             return;
         }
-        self.point_at(None);
         if let Err(e) = self.host.place(&self.webview, place) {
             tracing::warn!(error = %e, "could not move the web view");
+        }
+        if place.is_none() {
+            self.point_at(None);
+        } else if self.link.borrow().is_some() {
+            // The pointer may still be on the link, and Windows does not say so again.
+            self.show_address();
         }
     }
 }

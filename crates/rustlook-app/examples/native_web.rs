@@ -278,10 +278,12 @@ mod check {
         check("follows the size of the window", more > full * 5 / 4);
 
         // The window covers most of the screen, and the whole page is a link.
-        // The address of the link is red.
+        // The address of the link is red. The pointer may have been on it from the start.
+        point(0.5, 0.01, false).await;
+        let screen = screenshot(&folder.join("10-no-link.png")).await;
         let before = pixels(&screen, Colour::Red);
         point(0.5, 0.5, false).await;
-        let screen = screenshot(&folder.join("10-link.png")).await;
+        let screen = screenshot(&folder.join("11-link.png")).await;
         let after = pixels(&screen, Colour::Red);
         println!("red pixels: {before} before, {after} on a link");
         check("shows the address of the link", after > before + 2000);
@@ -294,7 +296,7 @@ mod check {
         if cfg!(windows) {
             check("shortcuts work after a click", opened.contains(&"key <Control>k".into()));
         }
-        let screen = screenshot(&folder.join("11-clicked.png")).await;
+        let screen = screenshot(&folder.join("12-clicked.png")).await;
         check("and the message stays", amount(&screen, Colour::Blue) > full * 5 / 4);
 
         window.close();
