@@ -1,11 +1,11 @@
 # Intel runner: the arm64 ones were not available when this was written. Homebrew no longer has
 # GTK 4 packages for Intel, so the libraries come from conda-forge.
+# Not for PRs, which only run the tests on Linux (ci.yml): here they run once merged into main.
 name: macOS
 on:
   push:
     branches: [main]
     tags: ['v*']
-  pull_request:
   workflow_dispatch:
 permissions:
   contents: read
