@@ -302,6 +302,7 @@ prefer_html = true
 remote_images = false
 phishing_warnings = true
 dangerous_sites = true
+after_removing = "next"  # tras borrar, archivar, mover o posponer: next (siguiente), previous (anterior) o nothing (nada)
 [compose]
 autosave_seconds = 30
 suggestions = 6

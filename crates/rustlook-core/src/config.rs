@@ -353,6 +353,32 @@ impl Default for MailConfig {
     }
 }
 
+/// What to open when the open message is deleted, archived, moved or snoozed.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AfterRemoving {
+    /// The one below in the list or, if it was the last one, the one above.
+    #[default]
+    Next,
+    /// The one above in the list or, if it was the first one, the one below.
+    Previous,
+    /// None: the reader stays empty.
+    Nothing,
+}
+
+impl AfterRemoving {
+    pub const ALL: [AfterRemoving; 3] =
+        [AfterRemoving::Next, AfterRemoving::Previous, AfterRemoving::Nothing];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            AfterRemoving::Next => tr("Open the next one"),
+            AfterRemoving::Previous => tr("Open the previous one"),
+            AfterRemoving::Nothing => tr("Open nothing"),
+        }
+    }
+}
+
 /// Reading messages.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -367,6 +393,8 @@ pub struct ReadingConfig {
     pub phishing_warnings: bool,
     /// Download the list of dangerous sites once a day, to mark the links that go to them.
     pub dangerous_sites: bool,
+    /// What to open when the open message leaves the list.
+    pub after_removing: AfterRemoving,
 }
 
 impl Default for ReadingConfig {
@@ -377,6 +405,7 @@ impl Default for ReadingConfig {
             remote_images: false,
             phishing_warnings: true,
             dangerous_sites: true,
+            after_removing: AfterRemoving::default(),
         }
     }
 }

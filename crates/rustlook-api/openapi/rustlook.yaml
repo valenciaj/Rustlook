@@ -4790,6 +4790,11 @@ components:
               type: boolean
               default: true
               description: 'Download the list of dangerous sites once a day, to mark the links that go to them.'
+            after_removing:
+              type: string
+              enum: [next, previous, nothing]
+              default: next
+              description: 'What to open when the open message is deleted, archived, moved or snoozed. At the end of the list, `next` opens the previous one; at the start, `previous` opens the next one.'
         threads:
           type: object
           description: 'Conversation threads.'

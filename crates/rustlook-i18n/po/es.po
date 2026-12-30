@@ -2268,6 +2268,14 @@ msgid "More actions"
 msgstr "Más acciones"
 
 #: rustlook-app/src/preferences.rs
+msgid "After deleting a message"
+msgstr "Después de borrar un mensaje"
+
+#: rustlook-app/src/preferences.rs
+msgid "Also after archiving, moving or snoozing it"
+msgstr "También al archivarlo, moverlo o posponerlo"
+
+#: rustlook-app/src/preferences.rs
 msgid "Pane sizes"
 msgstr "Tamaño de los paneles"
 
@@ -3214,6 +3222,18 @@ msgstr "Plegar la conversación"
 #: rustlook-app/src/thread_view.rs
 msgid "Junk mail"
 msgstr "No deseado"
+
+#: rustlook-core/src/config.rs
+msgid "Open the next one"
+msgstr "Abrir el siguiente"
+
+#: rustlook-core/src/config.rs
+msgid "Open the previous one"
+msgstr "Abrir el anterior"
+
+#: rustlook-core/src/config.rs
+msgid "Open nothing"
+msgstr "No abrir ninguno"
 
 #: rustlook-core/src/config.rs
 msgid "System default"

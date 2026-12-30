@@ -9,6 +9,7 @@ use crate::run_bg;
 use adw::prelude::*;
 use gtk::glib;
 use rustlook_core::MessageSummary;
+use rustlook_core::config::AfterRemoving;
 use rustlook_service::Service;
 use rustlook_service::bulk::BulkAction;
 use std::cell::{Cell, RefCell};
@@ -76,7 +77,70 @@ pub(super) fn takes_away(action: BulkAction) -> bool {
     )
 }
 
+/// Positions of the other rows, starting with the one to open when the one at `from` goes.
+fn neighbours(rows: usize, from: usize, after: AfterRemoving) -> Vec<usize> {
+    let (below, above) = (from + 1..rows, (0..from).rev());
+    match after {
+        AfterRemoving::Next => below.chain(above).collect(),
+        AfterRemoving::Previous => above.chain(below).collect(),
+        AfterRemoving::Nothing => Vec::new(),
+    }
+}
+
 impl MailView {
+    /// The messages that can be opened once these are gone, the best one first. None if the open
+    /// message stays.
+    pub(super) fn messages_after(&self, gone: &[i64]) -> Vec<i64> {
+        let after = self.service.settings().reading.after_removing;
+        let open = self.current_message.borrow().as_ref().map(|(m, _)| m.id);
+        let Some(open) = open.filter(|id| gone.contains(id)) else { return Vec::new() };
+        // Opening a draft is editing it.
+        if after == AfterRemoving::Nothing || self.in_drafts() {
+            return Vec::new();
+        }
+        // The list may no longer be the one the message was opened from.
+        let Some(from) = self.position_of(open) else { return Vec::new() };
+        let (messages, threads) = (self.message_rows.borrow(), self.thread_rows.borrow());
+        let left = |m: &&MessageSummary| !gone.contains(&m.id) && !self.leaving.is_leaving(m);
+        let is_child = |i: usize| {
+            let row = self.messages.row_at_index(i as i32);
+            row.is_some_and(|r| r.has_css_class("thread-child"))
+        };
+        let last_left = |i: usize| threads[i].messages.iter().rev().find(left).map(|m| m.id);
+        // The rest of a collapsed conversation keeps its row.
+        if let Some(id) = last_left(from).filter(|_| !is_child(from)) {
+            return vec![id];
+        }
+        // The row of its own expanded conversation is not another message.
+        let own = (0..from).rev().find(|i| !is_child(*i)).filter(|_| is_child(from));
+        let target = |i: usize| match is_child(i) {
+            true => messages.get(i).filter(left).map(|m| m.id),
+            false => last_left(i).filter(|_| Some(i) != own),
+        };
+        neighbours(messages.len(), from, after).into_iter().filter_map(target).collect()
+    }
+
+    /// Row of the message: in an expanded conversation, its own; in a collapsed one, that of the
+    /// conversation.
+    fn position_of(&self, id: i64) -> Option<usize> {
+        let (messages, threads) = (self.message_rows.borrow(), self.thread_rows.borrow());
+        let own = messages.iter().rposition(|m| m.id == id);
+        own.or_else(|| threads.iter().position(|t| t.messages.iter().any(|m| m.id == id)))
+    }
+
+    /// Opens the first of these messages that has a row, as a click would. Those of other folders
+    /// lose theirs when a single message is left of their conversation here.
+    pub(super) fn open_listed(&self, ids: &[i64]) {
+        // With several selected, opening one would forget the others.
+        if self.selection.active() {
+            return;
+        }
+        let at = ids.iter().find_map(|id| self.position_of(*id));
+        let Some(row) = at.and_then(|i| self.messages.row_at_index(i as i32)) else { return };
+        row.grab_focus();
+        self.messages.emit_by_name::<()>("row-activated", &[&row]);
+    }
+
     /// Hides the messages and leaves the action for the background.
     pub(super) fn take_away(self: &Rc<Self>, ids: &[i64], action: BulkAction) {
         let messages: Vec<Key> = {
@@ -88,6 +152,7 @@ impl MailView {
         self.leaving.messages.borrow_mut().extend(&messages);
         // Dragging a message that is not selected leaves the selection as it was.
         let selected = self.selected_messages().iter().all(|m| ids.contains(&m.id));
+        let next = self.messages_after(ids);
         let open = self.current_message.borrow().as_ref().map(|(m, _)| m.id);
         if open.is_some_and(|id| ids.contains(&id)) {
             self.clear_reader();
@@ -98,6 +163,7 @@ impl MailView {
         if selected {
             self.unselect();
         }
+        self.open_listed(&next);
         if messages.is_empty() {
             return;
         }
@@ -111,8 +177,12 @@ impl MailView {
     /// `false`, without touching anything, if there is more to change than whole rows.
     fn remove_rows(&self, messages: &[Key]) -> bool {
         let gone: Vec<usize> = {
-            let threads = self.thread_rows.borrow();
-            let has = |i: &usize| threads[*i].messages.iter().any(|m| messages.contains(&key(m)));
+            let (rows, threads) = (self.message_rows.borrow(), self.thread_rows.borrow());
+            // An expanded conversation also has rows for messages of other folders.
+            let has = |i: &usize| {
+                let own = rows.get(*i).into_iter();
+                own.chain(&threads[*i].messages).any(|m| messages.contains(&key(m)))
+            };
             let gone: Vec<usize> = (0..threads.len()).filter(has).collect();
             let alone = |i: &usize| {
                 let next = self.messages.row_at_index(*i as i32 + 1);
@@ -183,5 +253,21 @@ impl MailView {
         }
         self.work_ended();
         self.leaving.working.set(false);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_first_neighbour_is_the_next_one_or_the_previous_one_at_the_end() {
+        use AfterRemoving::{Next, Nothing, Previous};
+        assert_eq!(neighbours(4, 1, Next), [2, 3, 0]);
+        assert_eq!(neighbours(3, 2, Next), [1, 0]);
+        assert_eq!(neighbours(4, 2, Previous), [1, 0, 3]);
+        assert_eq!(neighbours(3, 0, Previous), [1, 2]);
+        assert!(neighbours(3, 1, Nothing).is_empty());
+        assert!(neighbours(1, 0, Next).is_empty());
     }
 }

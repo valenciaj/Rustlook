@@ -295,6 +295,7 @@ prefer_html = true
 remote_images = false
 phishing_warnings = true
 dangerous_sites = true
+after_removing = "next"  # after deleting, archiving, moving or snoozing: next, previous or nothing
 [compose]
 autosave_seconds = 30
 suggestions = 6
