@@ -191,9 +191,10 @@ fn combo(title: &str, subtitle: &str, names: &[&str], selected: usize) -> adw::C
 }
 
 /// Preferences → Appearance page. Changes are visible right away.
-pub fn page(dialog: &adw::PreferencesDialog, c: &Config) -> std::rc::Rc<Prefs> {
+pub fn page(dialog: &crate::prefs_dialog::PrefsDialog, c: &Config) -> std::rc::Rc<Prefs> {
     let a = &c.appearance;
     let page = adw::PreferencesPage::builder()
+        .name("appearance")
         .title(tr("Appearance"))
         .icon_name("applications-graphics-symbolic")
         .build();

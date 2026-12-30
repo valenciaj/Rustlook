@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Preferences > General > Conversations.
+//! Preferences > Receiving and reading > Conversations.
 
 use crate::icons::RowIcon;
 use adw::prelude::*;

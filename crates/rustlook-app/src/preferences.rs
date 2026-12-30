@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Preferences window: general settings, REST API, access tokens, OAuth
+//! Preferences: general, mail and calendar settings, REST API, access tokens, OAuth
 //! applications and CalDAV/CardDAV accounts.
 //!
 //! Edits `~/.config/rustlook/config.toml`. API changes take effect when
 //! Rustlook restarts; tokens work right away.
 
 use crate::icons::RowIcon;
+use crate::prefs_dialog::PrefsDialog;
 use adw::prelude::*;
 use rustlook_core::config::{AfterRemoving, ComposeFormat, Config, Layout, WeekStart};
 use rustlook_core::device_sync::rebase_settings;
@@ -30,14 +31,14 @@ pub fn present_at(window: &adw::ApplicationWindow, service: &Arc<Service>, open:
         Err(e) => return error_dialog(window, &e.to_string()),
     };
 
-    let dialog = adw::PreferencesDialog::builder().title(tr("Preferences")).build();
-    let general = General::build(&dialog, &loaded, service);
+    let dialog = PrefsDialog::new();
     let notifications = crate::notifications::Prefs::build(&dialog, service, &loaded);
     let appearance = crate::appearance::page(&dialog, &loaded);
     let keyboard = crate::keyboard_prefs::page(&dialog, &loaded);
     let task_prefs = crate::task_prefs::TaskPrefs::build(&dialog, &loaded);
     let note_prefs = crate::note_prefs::NotePrefs::build(&dialog, &loaded);
     let page = adw::PreferencesPage::builder()
+        .name("api")
         .title(tr("REST API"))
         .icon_name("network-server-symbolic")
         .build();
@@ -145,6 +146,7 @@ pub fn present_at(window: &adw::ApplicationWindow, service: &Arc<Service>, open:
 
     // ---------- Cloud accounts (OAuth) ----------
     let cloud = adw::PreferencesPage::builder()
+        .name("cloud")
         .title(tr("Cloud accounts"))
         .icon_name("network-workgroup-symbolic")
         .build();
@@ -185,19 +187,23 @@ pub fn present_at(window: &adw::ApplicationWindow, service: &Arc<Service>, open:
     microsoft.add(&m_id);
     cloud.add(&microsoft);
 
-    dav_page(&dialog, service);
     crate::crypto_prefs::page(&dialog, service);
     let labels = crate::labels::page(&dialog, service, &loaded);
     let feeds = crate::feeds_prefs::page(&dialog, &loaded);
     let import = crate::importer::page(&dialog, service, &loaded);
-    if let Some(name) = open {
-        dialog.set_visible_page_name(name);
-    }
     let sending = crate::send_later::page(&dialog, service, &loaded);
     let storage = crate::storage_prefs::StoragePrefs::build(&dialog, service, &loaded);
     crate::device_sync::page(&dialog, service);
     let translation = crate::translation_prefs::TranslationPrefs::build(&dialog, service, &loaded);
     let backup = crate::backup_prefs::BackupPrefs::build(&dialog, service, &loaded);
+    // After the pages it adds groups to.
+    let general = General::build(
+        &dialog,
+        &loaded,
+        service,
+        &[&notifications.background, &notifications.badge],
+    );
+    dialog.ready(open);
 
     // Save on close, only if something changed.
     {
@@ -254,17 +260,12 @@ pub fn present_at(window: &adw::ApplicationWindow, service: &Arc<Service>, open:
 }
 
 /// CalDAV/CardDAV accounts: list (sync, remove) and adding.
-fn dav_page(dialog: &adw::PreferencesDialog, service: &Arc<Service>) {
-    let page = adw::PreferencesPage::builder()
-        .title(tr("Calendars and contacts"))
-        .icon_name("x-office-calendar-symbolic")
-        .build();
-    dialog.add(&page);
+fn dav_groups(page: &adw::PreferencesPage, dialog: &PrefsDialog, service: &Arc<Service>) {
     let accounts = adw::PreferencesGroup::builder()
         .title(tr("CalDAV/CardDAV accounts"))
         .description(tr(
             "Nextcloud, Radicale, Fastmail, iCloud (with an app password)… They sync both \
-                ways (the interval is in General).",
+                ways.",
         ))
         .build();
     page.add(&accounts);
@@ -358,7 +359,7 @@ struct DavLists {
 }
 
 /// Google or Microsoft mail accounts whose calendar is not linked yet.
-fn refresh_google(lists: &DavLists, service: &Arc<Service>, dialog: &adw::PreferencesDialog) {
+fn refresh_google(lists: &DavLists, service: &Arc<Service>, dialog: &PrefsDialog) {
     let list = &lists.google;
     list.remove_all();
     let linked: Vec<i64> = service
@@ -416,7 +417,7 @@ fn refresh_google(lists: &DavLists, service: &Arc<Service>, dialog: &adw::Prefer
     }
 }
 
-fn refresh_dav(lists: &DavLists, service: &Arc<Service>, dialog: &adw::PreferencesDialog) {
+fn refresh_dav(lists: &DavLists, service: &Arc<Service>, dialog: &PrefsDialog) {
     refresh_google(lists, service, dialog);
     let list = &lists.accounts;
     list.remove_all();
@@ -506,7 +507,7 @@ fn refresh_dav(lists: &DavLists, service: &Arc<Service>, dialog: &adw::Preferenc
     }
 }
 
-/// "General" page: mail, reading, composing, calendar and auto-reply.
+/// Pages of general, mail and calendar settings, and the groups they add to other pages.
 /// Everything applies when Preferences closes, without restarting.
 struct General {
     mail_sync: adw::SpinRow,
@@ -569,12 +570,12 @@ fn switch(title: &str, subtitle: &str, active: bool) -> adw::SwitchRow {
 }
 
 impl General {
-    fn build(dialog: &adw::PreferencesDialog, c: &Config, service: &Arc<Service>) -> Self {
-        let page = adw::PreferencesPage::builder()
-            .title("General")
-            .icon_name("preferences-system-symbolic")
-            .build();
-        dialog.add(&page);
+    fn build(
+        dialog: &PrefsDialog,
+        c: &Config,
+        service: &Arc<Service>,
+        background: &[&adw::SwitchRow; 2],
+    ) -> Self {
         let g = Self {
             mail_sync: spin(
                 tr("Sync every (minutes)"),
@@ -789,35 +790,63 @@ impl General {
             snooze: crate::snooze::Prefs::new(c),
             spelling: crate::spelling_prefs::SpellingPrefs::build(c),
         };
-        let group = |title: &str, rows: &[&gtk::Widget]| {
+        let new_page = |name: &str, title: &str, icon: &str| {
+            let page = adw::PreferencesPage::builder().name(name).title(title).icon_name(icon);
+            let page = page.build();
+            dialog.add(&page);
+            page
+        };
+        let group = |page: &adw::PreferencesPage, title: &str, rows: &[&gtk::Widget]| {
             let gr = adw::PreferencesGroup::builder().title(title).build();
             for r in rows {
                 gr.add(*r);
             }
             page.add(&gr);
         };
-        let panes = pane_sizes_row(service);
-        group(tr("Layout"), &[g.layout.upcast_ref(), panes.upcast_ref(), g.avatars.upcast_ref()]);
-        group(tr("System"), &[crate::default_mail::row().upcast_ref()]);
+
+        let page = new_page("general", tr("General"), "preferences-system-symbolic");
         group(
-            tr("Mail"),
+            &page,
+            tr("System"),
+            &[
+                crate::default_mail::row().upcast_ref(),
+                background[0].upcast_ref(),
+                background[1].upcast_ref(),
+            ],
+        );
+        if let Some(page) = dialog.page("appearance") {
+            let panes = pane_sizes_row(service);
+            group(
+                &page,
+                tr("Layout"),
+                &[g.layout.upcast_ref(), panes.upcast_ref(), g.avatars.upcast_ref()],
+            );
+        }
+
+        let page = new_page("reading", tr("Receiving and reading"), "mail-unread-symbolic");
+        group(
+            &page,
+            tr("Receiving"),
             &[g.mail_sync.upcast_ref(), g.idle.upcast_ref(), g.page_size.upcast_ref()],
         );
         group(
+            &page,
             tr("Reading"),
             &[
                 g.mark_read.upcast_ref(),
                 g.prefer_html.upcast_ref(),
                 g.remote_images.upcast_ref(),
-                g.phishing.upcast_ref(),
-                g.dangerous_sites.upcast_ref(),
                 g.after_removing.upcast_ref(),
             ],
         );
+        group(&page, tr("Security"), &[g.phishing.upcast_ref(), g.dangerous_sites.upcast_ref()]);
         page.add(&g.threads.group);
         page.add(&g.snooze.group);
+
+        let page = new_page("composing", tr("Composing"), "document-edit-symbolic");
         group(
-            tr("Composing"),
+            &page,
+            tr("Messages"),
             &[
                 g.format.upcast_ref(),
                 g.keep_original_format.upcast_ref(),
@@ -828,22 +857,27 @@ impl General {
         );
         page.add(&g.spelling.group);
         page.add(&g.attachment_reminder.group);
-        page.add(&g.receipts.group);
+        if let Some(page) = dialog.page("sending") {
+            page.add(&g.receipts.group);
+            group(&page, tr("Auto-reply"), &[g.repeat_days.upcast_ref()]);
+        }
+
+        let page = new_page("calendar", tr("Calendars and contacts"), "x-office-calendar-symbolic");
         group(
-            tr("Calendar and contacts"),
-            &[
-                g.cal_sync.upcast_ref(),
-                g.conflicts.upcast_ref(),
-                g.cal_instant.upcast_ref(),
-                g.agenda_days.upcast_ref(),
-                g.week_start.upcast_ref(),
-                g.day_start.upcast_ref(),
-            ],
+            &page,
+            tr("Calendar"),
+            &[g.agenda_days.upcast_ref(), g.week_start.upcast_ref(), g.day_start.upcast_ref()],
         );
-        group(tr("Auto-reply"), &[g.repeat_days.upcast_ref()]);
+        group(
+            &page,
+            tr("Syncing"),
+            &[g.cal_sync.upcast_ref(), g.cal_instant.upcast_ref(), g.conflicts.upcast_ref()],
+        );
+        dav_groups(&page, dialog, service);
+
+        let page = new_page("junk", tr("Junk"), "mail-mark-junk-symbolic");
         {
             let gr = adw::PreferencesGroup::builder()
-                .title(tr("Junk"))
                 .description(tr("Learns from “Spam” and “Not spam”, and from what you move to \
                     or from Junk. Mail from your contacts is never set aside."))
                 .build();
@@ -906,6 +940,7 @@ impl General {
                 }
             });
         }
+        let page = new_page("archive", tr("Archive"), "folder-symbolic");
         g.archive.attach(&page, service);
         g
     }
@@ -1027,7 +1062,7 @@ fn refresh_tokens(list: &gtk::ListBox, service: &Arc<Service>) {
 }
 
 /// Shows the token only once, with a copy button.
-fn show_token(parent: &adw::PreferencesDialog, name: &str, token: &str) {
+fn show_token(parent: &PrefsDialog, name: &str, token: &str) {
     let label = gtk::Label::builder()
         .label(token)
         .selectable(true)

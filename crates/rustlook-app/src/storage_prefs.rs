@@ -4,6 +4,7 @@
 
 use crate::attachments::human_size;
 use crate::icons::RowIcon;
+use crate::prefs_dialog::PrefsDialog;
 use crate::run_bg;
 use adw::prelude::*;
 use gtk::glib;
@@ -56,7 +57,7 @@ fn entry(title: &str, text: &str) -> adw::EntryRow {
 }
 
 impl StoragePrefs {
-    pub fn build(dialog: &adw::PreferencesDialog, service: &Arc<Service>, c: &Config) -> Self {
+    pub fn build(dialog: &PrefsDialog, service: &Arc<Service>, c: &Config) -> Self {
         let s = &c.storage;
         let p = Self {
             service: service.clone(),
@@ -334,7 +335,7 @@ impl StoragePrefs {
     }
 
     /// Brings back the attachments that are only in the bucket.
-    fn restore_row(&self, dialog: &adw::PreferencesDialog) -> adw::ActionRow {
+    fn restore_row(&self, dialog: &PrefsDialog) -> adw::ActionRow {
         let (row, button) = action_row(
             tr("Bring attachments back to this computer"),
             "document-save-symbolic",
@@ -372,7 +373,7 @@ impl StoragePrefs {
     /// `upload` is disabled: it would change to the new one without copying.
     fn move_row(
         &self,
-        dialog: &adw::PreferencesDialog,
+        dialog: &PrefsDialog,
         shared: &gtk::ListBox,
         upload: &adw::ActionRow,
     ) -> adw::ActionRow {
@@ -450,7 +451,7 @@ impl StoragePrefs {
     }
 
     /// Uploads now, with the settings on screen.
-    fn upload_row(&self, dialog: &adw::PreferencesDialog) -> adw::ActionRow {
+    fn upload_row(&self, dialog: &PrefsDialog) -> adw::ActionRow {
         let row = adw::ActionRow::builder()
             .title(tr("Upload now"))
             .subtitle(tr("Otherwise, it is done in the background after syncing mail"))
@@ -524,12 +525,12 @@ fn result_text(r: rustlook_service::Result<MoveReport>, done: &str) -> String {
     }
 }
 
-fn toast(dialog: &adw::PreferencesDialog, text: &str) {
+fn toast(dialog: &PrefsDialog, text: &str) {
     // Long enough to be read: it comes after a long wait.
     dialog.add_toast(adw::Toast::builder().title(text).use_markup(false).timeout(10).build());
 }
 
-fn refresh_shared(list: &gtk::ListBox, service: &Arc<Service>, dialog: &adw::PreferencesDialog) {
+fn refresh_shared(list: &gtk::ListBox, service: &Arc<Service>, dialog: &PrefsDialog) {
     list.remove_all();
     let files = service.store().shared_files().unwrap_or_default();
     if files.is_empty() {

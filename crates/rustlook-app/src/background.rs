@@ -136,7 +136,7 @@ fn explain_once(service: &Arc<Service>) {
     app.send_notification(Some(NOTICE_ID), &n);
 }
 
-/// Row of Preferences → Notifications.
+/// Row of Preferences → General.
 pub fn row(c: &Config) -> adw::SwitchRow {
     adw::SwitchRow::builder()
         .title(tr("Keep running when the window is closed"))
@@ -154,7 +154,7 @@ pub fn row(c: &Config) -> adw::SwitchRow {
         .with_icon("view-restore-symbolic")
 }
 
-/// Row of Preferences → Notifications, only where the system has somewhere to show it.
+/// Row of Preferences → General, only where the system has somewhere to show it.
 pub fn badge_row(c: &Config) -> adw::SwitchRow {
     adw::SwitchRow::builder()
         .title(tr("Unread messages on the icon"))

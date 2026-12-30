@@ -71,6 +71,7 @@ mod phishing_view;
 mod piece_dialog;
 mod pim_files;
 mod preferences;
+mod prefs_dialog;
 mod print;
 mod quote_view;
 mod receipts;

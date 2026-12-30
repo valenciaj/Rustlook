@@ -19,6 +19,7 @@ msgid "Port"
 msgstr ""
 
 #: rustlook-app/src/account_dialog.rs
+#: rustlook-app/src/preferences.rs
 msgid "Security"
 msgstr ""
 
@@ -477,13 +478,6 @@ msgstr ""
 
 #: rustlook-app/src/archive_prefs.rs
 msgid "Archive old mail now"
-msgstr ""
-
-#: rustlook-app/src/archive_prefs.rs
-#: rustlook-app/src/mail_view/selection.rs
-#: rustlook-app/src/mail_view.rs
-#: rustlook-app/src/thread_view.rs
-msgid "Archive"
 msgstr ""
 
 #: rustlook-app/src/archive_prefs.rs
@@ -1070,6 +1064,7 @@ msgstr ""
 #: rustlook-app/src/module_rail.rs
 #: rustlook-app/src/notifications.rs
 #: rustlook-app/src/pim_files.rs
+#: rustlook-app/src/preferences.rs
 #: rustlook-core/src/webhooks.rs
 #: rustlook-service/src/graph.rs
 msgid "Calendar"
@@ -2054,7 +2049,7 @@ msgstr ""
 #: rustlook-app/src/main.rs
 #: rustlook-app/src/menubar.rs
 #: rustlook-app/src/module_rail.rs
-#: rustlook-app/src/preferences.rs
+#: rustlook-app/src/prefs_dialog.rs
 #: rustlook-core/src/webhooks.rs
 msgid "Mail"
 msgstr ""
@@ -2789,6 +2784,7 @@ msgstr ""
 #: rustlook-app/src/mail_view.rs
 #: rustlook-app/src/module_rail.rs
 #: rustlook-app/src/preferences.rs
+#: rustlook-app/src/prefs_dialog.rs
 #: rustlook-app/src/shortcuts.rs
 #: rustlook-app/src/tray.rs
 msgid "Preferences"
@@ -3207,6 +3203,7 @@ msgid "Restore all"
 msgstr ""
 
 #: rustlook-app/src/keyboard_prefs.rs
+#: rustlook-app/src/preferences.rs
 msgid "General"
 msgstr ""
 
@@ -3612,6 +3609,13 @@ msgstr ""
 
 #: rustlook-app/src/mail_view/selection.rs
 #: rustlook-app/src/mail_view.rs
+#: rustlook-app/src/preferences.rs
+#: rustlook-app/src/thread_view.rs
+msgid "Archive"
+msgstr ""
+
+#: rustlook-app/src/mail_view/selection.rs
+#: rustlook-app/src/mail_view.rs
 #: rustlook-app/src/shortcuts.rs
 #: rustlook-app/src/snooze.rs
 msgid "Snooze"
@@ -3837,6 +3841,7 @@ msgstr ""
 
 #: rustlook-app/src/mail_view.rs
 #: rustlook-app/src/palette.rs
+#: rustlook-app/src/prefs_dialog.rs
 msgid "No results"
 msgstr ""
 
@@ -4528,15 +4533,11 @@ msgid "The network address is not valid; it has not been saved."
 msgstr ""
 
 #: rustlook-app/src/preferences.rs
-msgid "Calendars and contacts"
-msgstr ""
-
-#: rustlook-app/src/preferences.rs
 msgid "CalDAV/CardDAV accounts"
 msgstr ""
 
 #: rustlook-app/src/preferences.rs
-msgid "Nextcloud, Radicale, Fastmail, iCloud (with an app password)… They sync both ways (the interval is in General)."
+msgid "Nextcloud, Radicale, Fastmail, iCloud (with an app password)… They sync both ways."
 msgstr ""
 
 #: rustlook-app/src/preferences.rs
@@ -4838,7 +4839,24 @@ msgid "Layout"
 msgstr ""
 
 #: rustlook-app/src/preferences.rs
-msgid "Calendar and contacts"
+msgid "Receiving and reading"
+msgstr ""
+
+#: rustlook-app/src/preferences.rs
+msgid "Receiving"
+msgstr ""
+
+#: rustlook-app/src/preferences.rs
+#: rustlook-service/src/export.rs
+msgid "Messages"
+msgstr ""
+
+#: rustlook-app/src/preferences.rs
+msgid "Calendars and contacts"
+msgstr ""
+
+#: rustlook-app/src/preferences.rs
+msgid "Syncing"
 msgstr ""
 
 #: rustlook-app/src/preferences.rs
@@ -4898,6 +4916,27 @@ msgstr ""
 
 #: rustlook-app/src/preferences.rs
 msgid "Copy it now: it will not be shown again."
+msgstr ""
+
+#: rustlook-app/src/prefs_dialog.rs
+#: rustlook-core/src/webhooks.rs
+msgid "Application"
+msgstr ""
+
+#: rustlook-app/src/prefs_dialog.rs
+msgid "Organiser"
+msgstr ""
+
+#: rustlook-app/src/prefs_dialog.rs
+msgid "Your data"
+msgstr ""
+
+#: rustlook-app/src/prefs_dialog.rs
+msgid "Advanced"
+msgstr ""
+
+#: rustlook-app/src/prefs_dialog.rs
+msgid "Search settings"
 msgstr ""
 
 #: rustlook-app/src/print.rs
@@ -7566,10 +7605,6 @@ msgid "An account syncs again"
 msgstr ""
 
 #: rustlook-core/src/webhooks.rs
-msgid "Application"
-msgstr ""
-
-#: rustlook-core/src/webhooks.rs
 msgid "Rustlook starts"
 msgstr ""
 
@@ -8157,10 +8192,6 @@ msgstr ""
 #: rustlook-service/src/export.rs
 #, python-brace-format
 msgid "could not write {path}: {e}"
-msgstr ""
-
-#: rustlook-service/src/export.rs
-msgid "Messages"
 msgstr ""
 
 #: rustlook-service/src/export.rs

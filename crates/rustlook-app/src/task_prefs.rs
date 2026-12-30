@@ -23,9 +23,10 @@ pub struct TaskPrefs {
 }
 
 impl TaskPrefs {
-    pub fn build(dialog: &adw::PreferencesDialog, c: &Config) -> Self {
+    pub fn build(dialog: &crate::prefs_dialog::PrefsDialog, c: &Config) -> Self {
         let t = &c.tasks;
         let page = adw::PreferencesPage::builder()
+            .name("tasks")
             .title(tr("Tasks"))
             .icon_name("object-select-symbolic")
             .build();

@@ -238,7 +238,7 @@ fn shown(name: &str, v: &Value, all_day: bool) -> String {
     }
 }
 
-/// Preferences > General > Calendar and contacts.
+/// Preferences > Calendars and contacts.
 pub fn policy_row(c: &Config) -> adw::ComboRow {
     let row = adw::ComboRow::builder()
         .title(tr("If the same was changed here and on the server"))

@@ -121,7 +121,7 @@ fn items() -> Vec<Item> {
 }
 
 /// Lower case and without accents.
-fn fold(text: &str) -> String {
+pub fn fold(text: &str) -> String {
     let apart = glib::normalize(text.to_lowercase(), glib::NormalizeMode::Default);
     apart.chars().filter(|c| !('\u{300}'..='\u{36f}').contains(c)).collect()
 }

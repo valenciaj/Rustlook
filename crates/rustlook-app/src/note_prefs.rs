@@ -21,9 +21,13 @@ pub struct NotePrefs {
 }
 
 impl NotePrefs {
-    pub fn build(dialog: &adw::PreferencesDialog, c: &Config) -> Self {
+    pub fn build(dialog: &crate::prefs_dialog::PrefsDialog, c: &Config) -> Self {
         let n = &c.notes;
-        let page = adw::PreferencesPage::builder().title(tr("Notes")).icon_name(ICON).build();
+        let page = adw::PreferencesPage::builder()
+            .name("notes")
+            .title(tr("Notes"))
+            .icon_name(ICON)
+            .build();
         dialog.add(&page);
         let sort = adw::ComboRow::builder()
             .title(tr("Sort"))

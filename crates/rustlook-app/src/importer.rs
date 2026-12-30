@@ -3,6 +3,7 @@
 //! Outlook PST files into an account.
 
 use crate::icons::RowIcon;
+use crate::prefs_dialog::PrefsDialog;
 use crate::run_bg;
 use adw::prelude::*;
 use gtk::{gio, glib};
@@ -56,7 +57,7 @@ fn kind_name(kind: SourceKind) -> &'static str {
     }
 }
 
-pub fn page(dialog: &adw::PreferencesDialog, service: &Arc<Service>, c: &Config) -> Prefs {
+pub fn page(dialog: &PrefsDialog, service: &Arc<Service>, c: &Config) -> Prefs {
     let page = adw::PreferencesPage::builder()
         .name(PAGE_NAME)
         .title(tr("Import"))
@@ -223,12 +224,7 @@ pub fn page(dialog: &adw::PreferencesDialog, service: &Arc<Service>, c: &Config)
 }
 
 /// Import dialog: destination account, folders and progress.
-fn wizard(
-    parent: &adw::PreferencesDialog,
-    service: &Arc<Service>,
-    kind: SourceKind,
-    path: PathBuf,
-) {
+fn wizard(parent: &PrefsDialog, service: &Arc<Service>, kind: SourceKind, path: PathBuf) {
     let accounts = service.store().accounts().unwrap_or_default();
     if accounts.is_empty() {
         parent.add_toast(adw::Toast::new(tr("Add an account first (Accounts)")));

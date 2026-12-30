@@ -655,8 +655,13 @@ pub fn preset_icon(p: SendLaterPreset) -> &'static str {
     }
 }
 
-pub fn page(dialog: &adw::PreferencesDialog, service: &Arc<Service>, c: &Config) -> Prefs {
+pub fn page(
+    dialog: &crate::prefs_dialog::PrefsDialog,
+    service: &Arc<Service>,
+    c: &Config,
+) -> Prefs {
     let page = adw::PreferencesPage::builder()
+        .name("sending")
         .title(tr("Sending"))
         .icon_name("mail-send-symbolic")
         .build();

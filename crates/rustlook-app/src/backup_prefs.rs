@@ -3,6 +3,7 @@
 
 use crate::attachments::human_size;
 use crate::icons::RowIcon;
+use crate::prefs_dialog::PrefsDialog;
 use crate::{backup_ui, run_bg};
 use adw::prelude::*;
 use gtk::glib;
@@ -41,13 +42,14 @@ fn action_row(title: &str, icon: &str, action: &str) -> (adw::ActionRow, gtk::Bu
     (row, button)
 }
 
-fn toast(dialog: &adw::PreferencesDialog, text: &str) {
+fn toast(dialog: &PrefsDialog, text: &str) {
     dialog.add_toast(adw::Toast::builder().title(text).use_markup(false).timeout(10).build());
 }
 
 impl BackupPrefs {
-    pub fn build(dialog: &adw::PreferencesDialog, service: &Arc<Service>, c: &Config) -> Rc<Self> {
+    pub fn build(dialog: &PrefsDialog, service: &Arc<Service>, c: &Config) -> Rc<Self> {
         let page = adw::PreferencesPage::builder()
+            .name("backups")
             .title(tr("Backups"))
             .icon_name("drive-harddisk-symbolic")
             .build();
@@ -170,7 +172,7 @@ impl BackupPrefs {
         });
     }
 
-    async fn choose_folder(self: &Rc<Self>, dialog: &adw::PreferencesDialog) {
+    async fn choose_folder(self: &Rc<Self>, dialog: &PrefsDialog) {
         let window = dialog.root().and_downcast::<gtk::Window>();
         let picker = gtk::FileDialog::builder().title(tr("Folder of the backups")).build();
         let picked = picker.select_folder_future(window.as_ref()).await;
@@ -183,7 +185,7 @@ impl BackupPrefs {
         self.refresh();
     }
 
-    async fn change_password(self: &Rc<Self>, dialog: &adw::PreferencesDialog) {
+    async fn change_password(self: &Rc<Self>, dialog: &PrefsDialog) {
         let Some(password) = backup_ui::ask_new_password(dialog).await else { return };
         let svc = self.service.clone();
         if let Err(e) = run_bg(async move { svc.set_backup_password(&password).await }).await {
@@ -192,7 +194,7 @@ impl BackupPrefs {
         self.refresh();
     }
 
-    async fn run_now(self: &Rc<Self>, dialog: &adw::PreferencesDialog) {
+    async fn run_now(self: &Rc<Self>, dialog: &PrefsDialog) {
         self.use_values();
         self.run.set_sensitive(false);
         self.now.set_subtitle(tr("Making the backup…"));
@@ -205,7 +207,7 @@ impl BackupPrefs {
 }
 
 /// Making and restoring by hand.
-fn manual_group(dialog: &adw::PreferencesDialog, service: &Arc<Service>) -> adw::PreferencesGroup {
+fn manual_group(dialog: &PrefsDialog, service: &Arc<Service>) -> adw::PreferencesGroup {
     let group = adw::PreferencesGroup::builder()
         .title(tr("Backup"))
         .description(tr(
@@ -251,7 +253,7 @@ fn manual_group(dialog: &adw::PreferencesDialog, service: &Arc<Service>) -> adw:
 
 /// Going back to what there was before the last restore, or deleting it.
 fn undo_row(
-    dialog: &adw::PreferencesDialog,
+    dialog: &PrefsDialog,
     service: &Arc<Service>,
     group: &adw::PreferencesGroup,
     size: u64,
