@@ -63,8 +63,8 @@ struct MailView {
     thread_rows: RefCell<Vec<rustlook_core::Thread>>,
     /// The view itself, for the signals created when loading the list.
     this: RefCell<std::rc::Weak<MailView>>,
-    /// Expanded threads (by their first message), to keep them when the list reloads.
-    expanded: RefCell<std::collections::HashSet<String>>,
+    /// Whether threads start expanded (the setting) and which ones the user left the other way.
+    expansion: RefCell<crate::thread_view::Expansion>,
     list_page: adw::NavigationPage,
     reader_page: adw::NavigationPage,
     folders_page: adw::NavigationPage,
@@ -267,7 +267,7 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         message_rows: RefCell::default(),
         thread_rows: RefCell::default(),
         this: RefCell::default(),
-        expanded: RefCell::default(),
+        expansion: RefCell::default(),
         list_page,
         reader_page,
         folders_page,
@@ -994,9 +994,10 @@ impl MailView {
         empty.set_description(error.as_deref());
         self.messages.set_placeholder(Some(&empty));
         *self.message_rows.borrow_mut() = list;
-        let all = self.service.settings().threads.expanded;
+        self.expansion.borrow_mut().set_default(self.service.settings().threads.expanded);
         for (b, key) in expanders {
-            if all || self.expanded.borrow().contains(&key) {
+            let open = self.expansion.borrow().is_open(&key);
+            if open {
                 b.set_active(true);
             }
         }
@@ -1029,9 +1030,8 @@ impl MailView {
         }
         let Some(t) = self.thread_rows.borrow().get(idx as usize).cloned() else { return };
         let at = idx as usize + 1;
-        let key = crate::thread_view::key(&t);
+        self.expansion.borrow_mut().set_open(crate::thread_view::key(&t), open);
         if open {
-            self.expanded.borrow_mut().insert(key);
             let mut tree = crate::thread_view::full_thread(&self.service, &t);
             tree.retain(|(_, m, _)| !self.leaving.is_leaving(m));
             let mut rows = self.message_rows.borrow_mut();
@@ -1044,7 +1044,6 @@ impl MailView {
                 threads.insert(at + k, t.clone());
             }
         } else {
-            self.expanded.borrow_mut().remove(&key);
             // The expanded rows following the thread's row are removed.
             self.change_selection(|| {
                 loop {

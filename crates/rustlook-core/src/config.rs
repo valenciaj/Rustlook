@@ -392,7 +392,7 @@ pub struct ThreadsConfig {
     pub newest_first: bool,
     /// Nested view: each thread expands in the list as a reply tree.
     pub nested: bool,
-    /// Threads expanded when the folder is opened.
+    /// Threads expanded in the list from the start; otherwise, collapsed.
     pub expanded: bool,
 }
 

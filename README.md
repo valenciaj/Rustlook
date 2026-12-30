@@ -517,8 +517,8 @@ first unread one. The arrow on the left expands the thread as a reply tree (nest
 In the reader, a strip with the whole conversation, including your replies in Sent, lets
 you jump from one message to another.
 
-In Preferences > General > Conversations: whether to group, nested view, threads expanded
-on open, group by subject too ("Re: Report" with "Report"), include other folders and the
+In Preferences > General > Conversations: whether to group, nested view, nested messages
+collapsed or expanded, group by subject too ("Re: Report" with "Report"), include other folders and the
 order. In the API: `GET /v1/folders/{id}/threads` and `GET /v1/messages/{id}/thread`.
 
 ### Labels and virtual folders

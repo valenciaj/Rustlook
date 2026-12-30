@@ -530,8 +530,8 @@ primero sin leer. La flecha de la izquierda despliega el hilo como árbol de res
 (vista anidada). En el lector, una tira con toda la conversación, incluidas tus
 respuestas de Enviados, permite saltar de un mensaje a otro.
 
-En Preferencias > General > Conversaciones: agrupar o no, vista anidada, hilos
-desplegados al abrir, agrupar también por asunto («Re: Informe» con «Informe»), incluir
+En Preferencias > General > Conversaciones: agrupar o no, vista anidada, correos
+anidados colapsados o expandidos, agrupar también por asunto («Re: Informe» con «Informe»), incluir
 otras carpetas y el orden. En la API: `GET /v1/folders/{id}/threads` y
 `GET /v1/messages/{id}/thread`.
 
