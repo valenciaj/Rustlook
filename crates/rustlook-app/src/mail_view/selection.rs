@@ -22,7 +22,7 @@ use std::rc::Rc;
 const ADD: Mods = if cfg!(target_os = "macos") { Mods::META_MASK } else { Mods::CONTROL_MASK };
 
 /// What the list shows; the selection is only kept while it is the same.
-type Listed = (Option<Entry>, Option<SearchCriteria>);
+pub(super) type Listed = (Option<Entry>, Option<SearchCriteria>);
 
 pub(super) struct Selection {
     /// The bar is showing: the actions are for the selected messages, not for the open one.
@@ -618,6 +618,11 @@ impl MailView {
             }
         }
         Some(kept)
+    }
+
+    /// What the list shows, since it was last rebuilt.
+    pub(super) fn listed(&self) -> Option<Listed> {
+        self.selection.listed.borrow().clone()
     }
 
     /// After rebuilding the list.
