@@ -3196,12 +3196,20 @@ msgid "Expands each thread in the list as a reply tree"
 msgstr "Despliega cada hilo en la lista como árbol de respuestas"
 
 #: rustlook-app/src/thread_prefs.rs
-msgid "Threads expanded"
-msgstr "Hilos desplegados"
+msgid "Show nested messages"
+msgstr "Mostrar los correos anidados"
 
 #: rustlook-app/src/thread_prefs.rs
-msgid "When opening a folder"
-msgstr "Al abrir una carpeta"
+msgid "The arrow of each conversation changes only that one"
+msgstr "La flecha de cada conversación cambia solo esa"
+
+#: rustlook-app/src/thread_prefs.rs
+msgid "Collapsed"
+msgstr "Colapsados"
+
+#: rustlook-app/src/thread_prefs.rs
+msgid "Expanded"
+msgstr "Expandidos"
 
 #: rustlook-app/src/thread_view.rs
 msgid "{} messages in the conversation"

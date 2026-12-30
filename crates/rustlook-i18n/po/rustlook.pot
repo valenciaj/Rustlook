@@ -6765,11 +6765,19 @@ msgid "Expands each thread in the list as a reply tree"
 msgstr ""
 
 #: rustlook-app/src/thread_prefs.rs
-msgid "Threads expanded"
+msgid "Show nested messages"
 msgstr ""
 
 #: rustlook-app/src/thread_prefs.rs
-msgid "When opening a folder"
+msgid "The arrow of each conversation changes only that one"
+msgstr ""
+
+#: rustlook-app/src/thread_prefs.rs
+msgid "Collapsed"
+msgstr ""
+
+#: rustlook-app/src/thread_prefs.rs
+msgid "Expanded"
 msgstr ""
 
 #: rustlook-app/src/thread_view.rs

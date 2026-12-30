@@ -13,7 +13,7 @@ pub struct ThreadPrefs {
     other_folders: adw::SwitchRow,
     newest_first: adw::SwitchRow,
     nested: adw::SwitchRow,
-    expanded: adw::SwitchRow,
+    expanded: adw::ComboRow,
 }
 
 fn switch(title: &str, subtitle: &str, active: bool) -> adw::SwitchRow {
@@ -55,11 +55,22 @@ impl ThreadPrefs {
                 t.nested,
             )
             .with_icon("format-indent-more-symbolic"),
-            expanded: switch(tr("Threads expanded"), tr("When opening a folder"), t.expanded)
+            expanded: adw::ComboRow::builder()
+                .title(tr("Show nested messages"))
+                .subtitle(tr("The arrow of each conversation changes only that one"))
+                .model(&gtk::StringList::new(&[tr("Collapsed"), tr("Expanded")]))
+                .selected(u32::from(t.expanded))
+                .build()
                 .with_icon("view-list-bullet-symbolic"),
         };
-        let rows =
-            [&p.enabled, &p.nested, &p.expanded, &p.by_subject, &p.other_folders, &p.newest_first];
+        let rows: [&gtk::Widget; 6] = [
+            p.enabled.upcast_ref(),
+            p.nested.upcast_ref(),
+            p.expanded.upcast_ref(),
+            p.by_subject.upcast_ref(),
+            p.other_folders.upcast_ref(),
+            p.newest_first.upcast_ref(),
+        ];
         for r in rows {
             p.group.add(r);
         }
@@ -87,6 +98,6 @@ impl ThreadPrefs {
         c.threads.other_folders = self.other_folders.is_active();
         c.threads.newest_first = self.newest_first.is_active();
         c.threads.nested = self.nested.is_active();
-        c.threads.expanded = self.expanded.is_active();
+        c.threads.expanded = self.expanded.selected() == 1;
     }
 }

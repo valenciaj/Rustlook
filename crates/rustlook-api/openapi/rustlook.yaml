@@ -4819,7 +4819,7 @@ components:
             expanded:
               type: boolean
               default: false
-              description: 'Threads expanded when the folder is opened.'
+              description: 'Threads expanded in the list from the start; otherwise, collapsed.'
         compose:
           type: object
           description: 'Composing.'
