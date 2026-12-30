@@ -73,8 +73,8 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas.
 
 ### Organizar la bandeja
 
-- **Carpetas**: crearlas, renombrarlas y borrarlas, con subcarpetas, y vaciar la papelera (clic
-  derecho en una carpeta).
+- **Carpetas**: crearlas, renombrarlas y borrarlas, con subcarpetas, y vaciar la papelera y el correo
+  no deseado (clic derecho en una carpeta).
 - **Etiquetas** de colores, con las teclas 1 a 9, guardadas en el servidor y compatibles con Thunderbird.
 - **Carpetas virtuales**: búsquedas guardadas que siempre están al día.
 - **Reglas** por remitente, destinatario o asunto: mover, etiquetar, marcar como leído, destacar o borrar.

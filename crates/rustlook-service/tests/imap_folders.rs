@@ -46,7 +46,7 @@ async fn create_rename_delete_and_empty() {
         all.into_iter().find(|f| f.role == Some(r)).unwrap()
     };
     let trash = role(FolderRole::Trash);
-    svc.empty_trash(trash.id).await.unwrap();
+    svc.empty_folder(trash.id).await.unwrap();
 
     // Create, with accents and inside another one.
     let tag = format!("Año & más {}", std::process::id());
@@ -87,11 +87,11 @@ async fn create_rename_delete_and_empty() {
     svc.rename_folder(child.id, "Recibos").await.unwrap();
     assert!(folder(&format!("{tag} bis/Recibos")).is_some());
 
-    // The special ones are left alone, and only the Trash is emptied.
+    // The special ones are left alone, and only the Trash and Junk are emptied.
     let inbox = role(FolderRole::Inbox);
     assert!(matches!(svc.rename_folder(inbox.id, "x").await, Err(Error::Invalid(_))));
     assert!(matches!(svc.delete_folder(trash.id).await, Err(Error::Invalid(_))));
-    assert!(matches!(svc.empty_trash(inbox.id).await, Err(Error::Invalid(_))));
+    assert!(matches!(svc.empty_folder(inbox.id).await, Err(Error::Invalid(_))));
 
     // Delete: the messages go to the Trash, also those not downloaded yet.
     let raw = b"From: x@example.org\r\nSubject: nuevo\r\n\r\nhola\r\n";
@@ -112,8 +112,21 @@ async fn create_rename_delete_and_empty() {
     let old = folder("Trash/Vieja").unwrap();
     assert!(svc.folder_deletion(old.id).await.unwrap().forever);
     svc.delete_folder(old.id).await.unwrap();
-    assert_eq!(svc.empty_trash(trash.id).await.unwrap(), 4);
+    assert_eq!(svc.empty_folder(trash.id).await.unwrap(), 4);
     svc.sync_account(acc.id).await.unwrap();
     assert_eq!(role(FolderRole::Trash).total_count, 0);
     assert!(folder("Trash/Otra").is_none());
+
+    // Junk is emptied the same way, without going through the Trash.
+    let junk = role(FolderRole::Junk);
+    svc.empty_folder(junk.id).await.unwrap();
+    for _ in 0..3 {
+        c.append(&junk.path, None, raw).await.unwrap();
+    }
+    svc.sync_account(acc.id).await.unwrap();
+    assert_eq!(role(FolderRole::Junk).total_count, 3);
+    assert_eq!(svc.empty_folder(junk.id).await.unwrap(), 3);
+    svc.sync_account(acc.id).await.unwrap();
+    assert_eq!(role(FolderRole::Junk).total_count, 0);
+    assert_eq!(role(FolderRole::Trash).total_count, 0);
 }

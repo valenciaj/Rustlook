@@ -73,8 +73,8 @@ Status: the four phases of the [plan](PLAN.md) are done.
 
 ### Organising the inbox
 
-- **Folders**: create, rename and delete them, with subfolders, and empty the Trash (right click on
-  a folder).
+- **Folders**: create, rename and delete them, with subfolders, and empty the Trash and Junk (right
+  click on a folder).
 - **Labels** in colours, with keys 1 to 9, stored on the server and compatible with Thunderbird.
 - **Virtual folders**: saved searches that are always up to date.
 - **Rules** by sender, recipient or subject: move, label, mark as read, star or delete.

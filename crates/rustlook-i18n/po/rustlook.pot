@@ -3450,6 +3450,10 @@ msgid "Empty Trash…"
 msgstr ""
 
 #: rustlook-app/src/mail_view/folders.rs
+msgid "Empty Junk…"
+msgstr ""
+
+#: rustlook-app/src/mail_view/folders.rs
 msgid "Top level"
 msgstr ""
 
@@ -3491,7 +3495,15 @@ msgid "Folder deleted"
 msgstr ""
 
 #: rustlook-app/src/mail_view/folders.rs
-msgid "Everything in it, including its subfolders, will be deleted permanently."
+msgid "Empty Junk?"
+msgstr ""
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "Empty Junk"
+msgstr ""
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "Junk is empty"
 msgstr ""
 
 #: rustlook-app/src/mail_view/folders.rs
@@ -3504,6 +3516,10 @@ msgstr ""
 
 #: rustlook-app/src/mail_view/folders.rs
 msgid "The Trash is empty"
+msgstr ""
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "Everything in it, including its subfolders, will be deleted permanently."
 msgstr ""
 
 #: rustlook-app/src/mail_view/folders.rs
@@ -8028,7 +8044,7 @@ msgid "the folder still has messages, so it has not been deleted"
 msgstr ""
 
 #: rustlook-service/src/folders.rs
-msgid "only the Trash can be emptied"
+msgid "only the Trash and Junk can be emptied"
 msgstr ""
 
 #: rustlook-service/src/graph.rs
