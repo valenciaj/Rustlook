@@ -147,7 +147,7 @@ const PRIMARY: Mods = if MAC { Mods::META_MASK } else { Mods::CONTROL_MASK };
 pub static COMMANDS: &[Info] = &[
     info(
         Palette,
-        "system-run-symbolic",
+        "utilities-terminal-symbolic",
         "palette",
         Scope::Menu,
         msg!("Command palette"),
