@@ -1,3 +1,18 @@
+rustlook (0.6.0-1) noble; urgency=medium
+
+  * Messages in other languages can be translated with OpenAI. Jev detects the
+    language. Off by default; it needs your own API keys.
+  * The address of the link under the pointer is shown, in yellow if it is not
+    the sender's site and in red if it is a known dangerous one.
+  * Deleting, archiving, moving or snoozing the open message opens the next
+    one. Preferences can change it to the previous one or none.
+  * Conversations can start collapsed or expanded, and each one keeps the state
+    you give it.
+  * The Junk folder can be emptied, like the Trash.
+  * The command palette has its own icon.
+
+ -- Rustlook Project <valenciaj@users.noreply.github.com>  Wed, 30 Dec 2026 12:00:00 +0100
+
 rustlook (0.5.3-1) noble; urgency=medium
 
   * Messages leave the list right away when they are deleted, archived or

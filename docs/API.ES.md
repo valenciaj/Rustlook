@@ -14,7 +14,7 @@ La API funciona mientras Rustlook está abierto, en `http://127.0.0.1:8765`:
 
 ```sh
 curl http://127.0.0.1:8765/health
-# {"status":"ok","version":"0.5.3"}
+# {"status":"ok","version":"0.6.0"}
 curl http://127.0.0.1:8765/v1/accounts
 ```
 
