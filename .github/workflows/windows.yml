@@ -1,9 +1,9 @@
+# Not for PRs, which only run the tests on Linux (ci.yml): here they run once merged into main.
 name: Windows
 on:
   push:
     branches: [main]
     tags: ['v*']
-  pull_request:
   workflow_dispatch:
 permissions:
   contents: read
@@ -13,6 +13,8 @@ jobs:
     env:
       # The runner's own ~/.cargo/bin has rustup, whose MSVC `cargo clippy` would win.
       CARGO_HOME: D:\cargo-home
+      # The installer is only made for a release (its tag), or by hand from the Actions tab.
+      PACKAGE: ${{ startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' }}
     defaults:
       run:
         shell: msys2 {0}
@@ -47,14 +49,14 @@ jobs:
       - run: cargo test --workspace --no-fail-fast
       - name: HTML messages on the screen
         if: ${{ !cancelled() }}
-        run: cargo run --release -p rustlook --example native_web -- target/native-web
+        run: cargo run -p rustlook --example native_web -- target/native-web
       # A failing test does not hide whether the app is built and starts.
       - run: cargo build --release -p rustlook
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && env.PACKAGE == 'true' }}
       - run: scripts/windows-bundle.sh target/windows/rustlook
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && env.PACKAGE == 'true' }}
       - name: Start the bundled app without MSYS2 (fails if it exits by itself)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && env.PACKAGE == 'true' }}
         shell: pwsh
         run: |
           $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
@@ -78,9 +80,9 @@ jobs:
           "$($r.StatusCode) $($r.Content)"
           Stop-Process $p
       - run: scripts/windows-installer.sh target/windows/rustlook target/installer
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && env.PACKAGE == 'true' }}
       - name: Install, start, update and uninstall
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && env.PACKAGE == 'true' }}
         shell: pwsh
         run: |
           $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
@@ -162,7 +164,7 @@ jobs:
             app.log
             target/native-web/
       - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && env.PACKAGE == 'true' }}
         with:
           name: rustlook-windows-installer
           path: target/installer/
