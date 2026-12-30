@@ -129,19 +129,6 @@ pub fn show_over(area: &gtk::Widget, link: Option<&str>, judge: &Judge, from_bot
     popover.set_position(side);
     popover.set_pointing_to(Some(&gtk::gdk::Rectangle::new(0, y, 1, 0)));
     popover.popup();
-    eprintln!("DIAG popup y {y} width {width} mapped {}", popover.is_mapped());
-    let p = popover.downgrade();
-    gtk::glib::timeout_add_local_once(std::time::Duration::from_secs(1), move || {
-        let Some(p) = p.upgrade() else { return eprintln!("DIAG popover gone") };
-        let s = p.surface().and_downcast::<gtk::gdk::Popup>();
-        eprintln!(
-            "DIAG later mapped {} size {}x{} at {:?}",
-            p.is_mapped(),
-            p.width(),
-            p.height(),
-            s.map(|s| (s.position_x(), s.position_y(), s.is_mapped()))
-        );
-    });
 }
 
 /// Takes the address away. It has to be done before the area is destroyed.
