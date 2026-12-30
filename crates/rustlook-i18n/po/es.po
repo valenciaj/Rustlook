@@ -2020,8 +2020,8 @@ msgid "CalDAV/CardDAV accounts"
 msgstr "Cuentas CalDAV/CardDAV"
 
 #: rustlook-app/src/preferences.rs
-msgid "Nextcloud, Radicale, Fastmail, iCloud (with an app password)… They sync both ways (the interval is in General)."
-msgstr "Nextcloud, Radicale, Fastmail, iCloud (con contraseña de aplicación)… Se sincronizan en los dos sentidos (el intervalo está en General)."
+msgid "Nextcloud, Radicale, Fastmail, iCloud (with an app password)… They sync both ways."
+msgstr "Nextcloud, Radicale, Fastmail, iCloud (con contraseña de aplicación)… Se sincronizan en los dos sentidos."
 
 #: rustlook-app/src/preferences.rs
 msgid "Name (optional)"
@@ -2302,10 +2302,6 @@ msgstr "Redacción"
 #: rustlook-app/src/preferences.rs
 msgid "Notifications"
 msgstr "Avisos"
-
-#: rustlook-app/src/preferences.rs
-msgid "Calendar and contacts"
-msgstr "Calendario y contactos"
 
 #: rustlook-app/src/preferences.rs
 msgid "Learns from “Spam” and “Not spam”, and from what you move to or from Junk. Mail from your contacts is never set aside."
@@ -8040,3 +8036,31 @@ msgstr "Y que OpenAI tiene el modelo marcado. No cuesta nada"
 
 msgid "Both keys work"
 msgstr "Las dos claves funcionan"
+
+#: rustlook-app/src/prefs_dialog.rs
+msgid "Organiser"
+msgstr "Agenda"
+
+#: rustlook-app/src/prefs_dialog.rs
+msgid "Your data"
+msgstr "Tus datos"
+
+#: rustlook-app/src/prefs_dialog.rs
+msgid "Advanced"
+msgstr "Avanzado"
+
+#: rustlook-app/src/prefs_dialog.rs
+msgid "Search settings"
+msgstr "Buscar ajustes"
+
+#: rustlook-app/src/preferences.rs
+msgid "Receiving and reading"
+msgstr "Recibir y leer"
+
+#: rustlook-app/src/preferences.rs
+msgid "Receiving"
+msgstr "Recepción"
+
+#: rustlook-app/src/preferences.rs
+msgid "Syncing"
+msgstr "Sincronización"

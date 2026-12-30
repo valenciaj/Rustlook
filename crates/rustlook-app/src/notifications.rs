@@ -4,6 +4,7 @@
 
 use crate::icons::RowIcon;
 use crate::mail_view::display_name;
+use crate::prefs_dialog::PrefsDialog;
 use adw::prelude::*;
 use gtk::gio;
 use rustlook_core::config::Config;
@@ -71,14 +72,17 @@ pub struct Prefs {
     snoozed: adw::SwitchRow,
     scheduled: adw::SwitchRow,
     follow_up: adw::SwitchRow,
-    background: adw::SwitchRow,
-    badge: adw::SwitchRow,
+    /// Shown in the General page.
+    pub background: adw::SwitchRow,
+    /// Also there.
+    pub badge: adw::SwitchRow,
     events: crate::event_reminders::Prefs,
 }
 
 impl Prefs {
-    pub fn build(dialog: &adw::PreferencesDialog, service: &Arc<Service>, c: &Config) -> Self {
+    pub fn build(dialog: &PrefsDialog, service: &Arc<Service>, c: &Config) -> Self {
         let page = adw::PreferencesPage::builder()
+            .name("notifications")
             .title(tr("Notifications"))
             .icon_name("preferences-system-notifications-symbolic")
             .build();
@@ -145,8 +149,6 @@ impl Prefs {
         rules(dialog, &page, service);
         let when = group(tr("When"));
         when.add(&p.inactive);
-        when.add(&p.background);
-        when.add(&p.badge);
         p
     }
 
@@ -180,7 +182,7 @@ fn chosen(row: &adw::ComboRow) -> Option<usize> {
 }
 
 /// List of exceptions and form to add one. They are saved right away, like the mail rules.
-fn rules(dialog: &adw::PreferencesDialog, page: &adw::PreferencesPage, service: &Arc<Service>) {
+fn rules(dialog: &PrefsDialog, page: &adw::PreferencesPage, service: &Arc<Service>) {
     let group = adw::PreferencesGroup::builder()
         .title(tr("Exceptions"))
         .description(tr(

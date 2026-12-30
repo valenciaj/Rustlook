@@ -3,6 +3,7 @@
 //! mail view.
 
 use crate::icons::RowIcon;
+use crate::prefs_dialog::PrefsDialog;
 use crate::search_filters::{FilterForm, describe};
 use adw::prelude::*;
 use gtk::glib;
@@ -244,14 +245,15 @@ impl Prefs {
 
 struct Lists {
     service: Arc<Service>,
-    dialog: adw::PreferencesDialog,
+    dialog: PrefsDialog,
     labels: gtk::ListBox,
     folders: gtk::ListBox,
 }
 
 /// Preferences → Labels page: settings, labels and virtual folders.
-pub fn page(dialog: &adw::PreferencesDialog, service: &Arc<Service>, c: &Config) -> Prefs {
+pub fn page(dialog: &PrefsDialog, service: &Arc<Service>, c: &Config) -> Prefs {
     let page = adw::PreferencesPage::builder()
+        .name("labels")
         .title(tr("Labels"))
         .icon_name("user-bookmarks-symbolic")
         .build();

@@ -2,6 +2,7 @@
 //! Preferences → Keyboard page: every shortcut, to change it, remove it or restore it.
 
 use crate::icons::RowIcon;
+use crate::prefs_dialog::PrefsDialog;
 use crate::shortcuts::{self, COMMANDS, Info, Scope, Step};
 use adw::prelude::*;
 use gtk::gdk::Key;
@@ -83,7 +84,7 @@ impl Prefs {
 }
 
 /// Adds the page. Changes work right away and are saved when Preferences closes.
-pub fn page(dialog: &adw::PreferencesDialog, c: &Config) -> Rc<Prefs> {
+pub fn page(dialog: &PrefsDialog, c: &Config) -> Rc<Prefs> {
     let page = adw::PreferencesPage::builder()
         .name(PAGE_NAME)
         .title(tr("Keyboard"))
@@ -142,7 +143,7 @@ pub fn page(dialog: &adw::PreferencesDialog, c: &Config) -> Rc<Prefs> {
     prefs
 }
 
-fn row(dialog: &adw::PreferencesDialog, prefs: &Rc<Prefs>, info: &'static Info) -> adw::ActionRow {
+fn row(dialog: &PrefsDialog, prefs: &Rc<Prefs>, info: &'static Info) -> adw::ActionRow {
     let row = adw::ActionRow::builder()
         .title(info.title())
         .activatable(true)

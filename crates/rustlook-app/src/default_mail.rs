@@ -5,6 +5,7 @@
 //! Choosing it is up to the user, from the row built here or from the system's settings.
 
 use crate::icons::RowIcon;
+use crate::prefs_dialog::PrefsDialog;
 use adw::prelude::*;
 use gtk::glib;
 use rustlook_i18n::tr;
@@ -31,8 +32,8 @@ pub fn row() -> adw::ActionRow {
     button.connect_clicked(move |b| {
         if let Err(e) = system::make_default() {
             tracing::warn!(error = %e, "could not become the default mail application");
-            if let Some(d) = b.ancestor(adw::PreferencesDialog::static_type()) {
-                let d = d.downcast::<adw::PreferencesDialog>().expect("checked type");
+            if let Some(d) = b.ancestor(PrefsDialog::static_type()) {
+                let d = d.downcast::<PrefsDialog>().expect("checked type");
                 d.add_toast(adw::Toast::new(tr("The system did not allow the change")));
             }
         }

@@ -57,7 +57,7 @@ impl Reminder {
     }
 }
 
-/// Its group in Preferences → General.
+/// Its group in Preferences → Composing.
 pub struct ReminderPrefs {
     pub group: adw::PreferencesGroup,
     enabled: adw::SwitchRow,

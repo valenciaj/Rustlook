@@ -3,6 +3,7 @@
 //! sync in the background.
 
 use crate::icons::RowIcon;
+use crate::prefs_dialog::PrefsDialog;
 use crate::run_bg;
 use adw::prelude::*;
 use chrono::{DateTime, Local, Utc};
@@ -120,12 +121,12 @@ fn when(t: DateTime<Utc>) -> String {
 /// Preferences → Devices.
 struct Page {
     service: Arc<Service>,
-    dialog: adw::PreferencesDialog,
+    dialog: PrefsDialog,
     page: adw::PreferencesPage,
     groups: RefCell<Vec<adw::PreferencesGroup>>,
 }
 
-pub fn page(dialog: &adw::PreferencesDialog, service: &Arc<Service>) {
+pub fn page(dialog: &PrefsDialog, service: &Arc<Service>) {
     let page = adw::PreferencesPage::builder()
         .title(tr("Devices"))
         .name("devices")

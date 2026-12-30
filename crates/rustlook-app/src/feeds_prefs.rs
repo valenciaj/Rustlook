@@ -29,7 +29,7 @@ fn switch(title: &str, subtitle: &str, active: bool) -> adw::SwitchRow {
     adw::SwitchRow::builder().title(title).subtitle(subtitle).active(active).build()
 }
 
-pub fn page(dialog: &adw::PreferencesDialog, c: &Config) -> FeedsPrefs {
+pub fn page(dialog: &crate::prefs_dialog::PrefsDialog, c: &Config) -> FeedsPrefs {
     let f = &c.feeds;
     let open_as = adw::ComboRow::builder()
         .title(tr("When opening a news item"))
@@ -85,6 +85,7 @@ pub fn page(dialog: &adw::PreferencesDialog, c: &Config) -> FeedsPrefs {
             .with_icon("mail-read-symbolic"),
     };
     let page = adw::PreferencesPage::builder()
+        .name("news")
         .title(tr("News"))
         .icon_name("application-rss+xml-symbolic")
         .build();

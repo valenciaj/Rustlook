@@ -2,6 +2,7 @@
 //! Preferences → REST API → Webhooks: the list and the dialog to edit each one.
 
 use crate::icons::RowIcon;
+use crate::prefs_dialog::PrefsDialog;
 use adw::prelude::*;
 use gtk::glib;
 use rustlook_core::{NewWebhook, WEBHOOK_GROUPS, Webhook, WebhookAccounts, WebhookDetail};
@@ -21,7 +22,7 @@ const ICONS: [&str; WEBHOOK_GROUPS.len()] = [
     "preferences-system-symbolic",
 ];
 
-pub fn add_to(page: &adw::PreferencesPage, dialog: &adw::PreferencesDialog, svc: &Arc<Service>) {
+pub fn add_to(page: &adw::PreferencesPage, dialog: &PrefsDialog, svc: &Arc<Service>) {
     let add = gtk::Button::builder()
         .icon_name("list-add-symbolic")
         .tooltip_text(tr("Add webhook"))
@@ -82,7 +83,7 @@ fn status(w: &Webhook) -> String {
     parts.join(" · ")
 }
 
-fn refresh(list: &gtk::ListBox, dialog: &adw::PreferencesDialog, svc: &Arc<Service>) {
+fn refresh(list: &gtk::ListBox, dialog: &PrefsDialog, svc: &Arc<Service>) {
     list.remove_all();
     let all = svc.store().webhooks().unwrap_or_default();
     list.set_visible(!all.is_empty());
@@ -198,12 +199,7 @@ fn event_rows(group: &adw::PreferencesGroup, chosen: &[String]) -> Vec<(String, 
     rows
 }
 
-fn edit(
-    list: &gtk::ListBox,
-    parent: &adw::PreferencesDialog,
-    svc: &Arc<Service>,
-    existing: Option<Webhook>,
-) {
+fn edit(list: &gtk::ListBox, parent: &PrefsDialog, svc: &Arc<Service>, existing: Option<Webhook>) {
     let old = existing.as_ref().map(|w| w.webhook.clone()).unwrap_or_else(|| NewWebhook {
         name: String::new(),
         url: String::new(),

@@ -193,7 +193,7 @@ pub fn start_auto(service: &Arc<Service>) {
     });
 }
 
-/// Preferences → General → Snoozed messages.
+/// Preferences → Receiving and reading → Snoozed messages.
 pub struct Prefs {
     pub group: adw::PreferencesGroup,
     mark_unread: adw::SwitchRow,

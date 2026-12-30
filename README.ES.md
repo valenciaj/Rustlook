@@ -163,8 +163,8 @@ Más: [todas las capturas](docs/SCREENSHOTS.ES.md), por temas.
   carpeta.
 - **Atajos de teclado** de una tecla o de dos seguidas, que puedes cambiar.
 - **Avisos a tu medida**: por tipo y, en el correo, por cuenta, carpeta, remitente y prioridad.
-- **Todos los ajustes** están en Preferencias (abajo en la columna izquierda), y también en un
-  fichero de texto.
+- **Todos los ajustes** están en Preferencias (abajo en la columna izquierda), por temas y con buscador, y
+  también en un fichero de texto.
 - **Funciona sin conexión** y sigue abierta en segundo plano al cerrar la ventana, para que
   lleguen los avisos (Menú > Salir la termina).
 - **Los mismos ajustes en todos tus dispositivos**: también firmas, plantillas, reglas, etiquetas,
@@ -387,8 +387,8 @@ Se sincroniza al abrir Rustlook, cada cinco minutos y con el botón de la vista.
 Si un evento, una tarea o un contacto cambia a la vez aquí y en el servidor, los cambios se
 combinan campo a campo: si aquí mueves una reunión y en el móvil le cambias la sala, se
 quedan las dos cosas. Si los dos lados cambiaron el mismo campo, se usa el cambio más
-reciente (o siempre lo de este ordenador o lo del servidor, en Preferencias > General >
-Calendario y contactos) y un aviso te deja revisar las dos versiones y elegir. Lo que se
+reciente (o siempre lo de este ordenador o lo del servidor, en Preferencias >
+Calendarios y contactos) y un aviso te deja revisar las dos versiones y elegir. Lo que se
 cambia en un lado y se borra en el otro se conserva.
 
 #### Ficheros de contactos y calendarios
@@ -410,7 +410,7 @@ deseado y «No es spam» (Mayús+J) lo devuelve a la bandeja de entrada. Mover m
 mano a o desde esa carpeta también le enseña. Cuando ha visto bastantes de cada tipo
 (10 por defecto), aparta solo el correo nuevo que lo parece. Nunca aparta lo que llega
 de tus contactos y respeta lo que ya marcaste. Los ajustes están en Preferencias >
-General > Correo no deseado.
+Correo no deseado.
 
 ### Tareas
 
@@ -480,7 +480,7 @@ subcarpeta por año (`Archive/2025`), o por año y mes, como Thunderbird. Las su
 que falten se crean solas. El archivado automático mueve, al sincronizar, lo que tenga más
 de N días (180 por defecto) de la bandeja de entrada y, si quieres, de Enviados y de tus
 carpetas; deja los no leídos y los destacados. Está apagado por defecto. Todo en
-Preferencias > General > Archivo, con un botón para archivar ya.
+Preferencias > Archivo, con un botón para archivar ya.
 
 ### Noticias (RSS y Atom)
 
@@ -544,7 +544,7 @@ primero sin leer. La flecha de la izquierda despliega el hilo como árbol de res
 (vista anidada). En el lector, una tira con toda la conversación, incluidas tus
 respuestas de Enviados, permite saltar de un mensaje a otro.
 
-En Preferencias > General > Conversaciones: agrupar o no, vista anidada, correos
+En Preferencias > Recibir y leer > Conversaciones: agrupar o no, vista anidada, correos
 anidados colapsados o expandidos, agrupar también por asunto («Re: Informe» con «Informe»), incluir
 otras carpetas y el orden. En la API: `GET /v1/folders/{id}/threads` y
 `GET /v1/messages/{id}/thread`.
@@ -615,7 +615,7 @@ rustlook export mbox ana@ejemplo.es ~/Documentos
 ### Confirmaciones de lectura
 
 - **Pedirla**: en el redactor, el botón del reloj > «Pedir confirmación de lectura». Para pedirla
-  siempre, Preferencias > General > Confirmaciones de lectura. Cuando llega, el mensaje de Enviados
+  siempre, Preferencias > Envío > Confirmaciones de lectura. Cuando llega, el mensaje de Enviados
   dice quién lo ha leído y cuándo.
 - **Si te la piden**: una franja en el mensaje te deja enviarla o no. Rustlook nunca envía una por
   su cuenta, y te avisa si iría a una dirección distinta de la del remitente. También puedes
@@ -628,7 +628,7 @@ puede negarse. En la API: `GET` y `POST /v1/messages/{id}/receipts`.
 
 El botón del reloj de un mensaje abierto, o la tecla B, lo esconde hasta el día y la hora que
 elijas; también sirve con varios seleccionados. Entonces vuelve arriba en su carpeta, sin leer y
-con un aviso (lo primero se quita en Preferencias > General > Mensajes pospuestos y lo segundo en
+con un aviso (lo primero se quita en Preferencias > Recibir y leer > Mensajes pospuestos y lo segundo en
 Preferencias > Avisos).
 
 Mientras tanto está en «Pospuestos», en la barra lateral, donde puedes cambiar la fecha o hacer

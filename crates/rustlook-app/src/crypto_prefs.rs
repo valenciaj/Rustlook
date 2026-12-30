@@ -2,6 +2,7 @@
 //! Preferences → Encryption: own and contacts' keys, and what each account uses.
 
 use crate::icons::RowIcon;
+use crate::prefs_dialog::PrefsDialog;
 use crate::run_bg;
 use adw::prelude::*;
 use gtk::{gio, glib};
@@ -12,7 +13,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 struct Page {
-    dialog: adw::PreferencesDialog,
+    dialog: PrefsDialog,
     service: Arc<Service>,
     accounts: adw::PreferencesGroup,
     account_rows: std::cell::RefCell<Vec<gtk::Widget>>,
@@ -36,8 +37,9 @@ fn short(fpr: &str) -> String {
         .join(" ")
 }
 
-pub fn page(dialog: &adw::PreferencesDialog, service: &Arc<Service>) {
+pub fn page(dialog: &PrefsDialog, service: &Arc<Service>) {
     let page = adw::PreferencesPage::builder()
+        .name("encryption")
         .title(tr("Encryption"))
         .icon_name("channel-secure-symbolic")
         .build();

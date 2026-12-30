@@ -160,7 +160,8 @@ More: [all the screenshots](docs/SCREENSHOTS.md), by topic.
 - **Command palette** (Ctrl+Shift+P): type a few letters to run any command or go to a folder.
 - **Keyboard shortcuts** of one key or two in a row, which you can change.
 - **Notifications your way**: by type and, for mail, by account, folder, sender and priority.
-- **Every setting** is in Preferences (at the bottom of the left column), and also in a text file.
+- **Every setting** is in Preferences (at the bottom of the left column), by topic and with a search,
+  and also in a text file.
 - **Works offline**, and stays open in the background when the window is closed, so that
   notifications arrive (Menu > Quit ends it).
 - **Same settings on all your devices**: also signatures, templates, rules, labels, notes and whatever
@@ -380,7 +381,7 @@ They sync when Rustlook opens, every five minutes and with the button in the vie
 If an event, a task or a contact is changed both here and on the server, the changes are
 combined field by field: moving a meeting here and changing its room on the phone keeps
 both. If both sides changed the same field, the most recent change is used (or always this
-computer's or the server's, in Preferences > General > Calendar and contacts) and a notice
+computer's or the server's, in Preferences > Calendars and contacts) and a notice
 lets you review the two versions and choose. Something changed on one side and deleted on
 the other is kept.
 
@@ -402,7 +403,7 @@ The filter learns from what you mark: "Spam" (button or J key) takes the message
 and "Not spam" (Shift+J) returns it to the inbox. Moving messages to or from that folder
 by hand also teaches it. Once it has seen enough of each kind (10 by default), it sets
 aside only the new mail that looks like spam. It never sets aside mail from your contacts
-and it respects what you already marked. The settings are in Preferences > General > Junk.
+and it respects what you already marked. The settings are in Preferences > Junk.
 
 ### Tasks
 
@@ -467,7 +468,7 @@ subfolder per year (`Archive/2025`), or per year and month, like Thunderbird. Mi
 subfolders are created automatically. On each sync, automatic archiving moves whatever is
 more than N days old (180 by default) from the inbox and, if you want, from Sent and your
 own folders; it leaves unread and starred messages. It is off by default. Everything is in
-Preferences > General > Archive, with a button to archive now.
+Preferences > Archive, with a button to archive now.
 
 ### News (RSS and Atom)
 
@@ -530,7 +531,7 @@ first unread one. The arrow on the left expands the thread as a reply tree (nest
 In the reader, a strip with the whole conversation, including your replies in Sent, lets
 you jump from one message to another.
 
-In Preferences > General > Conversations: whether to group, nested view, nested messages
+In Preferences > Receiving and reading > Conversations: whether to group, nested view, nested messages
 collapsed or expanded, group by subject too ("Re: Report" with "Report"), include other folders and the
 order. In the API: `GET /v1/folders/{id}/threads` and `GET /v1/messages/{id}/thread`.
 
@@ -599,7 +600,7 @@ rustlook export mbox ana@example.com ~/Documents
 ### Read receipts
 
 - **Asking for one**: in the composer, the clock button > "Ask for a read receipt". To always ask,
-  Preferences > General > Read receipts. When it arrives, the message in Sent says who has read it
+  Preferences > Sending > Read receipts. When it arrives, the message in Sent says who has read it
   and when.
 - **When someone asks you**: a strip in the message lets you send it or not. Rustlook never sends
   one by itself, and it tells you if it would go to an address other than the sender's. You can
@@ -612,7 +613,7 @@ refuse. In the API: `GET` and `POST /v1/messages/{id}/receipts`.
 
 The clock button on an open message, or the B key, hides it until the day and time you choose;
 it also works with several selected. Then it returns to the top of its folder, unread and with
-a notification (you can turn off the first in Preferences > General > Snoozed messages and the
+a notification (you can turn off the first in Preferences > Receiving and reading > Snoozed messages and the
 second in Preferences > Notifications).
 
 Meanwhile it is in "Snoozed", in the sidebar, where you can change the date or bring it back,

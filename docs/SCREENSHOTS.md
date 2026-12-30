@@ -2,7 +2,7 @@
 
 [Versión en castellano](SCREENSHOTS.ES.md)
 
-The 139 screenshots taken while Rustlook was being built, by topic, with those of the same feature together. They show the application on the day of each one, so the oldest may not look like the current version. Those in the [README](../README.md) are up to date and in `docs/screenshots/`. Most are in Spanish.
+The 140 screenshots taken while Rustlook was being built, by topic, with those of the same feature together. They show the application on the day of each one, so the oldest may not look like the current version. Those in the [README](../README.md) are up to date and in `docs/screenshots/`. Most are in Spanish.
 
 The people, the messages and the addresses are made up. Click a screenshot to see it in full.
 
@@ -17,7 +17,7 @@ The people, the messages and the addresses are made up. Click a screenshot to se
 - [Calendar](#calendar) (10)
 - [Contacts](#contacts) (3)
 - [Tasks, notes and news](#tasks-notes-and-news) (11)
-- [Preferences and the application](#preferences-and-the-application) (17)
+- [Preferences and the application](#preferences-and-the-application) (18)
 - [macOS and Windows](#macos-and-windows) (4)
 
 ## Main window over time
@@ -232,9 +232,9 @@ The people, the messages and the addresses are made up. Click a screenshot to se
 |---|---|---|
 | <a href="screenshots/history/application/background.png"><img src="screenshots/history/application/background.png" alt="Staying open when the window is closed" width="260"></a> | <a href="screenshots/history/application/default-mail-app.png"><img src="screenshots/history/application/default-mail-app.png" alt="Default mail application" width="260"></a> | <a href="screenshots/history/application/english-spanish.png"><img src="screenshots/history/application/english-spanish.png" alt="In English and in Spanish" width="260"></a> |
 
-| About Rustlook, from the .deb package<br>17 Dec 2026 | README of the repository<br>27 Dec 2026 |   |
+| About Rustlook, from the .deb package<br>17 Dec 2026 | README of the repository<br>27 Dec 2026 | Preferences by topic, with a search<br>30 Dec 2026 |
 |---|---|---|
-| <a href="screenshots/history/application/about.png"><img src="screenshots/history/application/about.png" alt="About Rustlook, from the .deb package" width="260"></a> | <a href="screenshots/history/application/readme.png"><img src="screenshots/history/application/readme.png" alt="README of the repository" width="260"></a> |   |
+| <a href="screenshots/history/application/about.png"><img src="screenshots/history/application/about.png" alt="About Rustlook, from the .deb package" width="260"></a> | <a href="screenshots/history/application/readme.png"><img src="screenshots/history/application/readme.png" alt="README of the repository" width="260"></a> | <a href="screenshots/history/application/preferences-sidebar.png"><img src="screenshots/history/application/preferences-sidebar.png" alt="Preferences by topic, with a search" width="260"></a> |
 
 ## macOS and Windows
 

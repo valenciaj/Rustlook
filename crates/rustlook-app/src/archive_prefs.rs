@@ -100,7 +100,6 @@ impl ArchivePrefs {
     /// Adds the "Archive" group to the page.
     pub fn attach(&self, page: &adw::PreferencesPage, service: &Arc<Service>) {
         let gr = adw::PreferencesGroup::builder()
-            .title(tr("Archive"))
             .description(tr(
                 "Archiving takes the message to its account's archive folder. Automatic \
                     archiving does it by itself with old mail on every sync.",

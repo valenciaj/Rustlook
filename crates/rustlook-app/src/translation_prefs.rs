@@ -93,7 +93,11 @@ impl Models {
 }
 
 impl TranslationPrefs {
-    pub fn build(dialog: &adw::PreferencesDialog, service: &Arc<Service>, c: &Config) -> Self {
+    pub fn build(
+        dialog: &crate::prefs_dialog::PrefsDialog,
+        service: &Arc<Service>,
+        c: &Config,
+    ) -> Self {
         let t = &c.translation;
         let password = |title: &str| {
             adw::PasswordEntryRow::builder()

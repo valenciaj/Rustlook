@@ -2,7 +2,7 @@
 
 [English version](SCREENSHOTS.md)
 
-Las 139 capturas hechas mientras se construía Rustlook, por temas y, en cada tema, las de una misma función juntas. Enseñan la aplicación el día de cada captura, así que las más antiguas pueden no parecerse a la versión actual. Las del [README](../README.ES.md) están al día y en `docs/screenshots/`.
+Las 140 capturas hechas mientras se construía Rustlook, por temas y, en cada tema, las de una misma función juntas. Enseñan la aplicación el día de cada captura, así que las más antiguas pueden no parecerse a la versión actual. Las del [README](../README.ES.md) están al día y en `docs/screenshots/`.
 
 Las personas, los correos y las direcciones son inventados. Pulsa una captura para verla entera.
 
@@ -17,7 +17,7 @@ Las personas, los correos y las direcciones son inventados. Pulsa una captura pa
 - [Calendario](#calendario) (10)
 - [Contactos](#contactos) (3)
 - [Tareas, notas y noticias](#tareas-notas-y-noticias) (11)
-- [Preferencias y la aplicación](#preferencias-y-la-aplicación) (17)
+- [Preferencias y la aplicación](#preferencias-y-la-aplicación) (18)
 - [macOS y Windows](#macos-y-windows) (4)
 
 ## La ventana principal a lo largo del tiempo
@@ -232,9 +232,9 @@ Las personas, los correos y las direcciones son inventados. Pulsa una captura pa
 |---|---|---|
 | <a href="screenshots/history/application/background.png"><img src="screenshots/history/application/background.png" alt="Seguir abierto al cerrar la ventana" width="260"></a> | <a href="screenshots/history/application/default-mail-app.png"><img src="screenshots/history/application/default-mail-app.png" alt="Aplicación de correo por defecto" width="260"></a> | <a href="screenshots/history/application/english-spanish.png"><img src="screenshots/history/application/english-spanish.png" alt="En inglés y en castellano" width="260"></a> |
 
-| Acerca de Rustlook, desde el paquete .deb<br>17/12/2026 | README del repositorio<br>27/12/2026 |   |
+| Acerca de Rustlook, desde el paquete .deb<br>17/12/2026 | README del repositorio<br>27/12/2026 | Preferencias por temas, con buscador<br>30/12/2026 |
 |---|---|---|
-| <a href="screenshots/history/application/about.png"><img src="screenshots/history/application/about.png" alt="Acerca de Rustlook, desde el paquete .deb" width="260"></a> | <a href="screenshots/history/application/readme.png"><img src="screenshots/history/application/readme.png" alt="README del repositorio" width="260"></a> |   |
+| <a href="screenshots/history/application/about.png"><img src="screenshots/history/application/about.png" alt="Acerca de Rustlook, desde el paquete .deb" width="260"></a> | <a href="screenshots/history/application/readme.png"><img src="screenshots/history/application/readme.png" alt="README del repositorio" width="260"></a> | <a href="screenshots/history/application/preferences-sidebar.png"><img src="screenshots/history/application/preferences-sidebar.png" alt="Preferencias por temas, con buscador" width="260"></a> |
 
 ## macOS y Windows
 
