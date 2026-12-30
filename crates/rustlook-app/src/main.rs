@@ -46,7 +46,6 @@ mod invitation_view;
 mod key_hint;
 mod keyboard_prefs;
 mod labels;
-#[cfg(target_os = "linux")]
 mod link_address;
 #[cfg(target_os = "macos")]
 mod macos;
@@ -267,6 +266,7 @@ async fn start(window: adw::ApplicationWindow) {
     unread::start(&service);
     shortcuts::install(&window);
     backup_ui::start_auto(&service);
+    phishing_view::keep_dangerous_sites(&service);
     show_main(&window, &service);
 }
 

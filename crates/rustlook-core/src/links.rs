@@ -1,6 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Address of a link, to show it before opening it.
 
+/// How much to distrust a link.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum LinkRisk {
+    #[default]
+    None,
+    /// It goes to a site that is not the sender's.
+    OtherSite,
+    /// It is in the list of dangerous sites.
+    Dangerous,
+}
+
 /// More than fits on any screen; `data:` links can be megabytes long.
 const MAX_CHARS: usize = 1000;
 

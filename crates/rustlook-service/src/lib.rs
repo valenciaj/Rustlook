@@ -22,6 +22,7 @@ pub mod cloud;
 pub mod config;
 pub mod contacts;
 pub mod crypto;
+mod dangerous_sites;
 pub mod dav;
 mod device_place;
 pub mod device_sync;
@@ -148,6 +149,8 @@ pub struct Service {
     /// Message-IDs that must not be notified (again): see `notices.rs`.
     noticed: Mutex<HashSet<String>>,
     webhooks: webhooks::State,
+    /// See `dangerous_sites.rs`.
+    dangerous_sites: RwLock<Option<rustlook_phishing::DangerousList>>,
 }
 
 impl Service {
@@ -209,6 +212,7 @@ impl Service {
             backup: tokio::sync::Mutex::new(()),
             noticed: Mutex::default(),
             webhooks,
+            dangerous_sites: RwLock::default(),
         }
     }
 

@@ -9,6 +9,10 @@
 #[allow(dead_code)]
 mod native_web;
 
+#[cfg(not(target_os = "linux"))]
+#[path = "../src/link_address.rs"]
+mod link_address;
+
 #[cfg(target_os = "linux")]
 fn main() {
     eprintln!("On Linux, messages are shown with WebKitGTK.");
@@ -21,9 +25,11 @@ fn main() {
 
 #[cfg(not(target_os = "linux"))]
 mod check {
+    use super::link_address;
     use super::native_web::{self, Hooks, Shown};
     use adw::prelude::*;
     use gtk::{gdk, gio, glib};
+    use rustlook_core::links::LinkRisk;
     use std::path::{Path, PathBuf};
     use std::sync::Mutex;
     use std::time::Duration;
@@ -69,7 +75,8 @@ mod check {
         .replace("Green", "rgb(0,170,0)")
         .replace("Blue", "rgb(0,0,220)");
         let area = adw::Bin::builder().vexpand(true).hexpand(true).build();
-        let shown = native_web::show(&area, html, HOOKS, || {
+        let judge = std::rc::Rc::new(|_: &str| LinkRisk::Dangerous);
+        let shown = native_web::show(&area, html, HOOKS, judge, || {
             eprintln!("there is no web view");
             std::process::exit(1);
         });
@@ -330,6 +337,13 @@ mod check {
                 .default_width(800)
                 .default_height(600)
                 .build();
+            let style = gtk::CssProvider::new();
+            style.load_from_string(link_address::CSS);
+            gtk::style_context_add_provider_for_display(
+                &gdk::Display::default().expect("there is a screen"),
+                &style,
+                gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+            );
             window.present();
             // Closing the window must not end the program before it says how it went.
             std::mem::forget(app.hold());

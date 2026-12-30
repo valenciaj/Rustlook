@@ -3368,6 +3368,11 @@ msgstr ""
 msgid "The messages are not deleted."
 msgstr ""
 
+#: rustlook-app/src/link_address.rs
+#, python-brace-format
+msgid "Dangerous site: {address}"
+msgstr ""
+
 #: rustlook-app/src/macos.rs
 #: rustlook-app/src/mail_view.rs
 #: rustlook-app/src/module_rail.rs
@@ -4659,6 +4664,14 @@ msgstr ""
 
 #: rustlook-app/src/preferences.rs
 msgid "Checked on this computer, without sending anything"
+msgstr ""
+
+#: rustlook-app/src/preferences.rs
+msgid "Mark links to dangerous sites"
+msgstr ""
+
+#: rustlook-app/src/preferences.rs
+msgid "Downloads a list once a day. Your links are not sent anywhere"
 msgstr ""
 
 #: rustlook-app/src/preferences.rs

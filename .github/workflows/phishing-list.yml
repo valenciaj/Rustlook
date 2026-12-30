@@ -1,0 +1,59 @@
+# List of dangerous sites that Rustlook downloads to mark links (dangerous_sites.rs). The authors of
+# Phishing.Database (MIT) ask applications to give out their own copy. It is kept in a branch of its
+# own, with a single commit, so that the repository does not grow.
+name: List of dangerous sites
+on:
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/phishing-list.yml
+      - crates/rustlook-phishing/**
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: phishing-list
+      - name: Download the sources
+        run: |
+          mkdir list
+          for file in phishing-links-ACTIVE phishing-domains-ACTIVE; do
+            curl -fsS --compressed --retry 3 --retry-delay 60 -o "$file.txt" "https://phish.co.za/latest/$file.txt"
+            wc "$file.txt"
+            sleep 10 # They ask for this between downloads.
+          done
+          curl -fsS -o list/LICENSE https://raw.githubusercontent.com/Phishing-Database/Phishing.Database/master/LICENSE
+      - run: cargo run --release -p rustlook-phishing --example build_list -- phishing-links-ACTIVE.txt phishing-domains-ACTIVE.txt list/dangerous-sites.bin
+      - run: |
+          ls -l list
+          echo "Made by .github/workflows/phishing-list.yml from https://github.com/Phishing-Database/Phishing.Database (MIT, see LICENSE)." > list/README.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phishing-list
+          path: list/
+  publish:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: phishing-list
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git init -q -b phishing-list
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add LICENSE README.md dangerous-sites.bin
+          git commit -qm "List of dangerous sites, $(date -u +%F)"
+          git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" phishing-list
