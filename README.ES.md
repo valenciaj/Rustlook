@@ -16,6 +16,8 @@ Estado: las cuatro fases del [plan](PLAN.ES.md) están hechas.
 |---|---|---|
 | <img src="docs/screenshots/calendar-es.png" alt="Calendario con la agenda de los próximos días" width="260"> | <img src="docs/screenshots/tasks-es.png" alt="Lista de tareas con vencimiento y prioridad" width="260"> | <img src="docs/screenshots/dark-es.png" alt="Vista de correo con el tema oscuro" width="260"> |
 
+Más: [todas las capturas](docs/SCREENSHOTS.ES.md), por temas.
+
 ## Índice
 
 - [Qué hace](#qué-hace): [Leer y buscar correo](#leer-y-buscar-correo) · [Escribir y enviar](#escribir-y-enviar) · [Organizar la bandeja](#organizar-la-bandeja) · [Seguridad y privacidad](#seguridad-y-privacidad) · [Calendario, contactos, tareas, notas y noticias](#calendario-contactos-tareas-notas-y-noticias) · [La aplicación](#la-aplicación)
