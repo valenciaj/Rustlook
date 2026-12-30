@@ -4786,6 +4786,11 @@ components:
               type: boolean
               default: true
               description: 'Warn when a message looks like phishing or its sender seems forged.'
+            after_removing:
+              type: string
+              enum: [next, previous, nothing]
+              default: next
+              description: 'What to open when the open message is deleted, archived, moved or snoozed. At the end of the list, `next` opens the previous one; at the start, `previous` opens the next one.'
         threads:
           type: object
           description: 'Conversation threads.'

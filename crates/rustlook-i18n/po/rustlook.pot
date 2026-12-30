@@ -4662,6 +4662,14 @@ msgid "Checked on this computer, without sending anything"
 msgstr ""
 
 #: rustlook-app/src/preferences.rs
+msgid "After deleting a message"
+msgstr ""
+
+#: rustlook-app/src/preferences.rs
+msgid "Also after archiving, moving or snoozing it"
+msgstr ""
+
+#: rustlook-app/src/preferences.rs
 msgid "Save draft every (seconds)"
 msgstr ""
 
@@ -6962,6 +6970,18 @@ msgstr ""
 
 #: rustlook-core/src/config.rs
 msgid "Vertical (three columns)"
+msgstr ""
+
+#: rustlook-core/src/config.rs
+msgid "Open the next one"
+msgstr ""
+
+#: rustlook-core/src/config.rs
+msgid "Open the previous one"
+msgstr ""
+
+#: rustlook-core/src/config.rs
+msgid "Open nothing"
 msgstr ""
 
 #: rustlook-core/src/config.rs
