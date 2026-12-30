@@ -19,6 +19,26 @@ pub const CSP: &str =
 /// CSP that also allows loading remote images (if the user enables it).
 pub const CSP_REMOTE_IMAGES: &str = "default-src 'none'; style-src 'unsafe-inline'; img-src data: cid: https: http:; font-src data:";
 
+/// Images fit the width of the page without losing their shape. The ones with a height of a few
+/// pixels keep it: they are lines, spacers and tracking pixels, a tiny image stretched on purpose,
+/// and in their own shape they would become big squares. Tracking pixels are not even drawn.
+/// `:where` lets the mail's styles win.
+fn image_style() -> String {
+    let sizes = |attribute: &str, pixels: std::ops::RangeInclusive<u8>| {
+        pixels
+            .map(|n| format!("[{attribute}=\"{n}\"],[{attribute}=\"{n}px\"]"))
+            .collect::<Vec<_>>()
+            .join(",")
+    };
+    format!(
+        "img{{max-width:100%}}img:where(:not({thin})){{height:auto}}\
+         img:where({flat}):where({narrow}){{visibility:hidden}}",
+        thin = sizes("height", 0..=9),
+        flat = sizes("height", 0..=1),
+        narrow = sizes("width", 0..=10),
+    )
+}
+
 /// Wraps the mail's HTML with the CSP and a readable base style. `extra_css` is appended to
 /// the base style (e.g. the dark theme's).
 pub fn wrap_html(html: &str, remote_images: bool, extra_css: &str) -> String {
@@ -27,7 +47,8 @@ pub fn wrap_html(html: &str, remote_images: bool, extra_css: &str) -> String {
         "<!DOCTYPE html><html><head><meta charset=\"utf-8\">\
          <meta http-equiv=\"Content-Security-Policy\" content=\"{csp}\">\
          <style>body{{font-family:sans-serif;margin:0;padding:4px;overflow-wrap:anywhere}}\
-         img{{max-width:100%;height:auto}}{extra_css}</style></head><body>{html}</body></html>"
+         {images}{extra_css}</style></head><body>{html}</body></html>",
+        images = image_style()
     )
 }
 
@@ -140,6 +161,8 @@ mod tests {
         assert!(h.contains("<p>Hola</p>"));
         assert!(!h.contains("https:"));
         assert!(wrap_html("", true, "").contains("img-src data: cid: https: http:"));
+        // A tracking pixel of 10x1 must not grow into a square.
+        assert!(h.contains("img:where(:not([height=\"0\"],[height=\"0px\"],[height=\"1\"]"));
         assert!(wrap_html("", false, "p{x:y}").contains("p{x:y}</style>"));
     }
 }
