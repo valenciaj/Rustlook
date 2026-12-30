@@ -1,3 +1,14 @@
+rustlook (0.6.1-1) noble; urgency=medium
+
+  * Preferences has its pages in a column, by topic, and a search box that
+    finds any setting. The long General page is split by topic.
+  * The task lists are now called groups, and "All tasks" shows the tasks by
+    group, each with a button to add to it.
+  * Thin images and tracking pixels are no longer stretched into big squares.
+  * The reader is emptied when the list has no messages.
+
+ -- Rustlook Project <valenciaj@users.noreply.github.com>  Wed, 30 Dec 2026 18:30:00 +0100
+
 rustlook (0.6.0-1) noble; urgency=medium
 
   * Messages in other languages can be translated with OpenAI. Jev detects the
