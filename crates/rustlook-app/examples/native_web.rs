@@ -168,37 +168,13 @@ mod check {
         glib::timeout_future(Duration::from_secs(2)).await;
     }
 
-    /// Part of the bottom left of the page, in thousandths, that is no longer of its colour.
-    fn covered(screen: &gdk::Texture, page: Colour) -> usize {
-        let (width, height) = (screen.width() as usize, screen.height() as usize);
-        let mut data = vec![0; width * height * 4];
-        screen.download(&mut data, width * 4);
-        let is_page = |x: usize, y: usize| {
-            let p = &data[(y * width + x) * 4..][..4];
-            match page {
-                Colour::Blue => p[0] > 130 && p[1].max(p[2]) < 100,
-                Colour::Green => p[1] > 130 && p[0].max(p[2]) < 100,
-                Colour::Red => p[2] > 130 && p[0].max(p[1]) < 100,
-            }
-        };
-        // The page is the only thing with that colour: its edges are the first and last pixels.
-        let (mut left, mut right, mut bottom) = (width, 0, 0);
-        for y in 0..height {
-            for x in (0..width).filter(|x| is_page(*x, y)) {
-                (left, right, bottom) = (left.min(x), right.max(x), y);
-            }
-        }
-        if left >= right {
-            return 0;
-        }
-        let (columns, rows) = ((right - left) / 8, height / 60);
-        let corner = (bottom.saturating_sub(rows)..bottom)
-            .flat_map(|y| (left..left + columns).map(move |x| (x, y)));
-        corner.filter(|(x, y)| !is_page(*x, *y)).count() * 1000 / (columns * rows).max(1)
+    /// Part of the screen with that colour, in thousandths.
+    fn amount(screen: &gdk::Texture, colour: Colour) -> usize {
+        pixels(screen, colour) * 1000 / (screen.width() * screen.height()) as usize
     }
 
-    /// Part of the screen with that colour, in thousandths. Screens change colours slightly.
-    fn amount(screen: &gdk::Texture, colour: Colour) -> usize {
+    /// Pixels of that colour. Screens change colours slightly.
+    fn pixels(screen: &gdk::Texture, colour: Colour) -> usize {
         let (width, height) = (screen.width() as usize, screen.height() as usize);
         let mut data = vec![0; width * height * 4];
         screen.download(&mut data, width * 4);
@@ -211,7 +187,7 @@ mod check {
             };
             high > 130 && low < 100 && high - low > 80
         });
-        found.count() * 1000 / (width * height)
+        found.count()
     }
 
     async fn run(window: adw::ApplicationWindow, folder: PathBuf) {
@@ -302,12 +278,13 @@ mod check {
         check("follows the size of the window", more > full * 5 / 4);
 
         // The window covers most of the screen, and the whole page is a link.
-        let before = covered(&screen, Colour::Blue);
+        // The address of the link is red.
+        let before = pixels(&screen, Colour::Red);
         point(0.5, 0.5, false).await;
         let screen = screenshot(&folder.join("10-link.png")).await;
-        let after = covered(&screen, Colour::Blue);
-        println!("corner: {before}/1000 before, {after}/1000 on a link");
-        check("shows the address of the link", after > before + 300);
+        let after = pixels(&screen, Colour::Red);
+        println!("red pixels: {before} before, {after} on a link");
+        check("shows the address of the link", after > before + 2000);
 
         point(0.5, 0.5, true).await;
         let opened = OPENED.lock().unwrap().clone();
