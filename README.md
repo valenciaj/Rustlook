@@ -131,7 +131,7 @@ More: [all the screenshots](docs/SCREENSHOTS.md), by topic.
   and merges them, showing the result first.
 - **Contact groups**: type the name of a group as a recipient and the message goes to all its
   members. They stay on this computer; they are not synced.
-- **Tasks**: your own lists, with subtasks, dependencies, labels, progress, due date, priority and
+- **Tasks**: in your own groups, with subtasks, dependencies, labels, progress, due date, priority and
   notifications; tasks falling due appear in the agenda. They sync over CalDAV (VTODO).
 - **Notes**: a board of coloured sticky notes, in groups, with search.
 - **News**: RSS, Atom and JSON Feed subscriptions, in folders, with starred items and OPML import
@@ -149,9 +149,9 @@ More: [all the screenshots](docs/SCREENSHOTS.md), by topic.
 |---|---|
 | <img src="docs/screenshots/contacts-en.png" alt="Address book with a contact open" width="390"> | <img src="docs/screenshots/news-en.png" alt="List of news and the summary of one of them" width="390"> |
 
-| Task lists, subtasks and progress | Notes |
+| Task groups, subtasks and progress | Notes |
 |---|---|
-| <img src="docs/screenshots/tasks-en.png" alt="Tasks of several lists, with labels, subtasks and progress bars" width="390"> | <img src="docs/screenshots/notes-en.png" alt="Board of coloured notes in groups" width="390"> |
+| <img src="docs/screenshots/tasks-en.png" alt="Tasks of several groups, with labels, subtasks and progress bars" width="390"> | <img src="docs/screenshots/notes-en.png" alt="Board of coloured notes in groups" width="390"> |
 
 ### The application
 
@@ -407,23 +407,24 @@ In the Tasks tab (Ctrl+4) type at the top and press Enter to add one; the + butt
 the details (due date, priority, status, notes). The checkbox marks it as done. From the
 calendar, the ✓ button creates a task for the chosen day.
 
-- **Lists**: *New list*, on the left, creates one (Work, Shopping…) on this computer or in a
-  CalDAV account. Choose it to see only its tasks and add new ones to it; *All tasks* shows
-  them together. The ⋮ button, or a right click on the list, renames or deletes it.
-- **Move** a task to another list: open it and change *List*. Its subtasks go with it.
+- **Groups**: *New group*, on the left, creates one (Invoicing, Shopping…) on this computer or in
+  a CalDAV account, ready to type its tasks one after another. Choose it to see only its tasks;
+  *All tasks* shows them by group, each with a + button to add to it. The ⋮ button, or a right
+  click on the group, renames or deletes it. In CalDAV and in the API they are task lists.
+- **Move** a task to another group: open it and change *Group*. Its subtasks go with it.
 - **Subtasks**: the + button of a task adds one inside it, or choose *Part of* in the details.
   Completing the main task completes its subtasks; deleting it deletes them.
-- **Dependencies**: *Waits for*, in the details, chooses the tasks of the list to finish
+- **Dependencies**: *Waits for*, in the details, chooses the tasks of the group to finish
   before. Until then, the task cannot be marked as done.
 - **Labels**: the same ones as in mail, with their colours, or new ones. Choose one on the left
-  to see its tasks from all the lists.
-- **Progress**: a task with subtasks shows the average of theirs, and each list, as a project,
+  to see its tasks from all the groups.
+- **Progress**: a task with subtasks shows the average of theirs, and each group, as a project,
   that of its main tasks. For the rest, set the percentage in the details.
 
 With CalDAV, subtasks, labels and progress are also seen in other programs that support them,
 such as Nextcloud Tasks. Dependencies follow a newer standard (RFC 9253) that few support.
 
-A list that is also a calendar, such as *Personal*, cannot be deleted from here.
+A group that is also a calendar, such as *Personal*, cannot be deleted from here.
 
 Tasks live in a calendar, as in CalDAV: those in a Nextcloud, Radicale, Fastmail or iCloud
 calendar sync both ways. Google and Microsoft do not store tasks in the calendar, so those

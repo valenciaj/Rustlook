@@ -150,7 +150,7 @@ impl Store {
         let invalid = |m: &str| Err(Error::Invalid(m.into()));
         if let Some(p) = &t.parent_uid {
             let Some(p) = graph.by_uid(t.calendar_id, p) else {
-                return invalid(tr("the main task is not in the list"));
+                return invalid(tr("the main task is not in the group"));
             };
             if id.is_some_and(|id| p.id == id || graph.ancestors(p.id).contains(&id)) {
                 return invalid(tr("a task cannot be inside itself"));
@@ -164,7 +164,7 @@ impl Store {
         }
         for d in &t.depends_on {
             let Some(d) = graph.by_uid(t.calendar_id, d) else {
-                return invalid(tr("a task it depends on is not in the list"));
+                return invalid(tr("a task it depends on is not in the group"));
             };
             if id.is_some_and(|id| d.id == id || graph.depends(d.id, id)) {
                 return invalid(tr("two tasks cannot wait for each other"));

@@ -132,7 +132,7 @@ Más: [todas las capturas](docs/SCREENSHOTS.ES.md), por temas.
   duplicados y los fusiona, enseñando antes el resultado.
 - **Grupos de contactos**: escribe el nombre de un grupo como destinatario y el mensaje va a todos
   sus miembros. Se guardan solo en este equipo; no se sincronizan.
-- **Tareas**: tus propias listas, con subtareas, dependencias, etiquetas, progreso, fecha límite,
+- **Tareas**: en tus propios grupos, con subtareas, dependencias, etiquetas, progreso, fecha límite,
   prioridad y avisos; las que vencen salen en la agenda. Se sincronizan por CalDAV (VTODO).
 - **Notas**: un tablero de notas adhesivas de colores, en grupos y con búsqueda.
 - **Noticias**: suscripciones RSS, Atom y JSON Feed, en carpetas, con destacadas e importación y
@@ -151,9 +151,9 @@ Más: [todas las capturas](docs/SCREENSHOTS.ES.md), por temas.
 |---|---|
 | <img src="docs/screenshots/contacts-es.png" alt="Libreta con un contacto abierto" width="390"> | <img src="docs/screenshots/news-es.png" alt="Lista de noticias y el resumen de una de ellas" width="390"> |
 
-| Listas, subtareas y progreso | Notas |
+| Grupos, subtareas y progreso | Notas |
 |---|---|
-| <img src="docs/screenshots/tasks-es.png" alt="Tareas de varias listas, con etiquetas, subtareas y barras de progreso" width="390"> | <img src="docs/screenshots/notes-es.png" alt="Tablero de notas de colores en grupos" width="390"> |
+| <img src="docs/screenshots/tasks-es.png" alt="Tareas de varios grupos, con etiquetas, subtareas y barras de progreso" width="390"> | <img src="docs/screenshots/notes-es.png" alt="Tablero de notas de colores en grupos" width="390"> |
 
 ### La aplicación
 
@@ -415,24 +415,26 @@ En la pestaña Tareas (Ctrl+4) escribe arriba y pulsa Intro para añadir una; el
 abre el detalle (fecha límite, prioridad, estado, notas). La casilla la marca como hecha.
 Desde el calendario, el botón ✓ crea una tarea para el día elegido.
 
-- **Listas**: *Nueva lista*, a la izquierda, crea una (Trabajo, Compra…) en este equipo o en
-  una cuenta CalDAV. Elígela para ver solo sus tareas y añadirle otras; *Todas las tareas*
-  las muestra juntas. El botón ⋮, o clic derecho en la lista, le cambia el nombre o la elimina.
-- **Mover** una tarea a otra lista: ábrela y cambia *Lista*. Sus subtareas van con ella.
+- **Grupos**: *Grupo nuevo*, a la izquierda, crea uno (Facturación, Compra…) en este equipo o en
+  una cuenta CalDAV, listo para escribir sus tareas una tras otra. Elígelo para ver solo sus
+  tareas; *Todas las tareas* las muestra por grupos, cada uno con un botón + para añadirle otras.
+  El botón ⋮, o clic derecho en el grupo, le cambia el nombre o lo elimina. En CalDAV y en la API
+  son listas de tareas.
+- **Mover** una tarea a otro grupo: ábrela y cambia *Grupo*. Sus subtareas van con ella.
 - **Subtareas**: el botón + de una tarea añade una dentro, o elige *Parte de* en el detalle.
   Terminar la tarea principal termina sus subtareas; eliminarla las elimina.
-- **Dependencias**: *Espera a*, en el detalle, elige las tareas de la lista que hay que terminar
+- **Dependencias**: *Espera a*, en el detalle, elige las tareas del grupo que hay que terminar
   antes. Hasta entonces, la tarea no se puede marcar como hecha.
 - **Etiquetas**: las mismas que en el correo, con sus colores, u otras nuevas. Elige una a la
-  izquierda para ver sus tareas de todas las listas.
-- **Progreso**: una tarea con subtareas muestra la media de las suyas, y cada lista, como
+  izquierda para ver sus tareas de todos los grupos.
+- **Progreso**: una tarea con subtareas muestra la media de las suyas, y cada grupo, como
   proyecto, la de sus tareas principales. En las demás, pon el porcentaje en el detalle.
 
 Con CalDAV, las subtareas, las etiquetas y el progreso también se ven en otros programas que los
 admitan, como Nextcloud Tasks. Las dependencias siguen una norma más nueva (RFC 9253) que pocos
 admiten.
 
-Una lista que también es un calendario, como *Personal*, no se puede eliminar desde aquí.
+Un grupo que también es un calendario, como *Personal*, no se puede eliminar desde aquí.
 
 Las tareas viven en un calendario, como en CalDAV: las de un calendario de Nextcloud,
 Radicale, Fastmail o iCloud se sincronizan en los dos sentidos. Google y Microsoft no

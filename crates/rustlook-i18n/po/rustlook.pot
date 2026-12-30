@@ -1492,6 +1492,7 @@ msgstr ""
 
 #: rustlook-app/src/contact_groups.rs
 #: rustlook-app/src/note_editor.rs
+#: rustlook-app/src/task_dialog.rs
 msgid "Group"
 msgstr ""
 
@@ -1527,6 +1528,7 @@ msgstr ""
 #: rustlook-app/src/contact_groups.rs
 #: rustlook-app/src/contacts_view.rs
 #: rustlook-app/src/notes_view.rs
+#: rustlook-app/src/task_lists.rs
 msgid "New group"
 msgstr ""
 
@@ -1548,6 +1550,7 @@ msgid "Remove field"
 msgstr ""
 
 #: rustlook-app/src/contacts_view.rs
+#: rustlook-app/src/task_lists.rs
 msgid "Groups"
 msgstr ""
 
@@ -1637,6 +1640,7 @@ msgid "Group saved"
 msgstr ""
 
 #: rustlook-app/src/contacts_view.rs
+#: rustlook-app/src/task_lists.rs
 msgid "Group deleted"
 msgstr ""
 
@@ -4070,6 +4074,7 @@ msgid "Note deleted"
 msgstr ""
 
 #: rustlook-app/src/notes_view.rs
+#: rustlook-app/src/task_lists.rs
 msgid "Rename group"
 msgstr ""
 
@@ -4095,6 +4100,7 @@ msgid "Drag notes here"
 msgstr ""
 
 #: rustlook-app/src/notes_view.rs
+#: rustlook-app/src/tasks_view.rs
 msgid "Group options"
 msgstr ""
 
@@ -6458,11 +6464,6 @@ msgid "{} of {} subtasks · {} %"
 msgstr ""
 
 #: rustlook-app/src/task_dialog.rs
-#: rustlook-app/src/task_prefs.rs
-msgid "List"
-msgstr ""
-
-#: rustlook-app/src/task_dialog.rs
 msgid "Progress"
 msgstr ""
 
@@ -6507,15 +6508,7 @@ msgid "There is no calendar that accepts tasks."
 msgstr ""
 
 #: rustlook-app/src/task_lists.rs
-msgid "New list"
-msgstr ""
-
-#: rustlook-app/src/task_lists.rs
-msgid "Lists"
-msgstr ""
-
-#: rustlook-app/src/task_lists.rs
-msgid "Delete list…"
+msgid "Delete group…"
 msgstr ""
 
 #: rustlook-app/src/task_lists.rs
@@ -6531,12 +6524,8 @@ msgid "Store it"
 msgstr ""
 
 #: rustlook-app/src/task_lists.rs
-msgid "Rename list"
-msgstr ""
-
-#: rustlook-app/src/task_lists.rs
 #, python-brace-format
-msgid "Delete the list “{}”?"
+msgid "Delete the group “{}”?"
 msgstr ""
 
 #: rustlook-app/src/task_lists.rs
@@ -6554,10 +6543,6 @@ msgstr ""
 
 #: rustlook-app/src/task_lists.rs
 msgid "It will also be deleted from the server."
-msgstr ""
-
-#: rustlook-app/src/task_lists.rs
-msgid "List deleted"
 msgstr ""
 
 #: rustlook-app/src/task_prefs.rs
@@ -6595,6 +6580,10 @@ msgstr ""
 
 #: rustlook-app/src/task_prefs.rs
 msgid "Priority of new ones"
+msgstr ""
+
+#: rustlook-app/src/task_prefs.rs
+msgid "List"
 msgstr ""
 
 #: rustlook-app/src/task_prefs.rs
@@ -6654,6 +6643,15 @@ msgid "Due {when}"
 msgstr ""
 
 #: rustlook-app/src/tasks_view.rs
+msgid "Add a task"
+msgstr ""
+
+#: rustlook-app/src/tasks_view.rs
+#, python-brace-format
+msgid "Add a task to “{}”"
+msgstr ""
+
+#: rustlook-app/src/tasks_view.rs
 msgid "1 pending"
 msgstr ""
 
@@ -6668,6 +6666,10 @@ msgstr ""
 
 #: rustlook-app/src/tasks_view.rs
 msgid "Type above to add one."
+msgstr ""
+
+#: rustlook-app/src/tasks_view.rs
+msgid "Open the group"
 msgstr ""
 
 #: rustlook-app/src/tasks_view.rs
@@ -6707,15 +6709,7 @@ msgid "Add a subtask"
 msgstr ""
 
 #: rustlook-app/src/tasks_view.rs
-msgid "Progress of the list"
-msgstr ""
-
-#: rustlook-app/src/tasks_view.rs
-msgid "List options"
-msgstr ""
-
-#: rustlook-app/src/tasks_view.rs
-msgid "Add a task"
+msgid "Progress of the group"
 msgstr ""
 
 #: rustlook-app/src/tasks_view.rs
@@ -7193,6 +7187,7 @@ msgid "Imported"
 msgstr ""
 
 #: rustlook-core/src/contact_groups.rs
+#: rustlook-store/src/task_lists.rs
 msgid "the group needs a name"
 msgstr ""
 
@@ -8460,7 +8455,7 @@ msgid "it is the bucket already in use"
 msgstr ""
 
 #: rustlook-service/src/task_lists.rs
-msgid "The server does not allow changing this list, or rejected the password."
+msgid "The server does not allow changing this group, or rejected the password."
 msgstr ""
 
 #: rustlook-service/src/task_lists.rs
@@ -8468,11 +8463,11 @@ msgid "Google and Microsoft do not store tasks in the calendar."
 msgstr ""
 
 #: rustlook-service/src/task_lists.rs
-msgid "The server does not accept task lists."
+msgid "The server does not accept task groups."
 msgstr ""
 
 #: rustlook-service/src/task_lists.rs
-msgid "This list is also a calendar with events, so it cannot be deleted from here."
+msgid "This group is also a calendar with events, so it cannot be deleted from here."
 msgstr ""
 
 #: rustlook-service/src/translate.rs
@@ -8871,16 +8866,12 @@ msgstr ""
 msgid "Rustlook was closed while sending; check Sent before retrying"
 msgstr ""
 
-#: rustlook-store/src/task_lists.rs
-msgid "the list needs a name"
-msgstr ""
-
 #: rustlook-store/src/tasks.rs
 msgid "that calendar does not accept tasks"
 msgstr ""
 
 #: rustlook-store/src/tasks.rs
-msgid "the main task is not in the list"
+msgid "the main task is not in the group"
 msgstr ""
 
 #: rustlook-store/src/tasks.rs
@@ -8888,7 +8879,7 @@ msgid "a task cannot be inside itself"
 msgstr ""
 
 #: rustlook-store/src/tasks.rs
-msgid "a task it depends on is not in the list"
+msgid "a task it depends on is not in the group"
 msgstr ""
 
 #: rustlook-store/src/tasks.rs

@@ -9,7 +9,7 @@ use rustlook_i18n::tr;
 /// Name without surrounding spaces, or an error if there is nothing left.
 pub fn task_list_name(name: &str) -> Result<&str> {
     match name.trim() {
-        "" => Err(Error::Invalid(tr("the list needs a name").into())),
+        "" => Err(Error::Invalid(tr("the group needs a name").into())),
         n => Ok(n),
     }
 }

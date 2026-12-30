@@ -2,7 +2,7 @@
 
 [English version](SCREENSHOTS.md)
 
-Las 138 capturas hechas mientras se construía Rustlook, por temas y, en cada tema, las de una misma función juntas. Enseñan la aplicación el día de cada captura, así que las más antiguas pueden no parecerse a la versión actual. Las del [README](../README.ES.md) están al día y en `docs/screenshots/`.
+Las 139 capturas hechas mientras se construía Rustlook, por temas y, en cada tema, las de una misma función juntas. Enseñan la aplicación el día de cada captura, así que las más antiguas pueden no parecerse a la versión actual. Las del [README](../README.ES.md) están al día y en `docs/screenshots/`.
 
 Las personas, los correos y las direcciones son inventados. Pulsa una captura para verla entera.
 
@@ -16,7 +16,7 @@ Las personas, los correos y las direcciones son inventados. Pulsa una captura pa
 - [Seguridad, almacenamiento y copias](#seguridad-almacenamiento-y-copias) (10)
 - [Calendario](#calendario) (10)
 - [Contactos](#contactos) (3)
-- [Tareas, notas y noticias](#tareas-notas-y-noticias) (10)
+- [Tareas, notas y noticias](#tareas-notas-y-noticias) (11)
 - [Preferencias y la aplicación](#preferencias-y-la-aplicación) (17)
 - [macOS y Windows](#macos-y-windows) (4)
 
@@ -206,9 +206,9 @@ Las personas, los correos y las direcciones son inventados. Pulsa una captura pa
 |---|---|---|
 | <a href="screenshots/history/tasks-notes-news/notes.png"><img src="screenshots/history/tasks-notes-news/notes.png" alt="Tablero de notas" width="260"></a> | <a href="screenshots/history/tasks-notes-news/news.png"><img src="screenshots/history/tasks-notes-news/news.png" alt="Noticias (RSS y Atom)" width="260"></a> | <a href="screenshots/history/tasks-notes-news/subscribe.png"><img src="screenshots/history/tasks-notes-news/subscribe.png" alt="Suscribirse a un canal" width="260"></a> |
 
-| Preferencias de las noticias<br>19/12/2026 |   |   |
+| Preferencias de las noticias<br>19/12/2026 | Tareas por grupos<br>30/12/2026 |   |
 |---|---|---|
-| <a href="screenshots/history/tasks-notes-news/news-preferences.png"><img src="screenshots/history/tasks-notes-news/news-preferences.png" alt="Preferencias de las noticias" width="260"></a> |   |   |
+| <a href="screenshots/history/tasks-notes-news/news-preferences.png"><img src="screenshots/history/tasks-notes-news/news-preferences.png" alt="Preferencias de las noticias" width="260"></a> | <a href="screenshots/history/tasks-notes-news/task-groups.png"><img src="screenshots/history/tasks-notes-news/task-groups.png" alt="Tareas por grupos" width="260"></a> |   |
 
 ## Preferencias y la aplicación
 

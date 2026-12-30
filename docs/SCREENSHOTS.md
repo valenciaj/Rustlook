@@ -2,7 +2,7 @@
 
 [Versión en castellano](SCREENSHOTS.ES.md)
 
-The 138 screenshots taken while Rustlook was being built, by topic, with those of the same feature together. They show the application on the day of each one, so the oldest may not look like the current version. Those in the [README](../README.md) are up to date and in `docs/screenshots/`. Most are in Spanish.
+The 139 screenshots taken while Rustlook was being built, by topic, with those of the same feature together. They show the application on the day of each one, so the oldest may not look like the current version. Those in the [README](../README.md) are up to date and in `docs/screenshots/`. Most are in Spanish.
 
 The people, the messages and the addresses are made up. Click a screenshot to see it in full.
 
@@ -16,7 +16,7 @@ The people, the messages and the addresses are made up. Click a screenshot to se
 - [Security, storage and backups](#security-storage-and-backups) (10)
 - [Calendar](#calendar) (10)
 - [Contacts](#contacts) (3)
-- [Tasks, notes and news](#tasks-notes-and-news) (10)
+- [Tasks, notes and news](#tasks-notes-and-news) (11)
 - [Preferences and the application](#preferences-and-the-application) (17)
 - [macOS and Windows](#macos-and-windows) (4)
 
@@ -206,9 +206,9 @@ The people, the messages and the addresses are made up. Click a screenshot to se
 |---|---|---|
 | <a href="screenshots/history/tasks-notes-news/notes.png"><img src="screenshots/history/tasks-notes-news/notes.png" alt="Board of notes" width="260"></a> | <a href="screenshots/history/tasks-notes-news/news.png"><img src="screenshots/history/tasks-notes-news/news.png" alt="News (RSS and Atom)" width="260"></a> | <a href="screenshots/history/tasks-notes-news/subscribe.png"><img src="screenshots/history/tasks-notes-news/subscribe.png" alt="Subscribing to a feed" width="260"></a> |
 
-| News preferences<br>19 Dec 2026 |   |   |
+| News preferences<br>19 Dec 2026 | Tasks by group<br>30 Dec 2026 |   |
 |---|---|---|
-| <a href="screenshots/history/tasks-notes-news/news-preferences.png"><img src="screenshots/history/tasks-notes-news/news-preferences.png" alt="News preferences" width="260"></a> |   |   |
+| <a href="screenshots/history/tasks-notes-news/news-preferences.png"><img src="screenshots/history/tasks-notes-news/news-preferences.png" alt="News preferences" width="260"></a> | <a href="screenshots/history/tasks-notes-news/task-groups.png"><img src="screenshots/history/tasks-notes-news/task-groups.png" alt="Tasks by group" width="260"></a> |   |
 
 ## Preferences and the application
 

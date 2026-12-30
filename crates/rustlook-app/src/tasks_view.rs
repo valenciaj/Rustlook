@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Tasks view: the lists on the left (see `task_lists`) and, on the right, quick add on top and
-//! the tasks of the chosen list (with a checkbox to mark them as done). Also the due
-//! notifications and the clean-up of completed ones.
+//! Tasks view: the lists on the left (see `task_lists`), which the interface calls groups, and, on
+//! the right, quick add on top and the tasks of the chosen one, or of all of them in sections
+//! (with a checkbox to mark them as done). Also the due notifications and the clean-up of
+//! completed ones.
 
 use crate::notifications;
 use crate::shortcuts::{self, Command};
@@ -32,7 +33,9 @@ pub(crate) struct TasksView {
     /// "Delete" in that menu.
     pub(crate) list_delete: OnceCell<gtk::Button>,
     pub(crate) split: adw::NavigationSplitView,
-    list: gtk::ListBox,
+    /// The tasks: one box, or a heading and a box for each group.
+    board: gtk::Box,
+    quick: adw::EntryRow,
     title: adw::WindowTitle,
     show_closed: gtk::ToggleButton,
     /// Of the chosen list.
@@ -100,8 +103,13 @@ impl TasksView {
         let progress = list.filter(|l| l.total > 0).map(|l| l.progress);
         self.progress.set_visible(progress.is_some());
         self.progress.set_fraction(f64::from(progress.unwrap_or(0)) / 100.0);
-        while let Some(row) = self.list.row_at_index(0) {
-            self.list.remove(&row);
+        // Where what is typed goes, since with all of them on screen it cannot be told.
+        let target = list.or(lists.first()).filter(|_| lists.len() > 1);
+        self.quick.set_title(&target.map_or(tr("Add a task").to_string(), |l| {
+            trf!("Add a task to “{}”", glib::markup_escape_text(&l.calendar.calendar.name))
+        }));
+        while let Some(w) = self.board.first_child() {
+            self.board.remove(&w);
         }
         let shown = |t: &&Task| {
             (self.show_closed.is_active() || t.task.status.is_open())
@@ -122,25 +130,102 @@ impl TasksView {
             subtitle += &format!(" · {p} %");
         }
         self.title.set_subtitle(&subtitle);
-        if tasks.is_empty() {
-            let row = adw::ActionRow::builder()
-                .title(tr("No tasks"))
-                .subtitle(tr("Type above to add one."))
-                .activatable(false)
-                .build();
-            self.list.append(&row);
-            return;
-        }
         let context = Context {
-            lists,
             names: all.iter().map(|t| (key(t), t.task.summary.clone())).collect(),
             colors: LabelColors::new(&self.service),
-            source,
             now: Utc::now(),
+            source,
+            lists,
         };
-        for (depth, t) in task_tree(tasks) {
-            self.list.append(&task_row(self, t, depth, &context));
+        if context.source != Source::All || context.lists.len() < 2 {
+            self.board.append(&self.section(tasks, &context));
+            return;
         }
+        let mut by_list: HashMap<i64, Vec<Task>> = HashMap::new();
+        for t in tasks {
+            by_list.entry(t.task.calendar_id).or_default().push(t);
+        }
+        for l in &context.lists {
+            let tasks = by_list.remove(&l.calendar.id).unwrap_or_default();
+            // Calendars that also accept tasks only take up room if they have some.
+            if tasks.is_empty() && l.calendar.events {
+                continue;
+            }
+            self.board.append(&self.group_heading(l));
+            self.board.append(&self.section(tasks, &context));
+        }
+        if self.board.first_child().is_none() {
+            self.board.append(&self.section(Vec::new(), &context));
+        }
+    }
+
+    /// Box with some tasks, or saying that there are none.
+    fn section(self: &Rc<Self>, tasks: Vec<Task>, context: &Context) -> gtk::ListBox {
+        let list = gtk::ListBox::builder()
+            .css_classes(["boxed-list"])
+            .selection_mode(gtk::SelectionMode::None)
+            .valign(gtk::Align::Start)
+            .build();
+        if tasks.is_empty() {
+            let row = adw::ActionRow::builder().title(tr("No tasks")).activatable(false).build();
+            // In a section, what is typed above may go to another group.
+            if context.source != Source::All || context.lists.len() < 2 {
+                row.set_subtitle(tr("Type above to add one."));
+            }
+            list.append(&row);
+        }
+        for (depth, t) in task_tree(tasks) {
+            list.append(&task_row(self, t, depth, context));
+        }
+        list
+    }
+
+    /// Name of a group, which opens it, its progress and a button to add tasks to it.
+    fn group_heading(self: &Rc<Self>, l: &TaskList) -> gtk::Box {
+        let id = l.calendar.id;
+        let name = &l.calendar.calendar.name;
+        let label = gtk::Label::builder()
+            .label(name)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .css_classes(["heading"])
+            .build();
+        let open = gtk::Button::builder()
+            .child(&label)
+            .tooltip_text(tr("Open the group"))
+            .css_classes(["flat"])
+            .build();
+        let v = self.clone();
+        open.connect_clicked(move |_| v.open_group(id));
+        let progress = gtk::Label::builder()
+            .label(if l.total > 0 { format!("{} %", l.progress) } else { String::new() })
+            .xalign(0.0)
+            .hexpand(true)
+            .css_classes(["dim-label", "numeric"])
+            .build();
+        let add = gtk::Button::builder()
+            .icon_name("list-add-symbolic")
+            .tooltip_text(trf!("Add a task to “{}”", name))
+            .css_classes(["flat"])
+            .build();
+        let v = self.clone();
+        add.connect_clicked(move |_| v.open_group(id));
+        let heading = gtk::Box::builder().spacing(6).margin_top(6).build();
+        heading.append(&open);
+        heading.append(&progress);
+        heading.append(&add);
+        heading
+    }
+
+    /// Shows a group, ready to type its tasks one after another.
+    pub(crate) fn open_group(self: &Rc<Self>, id: i64) {
+        self.source.replace(Source::List(id));
+        self.split.set_show_content(true);
+        // Once the button pressed, or the dialog that created it, is gone.
+        let v = self.clone();
+        glib::idle_add_local_once(move || {
+            v.refresh();
+            v.quick.grab_focus();
+        });
     }
 
     fn set_done(self: &Rc<Self>, id: i64, done: bool) {
@@ -198,7 +283,8 @@ fn details(t: &Task, depth: usize, c: &Context) -> (String, bool) {
     {
         parts.push(trf!("part of “{}”", parent));
     }
-    if !matches!(c.source, Source::List(_))
+    // Otherwise, its group is in the title or above it.
+    if matches!(c.source, Source::Label(_))
         && c.lists.len() > 1
         && let Some(l) = c.lists.iter().find(|l| l.calendar.id == task.calendar_id)
     {
@@ -312,24 +398,23 @@ fn task_row(view: &Rc<TasksView>, t: Task, depth: usize, c: &Context) -> adw::Ac
 }
 
 pub fn build(service: &Arc<Service>) -> gtk::Widget {
-    let list = gtk::ListBox::builder()
-        .css_classes(["boxed-list"])
-        .selection_mode(gtk::SelectionMode::None)
-        .valign(gtk::Align::Start)
-        .build();
+    let board = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    let quick = adw::EntryRow::builder().title(tr("Add a task")).show_apply_button(true).build();
     let title = adw::WindowTitle::new(tr("Tasks"), "");
     let show_closed = gtk::ToggleButton::builder()
         .icon_name("object-select-symbolic")
         .tooltip_text(tr("Show completed"))
         .active(service.settings().tasks.show_completed)
         .build();
-    let progress =
-        gtk::ProgressBar::builder().visible(false).tooltip_text(tr("Progress of the list")).build();
+    let progress = gtk::ProgressBar::builder()
+        .visible(false)
+        .tooltip_text(tr("Progress of the group"))
+        .build();
     let toasts = adw::ToastOverlay::new();
     let sidebar = gtk::ListBox::builder().css_classes(["navigation-sidebar"]).build();
     let list_menu = gtk::MenuButton::builder()
         .icon_name("view-more-symbolic")
-        .tooltip_text(tr("List options"))
+        .tooltip_text(tr("Group options"))
         .build();
     let split = adw::NavigationSplitView::builder().max_sidebar_width(260.0).build();
     let view = Rc::new(TasksView {
@@ -341,14 +426,14 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         list_menu: list_menu.clone(),
         list_delete: OnceCell::new(),
         split: split.clone(),
-        list: list.clone(),
+        board: board.clone(),
+        quick: quick.clone(),
         title: title.clone(),
         show_closed: show_closed.clone(),
         progress: progress.clone(),
     });
 
     // Quick add: title and Enter (no date, in the chosen list or in the first one).
-    let quick = adw::EntryRow::builder().title(tr("Add a task")).show_apply_button(true).build();
     let quick_box = gtk::ListBox::builder()
         .css_classes(["boxed-list"])
         .selection_mode(gtk::SelectionMode::None)
@@ -424,7 +509,7 @@ pub fn build(service: &Arc<Service>) -> gtk::Widget {
         .build();
     body.append(&quick_box);
     body.append(&progress);
-    body.append(&list);
+    body.append(&board);
     let content = adw::ToolbarView::new();
     content.add_top_bar(&header);
     content.set_content(Some(

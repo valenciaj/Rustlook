@@ -13,7 +13,7 @@ use rustlook_store::{DavCollection, Store, task_list_name};
 fn refused(e: DavError) -> Error {
     match e {
         DavError::Auth => Error::Action(
-            tr("The server does not allow changing this list, or rejected the password.").into(),
+            tr("The server does not allow changing this group, or rejected the password.").into(),
         ),
         e => e.into(),
     }
@@ -60,7 +60,7 @@ impl Service {
         let found = client.discover().await?.into_iter().find(|c| c.url.ends_with(&end));
         let Some(found) = found.filter(|c| c.tasks) else {
             let _ = client.delete(&url, None).await;
-            return Err(Error::Action(tr("The server does not accept task lists.").into()));
+            return Err(Error::Action(tr("The server does not accept task groups.").into()));
         };
         let store = self.store();
         let kind = DavCollection::Calendar;
@@ -87,7 +87,7 @@ impl Service {
         let list = self.store().task_list(id)?.calendar;
         if list.events {
             return Err(Error::Action(
-                tr("This list is also a calendar with events, so it cannot be deleted from here.")
+                tr("This group is also a calendar with events, so it cannot be deleted from here.")
                     .into(),
             ));
         }

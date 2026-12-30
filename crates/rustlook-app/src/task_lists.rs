@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Sidebar of the tasks view: the lists, and how to create, rename and delete them.
+//! Sidebar of the tasks view: the lists (groups, in the interface), and how to create, rename and delete them.
 
 use crate::dialogs::{ask, confirm, name_row};
 use crate::icons::RowIcon;
@@ -70,7 +70,7 @@ fn used_labels(tasks: &[Task]) -> Vec<(String, u32)> {
     found.into_values().collect()
 }
 
-/// Page with the lists, the sync button and "New list".
+/// Page with the lists, the sync button and "New group".
 pub(crate) fn sidebar(view: &Rc<TasksView>, sync: &gtk::Button) -> adw::NavigationPage {
     let header = adw::HeaderBar::new();
     header.pack_start(sync);
@@ -80,7 +80,7 @@ pub(crate) fn sidebar(view: &Rc<TasksView>, sync: &gtk::Button) -> adw::Navigati
         .hscrollbar_policy(gtk::PolicyType::Never)
         .build();
     let new = gtk::Button::builder()
-        .child(&crate::icons::content("list-add-symbolic", tr("New list")))
+        .child(&crate::icons::content("list-add-symbolic", tr("New group")))
         .css_classes(["flat"])
         .margin_start(6)
         .margin_end(6)
@@ -95,7 +95,7 @@ pub(crate) fn sidebar(view: &Rc<TasksView>, sync: &gtk::Button) -> adw::Navigati
     let v = view.clone();
     new.connect_clicked(move |_| v.new_list_dialog());
     let v = Rc::downgrade(view);
-    palette::offer(&new, "list-add-symbolic", tr("New list"), tr("Tasks"), move || {
+    palette::offer(&new, "list-add-symbolic", tr("New group"), tr("Tasks"), move || {
         if let Some(v) = v.upgrade() {
             v.new_list_dialog()
         }
@@ -122,7 +122,7 @@ pub(crate) fn sidebar(view: &Rc<TasksView>, sync: &gtk::Button) -> adw::Navigati
     let _ = view.list_delete.set(delete);
     context_menu(view, &scroll);
 
-    adw::NavigationPage::builder().title(tr("Lists")).child(&content).build()
+    adw::NavigationPage::builder().title(tr("Groups")).child(&content).build()
 }
 
 /// Right click, long press or the Menu key on a list: chooses it and opens its menu.
@@ -202,7 +202,7 @@ fn list_menu(view: &Rc<TasksView>) -> (gtk::Popover, gtk::Button) {
         item
     };
     add("document-edit-symbolic", tr("Rename…"), TasksView::rename_list_dialog);
-    let delete = add("user-trash-symbolic", tr("Delete list…"), TasksView::delete_list_dialog);
+    let delete = add("user-trash-symbolic", tr("Delete group…"), TasksView::delete_list_dialog);
     delete.set_visible(view.chosen().is_some_and(|l| deletable(&l)));
     (popover, delete)
 }
@@ -333,7 +333,7 @@ impl TasksView {
         let mut items =
             vec![item("document-edit-symbolic", tr("Rename…"), Self::rename_list_dialog)];
         if deletable(&list) {
-            items.push(item("user-trash-symbolic", tr("Delete list…"), Self::delete_list_dialog));
+            items.push(item("user-trash-symbolic", tr("Delete group…"), Self::delete_list_dialog));
         }
         items
     }
@@ -361,12 +361,11 @@ impl TasksView {
             .with_icon("folder-symbolic");
         let (v, n, p) = (self.clone(), name.clone(), place.clone());
         let rows = [name.upcast_ref::<gtk::Widget>(), place.upcast_ref()];
-        ask(&self.toasts, tr("New list"), tr("Create"), &name, &rows, move || {
+        ask(&self.toasts, tr("New group"), tr("Create"), &name, &rows, move || {
             let account = places.get(p.selected() as usize).cloned().flatten();
             let (svc, name) = (v.service.clone(), n.text().to_string());
             v.change_lists(async move { svc.create_task_list(&name, account).await }, |v, l| {
-                v.source.replace(Source::List(l.calendar.id));
-                v.split.set_show_content(true);
+                v.open_group(l.calendar.id);
             });
         });
     }
@@ -376,7 +375,7 @@ impl TasksView {
         let name = name_row(&list.calendar.calendar.name);
         let (v, n) = (self.clone(), name.clone());
         let rows = [name.upcast_ref::<gtk::Widget>()];
-        ask(&self.toasts, tr("Rename list"), tr("Rename"), &name, &rows, move || {
+        ask(&self.toasts, tr("Rename group"), tr("Rename"), &name, &rows, move || {
             let (svc, name) = (v.service.clone(), n.text().to_string());
             v.change_lists(async move { svc.rename_task_list(id, &name).await }, |_, _| {});
         });
@@ -384,7 +383,7 @@ impl TasksView {
 
     fn delete_list_dialog(self: &Rc<Self>, list: TaskList) {
         let id = list.calendar.id;
-        let heading = trf!("Delete the list “{}”?", list.calendar.calendar.name);
+        let heading = trf!("Delete the group “{}”?", list.calendar.calendar.name);
         let mut body = match list.total {
             0 => tr("It has no tasks.").to_string(),
             1 => tr("Its task will be deleted too.").into(),
@@ -398,7 +397,7 @@ impl TasksView {
         confirm(&self.toasts, &heading, &body, tr("Delete"), move || {
             let svc = v.service.clone();
             v.change_lists(async move { svc.delete_task_list(id).await }, |v, ()| {
-                v.toast(tr("List deleted"));
+                v.toast(tr("Group deleted"));
             });
         });
     }
