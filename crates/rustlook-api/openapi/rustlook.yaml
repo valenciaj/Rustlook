@@ -665,8 +665,8 @@ paths:
     post:
       tags: [folders]
       operationId: emptyTrash
-      summary: Permanently deletes everything in the Trash, including its subfolders
-      description: Only for the folder with the `trash` role.
+      summary: Permanently deletes everything in the Trash or Junk, including its subfolders
+      description: Only for the folders with the `trash` or `junk` role.
       parameters: [{ $ref: '#/components/parameters/Id' }]
       responses:
         '200':

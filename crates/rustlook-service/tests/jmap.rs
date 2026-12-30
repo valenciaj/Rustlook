@@ -151,8 +151,18 @@ async fn flags_labels_moves_and_deletions() {
     let r = svc.sync_account(a.id).await.unwrap();
     assert_eq!(r.new_messages, 0, "{r:?}");
     assert_eq!(subjects(&svc, "Trash"), ["Correo 3"]);
-    assert_eq!(svc.empty_trash(folder(&svc, "Trash")).await.unwrap(), 1);
+    assert_eq!(svc.empty_folder(folder(&svc, "Trash")).await.unwrap(), 1);
     assert_eq!(fake.db().emails.len(), 3);
+
+    // Emptying Junk leaves alone what is also in another folder.
+    fake.change(|db| {
+        db.edit(&ids[0], |e| e.mailboxes = vec!["m-junk".into()]);
+        db.edit(&ids[1], |e| e.mailboxes = vec!["m-junk".into(), "m-in".into()]);
+    });
+    svc.sync_account(a.id).await.unwrap();
+    assert_eq!(svc.empty_folder(folder(&svc, "Junk")).await.unwrap(), 2);
+    assert!(!fake.db().emails.contains_key(&ids[0]));
+    assert_eq!(fake.db().emails[&ids[1]].mailboxes, ["m-in"]);
 }
 
 #[tokio::test]

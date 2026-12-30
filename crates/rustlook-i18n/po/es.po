@@ -4479,6 +4479,10 @@ msgstr "Eliminar carpeta…"
 msgid "Empty Trash…"
 msgstr "Vaciar la papelera…"
 
+#: rustlook-app/src/mail_view/folders.rs
+msgid "Empty Junk…"
+msgstr "Vaciar el correo no deseado…"
+
 #: rustlook-app/src/mail_view.rs
 msgid "New folder…"
 msgstr "Nueva carpeta…"
@@ -4528,12 +4532,24 @@ msgid "Empty the Trash?"
 msgstr "¿Vaciar la papelera?"
 
 #: rustlook-app/src/mail_view/folders.rs
+msgid "Empty Junk?"
+msgstr "¿Vaciar el correo no deseado?"
+
+#: rustlook-app/src/mail_view/folders.rs
 msgid "Empty Trash"
 msgstr "Vaciar la papelera"
 
 #: rustlook-app/src/mail_view/folders.rs
+msgid "Empty Junk"
+msgstr "Vaciar el correo no deseado"
+
+#: rustlook-app/src/mail_view/folders.rs
 msgid "The Trash is empty"
 msgstr "La papelera está vacía"
+
+#: rustlook-app/src/mail_view/folders.rs
+msgid "Junk is empty"
+msgstr "El correo no deseado está vacío"
 
 #: rustlook-app/src/mail_view/folders.rs
 msgid "It has no messages."
@@ -4592,8 +4608,8 @@ msgid "the folder still has messages, so it has not been deleted"
 msgstr "la carpeta todavía tiene mensajes, así que no se ha eliminado"
 
 #: rustlook-service/src/folders.rs
-msgid "only the Trash can be emptied"
-msgstr "solo se puede vaciar la papelera"
+msgid "only the Trash and Junk can be emptied"
+msgstr "solo se pueden vaciar la papelera y el correo no deseado"
 
 #: rustlook-app/src/compose.rs
 msgid "Forward"

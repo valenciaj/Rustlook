@@ -87,8 +87,14 @@ impl MailView {
             items.push(("user-trash-symbolic", tr("Delete folder…"), "folder.delete"));
         }
         items.push((crate::exporter::ICON, tr("Export…"), "folder.export"));
-        if folder.role == Some(FolderRole::Trash) {
-            items.push(("user-trash-symbolic", tr("Empty Trash…"), "folder.empty"));
+        match folder.role {
+            Some(FolderRole::Trash) => {
+                items.push(("user-trash-symbolic", tr("Empty Trash…"), "folder.empty"));
+            }
+            Some(FolderRole::Junk) => {
+                items.push(("user-trash-symbolic", tr("Empty Junk…"), "folder.empty"));
+            }
+            _ => {}
         }
         let actions = gio::SimpleActionGroup::new();
         let add = |name: &str, run: fn(&Rc<Self>, Folder)| {
@@ -104,7 +110,7 @@ impl MailView {
         add("new", |v, f| v.new_folder_dialog(Some(f)));
         add("rename", Self::rename_folder_dialog);
         add("delete", Self::delete_folder_dialog);
-        add("empty", Self::empty_trash_dialog);
+        add("empty", Self::empty_folder_dialog);
         add("export", |v, f| v.export_dialog(Some(Entry::Folder(f.id))));
 
         let menu = crate::icons::menu(&items);
@@ -273,13 +279,19 @@ impl MailView {
         });
     }
 
-    fn empty_trash_dialog(self: &Rc<Self>, folder: Folder) {
+    /// For the Trash and Junk.
+    fn empty_folder_dialog(self: &Rc<Self>, folder: Folder) {
         let v = self.clone();
+        let (heading, button, done) = if folder.role == Some(FolderRole::Junk) {
+            (tr("Empty Junk?"), tr("Empty Junk"), tr("Junk is empty"))
+        } else {
+            (tr("Empty the Trash?"), tr("Empty Trash"), tr("The Trash is empty"))
+        };
         let body = tr("Everything in it, including its subfolders, will be deleted permanently.");
-        confirm(&self.toasts, tr("Empty the Trash?"), body, tr("Empty Trash"), move || {
+        confirm(&self.toasts, heading, body, button, move || {
             let svc = v.service.clone();
-            v.change_folders(async move { svc.empty_trash(folder.id).await }, |v, _| {
-                v.toast(tr("The Trash is empty"));
+            v.change_folders(async move { svc.empty_folder(folder.id).await }, |v, _| {
+                v.toast(done);
             });
         });
     }
