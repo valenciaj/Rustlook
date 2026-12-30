@@ -17,6 +17,8 @@ jobs:
     runs-on: macos-15-intel
     env:
       MACOSX_DEPLOYMENT_TARGET: "11.0"
+      # The installer is only made for a release (its tag), or by hand from the Actions tab.
+      PACKAGE: ${{ startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' }}
     steps:
       - uses: actions/checkout@v4
       - uses: mamba-org/setup-micromamba@v2
@@ -50,14 +52,17 @@ jobs:
           v=$(sed -nE 's/^version = "(.*)"/\1/p' Cargo.toml | head -1)
           test "v$v" = "$GITHUB_REF_NAME" || { echo "Tag $GITHUB_REF_NAME does not match version $v"; exit 1; }
       - run: cargo build --release -p rustlook
+        if: env.PACKAGE == 'true'
       - name: HTML messages on the screen
         # The virtual machine has no GPU and emulating OpenGL blocks the window: cairo.
         # Scroll bars as with a trackpad: with the others, WebKit follows the pointer more often.
         run: |
           defaults write -g AppleShowScrollBars -string WhenScrolling
-          GSK_RENDERER=cairo cargo run --release -p rustlook --example native_web -- target/native-web
+          GSK_RENDERER=cairo cargo run -p rustlook --example native_web -- target/native-web
       - run: scripts/macos-bundle.sh target/macos
+        if: env.PACKAGE == 'true'
       - name: Install the .dmg, start the app without conda and call its API
+        if: env.PACKAGE == 'true'
         run: |
           hdiutil attach -nobrowse -mountpoint "$RUNNER_TEMP/dmg" target/macos/*.dmg
           cp -R "$RUNNER_TEMP/dmg/Rustlook.app" /Applications/
@@ -93,6 +98,7 @@ jobs:
           received link.log && echo "ok: link that starts the app"
           pkill -x rustlook
       - name: Menu bar, Cmd keys and Dock
+        if: env.PACKAGE == 'true'
         run: |
           app=/Applications/Rustlook.app
           open_app() { open -a "$app" --env GSK_RENDERER=cairo --env RUST_LOG=info --stderr "$PWD/menu.log"; }
@@ -139,6 +145,7 @@ jobs:
             app.log
             target/native-web/
       - uses: actions/upload-artifact@v4
+        if: env.PACKAGE == 'true'
         with:
           name: rustlook-macos
           path: target/macos/*.dmg

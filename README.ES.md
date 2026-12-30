@@ -226,6 +226,8 @@ Para publicar una versión: sube la versión en `Cargo.toml`, añade la entrada 
 `data/debian/changelog` y en el metainfo, y crea la etiqueta `vX.Y.Z` (con
 `git push origin vX.Y.Z` o desde GitHub > Releases > *Draft a new release*).
 La CI adjunta a la Release los instaladores de Linux, Windows y macOS.
+Solo se generan entonces: los pull requests solo pasan los tests. Para probar los paquetes antes de una
+versión, lanza sus workflows a mano desde la pestaña Actions (*Run workflow*).
 
 ## macOS (experimental)
 
