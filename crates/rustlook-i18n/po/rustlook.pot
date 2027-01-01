@@ -229,7 +229,7 @@ msgid "Mail accounts"
 msgstr ""
 
 #: rustlook-app/src/accounts.rs
-msgid "Passwords are kept in the GNOME keyring."
+msgid "Passwords are kept in the system keyring."
 msgstr ""
 
 #: rustlook-app/src/accounts.rs
@@ -596,6 +596,7 @@ msgstr ""
 #: rustlook-app/src/mail_view.rs
 #: rustlook-app/src/shortcuts.rs
 #: rustlook-app/src/tray.rs
+#: rustlook-app/src/tray_kde.rs
 msgid "Quit"
 msgstr ""
 
@@ -1230,6 +1231,7 @@ msgstr ""
 #: rustlook-app/src/compose.rs
 #: rustlook-app/src/mail_view.rs
 #: rustlook-app/src/tray.rs
+#: rustlook-app/src/tray_kde.rs
 msgid "New message"
 msgstr ""
 
@@ -1657,7 +1659,7 @@ msgid "My keys"
 msgstr ""
 
 #: rustlook-app/src/crypto_prefs.rs
-msgid "The secret part is stored in the GNOME keyring"
+msgid "The secret part is stored in the system keyring"
 msgstr ""
 
 #: rustlook-app/src/crypto_prefs.rs
@@ -2787,6 +2789,7 @@ msgstr ""
 #: rustlook-app/src/prefs_dialog.rs
 #: rustlook-app/src/shortcuts.rs
 #: rustlook-app/src/tray.rs
+#: rustlook-app/src/tray_kde.rs
 msgid "Preferences"
 msgstr ""
 
@@ -6978,12 +6981,13 @@ msgid "Both keys work"
 msgstr ""
 
 #: rustlook-app/src/tray.rs
-#, python-brace-format
-msgid "Rustlook: {n} unread"
+#: rustlook-app/src/tray_kde.rs
+msgid "Open Rustlook"
 msgstr ""
 
-#: rustlook-app/src/tray.rs
-msgid "Open Rustlook"
+#: rustlook-app/src/tray_actions.rs
+#, python-brace-format
+msgid "Rustlook: {n} unread"
 msgstr ""
 
 #: rustlook-app/src/unsubscribe_bar.rs

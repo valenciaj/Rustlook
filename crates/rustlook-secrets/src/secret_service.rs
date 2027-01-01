@@ -7,6 +7,7 @@ use gio::prelude::*;
 use rustlook_i18n::tr;
 use std::io::Read;
 use std::os::unix::net::UnixStream;
+use std::time::Duration;
 
 /// System keyring (Secret Service over D-Bus, or the portal if the app is sandboxed).
 pub struct Keyring(oo7::Keyring);
@@ -21,11 +22,55 @@ impl Keyring {
             let path = glib::user_data_dir().join("keyrings/default.keyring");
             oo7::Keyring::sandboxed_with_path(path, secret.into()).await?
         } else {
-            oo7::Keyring::new().await?
+            match oo7::Keyring::new().await {
+                Ok(k) => k,
+                Err(e) => {
+                    // Nothing answers: on KDE, KWallet may not have been started.
+                    let started = tokio::task::spawn_blocking(start_kwallet).await;
+                    if !started.unwrap_or(false) {
+                        return Err(e.into());
+                    }
+                    oo7::Keyring::new().await?
+                }
+            }
         };
         k.unlock().await?;
         Ok(Self(k))
     }
+}
+
+/// Starts KWallet, which D-Bus only knows by its own name, and waits until it offers the Secret
+/// Service. Returns whether it does.
+fn start_kwallet() -> bool {
+    let Ok(bus) = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE) else {
+        return false;
+    };
+    let call = |method: &str, args: glib::Variant| {
+        bus.call_sync(
+            Some("org.freedesktop.DBus"),
+            "/org/freedesktop/DBus",
+            "org.freedesktop.DBus",
+            method,
+            Some(&args),
+            None,
+            gio::DBusCallFlags::NONE,
+            -1,
+            gio::Cancellable::NONE,
+        )
+    };
+    let started = ["org.kde.kwalletd6", "org.kde.kwalletd5"]
+        .iter()
+        .any(|name| call("StartServiceByName", (*name, 0u32).to_variant()).is_ok());
+    // It takes its other name a moment later.
+    started
+        && (0..50).any(|_| {
+            let owned = call("NameHasOwner", ("org.freedesktop.secrets",).to_variant());
+            if owned.is_ok_and(|v| v.get::<(bool,)>() == Some((true,))) {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+            false
+        })
 }
 
 /// Asks the secret portal for the key of Rustlook's own keyring file, inside Flatpak.

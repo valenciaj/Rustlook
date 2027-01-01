@@ -15,14 +15,24 @@ const NOTICE_ID: &str = "background";
 /// Longest wait for a draft to be saved when quitting.
 const QUIT_SECONDS: u32 = 15;
 
-/// Can the window be hidden? On Linux, opening Rustlook again shows it; on macOS, its icon in the
-/// Dock; and on Windows, the one next to the clock. If that one could not be added, the window is
-/// minimised instead.
+/// Can the window be hidden? On Linux, opening Rustlook again shows it (on KDE, also its icon in the
+/// tray); on macOS, its icon in the Dock; and on Windows, the one next to the clock. If that one
+/// could not be added, the window is minimised instead.
 fn hides() -> bool {
     #[cfg(windows)]
     return crate::tray::is_shown();
     #[cfg(not(windows))]
     true
+}
+
+/// Is there an icon next to the clock?
+fn has_tray() -> bool {
+    #[cfg(windows)]
+    return crate::tray::is_shown();
+    #[cfg(target_os = "linux")]
+    return crate::tray_kde::is_shown();
+    #[cfg(target_os = "macos")]
+    false
 }
 
 /// Decides what closing `window` does and adds the "quit" action.
@@ -146,7 +156,7 @@ pub fn row(c: &Config) -> adw::SwitchRow {
         .title(tr("Keep running when the window is closed"))
         .subtitle(if cfg!(target_os = "macos") {
             tr("Its icon in the Dock shows the window again. To end it: Rustlook > Quit")
-        } else if cfg!(windows) && hides() {
+        } else if has_tray() {
             tr("Its icon next to the clock shows the window again. To end it: Menu > Quit")
         } else if hides() {
             tr("Open Rustlook again to show the window. To end it: Menu > Quit")
@@ -162,13 +172,13 @@ pub fn row(c: &Config) -> adw::SwitchRow {
 pub fn badge_row(c: &Config) -> adw::SwitchRow {
     adw::SwitchRow::builder()
         .title(tr("Unread messages on the icon"))
-        .subtitle(if cfg!(windows) {
+        .subtitle(if !cfg!(target_os = "macos") {
             tr("When pointing at the icon next to the clock")
         } else {
             tr("In the Dock")
         })
         .active(c.background.unread_badge)
-        .visible(!cfg!(target_os = "linux"))
+        .visible(!cfg!(target_os = "linux") || has_tray())
         .build()
         .with_icon("mail-unread-symbolic")
 }

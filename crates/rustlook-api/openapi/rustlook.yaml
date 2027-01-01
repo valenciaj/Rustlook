@@ -5354,7 +5354,7 @@ components:
             unread_badge:
               type: boolean
               default: true
-              description: 'Show how many unread messages the inboxes have: in the Dock on macOS and in the icon next to the clock on Windows.'
+              description: 'Show how many unread messages the inboxes have: in the Dock on macOS and in the icon next to the clock on Windows and KDE Plasma.'
         snooze:
           type: object
           description: 'Snoozed messages. The hours of "tomorrow morning" and the like are those of `send_later`.'

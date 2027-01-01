@@ -225,6 +225,12 @@ They are only built then: pull requests just run the tests on Linux, and `main` 
 and macOS too. To try the packages before a release, start
 their workflows by hand from the Actions tab (*Run workflow*).
 
+### On KDE Plasma
+
+Rustlook has an icon in the system tray. Closing the window hides it there: click the icon to bring it
+back, or right-click it to write a message or quit. Pointing at it says how many unread messages
+there are. Passwords are kept in KWallet, or in GNOME Keyring if it is installed.
+
 ## macOS (experimental)
 
 Download the `.dmg` from [Releases](https://github.com/valenciaj/Rustlook/releases), open it and drag
@@ -514,7 +520,7 @@ In Preferences > Encryption:
 
 - **Create** an OpenPGP key or a self-signed S/MIME certificate for each account, or
   **import** the ones you already have (`.asc`, `.pem`, `.p12`/`.pfx`). The secret part is
-  stored in the GNOME keyring.
+  stored in the system keyring.
 - **Contacts' keys**: import their public key to be able to encrypt to them. S/MIME
   certificates are saved automatically when a signed message arrives.
 - **Per account**: system (OpenPGP or S/MIME), which key to use and whether to always sign

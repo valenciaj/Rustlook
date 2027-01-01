@@ -2,7 +2,7 @@
 
 [English version](SCREENSHOTS.md)
 
-Las 142 capturas hechas mientras se construía Rustlook, por temas y, en cada tema, las de una misma función juntas. Enseñan la aplicación el día de cada captura, así que las más antiguas pueden no parecerse a la versión actual. Las del [README](../README.ES.md) están al día y en `docs/screenshots/`.
+Las 143 capturas hechas mientras se construía Rustlook, por temas y, en cada tema, las de una misma función juntas. Enseñan la aplicación el día de cada captura, así que las más antiguas pueden no parecerse a la versión actual. Las del [README](../README.ES.md) están al día y en `docs/screenshots/`.
 
 Las personas, los correos y las direcciones son inventados. Pulsa una captura para verla entera.
 
@@ -18,7 +18,7 @@ Las personas, los correos y las direcciones son inventados. Pulsa una captura pa
 - [Contactos](#contactos) (3)
 - [Tareas, notas y noticias](#tareas-notas-y-noticias) (11)
 - [Preferencias y la aplicación](#preferencias-y-la-aplicación) (18)
-- [macOS y Windows](#macos-y-windows) (4)
+- [macOS, Windows y KDE](#macos-windows-y-kde) (5)
 
 ## La ventana principal a lo largo del tiempo
 
@@ -240,12 +240,12 @@ Las personas, los correos y las direcciones son inventados. Pulsa una captura pa
 |---|---|---|
 | <a href="screenshots/history/application/about.png"><img src="screenshots/history/application/about.png" alt="Acerca de Rustlook, desde el paquete .deb" width="260"></a> | <a href="screenshots/history/application/readme.png"><img src="screenshots/history/application/readme.png" alt="README del repositorio" width="260"></a> | <a href="screenshots/history/application/preferences-sidebar.png"><img src="screenshots/history/application/preferences-sidebar.png" alt="Preferencias por temas, con buscador" width="260"></a> |
 
-## macOS y Windows
+## macOS, Windows y KDE
 
 | Rustlook en macOS<br>22/12/2026 | Rustlook en Windows<br>22/12/2026 | Prueba del correo HTML en Windows y macOS<br>23/12/2026 |
 |---|---|---|
 | <a href="screenshots/history/platforms/macos.jpg"><img src="screenshots/history/platforms/macos.jpg" alt="Rustlook en macOS" width="260"></a> | <a href="screenshots/history/platforms/windows.png"><img src="screenshots/history/platforms/windows.png" alt="Rustlook en Windows" width="260"></a> | <a href="screenshots/history/platforms/html-test.jpg"><img src="screenshots/history/platforms/html-test.jpg" alt="Prueba del correo HTML en Windows y macOS" width="260"></a> |
 
-| Barra de menús en macOS e icono de la bandeja en Windows<br>27/12/2026 |   |   |
+| Barra de menús en macOS e icono de la bandeja en Windows<br>27/12/2026 | Rustlook en KDE Plasma, con su icono en la bandeja<br>01/01/2027 |   |
 |---|---|---|
-| <a href="screenshots/history/platforms/desktop-integration.png"><img src="screenshots/history/platforms/desktop-integration.png" alt="Barra de menús en macOS e icono de la bandeja en Windows" width="260"></a> |   |   |
+| <a href="screenshots/history/platforms/desktop-integration.png"><img src="screenshots/history/platforms/desktop-integration.png" alt="Barra de menús en macOS e icono de la bandeja en Windows" width="260"></a> | <a href="screenshots/history/platforms/kde.png"><img src="screenshots/history/platforms/kde.png" alt="Rustlook en KDE Plasma, con su icono en la bandeja" width="260"></a> |   |

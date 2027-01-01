@@ -3,7 +3,7 @@ pkgname=rustlook
 _root=$startdir/../..
 pkgver=$(sed -nE 's/^version = "(.*)"/\1/p' "$_root/Cargo.toml" | head -1)
 pkgrel=1
-pkgdesc='Mail, calendar and contacts client for GNOME'
+pkgdesc='Mail, calendar and contacts client'
 arch=(x86_64)
 url=https://github.com/valenciaj/Rustlook
 license=(GPL-3.0-or-later)

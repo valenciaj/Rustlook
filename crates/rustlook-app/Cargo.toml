@@ -1,6 +1,6 @@
 [package]
 name = "rustlook"
-description = "Mail, calendar and contacts client for GNOME"
+description = "Mail, calendar and contacts client"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -33,6 +33,8 @@ tracing-subscriber.workspace = true
 # WebKitGTK is only packaged for Linux: elsewhere, the system's web view is used (see native_web.rs).
 [target.'cfg(target_os = "linux")'.dependencies]
 webkit.workspace = true
+# Icon in the system tray of KDE Plasma. With the same zbus as `oo7`.
+ksni = { version = "0.4", default-features = false, features = ["tokio"] }
 
 [target.'cfg(not(target_os = "linux"))'.dependencies]
 mail-parser = "0.11"
@@ -71,12 +73,12 @@ changelog = "../../data/debian/changelog"
 section = "mail"
 priority = "optional"
 extended-description = """\
-Free mail client for GNOME written in Rust (GTK4 and libadwaita).
-IMAP/SMTP mail encrypted locally with SQLCipher, passwords in the GNOME
+Free mail client written in Rust (GTK4 and libadwaita).
+IMAP/SMTP mail encrypted locally with SQLCipher, passwords in the system
 keyring, full-text search, drafts, attachments and a local REST API
 documented with OpenAPI. Available in English and Spanish."""
 depends = "$auto"
-recommends = "gnome-keyring, hunspell-es, hunspell-en-us"
+recommends = "gnome-keyring | kwallet6 | libkf5wallet-bin, hunspell-es, hunspell-en-us"
 suggests = "pst-utils"
 maintainer-scripts = "../../data/debian/"
 conf-files = ["/etc/apparmor.d/rustlook"]
@@ -96,7 +98,7 @@ assets = [
 
 [package.metadata.generate-rpm]
 name = "rustlook"
-summary = "Mail, calendar and contacts client for GNOME"
+summary = "Mail, calendar and contacts client"
 vendor = "Rustlook Project"
 url = "https://github.com/valenciaj/Rustlook"
 # Finds the libraries the program needs, by the name every distribution gives them.

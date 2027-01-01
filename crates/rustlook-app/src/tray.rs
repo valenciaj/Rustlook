@@ -5,10 +5,10 @@
 //! Windows talks to the icon through a window of its own, which is never shown. Its messages
 //! arrive in GTK's thread, from GTK's own loop.
 
-use crate::shortcuts::{self, Command};
+use crate::tray_actions::{self, run};
 use adw::prelude::*;
-use gtk::{gio, glib};
-use rustlook_i18n::{tr, trf};
+use gtk::gio;
+use rustlook_i18n::tr;
 use std::cell::RefCell;
 use std::ptr::{null, null_mut};
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
@@ -184,10 +184,7 @@ pub fn is_shown() -> bool {
 
 /// Says how many unread messages there are when pointing at the icon.
 pub fn set_unread(unread: i64) {
-    let tip = match unread {
-        0 => "Rustlook".to_string(),
-        n => trf!("Rustlook: {n} unread", n = n),
-    };
+    let tip = tray_actions::tip(unread);
     TRAY.with_borrow_mut(|t| {
         if let Some(t) = t {
             t.set_tip(tip);
@@ -219,34 +216,6 @@ pub fn notify(
     })
 }
 
-/// Runs an action of the application, once Windows has finished with the message.
-fn run(action: &'static str) {
-    glib::idle_add_local_once(move || {
-        let Some(app) = gio::Application::default() else { return };
-        let Some(action) = action.strip_prefix("app.") else { return };
-        // Until the database is open there are no actions, but there is a window.
-        if app.lookup_action(action).is_some() {
-            app.activate_action(action, None);
-        } else {
-            app.activate();
-        }
-    });
-}
-
-fn new_message() {
-    run("app.activate");
-    glib::idle_add_local_once(|| {
-        let app = gio::Application::default().and_downcast::<gtk::Application>();
-        let window = app.and_then(|a| a.active_window()).and_downcast::<adw::ApplicationWindow>();
-        // With a dialog open, it is better to see it than to cover it with another one.
-        let dialog = window.is_some_and(|w| w.visible_dialog().is_some());
-        if shortcuts::is_available(Command::New, dialog) {
-            shortcuts::run(Command::ViewMail);
-            shortcuts::run(Command::New);
-        }
-    });
-}
-
 /// Shows the menu and waits for an answer.
 fn show_menu(window: HWND, x: i32, y: i32) {
     let items = [
@@ -276,11 +245,8 @@ fn show_menu(window: HWND, x: i32, y: i32) {
     };
     match chosen {
         1 => run("app.activate"),
-        2 => new_message(),
-        3 => {
-            run("app.activate");
-            run("app.preferences");
-        }
+        2 => tray_actions::new_message(),
+        3 => tray_actions::preferences(),
         5 => run("app.quit"),
         _ => {}
     }

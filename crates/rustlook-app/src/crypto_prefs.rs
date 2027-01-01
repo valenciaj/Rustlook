@@ -53,7 +53,7 @@ pub fn page(dialog: &PrefsDialog, service: &Arc<Service>) {
 
     let own = adw::PreferencesGroup::builder()
         .title(tr("My keys"))
-        .description(tr("The secret part is stored in the GNOME keyring"))
+        .description(tr("The secret part is stored in the system keyring"))
         .build();
     page.add(&own);
     let mine = gtk::ListBox::builder()
