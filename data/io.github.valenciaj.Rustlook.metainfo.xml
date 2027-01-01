@@ -4,18 +4,18 @@
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
   <name>Rustlook</name>
-  <summary>Mail, calendar and contacts for GNOME</summary>
-  <summary xml:lang="es">Correo, calendario y contactos para GNOME</summary>
+  <summary>Mail, calendar and contacts</summary>
+  <summary xml:lang="es">Correo, calendario y contactos</summary>
   <description>
     <p>
       Rustlook is a free mail, calendar and contacts client written in Rust with GTK4 and
       libadwaita. It keeps its data encrypted on the computer and the passwords in the
-      GNOME keyring.
+      system keyring.
     </p>
     <p xml:lang="es">
       Rustlook es un cliente de correo, calendario y contactos libre escrito en Rust con
       GTK4 y libadwaita. Guarda los datos cifrados en el equipo y las contraseñas en el
-      llavero de GNOME.
+      llavero del sistema.
     </p>
     <ul>
       <li>Several IMAP/SMTP, Gmail and Microsoft 365 accounts with a unified inbox</li>

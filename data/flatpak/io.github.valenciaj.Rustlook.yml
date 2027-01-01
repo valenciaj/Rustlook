@@ -17,6 +17,8 @@ finish-args:
   - --filesystem=~/.thunderbird:ro
   - --filesystem=~/snap/thunderbird/common/.thunderbird:ro
   - --filesystem=~/.var/app/org.mozilla.Thunderbird/.thunderbird:ro
+  # Icon in the system tray of KDE Plasma.
+  - --talk-name=org.kde.StatusNotifierWatcher
   # Passwords use the secret portal, so there is no access to the rest of the keyring.
 build-options:
   append-path: /usr/lib/sdk/rust-stable/bin

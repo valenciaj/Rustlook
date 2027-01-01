@@ -100,7 +100,10 @@ mod translation_bar;
 mod translation_prefs;
 #[cfg(windows)]
 mod tray;
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(target_os = "macos"))]
+mod tray_actions;
+#[cfg(target_os = "linux")]
+mod tray_kde;
 mod unread;
 mod unsubscribe_bar;
 mod webhook_prefs;
@@ -152,6 +155,9 @@ fn main() -> gtk::glib::ExitCode {
     {
         return gtk::glib::ExitCode::from(code as u8);
     }
+    // KDE shows it in the notifications; without it, the name of the executable.
+    #[cfg(target_os = "linux")]
+    gtk::glib::set_application_name("Rustlook");
     let app = adw::Application::builder().application_id(APP_ID).build();
     // Needs GTK already initialised: doing it before `startup` makes the app close.
     mailto::install(&app);
@@ -163,6 +169,8 @@ fn main() -> gtk::glib::ExitCode {
         }
         #[cfg(windows)]
         tray::install(app);
+        #[cfg(target_os = "linux")]
+        tray_kde::install();
         gtk::Window::set_default_icon_name(APP_ID);
         // Whatever a crash left behind.
         open_attachment::clean();
@@ -265,7 +273,6 @@ async fn start(window: adw::ApplicationWindow) {
 
     install_actions(&window, &service);
     background::install(&window, &service);
-    #[cfg(not(target_os = "linux"))]
     unread::start(&service);
     shortcuts::install(&window);
     backup_ui::start_auto(&service);

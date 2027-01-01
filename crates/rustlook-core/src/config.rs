@@ -232,7 +232,7 @@ pub struct BackgroundConfig {
     /// Say so the next time the window is closed (turned off once said).
     pub explain: bool,
     /// Show how many unread messages the inboxes have: in the Dock on macOS and in the icon next
-    /// to the clock on Windows.
+    /// to the clock on Windows and KDE Plasma.
     pub unread_badge: bool,
 }
 

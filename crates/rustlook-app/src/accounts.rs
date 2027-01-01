@@ -16,7 +16,7 @@ pub fn present(window: &adw::ApplicationWindow, service: &Arc<Service>) {
     dialog.add(&page);
     let group = adw::PreferencesGroup::builder()
         .title(tr("Mail accounts"))
-        .description(tr("Passwords are kept in the GNOME keyring."))
+        .description(tr("Passwords are kept in the system keyring."))
         .build();
     page.add(&group);
 

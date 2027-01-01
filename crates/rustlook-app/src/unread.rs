@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Number of unread messages on the icon of the application (macOS and Windows).
+//! Number of unread messages on the icon of the application (macOS, Windows and KDE).
 
 use crate::run_bg;
 use gtk::glib;
@@ -12,6 +12,10 @@ const EVERY: u32 = 2;
 
 /// Keeps the number up to date.
 pub fn start(service: &Arc<Service>) {
+    #[cfg(target_os = "linux")]
+    if !crate::tray_kde::is_shown() {
+        return;
+    }
     let service = service.clone();
     glib::spawn_future_local(async move {
         let mut shown = 0;
@@ -30,6 +34,8 @@ pub fn start(service: &Arc<Service>) {
                     crate::macos::set_badge(n);
                     #[cfg(windows)]
                     crate::tray::set_unread(n);
+                    #[cfg(target_os = "linux")]
+                    crate::tray_kde::set_unread(n);
                 }
                 Ok(_) => {}
                 Err(e) => tracing::debug!(error = %e, "could not count the unread messages"),

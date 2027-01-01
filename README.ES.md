@@ -230,6 +230,13 @@ Solo se generan entonces: los pull requests solo pasan los tests en Linux, y `ma
 Windows y macOS. Para probar los paquetes antes de una
 versión, lanza sus workflows a mano desde la pestaña Actions (*Run workflow*).
 
+### En KDE Plasma
+
+Rustlook tiene un icono en la bandeja del sistema. Al cerrar la ventana se oculta ahí: pulsa el icono
+para volver a verla, o usa el botón derecho para escribir un mensaje o salir. Al apuntarlo dice
+cuántos mensajes sin leer hay. Las contraseñas se guardan en KWallet, o en GNOME Keyring si está
+instalado.
+
 ## macOS (experimental)
 
 Descarga el `.dmg` de [Releases](https://github.com/valenciaj/Rustlook/releases), ábrelo y arrastra
@@ -527,7 +534,7 @@ En Preferencias > Cifrado:
 
 - **Crear** una clave OpenPGP o un certificado S/MIME autofirmado para cada cuenta, o
   **importar** los que ya tengas (`.asc`, `.pem`, `.p12`/`.pfx`). La parte secreta se
-  guarda en el llavero de GNOME.
+  guarda en el llavero del sistema.
 - **Claves de contactos**: importa su clave pública para poder cifrarles. Los
   certificados S/MIME se guardan solos al recibir un correo firmado.
 - **Por cuenta**: sistema (OpenPGP o S/MIME), qué clave usar y si se firma o cifra

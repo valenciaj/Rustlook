@@ -157,8 +157,8 @@ msgid "Mail accounts"
 msgstr "Cuentas de correo"
 
 #: rustlook-app/src/accounts.rs
-msgid "Passwords are kept in the GNOME keyring."
-msgstr "Las contraseñas están en el llavero de GNOME."
+msgid "Passwords are kept in the system keyring."
+msgstr "Las contraseñas están en el llavero del sistema."
 
 #: rustlook-app/src/accounts.rs
 msgid "{kind}: {}:{} ({sec}) · user {}"
@@ -806,8 +806,8 @@ msgid "My keys"
 msgstr "Mis claves"
 
 #: rustlook-app/src/crypto_prefs.rs
-msgid "The secret part is stored in the GNOME keyring"
-msgstr "La parte secreta se guarda en el llavero de GNOME"
+msgid "The secret part is stored in the system keyring"
+msgstr "La parte secreta se guarda en el llavero del sistema"
 
 #: rustlook-app/src/crypto_prefs.rs
 msgid "Create"
