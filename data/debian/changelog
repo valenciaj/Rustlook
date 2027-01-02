@@ -1,3 +1,13 @@
+rustlook (0.6.2-1) noble; urgency=medium
+
+  * On KDE Plasma, an icon in the system tray with a menu and the number of
+    unread messages.
+  * On KDE, Rustlook starts KWallet when it is not running yet, instead of
+    failing to open.
+  * The notifications say "Rustlook" instead of the name of the executable.
+
+ -- Rustlook Project <valenciaj@users.noreply.github.com>  Sat, 02 Jan 2027 01:45:00 +0100
+
 rustlook (0.6.1-1) noble; urgency=medium
 
   * Preferences has its pages in a column, by topic, and a search box that

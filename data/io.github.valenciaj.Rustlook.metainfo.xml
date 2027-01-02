@@ -43,6 +43,15 @@
     <mediatype>x-scheme-handler/mailto</mediatype>
   </provides>
   <releases>
+    <release version="0.6.2" date="2027-01-02">
+      <description>
+        <p>On KDE Plasma, Rustlook has an icon in the system tray, with a menu and the number of unread
+        messages, and it starts KWallet when it is not running yet, instead of failing to open.</p>
+        <p xml:lang="es">En KDE Plasma, Rustlook tiene un icono en la bandeja del sistema, con un menú y
+        el número de mensajes sin leer, y arranca KWallet si aún no está en marcha, en lugar de no
+        abrirse.</p>
+      </description>
+    </release>
     <release version="0.6.1" date="2026-12-30">
       <description>
         <p>Preferences is now a window that can be resized, with its pages in a column, by topic, and
